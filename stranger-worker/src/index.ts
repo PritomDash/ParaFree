@@ -60,9 +60,14 @@ function originPattern(env: Env): RegExp {
   return pat;
 }
 
+/** The page's origin is one of ALLOWED_ORIGINS (exact) or matches ALLOWED_ORIGIN_PATTERN. No origin = not allowed. */
+function originAllowed(o: string | null, env: Env): boolean {
+  return !!o && (env.ALLOWED_ORIGINS.split(',').map((s) => s.trim()).includes(o) || originPattern(env).test(o));
+}
+
 function cors(req: Request, env: Env): Record<string, string> {
   const o = req.headers.get('origin') || '';
-  const ok = !!o && (env.ALLOWED_ORIGINS.split(',').map((s) => s.trim()).includes(o) || originPattern(env).test(o));
+  const ok = originAllowed(o, env);
   return ok ? { 'access-control-allow-origin': o, 'access-control-allow-headers': 'content-type, authorization', 'access-control-allow-methods': 'GET, POST, OPTIONS', vary: 'origin' } : {};
 }
 
@@ -125,6 +130,8 @@ export default {
     // ── WebSockets ──
     if (path.startsWith('/ws/')) {
       if (req.headers.get('upgrade') !== 'websocket') return new Response('expected websocket', { status: 426 });
+      // only our own pages may open sockets (browsers always send Origin on a WebSocket; other sites and bare scripts are refused)
+      if (!originAllowed(req.headers.get('origin'), env)) return new Response('origin not allowed', { status: 403 });
       // 18+ gate: the app adds age=18 only after "I am 18 or older and agree to the rules" is ticked
       if (url.searchParams.get('age') !== '18') return wsSay('rules_required');
       if (!ipConnects.hit(ip)) return wsSay('error', { code: 'slow_down' });

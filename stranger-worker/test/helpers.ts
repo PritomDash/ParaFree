@@ -6,11 +6,11 @@ export const dev = (n: string | number) => ('device-test-' + String(n).padStart(
 export interface Sock { ws: WebSocket; frames: any[]; next: (t?: string, ms?: number) => Promise<any>; send: (o: any) => void; closed: Promise<number> }
 
 /** Connect to a /ws/… path (age=18 added unless noAge). The socket records every frame. */
-export async function connect(path: string, params: Record<string, string> = {}, opts: { noAge?: boolean; ip?: string } = {}): Promise<Sock> {
+export async function connect(path: string, params: Record<string, string> = {}, opts: { noAge?: boolean; ip?: string; origin?: string | null } = {}): Promise<Sock> {
   const u = new URL('https://stranger.test' + path);
   if (!opts.noAge) u.searchParams.set('age', '18');
   for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v);
-  const res = await SELF.fetch(u.toString(), { headers: { upgrade: 'websocket', 'cf-connecting-ip': opts.ip || '203.0.113.' + (Math.floor(Math.random() * 200) + 1) } });
+  const res = await SELF.fetch(u.toString(), { headers: { upgrade: 'websocket', ...(opts.origin === null ? {} : { origin: opts.origin || 'https://stranger.parafree.app' }), 'cf-connecting-ip': opts.ip || '203.0.113.' + (Math.floor(Math.random() * 200) + 1) } });
   const ws = res.webSocket;
   if (!ws) throw new Error('no websocket: ' + res.status + ' ' + (await res.text()));
   ws.accept();

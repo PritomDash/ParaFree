@@ -62,6 +62,45 @@
       "continue": true
     },
     {
+      "src": "/stranger/?",
+      "missing": [
+        {
+          "type": "host",
+          "value": "stranger.parafree.app"
+        }
+      ],
+      "dest": "/stranger/index.html",
+      "headers": {
+        "X-Robots-Tag": "noindex"
+      }
+    },
+    {
+      "src": "/stranger/bn(?:/.*)?",
+      "missing": [
+        {
+          "type": "host",
+          "value": "stranger.parafree.app"
+        }
+      ],
+      "dest": "/stranger/bn/index.html",
+      "headers": {
+        "X-Robots-Tag": "noindex"
+      }
+    },
+    {
+      "src": "/stranger/([a-z0-9][a-z0-9-]*)/?",
+      "missing": [
+        {
+          "type": "host",
+          "value": "stranger.parafree.app"
+        }
+      ],
+      "dest": "/stranger/$1.html",
+      "headers": {
+        "X-Robots-Tag": "noindex"
+      }
+    },
+    {
       "src": "/lib/pdf-tools/(.*)",
       "headers": {
         "Cache-Control": "public, max-age=31536000, immutable"

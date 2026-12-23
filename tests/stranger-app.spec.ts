@@ -209,3 +209,45 @@ test('?start=1 from parafree.app: landing skipped, 18+ start screen at once, app
   await expect(p2.locator('main')).toBeVisible();
   await c2.close();
 });
+
+test('room via ?start=rooms: box focused and typing anywhere goes into it; another tab writing storage keeps the room; leaving shows the landing page', async ({ browser }) => {
+  const ctx = await browser.newContext();
+  await setup(ctx, DEV.a, { rulesAccepted: true });
+  const A = await ctx.newPage();
+  const errors = errorsOf(A);
+  await A.goto(ORIGIN + '/?start=rooms');
+  await A.click('.list .item:has-text("Tech")');
+  await expect(A.locator('.app-bar b')).toHaveText('Tech');
+  const box = A.locator('.composer textarea');
+  await expect(box).toBeEnabled();
+  await expect(box).toBeFocused();
+  // focus elsewhere (a message list click), then just type: the keys land in the box, nothing navigates
+  await A.locator('.msgs').click();
+  await A.keyboard.type('hello room');
+  await expect(box).toHaveValue('hello room');
+  await A.keyboard.press('Enter');
+  await expect(A.locator('.msg.mine .bubble').last()).toHaveText('hello room');
+  // another tab of the same browser changes language, settings and even clears storage
+  const B = await ctx.newPage();
+  await B.goto(ORIGIN + '/');
+  await B.click('#langBtn');
+  await B.evaluate(() => { localStorage.setItem('stranger_settings', JSON.stringify({ theme: 'dark' })); localStorage.clear(); });
+  await A.bringToFront();
+  await A.waitForTimeout(500);
+  await expect(A.locator('#app')).toBeVisible();
+  await expect(A.locator('.app-bar b')).toHaveText('Tech');
+  await expect(box).toBeEnabled();
+  await box.fill('still here');
+  await A.keyboard.press('Enter');
+  await expect(A.locator('.msg.mine .bubble').last()).toHaveText('still here');
+  await expect(A).toHaveURL(ORIGIN + '/');
+  // leave the room, then the app: the landing page is back (not an empty page)
+  await A.locator('.app-bar .icon-btn').first().click();
+  await A.getByRole('dialog').getByRole('button', { name: 'Leave' }).click();
+  await A.locator('.app-bar a.icon-btn').first().click();
+  await expect(A.locator('#app')).toBeHidden();
+  await expect(A.locator('h1')).toBeVisible();
+  await expect(A.locator('main')).toBeVisible();
+  expect(errors).toEqual([]);
+  await ctx.close();
+});

@@ -31,6 +31,24 @@ describe('gate and basics', () => {
       'https://para-free-x-pritomdashs-projects.vercel.app.evil.com', 'http://para-free-x-pritomdashs-projects.vercel.app', 'https://evil.com'])
       expect(await acao(bad), bad).toBeNull();
   });
+  it('WebSockets: only our own origins may upgrade (every /ws/ path); others get 403', async () => {
+    const up = (path: string, origin: string | null) => SELF.fetch('https://stranger.test' + path + '?age=18&device=' + D[0],
+      { headers: { upgrade: 'websocket', 'cf-connecting-ip': '198.51.100.7', ...(origin === null ? {} : { origin }) } });
+    const paths = ['/ws/match', '/ws/chat/abc', '/ws/room/everyone', '/ws/group/abc', '/ws/friend'];
+    for (const p of paths) {
+      for (const bad of [null, 'https://evil.com', 'https://para-free-x-pritomdashs-projects.vercel.app.evil.com', 'https://other-x-pritomdashs-projects.vercel.app',
+        'http://stranger.parafree.app', 'https://stranger.parafree.app.evil.com', 'null']) {
+        const r = await up(p, bad);
+        expect(r.status, p + ' ' + bad).toBe(403);
+        expect(r.webSocket, p + ' ' + bad).toBeNull();
+      }
+    }
+    for (const good of ['https://stranger.parafree.app', 'https://parafree.app', 'https://para-free-cfqt2qn9c-pritomdashs-projects.vercel.app']) {
+      const r = await up('/ws/room/everyone', good);
+      expect(r.status, good).toBe(101);
+      r.webSocket!.accept(); r.webSocket!.close();
+    }
+  });
   it('no chat before the 18+ rules are accepted (age=18)', async () => {
     const s = await connect('/ws/match', { device: D[0] }, { noAge: true });
     expect((await s.next()).t).toBe('rules_required');

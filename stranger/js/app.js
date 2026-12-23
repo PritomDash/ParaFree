@@ -121,6 +121,7 @@ let view = 'chat', current = null;   // current = the active session (random cha
 const state = { matching: null, chat: null, friendSock: null, friends: [], requests: [], you: null, presence: {}, roomCounts: {} };
 
 function shell() {
+  activeComposer = null;
   root.innerHTML = '';
   root.hidden = false;
   root.className = 'app';
@@ -151,9 +152,24 @@ async function exitApp() {
   }
   current = null;
   root.hidden = true; root.innerHTML = '';
+  activeComposer = null;
+  document.documentElement.classList.remove('pf-start');   // ?start= hid the landing content; show it again
   document.body.style.overflow = '';
   history.replaceState(null, '', location.pathname);
 }
+// Typing anywhere in a chat or room goes into its message box (no other key shortcuts exist in the app).
+let activeComposer = null;
+document.addEventListener('keydown', (e) => {
+  const c = activeComposer;
+  if (!c || !c.ta.isConnected || c.ta.disabled || e.ctrlKey || e.metaKey || e.altKey || e.isComposing || e.key.length !== 1) return;
+  const tg = e.target;
+  if (tg && (tg.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]') || tg.closest('.modal, [role="dialog"]'))) return;
+  if (document.querySelector('.modal-bg:not([hidden])')) return;   // a dialog is open
+  c.ta.focus();   // the key's character lands in the box
+});
+// Another tab writing localStorage (settings, language, its own chats) never resets this tab: the open chat, room and
+// identity live in memory. Only the colour theme follows along.
+window.addEventListener('storage', (e) => { if (e.key === null || e.key === 'stranger_settings') { try { applyTheme(); } catch (_) {} } });
 window.addEventListener('beforeunload', (e) => { if (current && current.active && current.active()) { e.preventDefault(); e.returnValue = ''; } });
 
 // ── message list (shared by random chat, rooms, groups, friend chats) ──
@@ -220,7 +236,9 @@ function composer({ onSend, onTyping, extraButtons = [] }) {
   } });
   const ice = h('button', { type: 'button', class: 'icon-btn', 'aria-label': t('icebreaker'), title: t('icebreaker'), text: '💡', onclick: () => { ta.value = icebreaker(getLang()); ta.focus(); ta.dispatchEvent(new Event('input')); } });
   const el = h('div', {}, panel, h('div', { class: 'composer' }, stickerBtn, ice, ...extraButtons, ta, h('button', { type: 'button', class: 'send', 'aria-label': t('send'), text: '➤', onclick: send })));
-  return { el, ta, setDisabled(d) { ta.disabled = d; } };
+  const api = { el, ta, setDisabled(d) { ta.disabled = d; } };
+  activeComposer = api;
+  return api;
 }
 const newId = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 
@@ -396,6 +414,7 @@ function openRoom({ room, group }) {
 
   sock.on('joined', (f) => {
     me = f.you; isOwner = !!f.owner;
+    comp.setDisabled(false); comp.ta.focus();
     title.textContent = f.kind === 'group' ? f.label : (t('roomNames.' + f.room) + (f.shard > 1 ? ' #' + f.shard : ''));
     sub.textContent = t('members', f.count);
     f.history.forEach((l) => list.add({ id: l.id, mine: l.from === me.pub, text: l.text, sticker: l.sticker, who: { nick: l.nick, emoji: l.emoji, hue: l.hue, pub: l.from }, at: l.at }));
