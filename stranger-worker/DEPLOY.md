@@ -47,7 +47,7 @@ Check: `https://stranger-worker.<sub>.workers.dev/health` → `{"ok":true,"proto
 | Name | Value |
 |---|---|
 | `STRANGER_CF_URL` | `https://stranger-worker.<sub>.workers.dev` |
-| `STRANGER_ORACLE_URL` | optional: `https://ws.stranger.parafree.app` (Phase 2) — leave unset to skip overflow |
+| `ORACLE_WS_URL` | optional: `wss://ws.stranger.parafree.app` (Phase 2, `stranger-server/ORACLE.md`) — leave unset to skip overflow |
 
 The config endpoint `parafree.app/api/stranger-config` picks the backend from these values. Chat traffic never goes
 through Vercel.

@@ -1,0 +1,89 @@
+// ═══════════════════════════════════════════════════
+// Stranger — backend config for the app and the home-page card (GET /api/stranger-config)
+// Picks the backend for NEW sessions (stranger-core/routing.js): Cloudflare by default; Oracle when Cloudflare's
+// usage is above 90 % or its health check failed twice; back after Cloudflare's daily reset AND healthy. Running chats
+// stay where they are. Friend sockets stay on Cloudflare (that's where friend lists live) unless it is down.
+// Cheap on the free plans: the decision + answer are cached in Upstash and Cloudflare is probed at most every 30 s
+// site-wide (one request), and the CDN caches the answer for 30 s. No AI calls, no keys in the answer or in logs.
+// Env: STRANGER_CF_URL (https://stranger-worker.<sub>.workers.dev), ORACLE_WS_URL (optional; unset = no overflow)
+// ═══════════════════════════════════════════════════
+const PROBE_MS = 30000;
+const STATE_KEY = 'pf_stranger_route';
+
+let redis = null;
+try {
+  if (process.env.KV_REST_API_URL && process.env.KV_REST_API_TOKEN) redis = require('@upstash/redis').Redis.fromEnv();
+} catch (_) { redis = null; }
+let memo = null;   // per-instance fallback when Upstash isn't configured
+
+const httpBase = (u) => String(u || '').trim().replace(/^wss:/, 'https:').replace(/^ws:/, 'http:').replace(/\/+$/, '');
+const wsBase = (u) => httpBase(u).replace(/^https:/, 'wss:').replace(/^http:/, 'ws:');
+
+async function getJson(url, ms = 2500) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), ms);
+  try {
+    const r = await fetch(url, { signal: ctl.signal, headers: { accept: 'application/json' } });
+    if (!r.ok) return null;
+    return await r.json();
+  } catch (_) { return null; } finally { clearTimeout(t); }
+}
+
+async function load() {
+  if (redis) { try { return (await redis.get(STATE_KEY)) || null; } catch (_) { return memo; } }
+  return memo;
+}
+async function save(v) {
+  memo = v;
+  if (redis) { try { await redis.set(STATE_KEY, v, { ex: 3 * 86400 }); } catch (_) {} }
+}
+
+async function config(now = Date.now()) {
+  const cf = httpBase(process.env.STRANGER_CF_URL), oracle = httpBase(process.env.ORACLE_WS_URL);
+  if (!cf) return { proto: 1, configured: false, backend: null, full: true, online: 0, rooms: [] };
+  const prev = await load();
+  if (prev && prev.answer && now - prev.at < PROBE_MS) return prev.answer;
+
+  const { decideBackend } = await import('../stranger-core/routing.js');
+  const [cfCfg, orHealth] = await Promise.all([getJson(cf + '/config'), oracle ? getJson(oracle + '/health') : Promise.resolve(null)]);
+  const decided = decideBackend(prev && prev.state, {
+    cf: cfCfg ? { ok: true, usagePct: cfCfg.usagePct, newSessions: cfCfg.newSessions !== false } : { ok: false },
+    oracle: oracle ? { ok: !!(orHealth && orHealth.ok) } : null,
+    now,
+  });
+  let src = cfCfg;
+  if (decided.backend === 'oracle') src = (await getJson(oracle + '/config')) || { online: orHealth && orHealth.online, rooms: [] };
+  const answer = {
+    proto: 1,
+    configured: true,
+    backend: decided.backend,
+    ws: decided.backend === 'oracle' ? wsBase(oracle) : wsBase(cf),          // new random chats, rooms, groups
+    friendWs: cfCfg ? wsBase(cf) : (oracle && orHealth ? wsBase(oracle) : wsBase(cf)),
+    api: decided.backend === 'oracle' ? oracle : cf,                        // POST /api/* (groups, invites, push)
+    friendApi: cfCfg ? cf : (oracle && orHealth ? oracle : cf),
+    online: (src && Number(src.online)) || 0,
+    rooms: (src && src.rooms) || [],
+    roomsOpen: decided.backend === 'oracle' ? true : !!(cfCfg && cfCfg.roomsOpen),
+    full: decided.full,
+    vapid: (cfCfg && cfCfg.vapid) || null,
+    switchedAt: decided.state.switchedAt || null,
+    at: now,
+  };
+  await save({ state: decided.state, answer, at: now });
+  if (decided.switched) console.log(`[Stranger] backend switch → ${decided.backend} (${decided.state.reason})`);   // no keys, no URLs
+  return answer;
+}
+
+module.exports = async function handler(req, res) {
+  if (req.method === 'OPTIONS') return res.status(204).end();
+  if (req.method !== 'GET') return res.status(405).json({ error: 'GET only' });
+  try {
+    const answer = await config();
+    res.setHeader('Cache-Control', 'public, s-maxage=30, stale-while-revalidate=30');
+    res.setHeader('Access-Control-Allow-Origin', '*');   // only public numbers (no personal data)
+    return res.status(200).json(answer);
+  } catch (e) {
+    return res.status(200).json({ proto: 1, configured: false, backend: null, full: true, online: 0, rooms: [] });
+  }
+};
+module.exports._config = config;   // tests

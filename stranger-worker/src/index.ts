@@ -110,7 +110,7 @@ export default {
       const s = await guard(env).status();
       const base = `wss://${url.host}`;
       return json({ proto: PROTO, backend: 'cf', ws: base, online: s.online.total, rooms: TOPIC_ROOMS.map((r) => ({ room: r, online: s.online.rooms[r] || 0 })),
-        regions: REGIONS, roomsOpen: s.stage.roomsOpen, full: !s.stage.newSessions, overflow: !!env.ORACLE_WS_URL, vapid: env.VAPID_PUBLIC_KEY || null },
+        regions: REGIONS, roomsOpen: s.stage.roomsOpen, full: !s.stage.newSessions, newSessions: s.stage.newSessions, usagePct: s.pct, overflow: !!env.ORACLE_WS_URL, vapid: env.VAPID_PUBLIC_KEY || null },
         200, { ...h, 'cache-control': 'public, max-age=30' });
     }
 

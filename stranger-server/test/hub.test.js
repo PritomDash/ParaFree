@@ -1,0 +1,117 @@
+// Overflow server: the same protocol behaviour as the worker, on fake sockets (no network).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { Hub } from '../src/hub.js';
+import { openStore } from '../src/store.js';
+
+const store = openStore(':memory:');
+const hub = new Hub({ secret: 'test-secret', adminToken: 'admin-x', store });
+test.after(() => hub.stop());
+const dev = (n) => ('device-srv-' + String(n).padStart(6, '0') + '-xxxxxxx').slice(0, 30);
+const old = (d) => store.db.prepare('INSERT OR REPLACE INTO devices (device, first_seen) VALUES (?, ?)').run(d, Date.now() - 3600000);
+
+function sock() {
+  const s = { frames: [], closed: null, meta: null };
+  s.send = (t) => s.frames.push(JSON.parse(t));
+  s.close = (code) => { if (s.closed === null) { s.closed = code; hub.close(s); } };
+  s.last = (t) => [...s.frames].reverse().find((f) => f.t === t);
+  return s;
+}
+async function open(path, params) {
+  const s = sock();
+  await hub.open(path, new URLSearchParams({ age: '18', ...params }), '198.51.100.' + Math.floor(Math.random() * 250), s);
+  return s;
+}
+const msg = (s, o) => hub.message(s, JSON.stringify(o));
+async function pair(a, b) {
+  old(a); old(b);
+  const ma = await open('/ws/match', { device: a }), mb = await open('/ws/match', { device: b });
+  await msg(ma, { t: 'find', blocked: [] }); await msg(mb, { t: 'find', blocked: [] });
+  await new Promise((r) => setTimeout(r, 20));
+  const fa = ma.last('matched'), fb = mb.last('matched');
+  const ca = await open('/ws/chat/' + fa.chat, { device: a, token: fa.token });
+  const cb = await open('/ws/chat/' + fb.chat, { device: b, token: fb.token });
+  return { fa, fb, ca, cb };
+}
+
+test('the 18+ gate and device checks', async () => {
+  const s = await open('/ws/match', { device: dev(1), age: '' });
+  assert.equal(s.frames[0].t, 'rules_required');
+  const bad = await open('/ws/match', { device: 'x' });
+  assert.deepEqual([bad.frames[0].t, bad.frames[0].code], ['error', 'bad_device']);
+});
+
+test('matched pair: relay, filters, stickers, reactions, peer_left', async () => {
+  const { fa, fb, ca, cb } = await pair(dev(2), dev(3));
+  assert.equal(fa.chat, fb.chat);
+  assert.equal(fa.peer.device, undefined);
+  await msg(ca, { t: 'msg', text: 'hello', id: 'm1' });
+  assert.equal(cb.last('msg').text, 'hello');
+  await msg(ca, { t: 'msg', text: 'www.example.com', id: 'm2' });
+  assert.equal(ca.last('blocked').reason, 'link');
+  await msg(ca, { t: 'msg', sticker: 'cat-wave', id: 'm3' });
+  assert.equal(cb.last('msg').sticker, 'cat-wave');
+  await msg(cb, { t: 'react', id: 'm1', emoji: '❤️' });
+  assert.equal(ca.last('react').emoji, '❤️');
+  await msg(ca, { t: 'skip' });
+  assert.ok(cb.last('peer_left'));
+});
+
+test('mutual friend add, then friend relay without storing messages', async () => {
+  const { ca, cb } = await pair(dev(4), dev(5));
+  await msg(ca, { t: 'friend_add' });
+  assert.ok(cb.last('friend_asked'));
+  await msg(cb, { t: 'friend_add' });
+  const fa = ca.last('friend_added');
+  assert.match(fa.friend, /^[0-9a-f]{24}$/);
+  const A = await open('/ws/friend', { device: dev(4) }), B = await open('/ws/friend', { device: dev(5) });
+  await msg(A, { t: 'friend_msg', to: fa.friend, text: 'hi friend', id: 'f1' });
+  assert.equal(B.last('friend_msg').text, 'hi friend');
+  assert.equal(A.last('friend_sent').status, 'delivered');
+  const dump = JSON.stringify(store.db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().flatMap(({ name }) => store.db.prepare(`SELECT * FROM ${name}`).all()));
+  assert.ok(!dump.includes('hi friend'));
+});
+
+test('3 reports from different people suspend; the suspended device is refused', async () => {
+  const target = dev(6);
+  for (const r of [dev(7), dev(8), dev(9)]) {
+    const { ca, cb } = await pair(target, r);
+    await msg(ca, { t: 'msg', text: 'rude ' + r.slice(-3), id: 'x' });
+    await msg(cb, { t: 'report', reason: 'harassment' });
+    assert.equal(cb.last('reported').saved, true);
+  }
+  const again = await open('/ws/match', { device: target });
+  assert.equal(again.frames[0].t, 'banned');
+  const adm = await hub.http('GET', '/admin/reports', new URLSearchParams(), {}, { authorization: 'Bearer admin-x' }, '1.1.1.1', 'h');
+  assert.equal(adm.body.reports.filter((r) => r.transcript.some((l) => l.text.startsWith('rude'))).length, 3);
+  assert.equal((await hub.http('GET', '/admin/overview', new URLSearchParams(), {}, {}, '1.1.1.1', 'h')).status, 401);
+});
+
+test('rooms shard at 1,500; groups: owner kicks/closes, slow mode', async () => {
+  const name = 'r:everyone#1', r = hub.room(name);
+  for (let i = 0; i < 1500; i++) r.socks.add({ meta: { who: { pub: 'p' + i } }, send() {} });
+  old(dev(10));
+  const s = await open('/ws/room/everyone', { device: dev(10) });
+  assert.equal(s.last('joined').label, 'Everyone #2');
+  r.socks.clear();
+  old(dev(11)); old(dev(12));
+  const g = await hub.http('POST', '/api/group', new URLSearchParams(), { device: dev(11), age: 18, title: 'Exam prep' }, {}, '2.2.2.2', 'h');
+  const owner = await open('/ws/group/' + g.body.id, { device: dev(11), owner: g.body.ownerToken });
+  assert.equal(owner.last('joined').owner, true);
+  const m = await open('/ws/group/' + g.body.id, { device: dev(12) });
+  await msg(m, { t: 'msg', text: 'one', id: 'a' });
+  await msg(m, { t: 'msg', text: 'two', id: 'b' });
+  assert.equal(m.last('blocked').reason, 'slow_mode');
+  await msg(owner, { t: 'kick', target: m.last('joined').you.pub });
+  assert.ok(m.last('kicked'));
+  await msg(owner, { t: 'close_group' });
+  const late = await open('/ws/group/' + g.body.id, { device: dev(12) });
+  assert.equal(late.frames[0].code, 'group_closed');
+});
+
+test('health and config say "oracle" and protocol 1', async () => {
+  const h = await hub.http('GET', '/health', new URLSearchParams(), {}, {}, '1.1.1.1', 'ws.example');
+  assert.deepEqual([h.body.ok, h.body.backend, h.body.proto], [true, 'oracle', 1]);
+  const c = await hub.http('GET', '/config', new URLSearchParams(), {}, {}, '1.1.1.1', 'ws.example');
+  assert.equal(c.body.ws, 'wss://ws.example');
+});
