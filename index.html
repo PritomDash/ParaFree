@@ -1715,7 +1715,8 @@ body.pf-view-stranger > :not(#mainNav):not(#pfSwitchBar):not(#pfStrangerView):no
   document.querySelectorAll('[data-pfs]').forEach(function (a) { a.addEventListener('click', function () { if (window.PFEvents) PFEvents.homeStrangerClick(a.getAttribute('data-pfs')); }); });
   // the live count in the switch itself, once the page is idle (cached 30 s at the edge)
   var idle = window.requestIdleCallback || function (f) { return setTimeout(f, 1500); };
-  window.addEventListener('load', function () { idle(function () { if (!loaded) fetch('/api/stranger-config').then(function (r) { return r.json(); }).then(online).catch(function () {}); }, { timeout: 2500 }); });
+  // (not inside a landing page's embedded tool: no switch is shown there)
+  if (!window.PF_EMBED) window.addEventListener('load', function () { idle(function () { if (!loaded) fetch('/api/stranger-config').then(function (r) { return r.json(); }).then(online).catch(function () {}); }, { timeout: 2500 }); });
 })();
 </script>
 

@@ -1116,6 +1116,7 @@ test.describe('Compress PDF: target size', () => {
     const out = await download(page, role(p, 'dl-pdf'));
     expect(out.buf.length).toBeLessThanOrEqual(1e6);
     await expect(role(p, 'summary')).toContainText('— under 1 MB.');
-    expect(net.apiCalls.filter((u) => u !== '/api/process')).toEqual([]);         // the homepage's own rating call is mocked (500)
+    // the homepage's own rating call and the home switch's online count (/api/stranger-config) are mocked (500)
+    expect(net.apiCalls.filter((u) => u !== '/api/process' && u !== '/api/stranger-config')).toEqual([]);
   });
 });

@@ -691,7 +691,8 @@ test.describe('errors and pages', () => {
     expect(fs.existsSync(path.join(ROOT, 'studypack.html'))).toBe(false);
     // 301 from the old URL (with and without .html) — checked against vercel.json's routes, before the generic /x → /x.html rule
     const routes = JSON.parse(fs.readFileSync(path.join(ROOT, 'vercel.json'), 'utf8')).routes;
-    const first = (u: string) => routes.find((r: any) => r.src && new RegExp('^' + r.src + '$').test(u));
+    // routes with "has" only apply to another host (stranger.parafree.app), not to parafree.app
+    const first = (u: string) => routes.find((r: any) => r.src && !r.has && new RegExp('^' + r.src + '$').test(u));
     for (const u of ['/studypack.html', '/studypack', '/studypack/']) expect([first(u).status, first(u).headers.Location]).toEqual([301, '/flashcard-quiz-maker.html']);
     expect(first('/flashcard-quiz-maker').headers.Location).toBe('/$1.html');
     expect(net.errors).toEqual([]);
