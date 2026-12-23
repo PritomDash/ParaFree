@@ -23,7 +23,7 @@
     "DAILY_REQUEST_LIMIT": "100000",
     "MATCH_BUCKETS": "1",
     "ALLOWED_ORIGINS": "https://stranger.parafree.app,https://parafree.app,http://localhost:8788,http://127.0.0.1:8788",
-    "VAPID_PUBLIC_KEY": "",
+    "VAPID_PUBLIC_KEY": "BHdj5ow8v6gwkJlcSamIvMO6UnylCyWCUgn4fP_BiRbXV9hU-PuWmYFXjhCRjoV6k3JDE4gjke_mM5G3NexJUvQ",
     "VAPID_SUBJECT": "mailto:hello@parafree.app",
     "BLOCKED_TERMS": "",
     "ORACLE_WS_URL": ""
