@@ -1,0 +1,111 @@
+'use strict';
+// Stranger SEO + honesty (static checks, no network): titles, meta, canonical, hreflang, Open Graph, valid JSON-LD
+// (WebApplication with a free offer, FAQPage, BreadcrumbList, Organization), one H1, 600–900 words and unique copy per
+// landing page, internal links that resolve, the subdomain sitemap / robots / llms, the host rewrite, honest claims
+// only, and never a competitor brand that must not appear. Run: node tests/stranger-seo.test.js
+const fs = require('fs'), path = require('path');
+const ROOT = path.join(__dirname, '..'), S = path.join(ROOT, 'stranger');
+let passed = 0, failed = 0;
+function assert(label, cond, detail = '') {
+  if (cond) { console.log(`  ✅ ${label}`); passed++; }
+  else { console.log(`  ❌ FAIL: ${label}${detail ? ' — ' + String(detail).slice(0, 400) : ''}`); failed++; }
+}
+const read = (f) => fs.readFileSync(f, 'utf8');
+const SITE = 'https://stranger.parafree.app';
+const BN = SITE + '/' + encodeURI('bn/অচেনা-মানুষের-সাথে-চ্যাট');
+const LANDING = ['talk-to-strangers', 'chat-with-strangers', 'stranger-chat', 'random-chat', 'anonymous-chat', 'random-chat-bangladesh', 'bangla-chat-room',
+  'free-chat-rooms', 'group-chat-with-strangers', 'make-friends-online', 'chat-without-registration', 'omegle-alternative'];
+const pages = [['index.html', SITE + '/'], ...LANDING.map((s) => [s + '.html', `${SITE}/${s}`]), ['bn/index.html', BN],
+  ['safety.html', SITE + '/safety'], ['terms.html', SITE + '/terms'], ['privacy.html', SITE + '/privacy']];
+const tag = (html, re) => (html.match(re) || [])[1];
+const text = (html) => html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/g, ' ').replace(/<[^>]+>/g, ' ').replace(/&[a-z#0-9]+;/g, ' ').replace(/\s+/g, ' ').trim();
+const mainWords = (html) => text((html.split('<main')[1] || '').split('</main>')[0]).split(' ').filter(Boolean).length;
+const shingles = (t, k = 5) => { const w = t.toLowerCase().split(/\s+/), s = new Set(); for (let i = 0; i + k <= w.length; i++) s.add(w.slice(i, i + k).join(' ')); return s; };
+const jaccard = (a, b) => { let n = 0; for (const x of a) if (b.has(x)) n++; return n / (a.size + b.size - n); };
+
+console.log('\n── 1. every page: title, description, canonical, one H1, JSON-LD ──');
+const seen = { title: new Set(), desc: new Set(), h1: new Set() };
+for (const [file, url] of pages) {
+  const html = read(path.join(S, file));
+  const title = tag(html, /<title>([^<]+)<\/title>/), desc = tag(html, /<meta name="description" content="([^"]+)"/);
+  const canon = tag(html, /<link rel="canonical" href="([^"]+)"/);
+  const h1s = (html.match(/<h1[\s>]/g) || []).length;
+  assert(`${file}: title (30–75 chars), unique`, title && title.length >= 30 && title.length <= 75 && !seen.title.has(title), title);
+  assert(`${file}: meta description (110–170 chars), unique`, desc && desc.replace(/&amp;/g, '&').length >= 110 && desc.length <= 170 && !seen.desc.has(desc), desc && desc.length);
+  assert(`${file}: canonical is ${url}`, canon === url, canon);
+  assert(`${file}: exactly one H1`, h1s === 1, h1s);
+  const h1 = text(tag(html, /<h1[^>]*>([\s\S]*?)<\/h1>/) || '');
+  assert(`${file}: unique H1`, h1 && !seen.h1.has(h1), h1);
+  seen.title.add(title); seen.desc.add(desc); seen.h1.add(h1);
+  const ld = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+  let types = [], ok = true;
+  for (const j of ld) { try { const o = JSON.parse(j); types.push(...(o['@graph'] || [o]).map((x) => x['@type'])); } catch (e) { ok = false; } }
+  assert(`${file}: JSON-LD parses`, ok && ld.length >= 1);
+  if (file === 'index.html' || LANDING.includes(file.replace('.html', '')) || file.startsWith('bn/')) {
+    for (const t of ['WebApplication', 'FAQPage', 'BreadcrumbList', 'Organization']) assert(`${file}: schema ${t}`, types.includes(t), types.join(','));
+    const app = ld.map((j) => JSON.parse(j)).flatMap((o) => o['@graph'] || [o]).find((x) => x['@type'] === 'WebApplication');
+    assert(`${file}: WebApplication is free (offer price 0)`, app && app.offers && app.offers.price === '0' && app.isAccessibleForFree === true);
+    const faq = ld.map((j) => JSON.parse(j)).flatMap((o) => o['@graph'] || [o]).find((x) => x['@type'] === 'FAQPage');
+    const visibleFaq = (html.match(/<details>/g) || []).length;
+    assert(`${file}: FAQ schema matches the visible FAQ (${visibleFaq} questions)`, faq && faq.mainEntity.length === visibleFaq && faq.mainEntity.every((q) => html.includes(q.name.replace(/&/g, '&amp;').replace(/"/g, '&quot;')) || html.includes(q.name)));
+    assert(`${file}: hreflang en + bn, Open Graph + Twitter image`, html.includes(`hreflang="en" href="${SITE}/"`) && html.includes(`hreflang="bn" href="${BN}"`) && /og:image" content="https:\/\/stranger\.parafree\.app\/og-stranger\.jpg"/.test(html) && /twitter:image/.test(html));
+  }
+}
+
+console.log('\n── 2. the app home ──');
+const home = read(path.join(S, 'index.html'));
+assert('home title', tag(home, /<title>([^<]+)<\/title>/) === 'Stranger — Talk to Strangers Free | Random &amp; Anonymous Chat Rooms');
+assert('home H1', text(tag(home, /<h1[^>]*>([\s\S]*?)<\/h1>/)) === 'Talk to Strangers — Free Random Chat');
+assert('home description is about 155 characters', Math.abs(tag(home, /<meta name="description" content="([^"]+)"/).length - 155) <= 12);
+assert('no chat code on the home page until "Start chatting" (app.js only via dynamic import / modulepreload on ?start)', !/<script[^>]+src="js\/app\.js"/.test(home) && /import\('\.\/js\/app\.js'\)/.test(home));
+assert('the OG image exists (1200×630 JPEG)', fs.existsSync(path.join(S, 'og-stranger.jpg')));
+assert('"← ParaFree" in the header', /class="back-pf" href="https:\/\/parafree\.app\/"/.test(home));
+
+console.log('\n── 3. landing pages: 600–900 words, unique copy, links resolve ──');
+const bodies = {};
+for (const slug of [...LANDING, 'bn/index']) {
+  const file = slug === 'bn/index' ? 'bn/index.html' : slug + '.html', html = read(path.join(S, file)), n = mainWords(html);
+  assert(`${file}: ${n} words (600–900)`, n >= 600 && n <= 900, n);
+  assert(`${file}: CTA to the start screen`, /href="(\.\.\/)?\?start=1"/.test(html));
+  bodies[slug] = shingles(text((html.split('<main')[1] || '').split('</main>')[0]));
+  for (const [, href] of html.matchAll(/<a [^>]*href="([^"#?:]+)"/g)) {
+    if (/^https?:|^mailto:/.test(href)) continue;
+    const target = path.normalize(path.join(path.dirname(path.join(S, file)), decodeURIComponent(href)));
+    const exists = fs.existsSync(target) || fs.existsSync(target + '.html') || fs.existsSync(path.join(target, 'index.html')) || (/bn[\\/]/.test(target) && fs.existsSync(path.join(S, 'bn', 'index.html')));
+    if (!exists) assert(`${file}: link ${href} resolves`, false, target);
+  }
+}
+let maxSim = 0, pair = '';
+const keys = Object.keys(bodies);
+for (let i = 0; i < keys.length; i++) for (let j = i + 1; j < keys.length; j++) { const v = jaccard(bodies[keys[i]], bodies[keys[j]]); if (v > maxSim) { maxSim = v; pair = keys[i] + ' / ' + keys[j]; } }
+assert(`landing pages are unique (highest 5-word-shingle overlap ${maxSim.toFixed(2)} < 0.25: ${pair})`, maxSim < 0.25);
+
+console.log('\n── 4. sitemap, robots, llms, IndexNow, routing ──');
+const sm = read(path.join(S, 'sitemap.xml')), locs = [...sm.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
+assert('subdomain sitemap lists the home, 12 landing pages, the Bangla page and safety/terms/privacy', locs.length === 17 && locs.includes(SITE + '/') && locs.includes(BN) && LANDING.every((s) => locs.includes(`${SITE}/${s}`)));
+assert('robots.txt points to the sitemap', read(path.join(S, 'robots.txt')).includes(`Sitemap: ${SITE}/sitemap.xml`));
+assert('stranger/llms.txt and an entry in parafree.app/llms.txt', fs.existsSync(path.join(S, 'llms.txt')) && read(path.join(ROOT, 'llms.txt')).includes('https://stranger.parafree.app/'));
+const key = fs.readdirSync(ROOT).find((n) => /^[0-9a-f]{32}\.txt$/.test(n));
+assert('IndexNow key file also served on the subdomain', fs.existsSync(path.join(S, key)));
+assert('IndexNow workflow pings the subdomain too', read(path.join(ROOT, '.github', 'workflows', 'indexnow.yml')).includes('indexnow.js --stranger'));
+const routes = JSON.parse(read(path.join(ROOT, 'vercel.json'))).routes;
+const hostIdx = routes.findIndex((r) => r.has && r.has[0].value === 'stranger.parafree.app');
+const cleanIdx = routes.findIndex((r) => r.src === '/([a-z0-9][a-z0-9-]*)$');
+assert('vercel.json: stranger.parafree.app rewrites to /stranger/* before the clean-URL redirect', hostIdx === 0 && cleanIdx > hostIdx && routes.some((r) => r.dest === '/stranger/$1.html'));
+assert('…and /api/* is not rewritten on the subdomain', !routes.filter((r) => r.has).some((r) => new RegExp('^' + r.src + '$').test('/api/stranger-config')));
+
+console.log('\n── 5. honest claims; banned names nowhere ──');
+const allPages = pages.map(([f]) => read(path.join(S, f)));
+const CLAIM = /\b(best|#1|number one|safest|100% anonymous|unlimited|guaranteed)\b/i;
+const claimHits = allPages.flatMap((h, i) => (text(h).match(new RegExp(CLAIM.source, 'gi')) || []).map((m) => pages[i][0] + ': ' + m));
+assert('no "best / #1 / safest / 100% anonymous / unlimited / guaranteed" in Stranger pages', claimHits.length === 0, claimHits.join('; '));
+const BANNED = new RegExp(['two[ _-]?strangers?', 'twostranger', '2[ _-]?strangers?'].join('|'), 'i');
+const scan = [];
+const walk = (dir) => { for (const f of fs.readdirSync(dir)) { const p = path.join(dir, f); if (/node_modules|\.git$|results|screenshots/.test(p)) continue; if (fs.statSync(p).isDirectory()) walk(p); else if (/\.(html|js|ts|md|json|txt|css|svg|webmanifest|xml)$/.test(f) && !p.endsWith('stranger-seo.test.js')) scan.push(p); } };
+['stranger', 'stranger-core', 'stranger-worker', 'stranger-server'].forEach((d) => walk(path.join(ROOT, d)));
+['index.html', 'llms.txt', 'admin.html', 'api/stranger-config.js'].concat(fs.readdirSync(path.join(ROOT, 'scripts')).filter((f) => /stranger/.test(f)).map((f) => 'scripts/' + f), fs.readdirSync(path.join(ROOT, 'tests')).filter((f) => /stranger|home-switch/.test(f) && f !== 'stranger-seo.test.js').map((f) => 'tests/' + f)).forEach((f) => scan.push(path.join(ROOT, f)));
+const bannedHits = scan.filter((f) => BANNED.test(read(f))).map((f) => path.relative(ROOT, f));
+assert(`no banned brand name or near variant in ${scan.length} Stranger files (code, copy, meta, schema)`, bannedHits.length === 0, bannedHits.join(', '));
+
+console.log(`\n${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);

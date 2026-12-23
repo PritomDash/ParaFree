@@ -6,6 +6,8 @@
 //   node scripts/indexnow.js                      # every URL in sitemap.xml
 //   node scripts/indexnow.js /compress-pdf.html https://parafree.app/pdf-to-word.html
 //   node scripts/indexnow.js --dry-run [urls…]    # print the request, send nothing
+//   node scripts/indexnow.js --stranger [--changed <base> <head>]   # stranger.parafree.app (stranger/sitemap.xml;
+//                                                 # the same key file is copied to stranger/<key>.txt)
 //
 // Run it AFTER the pages are live on production (IndexNow fetches the key file to verify).
 // Tests only ever use --dry-run.
@@ -15,7 +17,9 @@ const path = require('path');
 const https = require('https');
 
 const ROOT = path.join(__dirname, '..');
-const HOST = 'parafree.app';
+const STRANGER = process.argv.includes('--stranger');
+const HOST = STRANGER ? 'stranger.parafree.app' : 'parafree.app';
+const SITEMAP = path.join(ROOT, STRANGER ? 'stranger' : '', 'sitemap.xml');
 const ENDPOINT = 'https://api.indexnow.org/indexnow';
 
 function keyFile() {
@@ -27,7 +31,7 @@ function keyFile() {
 }
 
 function sitemapUrls() {
-  const xml = fs.readFileSync(path.join(ROOT, 'sitemap.xml'), 'utf8');
+  const xml = fs.readFileSync(SITEMAP, 'utf8');
   return [...xml.matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/g)].map((m) => m[1]);
 }
 
@@ -61,6 +65,12 @@ function changedUrls(base, head) {
   const { execFileSync } = require('child_process');
   const out = execFileSync('git', ['diff', '--name-only', '--diff-filter=ACMR', base, head], { cwd: ROOT, encoding: 'utf8' });
   const inSitemap = new Set(sitemapUrls());
+  if (STRANGER) {   // stranger/<slug>.html → https://stranger.parafree.app/<slug>; index → /; bn/index.html → the Bangla URL
+    const bn = sitemapUrls().find((u) => u.includes('/bn/'));
+    return [...new Set(out.split('\n').map((f) => f.trim()).filter((f) => /^stranger\/.+\.html$/.test(f))
+      .map((f) => f === 'stranger/index.html' ? `https://${HOST}/` : f === 'stranger/bn/index.html' ? bn : `https://${HOST}/${f.slice(9, -5)}`))]
+      .filter((u) => u && inSitemap.has(u));
+  }
   return out.split('\n').map((f) => f.trim()).filter(Boolean)
     .filter((f) => /^[^/]+\.html$/.test(f) || f === 'llms.txt' || f === 'llms-full.txt')
     .map((f) => (f === 'index.html' ? `https://${HOST}/` : `https://${HOST}/${f}`))
@@ -69,7 +79,7 @@ function changedUrls(base, head) {
 
 async function main(argv) {
   const dry = argv.includes('--dry-run');
-  let args = argv.filter((a) => a !== '--dry-run');
+  let args = argv.filter((a) => a !== '--dry-run' && a !== '--stranger');
   if (args[0] === '--changed') {
     args = changedUrls(args[1], args[2] || 'HEAD');
     if (!args.length) { console.log('IndexNow: no changed pages in this deploy — nothing sent'); return 0; }

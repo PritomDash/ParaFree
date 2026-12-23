@@ -1,0 +1,121 @@
+#!/usr/bin/env node
+// Builds Stranger's SEO pages on stranger.parafree.app (served from /stranger via the host rewrite in vercel.json):
+//   stranger/<slug>.html            13 keyword landing pages (12 English + the Bangla page at bn/index.html)
+//   stranger/sitemap.xml            the subdomain sitemap        stranger/robots.txt   its robots file
+//   stranger/llms.txt               a short summary for AI assistants
+// Every page: unique title / meta / H1 / copy / FAQ, canonical, hreflang (en + bn), Open Graph + Twitter image,
+// FAQPage + BreadcrumbList + WebApplication (free offer) + Organization schema, internal links, a CTA that opens the
+// chat start screen. Static HTML only (no chat code until "Start chatting").
+// Usage: node scripts/build-stranger-pages.js
+'use strict';
+const fs = require('fs'), path = require('path');
+const ROOT = path.join(__dirname, '..'), OUT = path.join(ROOT, 'stranger');
+const SITE = 'https://stranger.parafree.app';
+const pages = [...require('./stranger-pages-content.js'), ...require('./stranger-pages-content-2.js')];
+const bangla = require('./stranger-pages-content-2.js').bangla;
+// extra sections + FAQ per page (scripts/stranger-pages-extra.js)
+const EXTRA = require('./stranger-pages-extra.js');
+for (const p of [...pages, bangla]) { const x = EXTRA[p.slug]; if (x) { p.sections = [...p.sections, ...(x.sections || [])]; p.faq = [...p.faq, ...(x.faq || [])]; } }
+const BN_URL = SITE + '/' + encodeURI(bangla.slug);
+const LASTMOD = '2026-12-24';
+
+const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const strip = (h) => h.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+const urlOf = (slug) => slug === bangla.slug ? BN_URL : `${SITE}/${slug}`;
+const titleOf = Object.fromEntries([...pages, bangla].map((p) => [p.slug, p.h1]));
+
+function page(p) {
+  const bn = p.lang === 'bn', up = bn ? '../' : '';
+  const L = bn
+    ? { start: 'চ্যাট শুরু করুন', rooms: 'গ্রুপ চ্যাটে যোগ দিন', ticks: 'অ্যাকাউন্ট লাগবে না · শুধু টেক্সট · ১৮+', faq: 'সাধারণ প্রশ্ন', more: 'আরও পড়ুন', safety: 'নিরাপত্তা', terms: 'শর্তাবলি', privacy: 'গোপনীয়তা', home: 'Stranger' }
+    : { start: 'Start chatting', rooms: 'Join a group chat', ticks: 'No account needed · Text only · 18+', faq: 'Questions', more: 'Related', safety: 'Safety', terms: 'Terms', privacy: 'Privacy', home: 'Stranger' };
+  const url = urlOf(p.slug);
+  const schema = { '@context': 'https://schema.org', '@graph': [
+    { '@type': 'WebPage', '@id': url, url, name: p.title, description: p.description, inLanguage: bn ? 'bn' : 'en', isPartOf: { '@id': SITE + '/#app' } },
+    { '@type': 'WebApplication', '@id': SITE + '/#app', name: 'Stranger', url: SITE + '/', applicationCategory: 'CommunicationApplication', operatingSystem: 'Any (web browser)',
+      isAccessibleForFree: true, offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' }, publisher: { '@id': 'https://parafree.app/#org' } },
+    { '@type': 'Organization', '@id': 'https://parafree.app/#org', name: 'ParaFree', url: 'https://parafree.app/', logo: 'https://parafree.app/logo.svg' },
+    { '@type': 'BreadcrumbList', itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Stranger', item: SITE + '/' },
+      { '@type': 'ListItem', position: 2, name: p.h1, item: url }] },
+    { '@type': 'FAQPage', mainEntity: p.faq.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })) },
+  ] };
+  const related = p.related.map((s) => `<a href="${up}${s}">${esc(titleOf[s])}</a>`).join(' · ');
+  return `<!doctype html>
+<html lang="${bn ? 'bn' : 'en'}">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(p.title)}</title>
+<meta name="description" content="${esc(p.description)}">
+<link rel="canonical" href="${url}">
+<link rel="alternate" hreflang="en" href="${SITE}/"><link rel="alternate" hreflang="bn" href="${BN_URL}"><link rel="alternate" hreflang="x-default" href="${SITE}/">
+<meta name="theme-color" content="#2d6a4f"><link rel="icon" href="${up}icons/icon.svg" type="image/svg+xml"><link rel="manifest" href="${up}manifest.webmanifest">
+<meta property="og:type" content="article"><meta property="og:site_name" content="Stranger by ParaFree">
+<meta property="og:title" content="${esc(p.h1)}"><meta property="og:description" content="${esc(p.description)}"><meta property="og:url" content="${url}">
+<meta property="og:image" content="${SITE}/og-stranger.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${esc(p.h1)}"><meta name="twitter:description" content="${esc(p.description)}"><meta name="twitter:image" content="${SITE}/og-stranger.jpg">
+<link rel="stylesheet" href="${up}assets/stranger.css">
+<style>.back-pf{color:var(--text2);text-decoration:none;font-size:14px;font-weight:650;margin-right:4px;white-space:nowrap}.cta-box{margin:22px 0;display:flex;flex-wrap:wrap;gap:10px;align-items:center}</style>
+<script type="application/ld+json">${JSON.stringify(schema)}</script>
+</head>
+<body>
+<header class="top"><div class="wrap"><a class="back-pf" href="https://parafree.app/" aria-label="Back to ParaFree">← ParaFree</a><a class="brand" href="${up}./">Stranger <small>by ParaFree</small></a>
+<nav><a href="${up}safety" class="hide-sm">${L.safety}</a><a href="${up}?start=1" class="btn btn-primary btn-sm" style="color:#fff">${L.start}</a></nav></div></header>
+<main class="wrap prose">
+<p class="crumbs"><a href="${up}./">Stranger</a> › ${esc(p.h1)}</p>
+<h1>${esc(p.h1)}</h1>
+${p.intro}
+<div class="cta-box"><a class="btn btn-primary btn-big" href="${up}?start=1">${L.start}</a><a class="btn btn-ghost" href="${up}?start=rooms">${L.rooms}</a></div>
+<p class="small muted">${L.ticks}</p>
+${p.sections.map(([h, body]) => `<h2>${esc(h)}</h2>\n${body}`).join('\n')}
+<section class="faq"><h2>${L.faq}</h2>
+${p.faq.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('\n')}
+</section>
+<div class="cta-box"><a class="btn btn-primary btn-big" href="${up}?start=1">${L.start}</a></div>
+<p class="small"><strong>${L.more}:</strong> ${related} · <a href="${up}safety">${L.safety}</a></p>
+</main>
+<footer class="foot"><div class="wrap"><div class="links"><a href="${up}./">Stranger</a><a href="${up}safety">${L.safety}</a><a href="${up}terms">${L.terms}</a><a href="${up}privacy">${L.privacy}</a><a href="https://parafree.app/">ParaFree</a>${bn ? `<a href="${up}talk-to-strangers" lang="en">English</a>` : `<a href="${up}bn/অচেনা-মানুষের-সাথে-চ্যাট" lang="bn">বাংলা</a>`}</div><p>© 2026 ParaFree · Stranger is free, text only and for adults (18+).</p></div></footer>
+</body>
+</html>
+`;
+}
+
+const words = {};
+for (const p of [...pages, bangla]) {
+  const html = page(p);
+  const file = path.join(OUT, p.file || p.slug + '.html');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, html);
+  words[p.slug] = strip(html.split('<main')[1].split('</main>')[0]).split(' ').length;
+}
+
+// sitemap (the app home, the legal/safety pages and every landing page)
+const urls = [SITE + '/', ...pages.map((p) => urlOf(p.slug)), BN_URL, SITE + '/safety', SITE + '/terms', SITE + '/privacy'];
+fs.writeFileSync(path.join(OUT, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+${urls.map((u) => `  <url><loc>${u}</loc><lastmod>${LASTMOD}</lastmod>${u === SITE + '/' || u === BN_URL ? `<xhtml:link rel="alternate" hreflang="en" href="${SITE}/"/><xhtml:link rel="alternate" hreflang="bn" href="${BN_URL}"/>` : ''}</url>`).join('\n')}
+</urlset>
+`);
+fs.writeFileSync(path.join(OUT, 'robots.txt'), `User-agent: *\nAllow: /\nDisallow: /api/\n\nSitemap: ${SITE}/sitemap.xml\n`);
+fs.writeFileSync(path.join(OUT, 'llms.txt'), `# Stranger (by ParaFree)
+
+> Stranger is a free, text-only chat for adults (18+): random 1-to-1 chat with a stranger, topic chat rooms, private
+> groups by invite link and anonymous friends. No account, no sign-up. English and Bangla.
+
+- Home: ${SITE}/
+- Safety (rules, what is blocked, how reports are handled): ${SITE}/safety
+- Privacy (what is and isn't stored): ${SITE}/privacy
+- Terms: ${SITE}/terms
+
+## Facts
+- Free; runs on free hosting plans, so it can be full on a very busy day ("Stranger is full right now — try again in a few minutes.").
+- Text only: no photos, voice, video or files. Our own stickers and emoji reactions.
+- Links, phone numbers, emails and social-media handles are blocked in messages; abuse is filtered in English, Bangla and Banglish.
+- Random chats and room messages are not stored on the server. Friend chats are stored only on the user's device.
+- A report keeps only that chat's messages, for 30 days. Three reports from different people within 24 hours pause an account for 24 hours.
+
+## Pages
+${[...pages, bangla].map((p) => `- [${p.h1}](${urlOf(p.slug)}): ${p.description}`).join('\n')}
+`);
+console.log(Object.entries(words).map(([s, n]) => `${String(n).padStart(4)} words  ${s}`).join('\n'));
+console.log(`wrote ${pages.length + 1} pages, sitemap.xml (${urls.length} URLs), robots.txt, llms.txt`);

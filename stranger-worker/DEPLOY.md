@@ -66,5 +66,5 @@ through Vercel.
 
 Workers → stranger-worker → Settings → Domains & Routes → *Add custom domain* → `rt.stranger.parafree.app`. That needs
 the `parafree.app` DNS zone on Cloudflare. The app itself stays on Vercel (`stranger.parafree.app`, see
-`stranger/DOMAIN.md`). Then set `STRANGER_CF_URL` to `https://rt.stranger.parafree.app` and add that origin to nothing
+`stranger-worker/DOMAIN.md`). Then set `STRANGER_CF_URL` to `https://rt.stranger.parafree.app` and add that origin to nothing
 else: CORS is already handled by `ALLOWED_ORIGINS`.
