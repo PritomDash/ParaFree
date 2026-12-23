@@ -1,0 +1,31 @@
+# Stranger (by ParaFree)
+
+> Stranger is a free, text-only chat for adults (18+): random 1-to-1 chat with a stranger, topic chat rooms, private
+> groups by invite link and anonymous friends. No account, no sign-up. English and Bangla.
+
+- Home: https://stranger.parafree.app/
+- Safety (rules, what is blocked, how reports are handled): https://stranger.parafree.app/safety
+- Privacy (what is and isn't stored): https://stranger.parafree.app/privacy
+- Terms: https://stranger.parafree.app/terms
+
+## Facts
+- Free; runs on free hosting plans, so it can be full on a very busy day ("Stranger is full right now — try again in a few minutes.").
+- Text only: no photos, voice, video or files. Our own stickers and emoji reactions.
+- Links, phone numbers, emails and social-media handles are blocked in messages; abuse is filtered in English, Bangla and Banglish.
+- Random chats and room messages are not stored on the server. Friend chats are stored only on the user's device.
+- A report keeps only that chat's messages, for 30 days. Three reports from different people within 24 hours pause an account for 24 hours.
+
+## Pages
+- [Talk to Strangers Online, Free](https://stranger.parafree.app/talk-to-strangers): Talk to strangers online in a free text chat. Random 1-to-1 chats, group rooms and anonymous friends — no account, 18+, and chats disappear when you leave.
+- [Chat With Strangers — Random Text Chat](https://stranger.parafree.app/chat-with-strangers): Chat with strangers in a free random text chat: interest matching, typing indicator, stickers and reactions. No account needed, 18+, text only.
+- [Stranger Chat in Your Browser](https://stranger.parafree.app/stranger-chat): A stranger chat that opens in your browser: random stranger chat 1-to-1, group rooms and anonymous friends. Free, no sign-up, text only, 18+.
+- [Random Chat, One Tap Away](https://stranger.parafree.app/random-chat): Free random chat online: get matched 1-to-1 with a random stranger in seconds, or drop into a random chat room. Text only, no sign-up, 18+.
+- [Anonymous Chat Without an Account](https://stranger.parafree.app/anonymous-chat): An anonymous chat with no account, no phone number and no email. A random nickname and avatar, contact details blocked, chats not stored. Free, 18+.
+- [Random Chat in Bangladesh](https://stranger.parafree.app/random-chat-bangladesh): Random chat in Bangladesh: pick "Only Bangladesh" to chat with Bangladeshi strangers in Bangla, English or Banglish. Free, text only, no sign-up, 18+.
+- [Bangla Chat Room, Free and Open](https://stranger.parafree.app/bangla-chat-room): A free Bangla chat room: join the Bangladesh room, make a private Bangla group with an invite link, or chat 1-to-1 in Bangla. No sign-up, text only, 18+.
+- [Free Chat Rooms, No Sign-Up](https://stranger.parafree.app/free-chat-rooms): Free online chat rooms with no sign-up: Everyone, Study, Bangladesh, Tech, Music, Movies, Gaming and Random — plus private groups by invite link. 18+, text only.
+- [Group Chat With Strangers](https://stranger.parafree.app/group-chat-with-strangers): Group chat with strangers in topic rooms, or create an anonymous group chat with an invite link (up to 20 people, owner controls, slow mode). Free, 18+.
+- [Make Friends Online, Safely](https://stranger.parafree.app/make-friends-online): Make friends online without giving out your number: meet new people in random chats, add each other only if both agree, and keep chatting anonymously. Free, 18+.
+- [Chat Without Registration](https://stranger.parafree.app/chat-without-registration): Chat without registration: no email, no phone number, no password. Random text chat, online chat rooms with no sign-up and anonymous friends. Free, 18+.
+- [A Text-Only Omegle Alternative](https://stranger.parafree.app/omegle-alternative): Looking for an Omegle alternative? Stranger is a free text-only chat with strangers: random 1-to-1, group rooms and anonymous friends, with an 18+ gate.
+- [অচেনা মানুষের সাথে চ্যাট](https://stranger.parafree.app/bn/%E0%A6%85%E0%A6%9A%E0%A7%87%E0%A6%A8%E0%A6%BE-%E0%A6%AE%E0%A6%BE%E0%A6%A8%E0%A7%81%E0%A6%B7%E0%A7%87%E0%A6%B0-%E0%A6%B8%E0%A6%BE%E0%A6%A5%E0%A7%87-%E0%A6%9A%E0%A7%8D%E0%A6%AF%E0%A6%BE%E0%A6%9F): অচেনা মানুষের সাথে ফ্রি টেক্সট চ্যাট: র‍্যান্ডম ১-টু-১ চ্যাট, বাংলা চ্যাট রুম আর বেনামি বন্ধু। সাইন-আপ লাগবে না, শুধু টেক্সট, ১৮+।

@@ -1,0 +1,100 @@
+// ModerationDO (one instance, "global"): reports (with only that chat's transcript, kept 30 days), bans (device id +
+// hashed IP, 7 days or permanent), automatic 24 h suspensions (3 reports from different people within 24 h) and the
+// first time each device was seen (new-device limits). Admin reads it through /admin/* (admin.html "Stranger" tab).
+import { DurableObject } from 'cloudflare:workers';
+import { shouldSuspend, banActive, REPORT_KEEP_MS, AUTO_SUSPEND_MS, AUTO_SUSPEND_WINDOW_MS, BAN_DURATIONS } from '../../stranger-core/moderation.js';
+import type { Env } from './env';
+
+export interface ReportIn {
+  reporter: string; reporterIph: string; target: string; targetPub: string; targetIph: string;
+  context: string; reason: string; transcript: { from: string; text: string; at: number }[];
+}
+
+export class ModerationDO extends DurableObject<Env> {
+  sql: SqlStorage;
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    this.sql = ctx.storage.sql;
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS reports (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, reporter TEXT NOT NULL,
+        target TEXT NOT NULL, target_pub TEXT, target_iph TEXT, context TEXT, reason TEXT, transcript TEXT, status TEXT NOT NULL DEFAULT 'open');
+      CREATE INDEX IF NOT EXISTS reports_target ON reports (target, at);
+      CREATE TABLE IF NOT EXISTS bans (id INTEGER PRIMARY KEY AUTOINCREMENT, device TEXT, iph TEXT, until INTEGER, reason TEXT, at INTEGER NOT NULL, kind TEXT NOT NULL);
+      CREATE INDEX IF NOT EXISTS bans_device ON bans (device);
+      CREATE INDEX IF NOT EXISTS bans_iph ON bans (iph);
+      CREATE TABLE IF NOT EXISTS devices (device TEXT PRIMARY KEY, first_seen INTEGER NOT NULL);`);
+  }
+
+  /** Called on every new socket: ban state + first-seen (recorded now if new). */
+  check(device: string, iph: string) {
+    const now = Date.now();
+    const bans = this.sql.exec('SELECT until, reason, kind FROM bans WHERE device = ? OR (iph = ? AND iph != \'\') ORDER BY at DESC', device, iph).toArray() as any[];
+    const active = bans.find((b) => banActive({ until: b.until }, now));
+    let first = this.sql.exec('SELECT first_seen FROM devices WHERE device = ?', device).toArray()[0]?.first_seen as number | undefined;
+    if (!first) { first = now; this.sql.exec('INSERT OR IGNORE INTO devices (device, first_seen) VALUES (?, ?)', device, now); }
+    this.ensureAlarm();
+    return { banned: !!active, until: active ? active.until : null, kind: active ? active.kind : null, firstSeen: first };
+  }
+
+  /** A report → saved with its transcript; suspends the target when 3 different people reported it within 24 h. */
+  report(r: ReportIn) {
+    const now = Date.now();
+    if (r.reporter === r.target) return { saved: false, suspended: false };
+    // one report per reporter per target per 10 minutes (no flooding the queue)
+    const dup = this.sql.exec('SELECT 1 FROM reports WHERE reporter = ? AND target = ? AND at > ?', r.reporter, r.target, now - 600000).toArray().length;
+    if (!dup) {
+      this.sql.exec('INSERT INTO reports (at, reporter, target, target_pub, target_iph, context, reason, transcript) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        now, r.reporter, r.target, r.targetPub, r.targetIph, r.context, r.reason, JSON.stringify(r.transcript.slice(-60)));
+    }
+    const recent = this.sql.exec('SELECT reporter, at FROM reports WHERE target = ? AND at > ?', r.target, now - AUTO_SUSPEND_WINDOW_MS).toArray() as any[];
+    let suspended = false;
+    if (shouldSuspend(recent, now)) {
+      const already = this.sql.exec("SELECT 1 FROM bans WHERE device = ? AND (until IS NULL OR until > ?)", r.target, now).toArray().length;
+      if (!already) this.sql.exec('INSERT INTO bans (device, iph, until, reason, at, kind) VALUES (?, ?, ?, ?, ?, ?)', r.target, r.targetIph, now + AUTO_SUSPEND_MS, 'auto: 3 reports in 24h', now, 'auto');
+      suspended = true;
+    }
+    this.ensureAlarm();
+    return { saved: !dup, suspended };
+  }
+
+  // ── admin ──
+  listReports(status = 'open', limit = 100) {
+    const rows = this.sql.exec('SELECT id, at, target, target_pub, context, reason, transcript, status, (SELECT COUNT(DISTINCT reporter) FROM reports r2 WHERE r2.target = reports.target AND r2.at > ?) AS reporters FROM reports WHERE status = ? ORDER BY at DESC LIMIT ?',
+      Date.now() - AUTO_SUSPEND_WINDOW_MS, status, Math.min(500, limit)).toArray() as any[];
+    // the admin sees the reported person's public key, never the raw device id
+    return rows.map((r) => ({ ...r, target: undefined, target_pub: r.target_pub, transcript: JSON.parse(r.transcript || '[]') }));
+  }
+  listBans() {
+    const now = Date.now();
+    return (this.sql.exec('SELECT b.id, b.until, b.reason, b.at, b.kind, (SELECT target_pub FROM reports WHERE target = b.device ORDER BY at DESC LIMIT 1) AS pub FROM bans b WHERE b.until IS NULL OR b.until > ? ORDER BY b.at DESC LIMIT 200', now).toArray() as any[]);
+  }
+  /** Ban the person behind a report (device + hashed IP) for 7 days or permanently. */
+  banFromReport(reportId: number, duration: '7d' | 'permanent', reason = 'admin') {
+    const r = this.sql.exec('SELECT target, target_iph FROM reports WHERE id = ?', reportId).toArray()[0] as any;
+    if (!r) return { ok: false, error: 'no such report' };
+    const ms = BAN_DURATIONS[duration];
+    const until = ms === null || ms === undefined ? null : Date.now() + ms;
+    this.sql.exec('INSERT INTO bans (device, iph, until, reason, at, kind) VALUES (?, ?, ?, ?, ?, ?)', r.target, r.target_iph || '', until, reason, Date.now(), duration);
+    this.sql.exec("UPDATE reports SET status = 'actioned' WHERE target = ? AND status = 'open'", r.target);
+    return { ok: true, until };
+  }
+  unban(banId: number) { this.sql.exec('DELETE FROM bans WHERE id = ?', banId); return { ok: true }; }
+  dismiss(reportId: number) { this.sql.exec("UPDATE reports SET status = 'dismissed' WHERE id = ?", reportId); return { ok: true }; }
+  counts() {
+    const now = Date.now();
+    const one = (q: string, ...a: any[]) => (this.sql.exec(q, ...a).toArray()[0] as any)?.n || 0;
+    return { openReports: one("SELECT COUNT(*) AS n FROM reports WHERE status = 'open'"), activeBans: one('SELECT COUNT(*) AS n FROM bans WHERE until IS NULL OR until > ?', now),
+      reports24h: one('SELECT COUNT(*) AS n FROM reports WHERE at > ?', now - 86400000) };
+  }
+
+  // ── housekeeping: reports older than 30 days, expired bans, devices not seen for 60 days ──
+  ensureAlarm() {
+    this.ctx.storage.getAlarm().then((a) => { if (!a) this.ctx.storage.setAlarm(Date.now() + 6 * 3600 * 1000); });
+  }
+  async alarm() {
+    const now = Date.now();
+    this.sql.exec('DELETE FROM reports WHERE at < ?', now - REPORT_KEEP_MS);
+    this.sql.exec('DELETE FROM bans WHERE until IS NOT NULL AND until < ?', now);
+    this.sql.exec('DELETE FROM devices WHERE first_seen < ?', now - 60 * 86400000);
+    await this.ctx.storage.setAlarm(now + 6 * 3600 * 1000);
+  }
+}

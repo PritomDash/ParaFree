@@ -1,0 +1,111 @@
+// MatchmakerDO — one per region + interest bucket ("m:world:0", "m:bd:0"). Each waiting person is one hibernating
+// WebSocket. The first frame is { t: "find", blocked: [...] }; then: shared interests first, anyone after 8 s
+// (LIMITS.randomAfterMs, via an alarm). A pair gets a fresh private ChatRoomDO and a signed token each, then this
+// socket closes — the 1-to-1 chat runs on its own socket (/ws/chat/<id>).
+import { DurableObject } from 'cloudflare:workers';
+import { frame, LIMITS, PING, PONG, parseClient } from '../../stranger-core/protocol.js';
+import { pickPartner, sweep } from '../../stranger-core/matching.js';
+import { chatToken, randomId } from '../../stranger-core/identity.js';
+import { whoFrom, type Env, type Who } from './env';
+
+interface Att extends Who { interests: string[]; since: number; blocked: string[]; last?: string; ready: boolean; region: string }
+
+export class MatchmakerDO extends DurableObject<Env> {
+  shard = '';
+  lastReport = 0;
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING, PONG));   // heartbeats never wake this object
+  }
+
+  async fetch(req: Request) {
+    const who = whoFrom(req);
+    if (!who || req.headers.get('upgrade') !== 'websocket') return new Response('expected websocket', { status: 426 });
+    const u = new URL(req.url);
+    this.shard = u.searchParams.get('shard') || this.shard;
+    await this.ctx.storage.put('shard', this.shard);
+    const pair = new WebSocketPair();
+    const att: Att = { ...who, interests: (u.searchParams.get('interests') || '').split(',').filter(Boolean), since: Date.now(), blocked: [],
+      last: u.searchParams.get('last') || undefined, ready: false, region: u.searchParams.get('region') || 'world' };
+    this.ctx.acceptWebSocket(pair[1]);
+    pair[1].serializeAttachment(att);
+    pair[1].send(frame('queued', { interests: att.interests, region: att.region }));
+    this.reportCount();
+    return new Response(null, { status: 101, webSocket: pair[0] });
+  }
+
+  waiting(except?: WebSocket) {
+    return this.ctx.getWebSockets().filter((w) => w !== except && w.readyState === WebSocket.OPEN).map((w) => ({ ws: w, a: w.deserializeAttachment() as Att })).filter((x) => x.a && x.a.ready);
+  }
+  toW(x: { ws: WebSocket; a: Att }) { return { id: x.a.device, key: x.a.pub, interests: x.a.interests, since: x.a.since, blocked: x.a.blocked, last: x.a.last, ws: x.ws, a: x.a }; }
+
+  async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer) {
+    const p = parseClient(raw);
+    if (!p.ok) return ws.send(frame('error', { code: p.code }));
+    const m = p.msg;
+    if (m.t === 'find') {
+      const a = ws.deserializeAttachment() as Att;
+      a.blocked = m.blocked; a.ready = true;
+      ws.serializeAttachment(a);
+      await this.tryMatch(ws);
+    } else if (m.t === 'leave' || m.t === 'skip') {
+      ws.close(1000, 'left');
+      this.reportCount();
+    }
+  }
+
+  async tryMatch(ws: WebSocket) {
+    const meA = ws.deserializeAttachment() as Att;
+    const me = this.toW({ ws, a: meA });
+    const pool = this.waiting(ws).map((x) => this.toW(x));
+    const hit = pickPartner(me, pool, Date.now());
+    if (hit) return this.pair(me, hit.partner as any, hit.common);
+    // nobody yet: check again when the interest-only window ends
+    if (meA.interests.length) await this.scheduleSweep(meA.since + LIMITS.randomAfterMs);
+  }
+
+  async scheduleSweep(at: number) {
+    const cur = await this.ctx.storage.getAlarm();
+    if (!cur || cur > at) await this.ctx.storage.setAlarm(Math.max(Date.now() + 50, at));
+  }
+
+  async alarm() {
+    const now = Date.now();
+    const pool = this.waiting().map((x) => this.toW(x));
+    for (const [a, b, common] of sweep(pool, now)) await this.pair(a as any, b as any, common);
+    const left = this.waiting().map((x) => x.a).filter((a) => a.interests.length && now - a.since < LIMITS.randomAfterMs);
+    if (left.length) await this.scheduleSweep(Math.min(...left.map((a) => a.since + LIMITS.randomAfterMs)));
+  }
+
+  async pair(x: { ws: WebSocket; a: Att }, y: { ws: WebSocket; a: Att }, common: string[]) {
+    const chat = randomId(12);
+    const room = this.env.CHATROOM.get(this.env.CHATROOM.idFromName('p:' + chat));
+    await room.initPrivate(chat, [x.a, y.a], common);
+    const peer = (a: Att) => ({ nick: a.nick, emoji: a.emoji, hue: a.hue, pub: a.pub, friend: a.friend });
+    for (const [me, other] of [[x, y], [y, x]] as const) {
+      const token = await chatToken(this.env.HMAC_SECRET, chat, me.a.device);
+      try {
+        me.ws.send(frame('matched', { chat, token, peer: peer(other.a), common }));
+        me.ws.close(1000, 'matched');
+      } catch (_) {}
+    }
+    const guard = this.env.GUARD.get(this.env.GUARD.idFromName('global'));
+    this.ctx.waitUntil(guard.count('match'));
+    this.reportCount(true);
+  }
+
+  async webSocketClose(ws: WebSocket) { this.reportCount(); }
+  async webSocketError(ws: WebSocket) { this.reportCount(); }
+
+  /** Tell GuardDO how many are waiting here (throttled to once per 10 s, except when it reaches 0). */
+  reportCount(force = false) {
+    const n = this.ctx.getWebSockets().filter((w) => w.readyState === WebSocket.OPEN).length;
+    const now = Date.now();
+    if (!force && n > 0 && now - this.lastReport < 10000) return;
+    this.lastReport = now;
+    this.ctx.waitUntil((async () => {
+      if (!this.shard) this.shard = (await this.ctx.storage.get('shard')) || 'unknown';
+      await this.env.GUARD.get(this.env.GUARD.idFromName('global')).report('m:' + this.shard, n);
+    })().catch(() => {}));
+  }
+}

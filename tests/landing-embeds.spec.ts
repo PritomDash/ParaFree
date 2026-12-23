@@ -267,6 +267,8 @@ test.describe('without ?embed nothing changed', () => {
   test('homepage without ?embed: same layout, GA calls and requests as before', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     const net = await setup(page);
+    // the dancing cats load on the home path only (lib/cats/loader.js), never on /__base/… — they have their own spec
+    await page.addInitScript(() => { (window as any).PF_NO_CATS = true; });
     const snapshot = async (url: string) => {
       const from = net.requests.length;
       await page.goto(url);

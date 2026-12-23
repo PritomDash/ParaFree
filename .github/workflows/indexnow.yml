@@ -24,3 +24,5 @@ jobs:
           node-version: '22'
       - name: Ping IndexNow with the pages this deploy changed
         run: node scripts/indexnow.js --changed "${{ github.event.deployment.sha }}~1" "${{ github.event.deployment.sha }}"
+      - name: Ping IndexNow for stranger.parafree.app pages this deploy changed
+        run: node scripts/indexnow.js --stranger --changed "${{ github.event.deployment.sha }}~1" "${{ github.event.deployment.sha }}"

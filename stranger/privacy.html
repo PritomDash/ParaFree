@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy — Stranger by ParaFree</title>
+<meta name="description" content="What Stranger stores and what it doesn't: no accounts, no message history on our servers, friend chats only on your device, reports kept 30 days.">
+<link rel="canonical" href="https://stranger.parafree.app/privacy">
+<meta name="theme-color" content="#2d6a4f"><link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/stranger.css">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Stranger","item":"https://stranger.parafree.app/"},{"@type":"ListItem","position":2,"name":"Privacy","item":"https://stranger.parafree.app/privacy"}]}</script>
+</head>
+<body>
+<header class="top"><div class="wrap"><a class="brand" href="./">Stranger <small>by ParaFree</small></a></div></header>
+<main class="wrap prose">
+<p class="crumbs"><a href="./">Stranger</a> › Privacy</p>
+<h1>Privacy</h1>
+<p class="muted small">Last updated: 23 December 2026</p>
+<p>Stranger is designed to keep as little as possible. Here is exactly what is stored, where, and for how long.</p>
+
+<h2>No account</h2>
+<p>We don't ask for your name, email, phone number or a password. When you first use Stranger, your browser makes a random <strong>device ID</strong> and keeps it in local storage. That's what lets limits, blocks and bans work without an account. Other people never see it: they only see a nickname, an avatar and keys our server derives from the device ID with a secret.</p>
+
+<h2>Messages</h2>
+<ul>
+  <li><strong>Random chats, rooms and groups:</strong> messages pass through our server to be delivered and filtered. They are not written to a database. A room keeps its last 50 messages in memory so newcomers can catch up, and they are gone when the room empties.</li>
+  <li><strong>Friend chats:</strong> relayed by our server and <strong>stored only on your device</strong> (IndexedDB). If your friend is offline and turned on alerts, they get a push notification that only says "New message" — the push contains no content.</li>
+  <li><strong>Saved random chats</strong> (off unless you turn it on): stored only on your device for 72 hours.</li>
+  <li>Settings → "Delete my chats on this device" removes friend chats, saved chats and "people you met today" from your device.</li>
+</ul>
+
+<h2>What our server stores</h2>
+<ul>
+  <li><strong>Reports:</strong> the reason and that one chat's messages (for a room, its last 50), kept 30 days, then deleted.</li>
+  <li><strong>Bans:</strong> the banned device ID and a one-way hash of its network address (never the address itself), for the ban's duration.</li>
+  <li><strong>When a device was first seen</strong> (for new-device limits), kept up to 60 days.</li>
+  <li><strong>Friend lists:</strong> your friends' nicknames, avatars and friend keys, pending friend requests, your online-status setting and, if you turned alerts on, your push subscription address.</li>
+  <li><strong>Counts:</strong> how many people are online and how many requests were made today — numbers only.</li>
+</ul>
+
+<h2>Analytics</h2>
+<p>Stranger pages use Google Analytics 4 to count visits and a few events (for example "chat started", "matched", "report sent"). These events never include message text, nicknames or device IDs. Google's own <a href="https://policies.google.com/privacy">privacy policy</a> applies to that data.</p>
+
+<h2>Where it runs</h2>
+<p>The website is hosted on Vercel. Chats run on Cloudflare Workers and, when that is busy, on our own server in Oracle Cloud (Singapore or Mumbai). These providers process network data such as IP addresses to deliver the service.</p>
+
+<h2>Your choices</h2>
+<p>You can clear Stranger from your browser at any time (site data / local storage); that also gives you a new device ID. To ask about data related to a report or a ban, email <a href="mailto:parafree.tool@gmail.com?subject=Stranger%20privacy">parafree.tool@gmail.com</a>.</p>
+<p class="small muted">See also: <a href="safety">Safety</a> · <a href="terms">Terms</a> · <a href="https://parafree.app/privacy.html">ParaFree privacy</a></p>
+</main>
+<footer class="foot"><div class="wrap"><div class="links"><a href="./">Stranger</a><a href="safety">Safety</a><a href="terms">Terms</a><a href="https://parafree.app/">ParaFree</a></div><p>© 2026 ParaFree</p></div></footer>
+</body>
+</html>

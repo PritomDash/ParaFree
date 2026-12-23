@@ -1,0 +1,31 @@
+# /etc/systemd/system/stranger.service — Stranger overflow server
+[Unit]
+Description=Stranger overflow WebSocket server (uWebSockets.js)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=stranger
+Group=stranger
+WorkingDirectory=/opt/stranger/ParaFree/stranger-server
+EnvironmentFile=/etc/stranger/stranger.env
+ExecStart=/usr/bin/node --disable-warning=ExperimentalWarning src/server.js
+Restart=always
+RestartSec=2
+# 50k sockets need a high file-descriptor limit
+LimitNOFILE=200000
+# binding to 443 without root
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/stranger
+ReadOnlyPaths=/etc/stranger
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

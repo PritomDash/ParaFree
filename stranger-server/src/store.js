@@ -1,0 +1,91 @@
+// Stranger overflow server — SQLite (node:sqlite, built into Node 22+; no native build step).
+// Stores: reports (with that transcript, 30 days), bans, device first-seen, friend lists / requests / invites / push
+// subscription / online setting. Never chat messages.
+import { DatabaseSync } from 'node:sqlite';
+import { shouldSuspend, banActive, REPORT_KEEP_MS, AUTO_SUSPEND_MS, AUTO_SUSPEND_WINDOW_MS, BAN_DURATIONS } from '../../stranger-core/moderation.js';
+
+export function openStore(file = ':memory:') {
+  const db = new DatabaseSync(file);
+  db.exec(`PRAGMA journal_mode = WAL;
+    CREATE TABLE IF NOT EXISTS reports (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, reporter TEXT NOT NULL, target TEXT NOT NULL,
+      target_pub TEXT, target_iph TEXT, context TEXT, reason TEXT, transcript TEXT, status TEXT NOT NULL DEFAULT 'open');
+    CREATE INDEX IF NOT EXISTS reports_target ON reports (target, at);
+    CREATE TABLE IF NOT EXISTS bans (id INTEGER PRIMARY KEY AUTOINCREMENT, device TEXT, iph TEXT, until INTEGER, reason TEXT, at INTEGER NOT NULL, kind TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS devices (device TEXT PRIMARY KEY, first_seen INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS friends (owner TEXT NOT NULL, friend TEXT NOT NULL, nick TEXT, emoji TEXT, hue INTEGER, since INTEGER NOT NULL, PRIMARY KEY (owner, friend));
+    CREATE TABLE IF NOT EXISTS requests (owner TEXT NOT NULL, sender TEXT NOT NULL, nick TEXT, emoji TEXT, hue INTEGER, at INTEGER NOT NULL, PRIMARY KEY (owner, sender));
+    CREATE TABLE IF NOT EXISTS invites (owner TEXT NOT NULL, code TEXT PRIMARY KEY, at INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS kv (owner TEXT NOT NULL, k TEXT NOT NULL, v TEXT, PRIMARY KEY (owner, k));`);
+  const q = (sql) => db.prepare(sql);
+  const S = {
+    db,
+    check(device, iph) {
+      const now = Date.now();
+      const bans = q("SELECT until, kind FROM bans WHERE device = ? OR (iph = ? AND iph != '') ORDER BY at DESC").all(device, iph);
+      const active = bans.find((b) => banActive({ until: b.until }, now));
+      let row = q('SELECT first_seen FROM devices WHERE device = ?').get(device);
+      if (!row) { q('INSERT OR IGNORE INTO devices (device, first_seen) VALUES (?, ?)').run(device, now); row = { first_seen: now }; }
+      return { banned: !!active, until: active ? active.until : null, firstSeen: row.first_seen };
+    },
+    report(r) {
+      const now = Date.now();
+      if (r.reporter === r.target) return { saved: false, suspended: false };
+      const dup = q('SELECT 1 FROM reports WHERE reporter = ? AND target = ? AND at > ?').get(r.reporter, r.target, now - 600000);
+      if (!dup) q('INSERT INTO reports (at, reporter, target, target_pub, target_iph, context, reason, transcript) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+        .run(now, r.reporter, r.target, r.targetPub, r.targetIph || '', r.context, r.reason, JSON.stringify(r.transcript.slice(-60)));
+      const recent = q('SELECT reporter, at FROM reports WHERE target = ? AND at > ?').all(r.target, now - AUTO_SUSPEND_WINDOW_MS);
+      let suspended = false;
+      if (shouldSuspend(recent, now)) {
+        if (!q('SELECT 1 FROM bans WHERE device = ? AND (until IS NULL OR until > ?)').get(r.target, now))
+          q('INSERT INTO bans (device, iph, until, reason, at, kind) VALUES (?, ?, ?, ?, ?, ?)').run(r.target, r.targetIph || '', now + AUTO_SUSPEND_MS, 'auto: 3 reports in 24h', now, 'auto');
+        suspended = true;
+      }
+      return { saved: !dup, suspended };
+    },
+    listReports(status = 'open') {
+      return q('SELECT id, at, target_pub, context, reason, transcript, status FROM reports WHERE status = ? ORDER BY at DESC LIMIT 100').all(status)
+        .map((r) => ({ ...r, transcript: JSON.parse(r.transcript || '[]') }));
+    },
+    listBans() { return q('SELECT id, until, reason, at, kind FROM bans WHERE until IS NULL OR until > ? ORDER BY at DESC LIMIT 200').all(Date.now()); },
+    banFromReport(id, duration, reason = 'admin') {
+      const r = q('SELECT target, target_iph FROM reports WHERE id = ?').get(id);
+      if (!r) return { ok: false, error: 'no such report' };
+      const ms = BAN_DURATIONS[duration], until = ms == null ? null : Date.now() + ms;
+      q('INSERT INTO bans (device, iph, until, reason, at, kind) VALUES (?, ?, ?, ?, ?, ?)').run(r.target, r.target_iph || '', until, reason, Date.now(), duration);
+      q("UPDATE reports SET status = 'actioned' WHERE target = ? AND status = 'open'").run(r.target);
+      return { ok: true, until };
+    },
+    unban(id) { q('DELETE FROM bans WHERE id = ?').run(id); return { ok: true }; },
+    dismiss(id) { q("UPDATE reports SET status = 'dismissed' WHERE id = ?").run(id); return { ok: true }; },
+    counts() {
+      const now = Date.now();
+      return { openReports: q("SELECT COUNT(*) AS n FROM reports WHERE status = 'open'").get().n,
+        activeBans: q('SELECT COUNT(*) AS n FROM bans WHERE until IS NULL OR until > ?').get(now).n,
+        reports24h: q('SELECT COUNT(*) AS n FROM reports WHERE at > ?').get(now - 86400000).n };
+    },
+    housekeeping() {
+      const now = Date.now();
+      q('DELETE FROM reports WHERE at < ?').run(now - REPORT_KEEP_MS);
+      q('DELETE FROM bans WHERE until IS NOT NULL AND until < ?').run(now);
+      q('DELETE FROM devices WHERE first_seen < ?').run(now - 60 * 86400000);
+      q('DELETE FROM requests WHERE at < ?').run(now - 7 * 86400000);
+      q('DELETE FROM invites WHERE at < ?').run(now - 7 * 86400000);
+    },
+    // ── friends ──
+    isFriend(owner, f) { return !!q('SELECT 1 FROM friends WHERE owner = ? AND friend = ?').get(owner, f); },
+    friends(owner) { return q('SELECT friend, nick, emoji, hue, since FROM friends WHERE owner = ? ORDER BY since').all(owner); },
+    requests(owner) { return q('SELECT sender AS friend, nick, emoji, hue, at FROM requests WHERE owner = ? AND at > ?').all(owner, Date.now() - 7 * 86400000); },
+    addFriend(owner, c) {
+      q('INSERT INTO friends (owner, friend, nick, emoji, hue, since) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(owner, friend) DO UPDATE SET nick = excluded.nick').run(owner, c.friend, c.nick, c.emoji, c.hue, Date.now());
+      q('DELETE FROM requests WHERE owner = ? AND sender = ?').run(owner, c.friend);
+    },
+    dropFriend(owner, f) { q('DELETE FROM friends WHERE owner = ? AND friend = ?').run(owner, f); },
+    addRequest(owner, c) { q('INSERT INTO requests (owner, sender, nick, emoji, hue, at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(owner, sender) DO UPDATE SET at = excluded.at').run(owner, c.friend, c.nick, c.emoji, c.hue, Date.now()); },
+    takeRequest(owner, sender) { const r = q('SELECT sender, nick, emoji, hue FROM requests WHERE owner = ? AND sender = ?').get(owner, sender); q('DELETE FROM requests WHERE owner = ? AND sender = ?').run(owner, sender); return r; },
+    addInvite(owner, code) { q('INSERT INTO invites (owner, code, at) VALUES (?, ?, ?)').run(owner, code, Date.now()); },
+    takeInvite(owner, code) { const r = q('SELECT 1 FROM invites WHERE owner = ? AND code = ? AND at > ?').get(owner, code, Date.now() - 7 * 86400000); q('DELETE FROM invites WHERE code = ?').run(code); return !!r; },
+    kv(owner, k) { const r = q('SELECT v FROM kv WHERE owner = ? AND k = ?').get(owner, k); return r ? r.v : null; },
+    setKv(owner, k, v) { if (v === null) q('DELETE FROM kv WHERE owner = ? AND k = ?').run(owner, k); else q('INSERT INTO kv (owner, k, v) VALUES (?, ?, ?) ON CONFLICT(owner, k) DO UPDATE SET v = excluded.v').run(owner, k, v); },
+  };
+  return S;
+}

@@ -1,0 +1,257 @@
+// The worker + Durable Objects end to end, inside workerd: 18+ gate, matching, relay, filters, rate limits,
+// report → auto-suspend → banned, mutual friend add + friend relay, rooms, groups, admin auth.
+import { describe, it, expect, beforeAll } from 'vitest';
+import { env, SELF, runInDurableObject } from 'cloudflare:test';
+import { connect, pair, dev, sleep } from './helpers';
+import { _test } from '../src/index';
+
+// devices seen an hour ago (so the new-device 10 s wait doesn't apply), except where a test wants a new one
+async function seedOld(devices: string[]) {
+  const stub = env.MODERATION.get(env.MODERATION.idFromName('global'));
+  await (runInDurableObject as any)(stub, async (inst: any) => {
+    for (const d of devices) inst.sql.exec('INSERT OR REPLACE INTO devices (device, first_seen) VALUES (?, ?)', d, Date.now() - 3600 * 1000);
+  });
+}
+const D = Array.from({ length: 40 }, (_, i) => dev(i + 1));
+beforeAll(async () => { await seedOld(D); _test.reset(); });
+
+describe('gate and basics', () => {
+  it('health and config answer', async () => {
+    const h = await (await SELF.fetch('https://stranger.test/health')).json() as any;
+    expect(h).toMatchObject({ ok: true, proto: 1, backend: 'cf', roomsOpen: true, newSessions: true });
+    const c = await (await SELF.fetch('https://stranger.test/config')).json() as any;
+    expect(c.rooms.map((r: any) => r.room)).toContain('everyone');
+    expect(c.ws).toBe('wss://stranger.test');
+  });
+  it('CORS: the listed origins and Vercel previews of this project only', async () => {
+    const acao = async (o: string) => (await SELF.fetch('https://stranger.test/config', { headers: { origin: o } })).headers.get('access-control-allow-origin');
+    expect(await acao('https://stranger.parafree.app')).toBe('https://stranger.parafree.app');
+    expect(await acao('https://para-free-cfqt2qn9c-pritomdashs-projects.vercel.app')).toBe('https://para-free-cfqt2qn9c-pritomdashs-projects.vercel.app');
+    for (const bad of ['https://para-free-x-pritomdashs-projectsXvercel.app', 'https://other-x-pritomdashs-projects.vercel.app',
+      'https://para-free-x-pritomdashs-projects.vercel.app.evil.com', 'http://para-free-x-pritomdashs-projects.vercel.app', 'https://evil.com'])
+      expect(await acao(bad), bad).toBeNull();
+  });
+  it('WebSockets: only our own origins may upgrade (every /ws/ path); others get 403', async () => {
+    const up = (path: string, origin: string | null) => SELF.fetch('https://stranger.test' + path + '?age=18&device=' + D[0],
+      { headers: { upgrade: 'websocket', 'cf-connecting-ip': '198.51.100.7', ...(origin === null ? {} : { origin }) } });
+    const paths = ['/ws/match', '/ws/chat/abc', '/ws/room/everyone', '/ws/group/abc', '/ws/friend'];
+    for (const p of paths) {
+      for (const bad of [null, 'https://evil.com', 'https://para-free-x-pritomdashs-projects.vercel.app.evil.com', 'https://other-x-pritomdashs-projects.vercel.app',
+        'http://stranger.parafree.app', 'https://stranger.parafree.app.evil.com', 'null']) {
+        const r = await up(p, bad);
+        expect(r.status, p + ' ' + bad).toBe(403);
+        expect(r.webSocket, p + ' ' + bad).toBeNull();
+      }
+    }
+    for (const good of ['https://stranger.parafree.app', 'https://parafree.app', 'https://para-free-cfqt2qn9c-pritomdashs-projects.vercel.app']) {
+      const r = await up('/ws/room/everyone', good);
+      expect(r.status, good).toBe(101);
+      r.webSocket!.accept(); r.webSocket!.close();
+    }
+  });
+  it('no chat before the 18+ rules are accepted (age=18)', async () => {
+    const s = await connect('/ws/match', { device: D[0] }, { noAge: true });
+    expect((await s.next()).t).toBe('rules_required');
+    const r = await SELF.fetch('https://stranger.test/api/group', { method: 'POST', body: JSON.stringify({ device: D[0] }) });
+    expect(r.status).toBe(403);
+  });
+  it('a malformed device id is refused', async () => {
+    const s = await connect('/ws/match', { device: 'x' });
+    expect(await s.next()).toMatchObject({ t: 'error', code: 'bad_device' });
+  });
+});
+
+describe('random 1-to-1 chat', () => {
+  it("a matched pair gets each other's messages, relayed by the server", async () => {
+    const { fa, fb, ca, cb } = await pair(D[1], D[2]);
+    expect(fa.chat).toBe(fb.chat);
+    expect(fa.peer.nick).toBeTruthy();
+    expect(fa.peer.device).toBeUndefined();   // the device id never leaves the server
+    ca.send({ t: 'msg', text: 'hello stranger', id: 'm1' });
+    expect(await ca.next('sent')).toMatchObject({ id: 'm1' });
+    expect(await cb.next('msg')).toMatchObject({ text: 'hello stranger', id: 'm1' });
+    cb.send({ t: 'typing', on: true });
+    expect(await ca.next('typing')).toMatchObject({ on: true });
+  });
+  it('links, phone numbers, handles and abuse are blocked and never reach the other side', async () => {
+    const { ca, cb } = await pair(D[3], D[4]);
+    for (const [text, reason] of [['www.example.com', 'link'], ['01712345678', 'phone'], ['@someone', 'handle'], ['f u c k', 'language']]) {
+      ca.send({ t: 'msg', text, id: reason });
+      expect(await ca.next('blocked')).toMatchObject({ id: reason, reason });
+    }
+    ca.send({ t: 'msg', text: 'ok', id: 'ok' });
+    expect(await cb.next('msg')).toMatchObject({ text: 'ok' });
+    expect(cb.frames.filter((f) => f.t === 'msg').length).toBe(1);
+  });
+  it('flooding is slowed, then muted', async () => {
+    const { ca } = await pair(D[5], D[6]);
+    for (let i = 0; i < 14; i++) ca.send({ t: 'msg', text: 'message number ' + i, id: 'f' + i });
+    await sleep(500);
+    const reasons = ca.frames.filter((f) => f.t === 'blocked').map((f) => f.reason);
+    expect(reasons).toContain('slow_down');
+    expect(reasons).toContain('muted');
+  });
+  it('a brand-new device waits 10 s before its first message', async () => {
+    const fresh = dev('new-device-a'), other = D[7];
+    const { ca } = await pair(fresh, other);
+    ca.send({ t: 'msg', text: 'too soon', id: 'n1' });
+    expect(await ca.next('blocked')).toMatchObject({ reason: 'new_device' });
+  });
+  it('skip → the other side hears "peer_left"; blocked people are never matched again', async () => {
+    const { fa, ca, cb } = await pair(D[8], D[9]);
+    ca.send({ t: 'skip' });
+    expect((await cb.next('peer_left')).t).toBe('peer_left');
+    const a = await connect('/ws/match', { device: D[8] }), b = await connect('/ws/match', { device: D[9] });
+    a.send({ t: 'find', blocked: [fa.peer.pub] });
+    b.send({ t: 'find', blocked: [] });
+    await sleep(600);
+    expect(a.frames.some((f) => f.t === 'matched')).toBe(false);
+    a.ws.close(); b.ws.close();
+  });
+  it('interest match first', async () => {
+    const a = await connect('/ws/match', { device: D[10], interests: 'cricket' });
+    const b = await connect('/ws/match', { device: D[11], interests: 'cricket,music' });
+    a.send({ t: 'find', blocked: [] }); b.send({ t: 'find', blocked: [] });
+    expect((await a.next('matched')).common).toEqual(['cricket']);
+  });
+});
+
+describe('friends while still strangers', () => {
+  it('connects only when BOTH tap "Add friend", then friend messages are relayed (never stored)', async () => {
+    const { ca, cb } = await pair(D[12], D[13]);
+    ca.send({ t: 'friend_add' });
+    await ca.next('friend_pending');
+    await cb.next('friend_asked');
+    cb.send({ t: 'friend_add' });
+    const fa = await ca.next('friend_added'), fb = await cb.next('friend_added');
+    expect(fa.friend).toMatch(/^[0-9a-f]{24}$/);
+    const A = await connect('/ws/friend', { device: D[12] }), B = await connect('/ws/friend', { device: D[13] });
+    expect((await A.next('friends')).friends.map((f: any) => f.friend)).toEqual([fa.friend]);
+    await B.next('friends');
+    A.send({ t: 'friend_msg', to: fa.friend, text: 'hi friend', id: 'x1' });
+    expect(await B.next('friend_msg')).toMatchObject({ text: 'hi friend', from: fb.friend });
+    expect(await A.next('friend_sent')).toMatchObject({ id: 'x1', status: 'delivered' });
+    const stub = env.FRIEND.get(env.FRIEND.idFromName(fb.friend));
+    await (runInDurableObject as any)(stub, async (inst: any) => {
+      const tables = inst.sql.exec("SELECT name FROM sqlite_master WHERE type='table'").toArray().map((r: any) => r.name);
+      expect(tables).not.toContain('messages');
+      const all = tables.flatMap((t: string) => inst.sql.exec(`SELECT * FROM ${t}`).toArray().map((r: any) => JSON.stringify(r)));
+      expect(all.join(' ')).not.toContain('hi friend');
+    });
+    B.ws.close();
+    await sleep(200);
+    A.send({ t: 'friend_msg', to: fa.friend, text: 'are you there', id: 'x2' });
+    expect(await A.next('friend_sent')).toMatchObject({ id: 'x2', status: 'offline' });
+  });
+  it('one side alone cannot add a friend', async () => {
+    const { ca, cb } = await pair(D[14], D[15]);
+    ca.send({ t: 'friend_add' });
+    await cb.next('friend_asked');
+    await sleep(300);
+    expect(ca.frames.some((f) => f.t === 'friend_added')).toBe(false);
+  });
+});
+
+describe('reports and bans', () => {
+  it('report saves only that transcript; 3 reports from different people → suspended → banned on reconnect', async () => {
+    const target = D[16];
+    for (const reporter of [D[17], D[18], D[19]]) {
+      const { ca, cb } = await pair(target, reporter);
+      ca.send({ t: 'msg', text: 'a rude line ' + reporter.slice(-3), id: 'r' });
+      await cb.next('msg');
+      cb.send({ t: 'report', reason: 'harassment' });
+      expect(await cb.next('reported')).toMatchObject({ saved: true });
+      await sleep(100);
+    }
+    const res = await SELF.fetch('https://stranger.test/admin/reports', { headers: { authorization: 'Bearer test-admin-token' } });
+    const { reports } = await res.json() as any;
+    const mine = reports.filter((r: any) => r.transcript.some((l: any) => l.text.startsWith('a rude line')));
+    expect(mine.length).toBe(3);
+    expect(mine[0].transcript.every((l: any) => ['reported', 'reporter'].includes(l.from))).toBe(true);
+    expect(JSON.stringify(reports)).not.toContain(target);   // admin sees the public key, never the device id
+    _test.reset();
+    const again = await connect('/ws/match', { device: target });
+    expect((await again.next()).t).toBe('banned');
+  });
+  it('admin endpoints need the token', async () => {
+    expect((await SELF.fetch('https://stranger.test/admin/overview')).status).toBe(401);
+    const ok = await SELF.fetch('https://stranger.test/admin/overview', { headers: { authorization: 'Bearer test-admin-token' } });
+    expect(((await ok.json()) as any).usage.limit).toBe(100000);
+  });
+});
+
+describe('rooms and private groups', () => {
+  it('topic rooms: history of the last messages, counts, relayed messages carry nickname + avatar', async () => {
+    const a = await connect('/ws/room/study', { device: D[20], nick: 'Rafi' });
+    const ja = await a.next('joined');
+    expect(ja).toMatchObject({ kind: 'room', label: 'Study', shard: 1 });
+    a.send({ t: 'msg', text: 'anyone revising physics?', id: 'p1' });
+    await a.next('sent');
+    const b = await connect('/ws/room/study', { device: D[21] });
+    const jb = await b.next('joined');
+    expect(jb.history.map((l: any) => l.text)).toContain('anyone revising physics?');
+    a.send({ t: 'msg', text: 'second line', id: 'p2' });
+    expect(await b.next('msg')).toMatchObject({ text: 'second line', nick: 'Rafi' });
+  });
+  it('the Everyone room shards above 1,500 members ("Everyone #2")', async () => {
+    const g = env.GUARD.get(env.GUARD.idFromName('global'));
+    await g.report('r:everyone#1', 1500);
+    expect(await g.pickShard('everyone')).toBe(2);
+    const s = await connect('/ws/room/everyone', { device: D[22] });
+    expect(await s.next('joined')).toMatchObject({ label: 'Everyone #2', shard: 2 });
+    await g.report('r:everyone#1', 0);
+  });
+  it('private group: invite link, creator can kick and close, slow mode 3 s', async () => {
+    const r = await SELF.fetch('https://stranger.test/api/group', { method: 'POST', body: JSON.stringify({ device: D[23], age: 18, title: 'Exam prep' }) });
+    const g = await r.json() as any;
+    expect(g).toMatchObject({ ok: true, title: 'Exam prep' });
+    const owner = await connect('/ws/group/' + g.id, { device: D[23], owner: g.ownerToken });
+    expect(await owner.next('joined')).toMatchObject({ kind: 'group', owner: true, slowModeMs: 3000 });
+    const m = await connect('/ws/group/' + g.id, { device: D[24] });
+    const jm = await m.next('joined');
+    expect(jm.owner).toBe(false);
+    m.send({ t: 'msg', text: 'first', id: 'g1' }); await m.next('sent');
+    m.send({ t: 'msg', text: 'second', id: 'g2' });
+    expect(await m.next('blocked')).toMatchObject({ reason: 'slow_mode' });
+    m.send({ t: 'kick', target: jm.you.pub });
+    expect(await m.next('error')).toMatchObject({ code: 'not_allowed' });   // members can't kick
+    owner.send({ t: 'kick', target: jm.you.pub });
+    expect((await m.next('kicked')).t).toBe('kicked');
+    const back = await connect('/ws/group/' + g.id, { device: D[24] });
+    expect(await back.next()).toMatchObject({ t: 'error', code: 'kicked' });
+    owner.send({ t: 'close_group' });
+    await owner.next('group_closed');
+    const late = await connect('/ws/group/' + g.id, { device: D[25] });
+    expect(await late.next()).toMatchObject({ t: 'error', code: 'group_closed' });
+  });
+});
+
+describe('stickers and reactions (no uploads of any kind)', () => {
+  it('a sticker id from our pack is relayed; anything else is refused', async () => {
+    const { ca, cb } = await pair(D[26], D[27]);
+    ca.send({ t: 'msg', sticker: 'cat-dance', id: 's1' });
+    await ca.next('sent');
+    const got = await cb.next('msg');
+    expect(got).toMatchObject({ sticker: 'cat-dance', id: 's1' });
+    expect(got.text).toBeUndefined();
+    ca.send({ t: 'msg', sticker: 'https://evil.example/x.png', id: 's2' });
+    expect(await ca.next('error')).toMatchObject({ code: 'bad_sticker' });
+    ca.send({ t: 'image', data: 'xxx' });
+    expect(await ca.next('error')).toMatchObject({ code: 'bad_type' });
+  });
+  it('emoji reactions from the fixed set are relayed (1-to-1 and rooms)', async () => {
+    const { ca, cb } = await pair(D[28], D[29]);
+    ca.send({ t: 'msg', text: 'react to this', id: 'm9' });
+    await cb.next('msg');
+    cb.send({ t: 'react', id: 'm9', emoji: '😂' });
+    expect(await ca.next('react')).toMatchObject({ id: 'm9', emoji: '😂' });
+    cb.send({ t: 'react', id: 'm9', emoji: '🍆' });
+    expect(await cb.next('error')).toMatchObject({ code: 'bad_reaction' });
+    const r1 = await connect('/ws/room/music', { device: D[30] }), r2 = await connect('/ws/room/music', { device: D[31] });
+    await r1.next('joined'); await r2.next('joined');
+    r1.send({ t: 'msg', sticker: 'cat-party', id: 'rs' });
+    expect(await r2.next('msg')).toMatchObject({ sticker: 'cat-party', from: expect.any(String) });
+    r2.send({ t: 'react', id: 'rs', emoji: '🔥' });
+    expect(await r1.next('react')).toMatchObject({ id: 'rs', emoji: '🔥' });
+  });
+});

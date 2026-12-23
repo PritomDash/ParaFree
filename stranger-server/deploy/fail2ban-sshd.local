@@ -1,0 +1,8 @@
+# /etc/fail2ban/jail.d/stranger-sshd.local — SSH is the only port open to the world (443 is Cloudflare-only)
+[sshd]
+enabled  = true
+backend  = systemd
+maxretry = 4
+findtime = 10m
+bantime  = 1h
+bantime.increment = true

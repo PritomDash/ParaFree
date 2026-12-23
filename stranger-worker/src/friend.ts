@@ -1,0 +1,152 @@
+// FriendDO — one per friend address (friendKey). Holds the friend list, pending friend requests, invite codes, the
+// online-status setting and one push subscription. It RELAYS friend messages and never stores them: a message goes to
+// the friend's open tabs, or — if none is open — becomes an empty push ("New message"). Chats live only on devices.
+import { DurableObject } from 'cloudflare:workers';
+import { frame, PING, PONG, parseClient } from '../../stranger-core/protocol.js';
+import { checkMessage, remember } from '../../stranger-core/filters.js';
+import { Bucket, NEW_DEVICE_MS } from '../../stranger-core/limits.js';
+import { randomId } from '../../stranger-core/identity.js';
+import { pushEmpty } from './push';
+import { whoFrom, extraTerms, type Env, type Who } from './env';
+
+export interface FriendCard { friend: string; nick: string; emoji: string; hue: number }
+
+export class FriendDO extends DurableObject<Env> {
+  sql: SqlStorage;
+  me = '';
+  buckets = new Map<WebSocket, { msg: Bucket; req: Bucket; recent: any[] }>();
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING, PONG));
+    this.sql = ctx.storage.sql;
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS friends (friend TEXT PRIMARY KEY, nick TEXT, emoji TEXT, hue INTEGER, since INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS requests (sender TEXT PRIMARY KEY, nick TEXT, emoji TEXT, hue INTEGER, at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS invites (code TEXT PRIMARY KEY, at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT);`);
+  }
+  kv(k: string) { return (this.sql.exec('SELECT v FROM kv WHERE k = ?', k).toArray()[0]?.v as string) ?? null; }
+  setKv(k: string, v: string | null) { if (v === null) this.sql.exec('DELETE FROM kv WHERE k = ?', k); else this.sql.exec('INSERT INTO kv (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v', k, v); }
+  isFriend(f: string) { return this.sql.exec('SELECT 1 FROM friends WHERE friend = ?', f).toArray().length > 0; }
+  sockets() { return this.ctx.getWebSockets().filter((w) => w.readyState === WebSocket.OPEN); }
+  card(): FriendCard { const c = JSON.parse(this.kv('card') || '{}'); return { friend: this.kv('me') || '', nick: c.nick || '', emoji: c.emoji || '', hue: c.hue || 0 }; }
+  other(f: string) { return this.env.FRIEND.get(this.env.FRIEND.idFromName(f)); }
+  b(ws: WebSocket) {
+    let x = this.buckets.get(ws);
+    if (!x) {
+      const a = ws.deserializeAttachment() as Who;
+      const isNew = a && Date.now() - a.firstSeen < NEW_DEVICE_MS;
+      x = { msg: isNew ? new Bucket(3, 0.5) : new Bucket(8, 1), req: new Bucket(5, 5 / 3600), recent: [] };
+      this.buckets.set(ws, x);
+    }
+    return x;
+  }
+
+  async fetch(req: Request) {
+    const who = whoFrom(req);
+    if (!who || req.headers.get('upgrade') !== 'websocket') return new Response('expected websocket', { status: 426 });
+    this.setKv('me', who.friend);
+    this.setKv('card', JSON.stringify({ nick: who.nick, emoji: who.emoji, hue: who.hue }));
+    const pair = new WebSocketPair();
+    this.ctx.acceptWebSocket(pair[1]);
+    pair[1].serializeAttachment(who);
+    const friends = this.sql.exec('SELECT friend, nick, emoji, hue, since FROM friends ORDER BY since').toArray();
+    const requests = this.sql.exec('SELECT sender AS friend, nick, emoji, hue, at FROM requests WHERE at > ?', Date.now() - 7 * 86400000).toArray();
+    pair[1].send(frame('friends', { you: { friend: who.friend, nick: who.nick, emoji: who.emoji, hue: who.hue }, friends, requests, online: this.kv('visible') !== '0' }));
+    return new Response(null, { status: 101, webSocket: pair[0] });
+  }
+
+  async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer) {
+    const p = parseClient(raw);
+    if (!p.ok) return ws.send(frame('error', { code: p.code }));
+    const m = p.msg, me = ws.deserializeAttachment() as Who, lim = this.b(ws);
+    if (m.t === 'friend_msg') {
+      if (!this.isFriend(m.to)) return ws.send(frame('blocked', { id: m.id, reason: 'not_friend' }));
+      if (!lim.msg.take()) return ws.send(frame('blocked', { id: m.id, reason: 'slow_down' }));
+      if (m.text !== undefined) {
+        const bad = checkMessage(m.text, { recent: lim.recent, extraTerms: extraTerms(this.env) });
+        if (bad) return ws.send(frame('blocked', { id: m.id, reason: bad }));
+        remember(lim.recent, m.text);
+      }
+      const body = m.sticker ? { sticker: m.sticker } : { text: m.text };
+      const status = await this.other(m.to).deliver({ from: me.friend, ...body, id: m.id, at: Date.now() });
+      for (const o of this.sockets()) if (o !== ws) o.send(frame('friend_echo', { to: m.to, id: m.id, ...body, at: Date.now() }));   // your other tabs
+      return ws.send(frame('friend_sent', { id: m.id, to: m.to, status }));
+    }
+    if (m.t === 'react') {
+      if (!m.to || !this.isFriend(m.to) || !lim.msg.take(0.5)) return;
+      await this.other(m.to).reaction({ from: me.friend, id: m.id, emoji: m.emoji });
+      return;
+    }
+    if (m.t === 'read') { if (m.to && this.isFriend(m.to)) await this.other(m.to).receipt({ from: me.friend, id: m.id }); return; }
+    if (m.t === 'friend_req') {
+      if (!m.to || m.to === me.friend || this.isFriend(m.to)) return;
+      if (!lim.req.take()) return ws.send(frame('error', { code: 'slow_down' }));
+      await this.other(m.to).request({ friend: me.friend, nick: me.nick, emoji: me.emoji, hue: me.hue });
+      return ws.send(frame('friend_req_sent', { to: m.to }));
+    }
+    if (m.t === 'friend_accept') {
+      const r = this.sql.exec('SELECT sender, nick, emoji, hue FROM requests WHERE sender = ?', m.from).toArray()[0] as any;
+      if (!r) return;
+      this.sql.exec('DELETE FROM requests WHERE sender = ?', m.from);
+      await this.addFriend({ friend: r.sender, nick: r.nick, emoji: r.emoji, hue: r.hue });
+      await this.other(r.sender).addFriend({ friend: me.friend, nick: me.nick, emoji: me.emoji, hue: me.hue });
+      return;
+    }
+    if (m.t === 'friend_decline') { this.sql.exec('DELETE FROM requests WHERE sender = ?', m.from); return; }
+    if (m.t === 'unfriend' || m.t === 'block') {
+      if (m.target) { this.sql.exec('DELETE FROM friends WHERE friend = ?', m.target); await this.other(m.target).dropFriend(me.friend); }
+      return ws.send(frame('unfriended', { friend: m.target }));
+    }
+    if (m.t === 'presence') {
+      const mine = m.friends.filter((f: string) => this.isFriend(f)).slice(0, 50);
+      const on = await Promise.all(mine.map((f: string) => this.other(f).isOnline().catch(() => false)));
+      return ws.send(frame('presence', { online: Object.fromEntries(mine.map((f: string, i: number) => [f, on[i]])) }));
+    }
+    if (m.t === 'settings') { if (typeof m.online === 'boolean') this.setKv('visible', m.online ? '1' : '0'); return; }
+    if (m.t === 'invite') {
+      const code = randomId(8);
+      this.sql.exec('INSERT INTO invites (code, at) VALUES (?, ?)', code, Date.now());
+      this.sql.exec('DELETE FROM invites WHERE at < ?', Date.now() - 7 * 86400000);
+      return ws.send(frame('invite', { friend: me.friend, code }));
+    }
+  }
+
+  // ── RPC from other FriendDOs / rooms / the worker ──
+  /** A message from a friend → open tabs, else an empty push. Never stored. */
+  async deliver(m: { from: string; text?: string; sticker?: string; id?: string; at: number }) {
+    if (!this.isFriend(m.from)) return 'not_friend';
+    const socks = this.sockets();
+    if (socks.length) { for (const o of socks) o.send(frame('friend_msg', m)); return 'delivered'; }
+    const sub = this.kv('push');
+    if (!sub) return 'offline';
+    const r = await pushEmpty(JSON.parse(sub), this.env);
+    if (r === 'gone') this.setKv('push', null);
+    return r === 'sent' ? 'pushed' : 'offline';
+  }
+  reaction(r: { from: string; id: string; emoji: string }) { if (this.isFriend(r.from)) for (const o of this.sockets()) o.send(frame('react', r)); }
+  receipt(r: { from: string; id: string }) { if (this.isFriend(r.from)) for (const o of this.sockets()) o.send(frame('read', r)); }
+  request(c: FriendCard) {
+    if (this.isFriend(c.friend)) return;
+    this.sql.exec('INSERT INTO requests (sender, nick, emoji, hue, at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(sender) DO UPDATE SET at = excluded.at', c.friend, c.nick, c.emoji, c.hue, Date.now());
+    for (const o of this.sockets()) o.send(frame('friend_request', { ...c }));
+  }
+  addFriend(c: FriendCard) {
+    this.sql.exec('INSERT INTO friends (friend, nick, emoji, hue, since) VALUES (?, ?, ?, ?, ?) ON CONFLICT(friend) DO UPDATE SET nick = excluded.nick', c.friend, c.nick, c.emoji, c.hue, Date.now());
+    this.sql.exec('DELETE FROM requests WHERE sender = ?', c.friend);
+    for (const o of this.sockets()) o.send(frame('friend_added', { ...c }));
+  }
+  dropFriend(f: string) { this.sql.exec('DELETE FROM friends WHERE friend = ?', f); }
+  isOnline() { return this.sockets().length > 0 && this.kv('visible') !== '0'; }
+  setPush(sub: unknown) { this.setKv('push', sub ? JSON.stringify(sub) : null); return true; }
+  /** An invite link was opened by someone else: both sides agreed (one made the link, the other used it). */
+  async redeem(code: string, c: FriendCard) {
+    const ok = this.sql.exec('SELECT 1 FROM invites WHERE code = ? AND at > ?', code, Date.now() - 7 * 86400000).toArray().length > 0;
+    if (!ok || c.friend === this.kv('me')) return { ok: false };
+    this.sql.exec('DELETE FROM invites WHERE code = ?', code);
+    this.addFriend(c);
+    return { ok: true, card: this.card() };
+  }
+
+  async webSocketClose(ws: WebSocket) { this.buckets.delete(ws); }
+  async webSocketError(ws: WebSocket) { this.buckets.delete(ws); }
+}

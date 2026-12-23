@@ -1,0 +1,301 @@
+// ChatRoomDO — one class, three kinds (by name):
+//   "p:<id>"          a private 1-to-1 chat made by a matchmaker (exactly two devices, checked by token)
+//   "r:<room>#<n>"    a topic room shard ("Everyone", "Study" …; a new shard opens above 1,500 members)
+//   "g:<id>"          a private group from an invite link (max 20, creator can kick and close, 3 s slow mode)
+// Every message is relayed here (no peer-to-peer). Messages live in memory only (last 50 for rooms / groups, the
+// recent ones of a 1-to-1 chat for a report) and disappear when the room empties. Heartbeats are answered by the
+// platform (setWebSocketAutoResponse); typing events and member counts are batched by an alarm.
+import { DurableObject } from 'cloudflare:workers';
+import { frame, LIMITS, PING, PONG, parseClient, roomLabel } from '../../stranger-core/protocol.js';
+import { checkMessage, remember } from '../../stranger-core/filters.js';
+import { allowMessage, messageBucket, NEW_DEVICE_MS } from '../../stranger-core/limits.js';
+import { whoFrom, extraTerms, type Env, type Who } from './env';
+
+type Kind = 'p' | 'r' | 'g';
+interface Line { from: string; nick?: string; emoji?: string; hue?: number; text?: string; sticker?: string; at: number; id?: string }
+interface SockState { bucket: any; recent: any[]; mutedUntil?: number; firstSeen?: number; strikes?: number; lastSent: number; lastTyping: number }
+
+export class ChatRoomDO extends DurableObject<Env> {
+  name = '';
+  kind: Kind = 'r';
+  history: Line[] = [];                       // memory only
+  state = new Map<WebSocket, SockState>();    // rate limits per socket (memory only; reset after hibernation)
+  typing = new Map<string, { nick: string; until: number }>();
+  msgCount = 0;
+  lastReport = 0;
+  dirty = false;
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING, PONG));
+    ctx.blockConcurrencyWhile(async () => {
+      this.name = (await ctx.storage.get<string>('name')) || '';
+      this.kind = (this.name.charAt(0) as Kind) || 'r';
+    });
+  }
+  async setName(name: string) {
+    if (this.name) return;
+    this.name = name; this.kind = name.charAt(0) as Kind;
+    await this.ctx.storage.put('name', name);
+  }
+
+  // ── set-up calls (RPC) ──
+  async initPrivate(chat: string, members: Who[], common: string[]) {
+    await this.setName('p:' + chat);
+    await this.ctx.storage.put('members', members.map((m) => ({ device: m.device, pub: m.pub, friend: m.friend, nick: m.nick, emoji: m.emoji, hue: m.hue, iph: m.iph })));
+    await this.ctx.storage.put('common', common);
+    await this.ctx.storage.setAlarm(Date.now() + 20000);   // a stranger who never arrives → "Stranger left"
+  }
+  async initGroup(id: string, ownerHash: string, title: string) {
+    await this.setName('g:' + id);
+    if (await this.ctx.storage.get('owner')) return { ok: false };
+    await this.ctx.storage.put({ owner: ownerHash, title: title || 'Private group', created: Date.now(), closed: false, kicked: [] });
+    return { ok: true };
+  }
+
+  sockets() { return this.ctx.getWebSockets().filter((w) => w.readyState === WebSocket.OPEN); }
+  att(ws: WebSocket) { return ws.deserializeAttachment() as Who & { owner?: boolean; joined: number } }
+  st(ws: WebSocket) {
+    let s = this.state.get(ws);
+    if (!s) {
+      const a = this.att(ws);
+      const isNew = Date.now() - a.firstSeen < NEW_DEVICE_MS;
+      s = { bucket: messageBucket(isNew), recent: [], firstSeen: isNew ? a.firstSeen : undefined, lastSent: 0, lastTyping: 0 };
+      this.state.set(ws, s);
+    }
+    return s;
+  }
+
+  async fetch(req: Request) {
+    const who = whoFrom(req);
+    if (!who || req.headers.get('upgrade') !== 'websocket') return new Response('expected websocket', { status: 426 });
+    const u = new URL(req.url);
+    await this.setName(u.searchParams.get('name') || '');
+    const pair = new WebSocketPair(), ws = pair[1];
+    const refuse = (code: string, extra = {}) => { this.ctx.acceptWebSocket(ws); ws.send(frame('error', { code, ...extra })); ws.close(4000, code); return new Response(null, { status: 101, webSocket: pair[0] }); };
+    const others = this.sockets();
+
+    if (this.kind === 'p') {
+      const members = ((await this.ctx.storage.get<any[]>('members')) || []);
+      if (!members.some((m) => m.device === who.device)) return refuse('not_member');
+      if (await this.ctx.storage.get('ended')) return refuse('chat_ended');
+      for (const o of others) if (this.att(o).device === who.device) o.close(4001, 'replaced');   // same device reconnecting
+    } else if (this.kind === 'g') {
+      const meta = await this.ctx.storage.get(['owner', 'closed', 'kicked', 'title']);
+      if (!meta.get('owner')) return refuse('no_group');
+      if (meta.get('closed')) return refuse('group_closed');
+      if (((meta.get('kicked') as string[]) || []).includes(who.pub)) return refuse('kicked');
+      if (others.filter((o) => this.att(o).device !== who.device).length >= LIMITS.groupMax) return refuse('group_full');
+    } else if (others.length >= LIMITS.roomShardMax + 50) return refuse('room_full');
+
+    const owner = this.kind === 'g' && !!u.searchParams.get('ownerHash') && u.searchParams.get('ownerHash') === (await this.ctx.storage.get('owner'));
+    this.ctx.acceptWebSocket(ws);
+    ws.serializeAttachment({ ...who, owner, joined: Date.now() });
+
+    if (this.kind === 'p') {
+      const members = (await this.ctx.storage.get<any[]>('members')) || [];
+      const peer = members.find((m) => m.device !== who.device);
+      const peerHere = others.some((o) => this.att(o).device === peer?.device);
+      ws.send(frame('chat_ready', { peerHere, common: (await this.ctx.storage.get('common')) || [] }));
+      for (const o of others) o.send(frame('peer_here'));
+      if (peerHere) await this.ctx.storage.deleteAlarm();
+    } else {
+      const shard = Number(this.name.split('#')[1]) || 1;
+      const room = this.name.slice(2).split('#')[0];
+      ws.send(frame('joined', {
+        kind: this.kind === 'g' ? 'group' : 'room', room: this.kind === 'g' ? (await this.ctx.storage.get('title')) : room,
+        label: this.kind === 'g' ? (await this.ctx.storage.get('title')) : roomLabel(room, shard), shard, owner,
+        you: { pub: who.pub, nick: who.nick, emoji: who.emoji, hue: who.hue }, history: this.history.slice(-LIMITS.historyMax),
+        count: others.length + 1, slowModeMs: this.kind === 'g' ? LIMITS.groupSlowModeMs : 0,
+      }));
+      this.markDirty();
+    }
+    this.reportCount(true);
+    return new Response(null, { status: 101, webSocket: pair[0] });
+  }
+
+  async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer) {
+    const p = parseClient(raw);
+    if (!p.ok) return ws.send(frame('error', { code: p.code }));
+    const m = p.msg, me = this.att(ws);
+    this.countMsg();
+    switch (m.t) {
+      case 'msg': return this.onMsg(ws, me, m);
+      case 'typing': return this.onTyping(ws, me, m.on);
+      case 'react': return this.onReact(ws, me, m);
+      case 'read': if (this.kind === 'p') this.toOthers(ws, frame('read', { id: m.id })); return;
+      case 'skip': case 'leave': return this.onLeave(ws, me);
+      case 'report': return this.onReport(ws, me, m);
+      case 'block': if (this.kind === 'p') return this.onLeave(ws, me); return;
+      case 'friend_add': return this.onFriendAdd(ws, me);
+      case 'kick': return this.onKick(ws, me, m.target);
+      case 'close_group': return this.onCloseGroup(ws, me);
+    }
+  }
+
+  async onMsg(ws: WebSocket, me: Who & { owner?: boolean }, m: any) {
+    const s = this.st(ws), now = Date.now();
+    if (this.kind === 'p' && !this.sockets().some((o) => o !== ws)) return ws.send(frame('blocked', { id: m.id, reason: 'peer_gone' }));
+    if (this.kind === 'g' && now - s.lastSent < LIMITS.groupSlowModeMs) return ws.send(frame('blocked', { id: m.id, reason: 'slow_mode', waitMs: LIMITS.groupSlowModeMs - (now - s.lastSent) }));
+    const limited = allowMessage(s, now);
+    if (limited) return ws.send(frame('blocked', { id: m.id, reason: limited }));
+    if (m.text !== undefined) {
+      const bad = checkMessage(m.text, { recent: s.recent, now, extraTerms: extraTerms(this.env) });
+      if (bad) return ws.send(frame('blocked', { id: m.id, reason: bad }));
+      remember(s.recent, m.text, now);
+    }
+    s.lastSent = now;
+    const body = m.sticker ? { sticker: m.sticker } : { text: m.text };
+    const line: Line = { from: me.pub, nick: me.nick, emoji: me.emoji, hue: me.hue, ...body, at: now, id: m.id };
+    this.history.push(line);
+    if (this.history.length > (this.kind === 'p' ? LIMITS.reportTranscriptMax : LIMITS.historyMax)) this.history.shift();
+    if (this.typing.delete(me.pub)) this.markDirty();
+    ws.send(frame('sent', { id: m.id, at: now }));
+    const out = this.kind === 'p' ? frame('msg', { id: m.id, ...body, at: now }) : frame('msg', { id: m.id, ...body, at: now, from: me.pub, nick: me.nick, emoji: me.emoji, hue: me.hue });
+    this.toOthers(ws, out);
+  }
+
+  /** An emoji reaction on a message (fixed set; rate-limited like messages, never stored) */
+  onReact(ws: WebSocket, me: Who, m: any) {
+    const s = this.st(ws);
+    if (!s.bucket.take(0.5)) return ws.send(frame('blocked', { id: m.id, reason: 'slow_down' }));
+    const out = this.kind === 'p' ? frame('react', { id: m.id, emoji: m.emoji }) : frame('react', { id: m.id, emoji: m.emoji, from: me.pub, nick: me.nick });
+    this.toOthers(ws, out);
+  }
+
+  onTyping(ws: WebSocket, me: Who, on: boolean) {
+    const s = this.st(ws), now = Date.now();
+    if (this.kind === 'p') {   // 1-to-1: forward at most every 1.5 s ("stopped" always goes through)
+      if (on && now - s.lastTyping < LIMITS.typingEveryMs) return;
+      s.lastTyping = on ? now : 0;
+      return this.toOthers(ws, frame('typing', { on }));
+    }
+    if (on) this.typing.set(me.pub, { nick: me.nick, until: now + 4000 }); else this.typing.delete(me.pub);
+    this.markDirty();
+  }
+
+  async onLeave(ws: WebSocket, me: Who) {
+    if (this.kind === 'p') {
+      await this.ctx.storage.put('ended', true);
+      this.toOthers(ws, frame('peer_left'));
+    }
+    ws.close(1000, 'left');
+    this.markDirty();
+    this.reportCount(true);
+  }
+
+  async onReport(ws: WebSocket, me: Who, m: any) {
+    let target: (Who & { device: string }) | undefined;
+    if (this.kind === 'p') {
+      const members = (await this.ctx.storage.get<any[]>('members')) || [];
+      target = members.find((x) => x.device !== me.device);
+    } else {
+      const sock = this.sockets().find((o) => this.att(o).pub === m.target);
+      target = sock ? this.att(sock) : undefined;
+    }
+    if (!target) return ws.send(frame('error', { code: 'report_target_gone' }));
+    // only this chat's lines: for a 1-to-1 chat both sides, for a room the last 50 messages
+    const transcript = this.history.map((l) => ({ from: l.from === target!.pub ? 'reported' : l.from === me.pub ? 'reporter' : (l.nick || 'member'), text: l.text ?? `[sticker: ${l.sticker}]`, at: l.at }));
+    const mod = this.env.MODERATION.get(this.env.MODERATION.idFromName('global'));
+    const res = await mod.report({ reporter: me.device, reporterIph: me.iph, target: target.device, targetPub: target.pub, targetIph: target.iph || '',
+      context: this.kind === 'p' ? '1-to-1 chat' : this.name.startsWith('g:') ? 'private group' : 'room ' + this.name.slice(2), reason: m.reason, transcript });
+    ws.send(frame('reported', { saved: res.saved }));
+    this.ctx.waitUntil(this.env.GUARD.get(this.env.GUARD.idFromName('global')).count('report'));
+    if (res.suspended) for (const o of this.sockets()) if (this.att(o).device === target.device) { o.send(frame('suspended')); o.close(4003, 'suspended'); }
+    if (this.kind === 'p') await this.onLeave(ws, me);
+  }
+
+  async onFriendAdd(ws: WebSocket, me: Who) {
+    if (this.kind !== 'p') return;
+    const members = (await this.ctx.storage.get<any[]>('members')) || [];
+    const peer = members.find((x) => x.device !== me.device);
+    if (!peer) return;
+    await this.ctx.storage.put('friend:' + me.pub, true);
+    if (await this.ctx.storage.get('friend:' + peer.pub)) {   // both said yes → friends (still anonymous: nickname + avatar)
+      const F = this.env.FRIEND;
+      await F.get(F.idFromName(me.friend)).addFriend({ friend: peer.friend, nick: peer.nick, emoji: peer.emoji, hue: peer.hue });
+      await F.get(F.idFromName(peer.friend)).addFriend({ friend: me.friend, nick: me.nick, emoji: me.emoji, hue: me.hue });
+      for (const o of this.sockets()) {
+        const a = this.att(o), other = a.device === me.device ? peer : me;
+        o.send(frame('friend_added', { friend: other.friend, nick: other.nick, emoji: other.emoji, hue: other.hue }));
+      }
+      this.ctx.waitUntil(this.env.GUARD.get(this.env.GUARD.idFromName('global')).count('friend'));
+    } else {
+      ws.send(frame('friend_pending'));
+      this.toOthers(ws, frame('friend_asked'));
+    }
+  }
+
+  async onKick(ws: WebSocket, me: Who & { owner?: boolean }, target: string) {
+    if (this.kind !== 'g' || !me.owner || !target || target === me.pub) return ws.send(frame('error', { code: 'not_allowed' }));
+    const kicked = ((await this.ctx.storage.get<string[]>('kicked')) || []);
+    if (!kicked.includes(target)) { kicked.push(target); await this.ctx.storage.put('kicked', kicked.slice(-200)); }
+    for (const o of this.sockets()) if (this.att(o).pub === target) { o.send(frame('kicked')); o.close(4004, 'kicked'); }
+    this.broadcast(frame('notice', { code: 'member_kicked' }));
+    this.markDirty();
+  }
+
+  async onCloseGroup(ws: WebSocket, me: Who & { owner?: boolean }) {
+    if (this.kind !== 'g' || !me.owner) return ws.send(frame('error', { code: 'not_allowed' }));
+    await this.ctx.storage.put('closed', true);
+    this.history = [];
+    for (const o of this.sockets()) { o.send(frame('group_closed')); o.close(1000, 'closed'); }
+    this.reportCount(true);
+  }
+
+  toOthers(ws: WebSocket, data: string) { for (const o of this.sockets()) if (o !== ws) try { o.send(data); } catch (_) {} }
+  broadcast(data: string) { for (const o of this.sockets()) try { o.send(data); } catch (_) {} }
+
+  // typing names + member count go out together at most every 1.5 s
+  markDirty() {
+    if (this.kind === 'p' || this.dirty) return;
+    this.dirty = true;
+    this.ctx.storage.setAlarm(Date.now() + LIMITS.typingEveryMs);
+  }
+  async alarm() {
+    if (this.kind === 'p') {   // the second stranger never arrived
+      const socks = this.sockets();
+      if (socks.length < 2 && !(await this.ctx.storage.get('ended'))) {
+        await this.ctx.storage.put('ended', true);
+        for (const o of socks) o.send(frame('peer_left'));
+      }
+      return;
+    }
+    this.dirty = false;
+    const now = Date.now();
+    for (const [k, v] of this.typing) if (v.until < now) this.typing.delete(k);
+    const names = [...this.typing.values()].map((v) => v.nick).slice(0, 3);
+    this.broadcast(frame('room_state', { count: this.sockets().length, typing: names, typingMore: Math.max(0, this.typing.size - 3) }));
+    if (this.typing.size) this.markDirty();
+    if (!this.sockets().length) this.history = [];
+  }
+
+  async webSocketClose(ws: WebSocket) { this.closed(ws); }
+  async webSocketError(ws: WebSocket) { this.closed(ws); }
+  async closed(ws: WebSocket) {
+    this.state.delete(ws);
+    const a = this.att(ws);
+    if (a && this.typing.delete(a.pub)) this.markDirty();
+    if (this.kind === 'p' && !(await this.ctx.storage.get('ended'))) {   // a dropped socket (no "leave"): tell the other side
+      const others = this.sockets().filter((o) => o !== ws);
+      if (others.length) { await this.ctx.storage.put('ended', true); for (const o of others) o.send(frame('peer_left')); }
+    }
+    if (this.kind !== 'p') this.markDirty();
+    if (!this.sockets().filter((o) => o !== ws).length) { this.history = []; this.flushUsage(); }
+    this.reportCount(true);
+  }
+
+  // incoming WebSocket messages count as 1/20 request each — reported to GuardDO every 100
+  countMsg() { if (++this.msgCount >= 100) this.flushUsage(); }
+  flushUsage() {
+    const n = this.msgCount; this.msgCount = 0;
+    if (n > 0) this.ctx.waitUntil(this.env.GUARD.get(this.env.GUARD.idFromName('global')).addUsage(n / 20).catch(() => {}));
+  }
+  reportCount(force = false) {
+    const now = Date.now();
+    if (!force && now - this.lastReport < 10000) return;
+    this.lastReport = now;
+    const n = this.sockets().length;
+    if (this.name) this.ctx.waitUntil(this.env.GUARD.get(this.env.GUARD.idFromName('global')).report(this.name, n).catch(() => {}));
+  }
+}
