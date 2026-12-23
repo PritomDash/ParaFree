@@ -9,10 +9,11 @@ import { DurableObject } from 'cloudflare:workers';
 import { frame, LIMITS, PING, PONG, parseClient, roomLabel } from '../../stranger-core/protocol.js';
 import { checkMessage, remember } from '../../stranger-core/filters.js';
 import { allowMessage, messageBucket, NEW_DEVICE_MS } from '../../stranger-core/limits.js';
+import { RATE_AFTER_MS } from '../../stranger-core/moderation.js';
 import { whoFrom, extraTerms, type Env, type Who } from './env';
 
 type Kind = 'p' | 'r' | 'g';
-interface Line { from: string; nick?: string; emoji?: string; hue?: number; text?: string; sticker?: string; at: number; id?: string }
+interface Line { from: string; nick?: string; emoji?: string; hue?: number; text?: string; sticker?: string; at: number; id?: string; re?: string }
 interface SockState { bucket: any; recent: any[]; mutedUntil?: number; firstSeen?: number; strikes?: number; lastSent: number; lastTyping: number }
 
 export class ChatRoomDO extends DurableObject<Env> {
@@ -51,6 +52,21 @@ export class ChatRoomDO extends DurableObject<Env> {
     if (await this.ctx.storage.get('owner')) return { ok: false };
     await this.ctx.storage.put({ owner: ownerHash, title: title || 'Private group', created: Date.now(), closed: false, kicked: [] });
     return { ok: true };
+  }
+  /** For a rating: the other member of this 1-to-1 chat, if `device` was in it and it ended less than `windowMs` ago. */
+  async peerOf(device: string, windowMs = RATE_AFTER_MS) {
+    if (this.kind !== 'p') return null;
+    const members = (await this.ctx.storage.get<any[]>('members')) || [];
+    const endedAt = (await this.ctx.storage.get<number>('endedAt')) || 0;
+    if (!members.some((m) => m.device === device) || !endedAt || Date.now() - endedAt > windowMs) return null;
+    return members.find((m) => m.device !== device) || null;
+  }
+  /** A 1-to-1 chat ends once: remember when (ratings for 15 min), then forget everything (alarm). */
+  async markEnded() {
+    if (await this.ctx.storage.get('ended')) return;
+    const now = Date.now();
+    await this.ctx.storage.put({ ended: true, endedAt: now });
+    await this.ctx.storage.setAlarm(now + RATE_AFTER_MS + 60000);
   }
 
   sockets() { return this.ctx.getWebSockets().filter((w) => w.readyState === WebSocket.OPEN); }
@@ -123,10 +139,10 @@ export class ChatRoomDO extends DurableObject<Env> {
       case 'msg': return this.onMsg(ws, me, m);
       case 'typing': return this.onTyping(ws, me, m.on);
       case 'react': return this.onReact(ws, me, m);
-      case 'read': if (this.kind === 'p') this.toOthers(ws, frame('read', { id: m.id })); return;
-      case 'skip': case 'leave': return this.onLeave(ws, me);
+      case 'read': if (this.kind === 'p' && this.st(ws).bucket.take(0.2)) this.toOthers(ws, frame('read', { id: m.id })); return;   // "Seen" (rate-limited)
+      case 'skip': case 'leave': return this.onLeave(ws, me, m.t);
       case 'report': return this.onReport(ws, me, m);
-      case 'block': if (this.kind === 'p') return this.onLeave(ws, me); return;
+      case 'block': if (this.kind === 'p') return this.onLeave(ws, me, 'block'); return;
       case 'friend_add': return this.onFriendAdd(ws, me);
       case 'kick': return this.onKick(ws, me, m.target);
       case 'close_group': return this.onCloseGroup(ws, me);
@@ -145,7 +161,8 @@ export class ChatRoomDO extends DurableObject<Env> {
       remember(s.recent, m.text, now);
     }
     s.lastSent = now;
-    const body = m.sticker ? { sticker: m.sticker } : { text: m.text };
+    const body: any = m.sticker ? { sticker: m.sticker } : { text: m.text };
+    if (m.re) body.re = m.re;   // a reply: only the quoted message's id travels
     const line: Line = { from: me.pub, nick: me.nick, emoji: me.emoji, hue: me.hue, ...body, at: now, id: m.id };
     this.history.push(line);
     if (this.history.length > (this.kind === 'p' ? LIMITS.reportTranscriptMax : LIMITS.historyMax)) this.history.shift();
@@ -174,10 +191,11 @@ export class ChatRoomDO extends DurableObject<Env> {
     this.markDirty();
   }
 
-  async onLeave(ws: WebSocket, me: Who) {
+  /** how: 'leave' (ended the chat) | 'skip' (Next) | 'block' | 'report' — the other side offers "Talk again" only after 'leave' */
+  async onLeave(ws: WebSocket, me: Who, how = 'leave') {
     if (this.kind === 'p') {
-      await this.ctx.storage.put('ended', true);
-      this.toOthers(ws, frame('peer_left'));
+      await this.markEnded();
+      this.toOthers(ws, frame('peer_left', { how }));
     }
     ws.close(1000, 'left');
     this.markDirty();
@@ -202,7 +220,7 @@ export class ChatRoomDO extends DurableObject<Env> {
     ws.send(frame('reported', { saved: res.saved }));
     this.ctx.waitUntil(this.env.GUARD.get(this.env.GUARD.idFromName('global')).count('report'));
     if (res.suspended) for (const o of this.sockets()) if (this.att(o).device === target.device) { o.send(frame('suspended')); o.close(4003, 'suspended'); }
-    if (this.kind === 'p') await this.onLeave(ws, me);
+    if (this.kind === 'p') await this.onLeave(ws, me, 'report');
   }
 
   async onFriendAdd(ws: WebSocket, me: Who) {
@@ -253,10 +271,13 @@ export class ChatRoomDO extends DurableObject<Env> {
     this.ctx.storage.setAlarm(Date.now() + LIMITS.typingEveryMs);
   }
   async alarm() {
-    if (this.kind === 'p') {   // the second stranger never arrived
+    if (this.kind === 'p') {
+      const endedAt = await this.ctx.storage.get<number>('endedAt');
+      if (endedAt && Date.now() >= endedAt + RATE_AFTER_MS) { for (const o of this.sockets()) o.close(1000, 'ended'); await this.ctx.storage.deleteAll(); return; }   // nothing kept
+      // the second stranger never arrived
       const socks = this.sockets();
       if (socks.length < 2 && !(await this.ctx.storage.get('ended'))) {
-        await this.ctx.storage.put('ended', true);
+        await this.markEnded();
         for (const o of socks) o.send(frame('peer_left'));
       }
       return;
@@ -278,7 +299,7 @@ export class ChatRoomDO extends DurableObject<Env> {
     if (a && this.typing.delete(a.pub)) this.markDirty();
     if (this.kind === 'p' && !(await this.ctx.storage.get('ended'))) {   // a dropped socket (no "leave"): tell the other side
       const others = this.sockets().filter((o) => o !== ws);
-      if (others.length) { await this.ctx.storage.put('ended', true); for (const o of others) o.send(frame('peer_left')); }
+      if (others.length) { await this.markEnded(); for (const o of others) o.send(frame('peer_left')); }
     }
     if (this.kind !== 'p') this.markDirty();
     if (!this.sockets().filter((o) => o !== ws).length) { this.history = []; this.flushUsage(); }

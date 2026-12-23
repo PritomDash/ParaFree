@@ -1,15 +1,18 @@
 // Stranger — the chat app. Loaded only after "Start chatting" (the home page itself ships no chat code).
 // Text only: no images, voice, video or files anywhere — stickers are our own inline SVGs sent as ids.
+// A messenger-style UI: grouped bubbles, tap for the time, reactions (hover on desktop, long-press on phones), reply
+// (hover "Reply" on desktop, swipe right on phones), "Seen", typing dots, a ⋮ menu, Next pill, Talk again and ratings.
 import { t, getLang, setLang } from './i18n.js';
 import { STICKERS, stickerSvg } from './stickers.js';
 import { icebreaker } from './icebreakers.js';
 import { LS, deviceId, settings, blocks, met, friendChats, savedChats, deleteEverythingOnDevice } from './store.js';
 
 const PROTO = 1;
-const REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏', '🔥'];
+const REACTIONS = ['❤️', '😂', '😮', '😢', '👍', '🙏'];
 const ROOMS = ['everyone', 'study', 'bangladesh', 'tech', 'music', 'movies', 'gaming', 'random'];
 const DEVICE = deviceId();
 const ga = (name, params = {}) => { try { if (window.gtag) window.gtag('event', name, params); } catch (_) {} };
+const fine = () => window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
 
 // ── tiny DOM helpers (user text only ever goes in as textContent) ──
 function h(tag, attrs = {}, ...kids) {
@@ -42,8 +45,26 @@ function modal(build) {
     const f = box.querySelector('input,button'); if (f) f.focus();
   });
 }
-const confirmBox = (title, body, yes, no) => modal((box, close) => box.append(h('h3', { text: title }), h('p', { class: 'muted', text: body }),
+const confirmBox = (title, body, yes, no) => modal((box, close) => box.append(h('h3', { text: title }), body ? h('p', { class: 'muted', text: body }) : null,
   h('div', { class: 'row' }, h('button', { class: 'btn btn-ghost', text: no, onclick: () => close(false) }), h('button', { class: 'btn btn-primary', text: yes, onclick: () => close(true) }))));
+
+/** A small popover menu under a ⋮ button: items [{ label, icon, onclick, danger }] */
+function popMenu(anchor, items) {
+  document.querySelectorAll('.pop').forEach((p) => p.remove());
+  const menu = h('div', { class: 'pop', role: 'menu' }, ...items.filter(Boolean).map((it) => h('button', { type: 'button', role: 'menuitem', class: it.danger ? 'danger' : null,
+    onclick: () => { close(); it.onclick(); } }, h('span', { class: 'ic', text: it.icon || '' }), it.label)));
+  const r = anchor.getBoundingClientRect();
+  menu.style.top = Math.round(r.bottom + 6) + 'px';
+  menu.style.right = Math.max(8, Math.round(window.innerWidth - r.right)) + 'px';
+  const close = () => { menu.remove(); document.removeEventListener('pointerdown', out, true); document.removeEventListener('keydown', esc); };
+  const out = (e) => { if (!menu.contains(e.target) && e.target !== anchor) close(); };
+  const esc = (e) => { if (e.key === 'Escape') { close(); anchor.focus(); } };
+  setTimeout(() => { document.addEventListener('pointerdown', out, true); document.addEventListener('keydown', esc); });
+  document.body.append(menu);
+  const first = menu.querySelector('button'); if (first) first.focus();
+  return close;
+}
+const moreBtn = (items) => { const b = h('button', { type: 'button', class: 'icon-btn ghost', 'aria-label': t('more'), 'aria-haspopup': 'menu', text: '⋮' }); b.addEventListener('click', () => popMenu(b, items())); return b; };
 
 /** Generated avatar: a coloured circle with the person's animal (from their public key — stable, anonymous) */
 export function avatar(p, size = 36) {
@@ -142,9 +163,16 @@ async function go(v, opts = {}) {
 }
 const viewEl = () => $('#view');
 function bar(title, sub, left, right = []) {
-  return h('div', { class: 'app-bar' }, left || h('a', { class: 'icon-btn', href: './', 'aria-label': t('home'), text: '←', onclick: (e) => { e.preventDefault(); exitApp(); } }),
+  return h('div', { class: 'app-bar' }, left || h('a', { class: 'icon-btn ghost', href: './', 'aria-label': t('home'), text: '←', onclick: (e) => { e.preventDefault(); exitApp(); } }),
     h('div', { class: 'title' }, ...(Array.isArray(title) ? title : [h('div', {}, h('b', { text: title }), sub ? h('div', { class: 'sub', text: sub }) : null)])), ...right);
 }
+/** The header of a chat: back, avatar, name + status line, "● N online", ⋮ */
+function chatBar({ back, av, name, status, right = [] }) {
+  const nameEl = h('b', { text: name }), statusEl = h('div', { class: 'sub status', 'aria-live': 'polite', text: status || '' });
+  const el = h('div', { class: 'app-bar chat-bar' }, back, av, h('div', { class: 'title' }, h('div', { class: 'tt' }, nameEl, statusEl)), ...right);
+  return { el, setName: (n) => { nameEl.textContent = n; }, setStatus: (s, cls) => { statusEl.textContent = s; statusEl.className = 'sub status' + (cls ? ' ' + cls : ''); } };
+}
+const onlinePill = () => config && config.online ? h('span', { class: 'online-pill', 'aria-label': t('online', config.online) }, h('span', { class: 'dot' }), t('onlineShort', config.online)) : null;
 async function exitApp() {
   if (current && current.active && current.active()) {
     if (!(await confirmBox(t('leaveTitle'), t('leaveBody'), t('yesLeave'), t('stay')))) return;
@@ -163,8 +191,8 @@ document.addEventListener('keydown', (e) => {
   const c = activeComposer;
   if (!c || !c.ta.isConnected || c.ta.disabled || e.ctrlKey || e.metaKey || e.altKey || e.isComposing || e.key.length !== 1) return;
   const tg = e.target;
-  if (tg && (tg.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]') || tg.closest('.modal, [role="dialog"]'))) return;
-  if (document.querySelector('.modal-bg:not([hidden])')) return;   // a dialog is open
+  if (tg && (tg.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]') || tg.closest('.modal, [role="dialog"], .pop'))) return;
+  if (document.querySelector('.modal-bg:not([hidden]), .pop')) return;   // a dialog or menu is open
   c.ta.focus();   // the key's character lands in the box
 });
 // Another tab writing localStorage (settings, language, its own chats) never resets this tab: the open chat, room and
@@ -172,54 +200,132 @@ document.addEventListener('keydown', (e) => {
 window.addEventListener('storage', (e) => { if (e.key === null || e.key === 'stranger_settings') { try { applyTheme(); } catch (_) {} } });
 window.addEventListener('beforeunload', (e) => { if (current && current.active && current.active()) { e.preventDefault(); e.returnValue = ''; } });
 
+const timeOf = (at) => { try { return new Date(at).toLocaleTimeString(getLang() === 'bn' ? 'bn-BD' : [], { hour: 'numeric', minute: '2-digit' }); } catch (_) { return ''; } };
+const snippet = (m) => (m.sticker ? '[' + t('sticker') + ']' : String(m.text || '').slice(0, 80));
+
 // ── message list (shared by random chat, rooms, groups, friend chats) ──
 function messageList(opts) {
+  // opts: { showNames, onReact(m, emoji), onReply(m), nameOf(m) → label for quotes, peerLabel }
   const list = h('div', { class: 'msgs', role: 'log', 'aria-live': 'polite' });
-  const byId = new Map();
-  let openBar = null;
-  const closeBar = () => { if (openBar) { openBar.remove(); openBar = null; } };
-  list.addEventListener('click', (e) => { if (!e.target.closest('.react-bar') && !e.target.closest('.bubble,.sticker')) closeBar(); });
+  const byId = new Map(), data = new Map(), mine = new Map();   // id → row, id → message, id → Set(my reactions)
+  let lastRow = null, typingRow = null, seenEl = null;
+  const nameOf = (m) => (m.mine ? t('you') : opts.nameOf ? opts.nameOf(m) : (m.who && m.who.nick) || t('stranger'));
+  const scroll = () => { list.scrollTop = list.scrollHeight; };
+
+  function picker(m, row) {
+    closePicker();
+    const p = h('div', { class: 'react-bar', role: 'toolbar', 'aria-label': t('react') }, ...REACTIONS.map((e) => h('button', { type: 'button', text: e, 'aria-label': 'React ' + e,
+      onclick: (ev) => { ev.stopPropagation(); react(m, e); closePicker(); } })),
+      opts.onReply ? h('button', { type: 'button', class: 'rp', 'aria-label': t('reply'), text: '↩', onclick: (ev) => { ev.stopPropagation(); closePicker(); opts.onReply(m); } }) : null,
+      opts.extraActions ? opts.extraActions(m) : null);
+    row.append(p); row.classList.add('picking');
+    picker.open = { p, row };
+  }
+  function closePicker() { if (picker.open) { picker.open.p.remove(); picker.open.row.classList.remove('picking'); picker.open = null; } }
+  list.addEventListener('click', (e) => { if (!e.target.closest('.react-bar, .acts')) closePicker(); });
+  function react(m, e) {
+    const s = mine.get(m.id) || new Set();
+    if (s.has(e)) return;   // one of each per person
+    s.add(e); mine.set(m.id, s);
+    addReaction(m.id, e, true);
+    opts.onReact && opts.onReact(m, e);
+  }
+
   function add(m) {
-    // m: { id, mine, text?, sticker?, who?: {nick, emoji, hue, pub}, at, status? }
+    // m: { id, mine, text?, sticker?, who?: {nick, emoji, hue, pub}, at, status?, re? }
+    if (typingRow) typingRow.remove();
+    const sender = m.mine ? 'me' : (m.who && m.who.pub) || 'peer';
+    const at = m.at || Date.now();
+    const cont = lastRow && lastRow.isConnected && lastRow.dataset.sender === sender && at - Number(lastRow.dataset.at) < 180000;
     const body = m.sticker ? h('div', { class: 'sticker', role: 'img', 'aria-label': STICKERS[m.sticker]?.label || 'sticker', svg: stickerSvg(m.sticker) })
       : h('div', { class: 'bubble', text: m.text });
-    const col = h('div', {}, m.who && !m.mine && opts.showNames ? h('div', { class: 'who', text: m.who.nick }) : null, body,
-      h('div', { class: 'reacts' }), m.mine && m.status ? h('div', { class: 'meta', text: m.status }) : null);
-    const row = h('div', { class: 'msg' + (m.mine ? ' mine' : ''), 'data-id': m.id || '' }, opts.showNames && !m.mine && m.who ? avatar(m.who, 28) : null, col);
-    if (opts.onReact && m.id) body.addEventListener('click', () => {
-      closeBar();
-      openBar = h('div', { class: 'react-bar', role: 'toolbar' }, ...REACTIONS.map((e) => h('button', { type: 'button', text: e, 'aria-label': 'React ' + e,
-        onclick: () => { opts.onReact(m, e); addReaction(m.id, e); closeBar(); } })),
-        opts.extraActions ? opts.extraActions(m) : null);
-      row.append(openBar);
-    });
+    let quote = null;
+    if (m.re) {
+      const q = data.get(m.re);
+      quote = h('button', { type: 'button', class: 'quote', onclick: () => { const r = byId.get(m.re); if (r) { r.scrollIntoView({ block: 'center', behavior: 'smooth' }); r.classList.add('flash'); setTimeout(() => r.classList.remove('flash'), 900); } } },
+        h('span', { class: 'qn', text: '↩ ' + (q ? t('replyingTo', nameOf(q)) : t('replyingTo', '…')) }), h('span', { class: 'qt', text: q ? snippet(q) : t('aMessage') }));
+    }
+    const col = h('div', { class: 'col' }, m.who && !m.mine && opts.showNames && !cont ? h('div', { class: 'who', text: m.who.nick }) : null, quote, body,
+      h('div', { class: 'reacts' }), h('div', { class: 'meta' }, h('span', { class: 'time', text: timeOf(at) }), m.mine && m.status ? h('span', { class: 'st', text: m.status }) : null));
+    const acts = m.id && (opts.onReact || opts.onReply) ? h('div', { class: 'acts' },
+      opts.onReact ? h('button', { type: 'button', 'aria-label': t('react'), title: t('react'), text: '☺', onclick: (e) => { e.stopPropagation(); picker(m, row); } }) : null,
+      opts.onReply ? h('button', { type: 'button', 'aria-label': t('reply'), title: t('reply'), text: '↩', onclick: (e) => { e.stopPropagation(); opts.onReply(m); } }) : null) : null;
+    const av = opts.showNames && !m.mine && m.who ? avatar(m.who, 28) : null;
+    const row = h('div', { class: 'msg' + (m.mine ? ' mine' : '') + (cont ? ' cont' : ''), 'data-id': m.id || '', 'data-sender': sender, 'data-at': String(at) }, av, col, acts);
+    if (cont) lastRow.classList.add('more');
+    body.addEventListener('click', () => { if (!row.classList.contains('swiped')) row.classList.toggle('show-time'); });
+    if (m.id) touchGestures(row, body, m);
     list.append(row);
-    if (m.id) byId.set(m.id, row);
-    list.scrollTop = list.scrollHeight;
+    lastRow = row;
+    if (m.id) { byId.set(m.id, row); data.set(m.id, m); }
+    if (typingRow && typingRow.dataset.on === '1') list.append(typingRow);
+    scroll();
     return row;
   }
-  function addReaction(id, emoji) {
+  // phones: long-press → reactions, swipe right → reply
+  function touchGestures(row, body, m) {
+    let x0 = 0, y0 = 0, dx = 0, timer = null, moved = false;
+    body.addEventListener('touchstart', (e) => {
+      const tt = e.touches[0]; x0 = tt.clientX; y0 = tt.clientY; dx = 0; moved = false;
+      timer = setTimeout(() => { timer = null; if (!moved && opts.onReact) { picker(m, row); if (navigator.vibrate) navigator.vibrate(8); } }, 450);
+    }, { passive: true });
+    body.addEventListener('touchmove', (e) => {
+      const tt = e.touches[0]; const ddx = tt.clientX - x0, ddy = tt.clientY - y0;
+      if (Math.abs(ddx) > 8 || Math.abs(ddy) > 8) { moved = true; clearTimeout(timer); timer = null; }
+      if (opts.onReply && ddx > 0 && Math.abs(ddx) > Math.abs(ddy)) { dx = Math.min(80, ddx); row.style.transform = `translateX(${dx}px)`; row.classList.toggle('swiping', dx > 56); }
+    }, { passive: true });
+    body.addEventListener('touchend', () => {
+      clearTimeout(timer); timer = null;
+      if (dx > 56 && opts.onReply) { row.classList.add('swiped'); opts.onReply(m); setTimeout(() => row.classList.remove('swiped'), 300); }
+      row.style.transform = ''; row.classList.remove('swiping'); dx = 0;
+    });
+  }
+  function addReaction(id, emoji, isMine = false) {
     const row = byId.get(id); if (!row) return;
     const box = row.querySelector('.reacts');
     const ex = [...box.children].find((c) => c.dataset.e === emoji);
-    if (ex) { const n = Number(ex.dataset.n) + 1; ex.dataset.n = n; ex.textContent = emoji + ' ' + n; }
-    else box.append(h('span', { 'data-e': emoji, 'data-n': '1', text: emoji }));
+    if (ex) { const n = Number(ex.dataset.n) + 1; ex.dataset.n = n; ex.textContent = emoji + ' ' + n; if (isMine) ex.classList.add('me'); }
+    else box.append(h('span', { 'data-e': emoji, 'data-n': '1', class: isMine ? 'me' : null, text: emoji }));
   }
-  const sys = (text, extra) => { list.append(h('div', { class: 'sys', text }), extra || ''); list.scrollTop = list.scrollHeight; };
-  const mark = (id, cls, status) => { const row = byId.get(id); if (!row) return; if (cls) row.classList.add(cls); if (status !== undefined) { let meta = row.querySelector('.meta'); if (!meta) { meta = h('div', { class: 'meta' }); row.lastChild.append(meta); } meta.textContent = status; } };
-  return { el: list, add, addReaction, sys, mark, byId };
+  const sys = (text, extra) => { if (typingRow) typingRow.remove(); list.append(h('div', { class: 'sys', text }), extra || ''); lastRow = null; scroll(); };
+  const mark = (id, cls, status) => { const row = byId.get(id); if (!row) return; if (cls) row.classList.add(cls); if (status !== undefined) { const meta = row.querySelector('.meta'); let st = meta.querySelector('.st'); if (!st) { st = h('span', { class: 'st' }); meta.append(st); } st.textContent = status; if (cls === 'blocked') row.classList.add('show-time'); } };
+  /** "Seen" under my message `id` (only the latest one shows it) */
+  function seen(id) {
+    const row = byId.get(id); if (!row || !row.classList.contains('mine')) return;
+    if (seenEl) seenEl.remove();
+    seenEl = h('div', { class: 'seen', text: t('seen') });
+    row.querySelector('.col').append(seenEl);
+  }
+  function typing(on) {
+    if (!typingRow) typingRow = h('div', { class: 'msg typing-row', 'aria-hidden': 'true' }, h('div', { class: 'col' }, h('div', { class: 'bubble dots' }, h('i'), h('i'), h('i'))));
+    typingRow.dataset.on = on ? '1' : '0';
+    if (on) { list.append(typingRow); scroll(); } else typingRow.remove();
+  }
+  return { el: list, add, addReaction, sys, mark, byId, data, seen, typing, closePicker };
 }
 
-function composer({ onSend, onTyping, extraButtons = [] }) {
+function composer({ onSend, onTyping, onNext, extraButtons = [] }) {
   const ta = h('textarea', { rows: '1', maxlength: '500', placeholder: t('placeholder'), 'aria-label': t('placeholder') });
-  let typingOn = false, typingTimer = null;
+  let typingOn = false, typingTimer = null, replyTo = null;
   const panel = h('div', { class: 'panel', hidden: true });
-  const send = () => {
-    const text = ta.value.trim(); if (!text) return;
-    onSend({ text }); ta.value = ''; ta.style.height = '';
+  const replyText = h('div', { class: 'rq-t' }), replyName = h('div', { class: 'rq-n' });
+  const replyBar = h('div', { class: 'reply-bar', hidden: true }, h('div', { class: 'rq' }, replyName, replyText),
+    h('button', { type: 'button', class: 'icon-btn ghost', 'aria-label': t('cancel'), text: '×', onclick: () => setReply(null) }));
+  function setReply(m, label) {
+    replyTo = m;
+    replyBar.hidden = !m;
+    if (m) { replyName.textContent = t('replyingTo', label || (m.mine ? t('you') : (m.who && m.who.nick) || t('stranger'))); replyText.textContent = snippet(m); ta.focus(); }
+  }
+  const send = (extra = {}) => {
+    const text = ta.value.trim(); if (!text && !extra.sticker) return;
+    const body = extra.sticker ? { sticker: extra.sticker } : { text };
+    if (replyTo) body.re = replyTo.id;
+    onSend(body);
+    if (!extra.sticker) { ta.value = ''; ta.style.height = ''; }
+    setReply(null);
     if (typingOn) { typingOn = false; onTyping && onTyping(false); }
   };
-  ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } });
+  ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } else if (e.key === 'Escape' && replyTo) setReply(null); });
   ta.addEventListener('input', () => {
     ta.style.height = 'auto'; ta.style.height = Math.min(120, ta.scrollHeight) + 'px';
     if (!onTyping) return;
@@ -227,16 +333,19 @@ function composer({ onSend, onTyping, extraButtons = [] }) {
     clearTimeout(typingTimer);
     typingTimer = setTimeout(() => { if (typingOn) { typingOn = false; onTyping(false); } }, 3000);
   });
-  const stickerBtn = h('button', { type: 'button', class: 'icon-btn', 'aria-label': t('stickers'), title: t('stickers'), text: '🐱', onclick: () => {
+  const stickerBtn = h('button', { type: 'button', class: 'icon-btn ghost', 'aria-label': t('stickers'), title: t('stickers'), text: '🐱', onclick: () => {
     if (!panel.hidden) { panel.hidden = true; return; }
     panel.innerHTML = '';
     panel.append(h('div', { class: 'stickers' }, ...Object.entries(STICKERS).map(([id, s]) =>
-      h('button', { type: 'button', 'aria-label': s.label, title: s.label, svg: s.svg, onclick: () => { onSend({ sticker: id }); panel.hidden = true; } }))));
+      h('button', { type: 'button', 'aria-label': s.label, title: s.label, svg: s.svg, onclick: () => { send({ sticker: id }); panel.hidden = true; } }))));
     panel.hidden = false;
   } });
-  const ice = h('button', { type: 'button', class: 'icon-btn', 'aria-label': t('icebreaker'), title: t('icebreaker'), text: '💡', onclick: () => { ta.value = icebreaker(getLang()); ta.focus(); ta.dispatchEvent(new Event('input')); } });
-  const el = h('div', {}, panel, h('div', { class: 'composer' }, stickerBtn, ice, ...extraButtons, ta, h('button', { type: 'button', class: 'send', 'aria-label': t('send'), text: '➤', onclick: send })));
-  const api = { el, ta, setDisabled(d) { ta.disabled = d; } };
+  const ice = h('button', { type: 'button', class: 'icon-btn ghost', 'aria-label': t('icebreaker'), title: t('icebreaker'), text: '💡', onclick: () => { ta.value = icebreaker(getLang()); ta.focus(); ta.dispatchEvent(new Event('input')); } });
+  const next = onNext ? h('button', { type: 'button', class: 'next', text: t('next'), onclick: () => onNext() }) : null;
+  const sendBtn = h('button', { type: 'button', class: 'send', 'aria-label': t('send'), text: '➤', onclick: () => send() });
+  const row = h('div', { class: 'composer' }, next, stickerBtn, ice, ...extraButtons, ta, sendBtn);
+  const el = h('div', { class: 'composer-wrap' }, panel, replyBar, row);
+  const api = { el, ta, next, setReply, setDisabled(d) { ta.disabled = d; sendBtn.disabled = d; stickerBtn.disabled = d; ice.disabled = d; if (d) setReply(null); } };
   activeComposer = api;
   return api;
 }
@@ -268,13 +377,13 @@ function chatHome() {
 function startMatching(last) {
   if (!config || !config.ws) return toast(t('connError'));
   if (config.full) { ga('stranger_full'); return toast(t('full'), 4000); }
-  const v = viewEl(); v.innerHTML = '';
+  const v = viewEl(); v.innerHTML = ''; v.removeAttribute('style');
   const s = settings.all();
   const status = h('p', { class: 'muted', text: s.interests.length ? t('lookingInterests', s.interests.join(', ')) : t('looking') });
   const sock = connect(wsUrl(config.ws, '/ws/match', { region: s.region, interests: s.interests.join(','), last }));
   let matched = false;
   const cancel = () => { sock.close(); current = null; go('chat', { force: true }); };
-  v.append(bar(t('findStranger'), null, h('button', { class: 'icon-btn', 'aria-label': t('cancel'), text: '×', onclick: cancel })),
+  v.append(bar(t('findStranger'), null, h('button', { class: 'icon-btn ghost', 'aria-label': t('cancel'), text: '×', onclick: cancel })),
     h('div', { class: 'waiting' }, h('div', { class: 'spinner', role: 'progressbar', 'aria-label': t('looking') }), status,
       s.interests.length ? h('p', { class: 'small muted', text: t('anyoneSoon') }) : null, h('button', { class: 'btn btn-ghost', text: t('cancel'), onclick: cancel })));
   current = { active: () => false, end: () => sock.close() };
@@ -284,71 +393,124 @@ function startMatching(last) {
   sock.on('close', () => { if (!matched) { toast(t('connError')); go('chat', { force: true }); } });
 }
 
+/** "Next" asks once (the first time ever), then skips straight away. */
+async function confirmNextOnce() {
+  if (LS.get('stranger_next_ok')) return true;
+  const ok = await confirmBox(t('nextTitle'), t('nextBody'), t('next'), t('stay'));
+  if (ok) LS.set('stranger_next_ok', true);
+  return !!ok;
+}
+
 function openChat(m) {
   const v = viewEl(); v.innerHTML = '';
   const peer = m.peer;
   met.add(peer);
-  let live = true, ended = false, friendState = 'none';
+  // noAgain: no "Talk again" after a skip, block or report (by either side)
+  let live = true, ended = false, friendState = 'none', noAgain = false, saveOn = false, againSock = null, lastPeerMsg = null;
   const transcript = [];
-  const list = messageList({ onReact: (msg, e) => sock.send({ t: 'react', id: msg.id, emoji: e }) });
-  const typingEl = h('div', { class: 'typing', 'aria-live': 'polite' });
+  const peerName = () => (friendState === 'friends' && peer.mask ? peer.mask : t('stranger'));
+  const list = messageList({ onReact: (msg, e) => sock.send({ t: 'react', id: msg.id, emoji: e }), onReply: (msg) => { if (!ended) comp.setReply(msg, msg.mine ? t('you') : peerName()); }, nameOf: () => peerName() });
   const sock = connect(wsUrl(config.ws, '/ws/chat/' + m.chat, { token: m.token }));
-  const friendBtn = h('button', { class: 'btn btn-ghost btn-sm', text: '🤝 ' + t('addFriend'), onclick: () => { sock.send({ t: 'friend_add' }); friendBtn.disabled = true; } });
-  let nextArmed = null;
-  const nextBtn = h('button', { class: 'btn btn-primary btn-sm', text: t('next'), onclick: () => {
-    if (ended) return startMatching(peer.pub);
-    if (!nextArmed) { nextBtn.textContent = t('sure'); nextArmed = setTimeout(() => { nextArmed = null; nextBtn.textContent = t('next'); }, 3000); return; }
-    clearTimeout(nextArmed); finish('skip'); startMatching(peer.pub);
-  } });
   const comp = composer({
     onSend: (body) => {
       if (ended) return;
-      const id = newId();
-      list.add({ id, mine: true, ...body, at: Date.now() });
-      transcript.push({ mine: true, ...body, at: Date.now() });
+      const id = newId(), at = Date.now();
+      list.add({ id, mine: true, ...body, at });
+      transcript.push({ mine: true, ...body, at });
       sock.send({ t: 'msg', id, ...body });
+      if (body.re) ga('stranger_reply', { where: 'chat' });
     },
     onTyping: (on) => sock.send({ t: 'typing', on }),
+    onNext: async () => {
+      if (ended) return findNew();
+      if (!(await confirmNextOnce())) return;
+      noAgain = true; finish('skip'); findNew();
+    },
   });
-  const actions = h('div', { class: 'actions' }, nextBtn, friendBtn,
-    h('button', { class: 'btn btn-ghost btn-sm', text: '⚑ ' + t('report'), onclick: () => reportFlow((reason) => { sock.send({ t: 'report', reason }); ga('stranger_report', { where: 'chat' }); }) }),
-    h('button', { class: 'btn btn-danger btn-sm', text: '⛔ ' + t('block'), onclick: () => { blocks.add(peer.pub, peer.nick); sock.send({ t: 'block' }); toast(t('blockedToast')); ended = true; live = false; showEnded(); } }));
-  v.append(bar([avatar(peer, 38), h('div', {}, h('b', { text: peer.nick }), h('div', { class: 'sub', text: m.common.length ? t('common', m.common.join(', ')) : t('stranger') }))], null,
-    h('button', { class: 'icon-btn', 'aria-label': t('leave'), text: '←', onclick: async () => { if (!ended && !(await confirmBox(t('leaveTitle'), t('leaveBody'), t('yesLeave'), t('stay')))) return; finish('leave'); go('chat', { force: true }); } })),
-    list.el, typingEl, actions, comp.el);
+  const findNew = () => { if (againSock) againSock.close(); startMatching(peer.pub); };
+  const header = chatBar({
+    // ← ends the chat but stays here (both sides can rate it or "Talk again"); once it has ended, ← goes back
+    back: h('button', { class: 'icon-btn ghost', 'aria-label': t('leave'), text: '←', onclick: async () => {
+      if (ended) { if (againSock) againSock.close(); return go('chat', { force: true }); }
+      if (!(await confirmBox(t('endTitle'), t('leaveBody'), t('endChat'), t('stay')))) return;
+      finish('leave'); list.sys(t('youEndedChat')); showEnded(t('youEnded'));
+    } }),
+    av: avatar(peer, 38), name: t('stranger'), status: t('statusConnected'),
+    right: [onlinePill(), moreBtn(() => [
+      friendState !== 'friends' && !ended ? { icon: '🤝', label: t('addFriend'), onclick: () => { sock.send({ t: 'friend_add' }); } } : null,
+      { icon: '⚑', label: t('report'), onclick: () => reportFlow((reason) => { sock.send({ t: 'report', reason }); noAgain = true; ga('stranger_report', { where: 'chat' }); }) },
+      { icon: '⛔', label: t('block'), danger: true, onclick: () => { blocks.add(peer.pub, peer.nick); sock.send({ t: 'block' }); toast(t('blockedToast')); noAgain = true; ended = true; live = false; showEnded(t('youEnded')); } },
+      { icon: '💾', label: t('saveChat'), onclick: () => { saveOn = true; saveTranscript(true); toast(t('savedToast')); ga('stranger_save_chat'); } },
+    ])],
+  });
+  const endPanel = h('div', { class: 'ended', hidden: true });
+  v.append(header.el, list.el, endPanel, comp.el);
   v.style.display = 'flex'; v.style.flexDirection = 'column';
-  list.sys(t('connected'));
+  list.sys(m.again ? t('againConnected') : t('connected'));
   if (m.common.length) list.sys(t('common', m.common.join(', ')));
   comp.ta.focus();
+  let typingTimer = null;
+  const setTyping = (on) => {
+    list.typing(on); clearTimeout(typingTimer);
+    if (on) { header.setStatus(t('statusTyping'), 'typing'); typingTimer = setTimeout(() => setTyping(false), 6000); }
+    else if (!ended) header.setStatus(t('statusConnected'));
+  };
+  const sendRead = () => { if (lastPeerMsg && settings.get('readReceipts') && document.visibilityState === 'visible' && !ended) { sock.send({ t: 'read', id: lastPeerMsg }); lastPeerMsg = null; } };
+  const onVis = () => sendRead();
+  document.addEventListener('visibilitychange', onVis);
 
-  function showEnded() {
-    comp.setDisabled(true); typingEl.textContent = '';
-    nextBtn.textContent = t('findNew'); friendBtn.disabled = friendState === 'friends';
-    list.sys(t('strangerLeft'), h('div', { class: 'banner' }, h('button', { class: 'btn btn-primary', text: t('findNew'), onclick: () => startMatching(peer.pub) })));
+  function showEnded(statusText) {
+    if (showEnded.done) return; showEnded.done = true;
+    comp.setDisabled(true); setTyping(false); clearTimeout(typingTimer);
+    header.setStatus(statusText || t('statusLeft'), 'left');
+    comp.el.hidden = true;
+    endPanel.hidden = false;
+    const againBtn = noAgain ? null : h('button', { type: 'button', class: 'btn btn-ghost', text: '🔁 ' + t('talkAgain'), onclick: () => talkAgain(againBtn, againNote) });
+    const againNote = noAgain ? null : h('p', { class: 'small muted', text: t('talkAgainHint') });
+    const rateRow = h('div', { class: 'rate' }, h('span', { text: t('howWas') }),
+      h('button', { type: 'button', class: 'icon-btn', 'aria-label': '👍', text: '👍', onclick: () => rate(true) }),
+      h('button', { type: 'button', class: 'icon-btn', 'aria-label': '👎', text: '👎', onclick: () => rate(false) }));
+    endPanel.append(...[rateRow, h('div', { class: 'end-actions' }, againBtn, h('button', { type: 'button', class: 'btn btn-primary', text: t('findNew'), onclick: findNew })), againNote].filter(Boolean));
+    async function rate(up) {
+      rateRow.innerHTML = ''; rateRow.append(h('span', { class: 'muted', text: t('thanksRating') }));
+      ga('stranger_rate', { rating: up ? 'up' : 'down' });
+      try { await fetch((config.api || '') + '/api/rate', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device: DEVICE, age: 18, chat: m.chat, token: m.token, up }) }); } catch (_) {}
+    }
     saveTranscript();
+    document.removeEventListener('visibilitychange', onVis);
   }
-  function saveTranscript() {
-    if (!settings.get('saveRandom') || !transcript.length || saveTranscript.done) return;
-    saveTranscript.done = true;
-    savedChats.save({ id: m.chat, at: Date.now(), peer: { nick: peer.nick, emoji: peer.emoji, hue: peer.hue }, lines: transcript }).catch(() => {});
+  function talkAgain(btn, note) {
+    btn.disabled = true;
+    let left = 60, timer = null;
+    const tick = () => { btn.textContent = t('talkWaiting', left); if (--left < 0) clearInterval(timer); };
+    againSock = connect(wsUrl(config.ws, '/ws/match', { again: m.chat, token: m.token }));
+    againSock.on('again_waiting', () => { tick(); timer = setInterval(tick, 1000); });
+    againSock.on('matched', (f) => { clearInterval(timer); ga('stranger_talk_again', { result: 'matched' }); beep('match'); againSock = null; openChat(f); });
+    againSock.on('again_timeout', () => { clearInterval(timer); btn.textContent = t('talkTimeout'); ga('stranger_talk_again', { result: 'timeout' }); if (note) note.hidden = true; });
+    againSock.on('error', () => {});
+    againSock.on('*', (f) => { if (f.t === 'error') { clearInterval(timer); btn.textContent = t('talkTimeout'); } });
   }
-  function finish(how) { if (!ended) { sock.send({ t: how }); ended = true; } live = false; saveTranscript(); sock.close(); }
-  current = { active: () => live && !ended, end: () => finish('leave') };
+  function saveTranscript(force) {
+    if (!(force || saveOn || settings.get('saveRandom')) || !transcript.length) return;
+    savedChats.save({ id: m.chat, at: Date.now(), peer: { nick: peerName(), emoji: peer.emoji, hue: peer.hue }, lines: transcript }).catch(() => {});
+  }
+  function finish(how) { if (!ended) { sock.send({ t: how }); ended = true; } live = false; saveTranscript(); setTimeout(() => sock.close(), 300); document.removeEventListener('visibilitychange', onVis); }
+  current = { active: () => live && !ended, end: () => { finish('leave'); if (againSock) againSock.close(); } };
 
-  sock.on('msg', (f) => { list.add({ id: f.id, mine: false, text: f.text, sticker: f.sticker, at: f.at }); transcript.push({ mine: false, text: f.text, sticker: f.sticker, at: f.at }); typingEl.textContent = ''; beep();
-    if (settings.get('readReceipts') && document.visibilityState === 'visible') sock.send({ t: 'read', id: f.id }); });
+  sock.on('msg', (f) => { list.add({ id: f.id, mine: false, text: f.text, sticker: f.sticker, re: f.re, at: f.at }); transcript.push({ mine: false, text: f.text, sticker: f.sticker, at: f.at }); setTyping(false); beep();
+    lastPeerMsg = f.id; sendRead(); });
   sock.on('sent', (f) => list.mark(f.id));
-  sock.on('read', (f) => list.mark(f.id, null, '✓✓'));
+  sock.on('read', (f) => list.seen(f.id));
   sock.on('blocked', (f) => { list.mark(f.id, 'blocked', t('blockedReason.' + f.reason)); if (f.reason !== 'peer_gone') toast(t('blockedReason.' + f.reason)); });
-  sock.on('typing', (f) => { typingEl.textContent = f.on ? t('typing') : ''; });
+  sock.on('typing', (f) => setTyping(!!f.on));
   sock.on('react', (f) => list.addReaction(f.id, f.emoji));
-  sock.on('peer_left', () => { ended = true; live = false; showEnded(); });
+  sock.on('peer_left', (f) => { if (f && f.how && f.how !== 'leave') noAgain = true; ended = true; live = false; list.sys(t('strangerLeft')); showEnded(); });
   sock.on('friend_pending', () => { friendState = 'pending'; list.sys(t('friendPending')); });
-  sock.on('friend_asked', () => { list.sys(t('friendAsked')); friendBtn.disabled = false; friendBtn.classList.add('btn-primary'); });
-  sock.on('friend_added', (f) => { friendState = 'friends'; friendBtn.disabled = true; list.sys(t('friendAdded', f.nick)); ga('stranger_friend_add', { where: 'chat' }); ensureFriendSocket(); });
-  sock.on('reported', () => { toast(t('reported')); ended = true; live = false; showEnded(); });
-  sock.on('*', (f) => { const r = refusal(f); if (r) { toast(r, 5000); ended = true; live = false; comp.setDisabled(true); } });
-  sock.on('close', () => { if (!ended) { ended = true; live = false; showEnded(); } });
+  sock.on('friend_asked', () => { list.sys(t('friendAsked'), h('div', { class: 'banner' }, h('button', { class: 'btn btn-primary btn-sm', text: '🤝 ' + t('addFriend'), onclick: (e) => { sock.send({ t: 'friend_add' }); e.target.disabled = true; } }))); });
+  sock.on('friend_added', (f) => { friendState = 'friends'; peer.mask = f.nick; header.setName(peerName()); list.sys(t('nowFriends')); ga('stranger_friend_add', { where: 'chat' }); ensureFriendSocket(); });
+  sock.on('reported', () => { toast(t('reported')); noAgain = true; ended = true; live = false; showEnded(t('youEnded')); });
+  sock.on('*', (f) => { const r = refusal(f); if (r) { toast(r, 5000); ended = true; live = false; noAgain = true; showEnded(t('youEnded')); } });
+  sock.on('close', () => { if (!ended) { ended = true; live = false; list.sys(t('strangerLeft')); showEnded(); } });
 }
 
 function reportFlow(onReport) {
@@ -390,24 +552,33 @@ function openRoom({ room, group }) {
   const base = (mine && mine.base) || config.ws;
   const sock = connect(group ? wsUrl(base, '/ws/group/' + group, { owner: mine && mine.owner }) : wsUrl(config.ws, '/ws/room/' + room));
   let me = null, isOwner = false, live = true, slowUntil = 0;
-  const title = h('b', { text: group ? (mine && mine.title) || '…' : t('roomNames.' + room) }), sub = h('div', { class: 'sub' });
-  const list = messageList({ showNames: true, onReact: (m, e) => sock.send({ t: 'react', id: m.id, emoji: e }),
-    extraActions: (m) => m.mine || !m.who ? null : h('span', {},
+  const list = messageList({ showNames: true, onReact: (m, e) => sock.send({ t: 'react', id: m.id, emoji: e }), onReply: (m) => comp.setReply(m),
+    extraActions: (m) => m.mine || !m.who ? null : h('span', { class: 'xa' },
       h('button', { type: 'button', title: t('report'), 'aria-label': t('report'), text: '⚑', onclick: () => reportFlow((reason) => { sock.send({ t: 'report', reason, target: m.who.pub }); ga('stranger_report', { where: group ? 'group' : 'room' }); }) }),
       isOwner ? h('button', { type: 'button', title: t('kick'), 'aria-label': t('kick'), text: '🚪', onclick: () => sock.send({ t: 'kick', target: m.who.pub }) }) : null) });
-  const typingEl = h('div', { class: 'typing' });
   const comp = composer({
     onSend: (body) => {
       if (Date.now() < slowUntil) return toast(t('blockedReason.slow_mode'));
       const id = newId();
       list.add({ id, mine: true, ...body, who: me, at: Date.now() });
       sock.send({ t: 'msg', id, ...body });
+      if (body.re) ga('stranger_reply', { where: group ? 'group' : 'room' });
     },
     onTyping: (on) => sock.send({ t: 'typing', on }),
   });
-  const extra = h('div', { class: 'actions', hidden: true });
-  v.append(bar([h('div', {}, title, sub)], null, h('button', { class: 'icon-btn', 'aria-label': t('back'), text: '←', onclick: async () => {
-    if (!(await confirmBox(t('leaveTitle'), t('leaveBody'), t('yesLeave'), t('stay')))) return; end(); go('rooms', { force: true }); } })), extra, list.el, typingEl, comp.el);
+  const header = chatBar({
+    back: h('button', { class: 'icon-btn ghost', 'aria-label': t('back'), text: '←', onclick: async () => {
+      if (!(await confirmBox(t('leaveTitle'), t('leaveBody'), t('yesLeave'), t('stay')))) return; end(); go('rooms', { force: true }); } }),
+    av: h('span', { class: 'room-ic', 'aria-hidden': 'true', text: group ? '🔒' : ({ everyone: '🌍', study: '📚', bangladesh: '🇧🇩', tech: '💻', music: '🎵', movies: '🎬', gaming: '🎮', random: '🎲' }[room] || '👥') }),
+    name: group ? (mine && mine.title) || '…' : t('roomNames.' + room), status: '',
+    right: group ? [moreBtn(() => [
+      { icon: '🔗', label: t('inviteLink'), onclick: () => { navigator.clipboard?.writeText(location.origin + location.pathname + '#group=' + group); toast(t('copied')); } },
+      isOwner ? { icon: '🗑', label: t('closeGroup'), danger: true, onclick: async () => { if (await confirmBox(t('closeGroup'), t('leaveBody'), t('closeGroup'), t('stay'))) sock.send({ t: 'close_group' }); } } : null,
+    ])] : [],
+  });
+  let count = 0, typingNames = '';
+  const status = () => header.setStatus(typingNames || t('members', count), typingNames ? 'typing' : '');
+  v.append(header.el, list.el, comp.el);
   v.style.display = 'flex'; v.style.flexDirection = 'column';
   const end = () => { live = false; sock.send({ t: 'leave' }); sock.close(); };
   current = { active: () => live, end };
@@ -415,21 +586,15 @@ function openRoom({ room, group }) {
   sock.on('joined', (f) => {
     me = f.you; isOwner = !!f.owner;
     comp.setDisabled(false); comp.ta.focus();
-    title.textContent = f.kind === 'group' ? f.label : (t('roomNames.' + f.room) + (f.shard > 1 ? ' #' + f.shard : ''));
-    sub.textContent = t('members', f.count);
-    f.history.forEach((l) => list.add({ id: l.id, mine: l.from === me.pub, text: l.text, sticker: l.sticker, who: { nick: l.nick, emoji: l.emoji, hue: l.hue, pub: l.from }, at: l.at }));
+    header.setName(f.kind === 'group' ? f.label : (t('roomNames.' + f.room) + (f.shard > 1 ? ' #' + f.shard : '')));
+    count = f.count; status();
+    f.history.forEach((l) => list.add({ id: l.id, mine: l.from === me.pub, text: l.text, sticker: l.sticker, re: l.re, who: { nick: l.nick, emoji: l.emoji, hue: l.hue, pub: l.from }, at: l.at }));
     ga('stranger_room_join', { kind: f.kind, room: f.kind === 'room' ? f.room : 'private' });
-    if (group) {
-      const link = location.origin + location.pathname + '#group=' + group;
-      extra.hidden = false;
-      extra.append(h('button', { class: 'btn btn-ghost btn-sm', text: '🔗 ' + t('copy') + ' — ' + t('inviteLink'), onclick: () => { navigator.clipboard?.writeText(link); toast(t('copied')); } }),
-        isOwner ? h('button', { class: 'btn btn-danger btn-sm', text: t('closeGroup'), onclick: async () => { if (await confirmBox(t('closeGroup'), t('leaveBody'), t('closeGroup'), t('stay'))) sock.send({ t: 'close_group' }); } }) : null);
-    }
   });
-  sock.on('msg', (f) => { list.add({ id: f.id, mine: false, text: f.text, sticker: f.sticker, who: { nick: f.nick, emoji: f.emoji, hue: f.hue, pub: f.from }, at: f.at }); beep(); });
+  sock.on('msg', (f) => { list.add({ id: f.id, mine: false, text: f.text, sticker: f.sticker, re: f.re, who: { nick: f.nick, emoji: f.emoji, hue: f.hue, pub: f.from }, at: f.at }); beep(); });
   sock.on('sent', (f) => { list.mark(f.id); if (group) slowUntil = Date.now() + 3000; });
   sock.on('blocked', (f) => { list.mark(f.id, 'blocked', t('blockedReason.' + f.reason)); toast(t('blockedReason.' + f.reason)); });
-  sock.on('room_state', (f) => { sub.textContent = t('members', f.count); typingEl.textContent = f.typing.length ? t('typingNames', f.typing.join(', ') + (f.typingMore ? ` +${f.typingMore}` : '')) : ''; });
+  sock.on('room_state', (f) => { count = f.count; typingNames = f.typing.length ? t('typingNames', f.typing.join(', ') + (f.typingMore ? ` +${f.typingMore}` : '')) : ''; status(); });
   sock.on('react', (f) => list.addReaction(f.id, f.emoji));
   sock.on('reported', () => toast(t('reported')));
   sock.on('kicked', () => { live = false; toast(t('kicked'), 4000); go('rooms', { force: true }); });
@@ -449,9 +614,9 @@ function ensureFriendSocket() {
   s.on('friend_added', (f) => { if (!state.friends.some((x) => x.friend === f.friend)) state.friends.push(f); state.requests = state.requests.filter((r) => r.friend !== f.friend); if (view === 'friends' && !current) go('friends', { force: true }); });
   s.on('friend_request', (f) => { state.requests = [...state.requests.filter((r) => r.friend !== f.friend), f]; toast('🤝 ' + t('requests') + ': ' + f.nick); if (view === 'friends' && !current) go('friends', { force: true }); });
   s.on('presence', (f) => { state.presence = f.online; });
-  s.on('friend_msg', async (f) => { await friendChats.add(f.from, { id: f.id, mine: false, text: f.text, sticker: f.sticker, at: f.at }); beep();
+  s.on('friend_msg', async (f) => { await friendChats.add(f.from, { id: f.id, mine: false, text: f.text, sticker: f.sticker, re: f.re, at: f.at }); beep();
     if (state.openFriend === f.from && state.onFriendMsg) state.onFriendMsg(f); else toast('💬 ' + (state.friends.find((x) => x.friend === f.from)?.nick || t('friends'))); });
-  s.on('friend_echo', async (f) => { await friendChats.add(f.to, { id: f.id, mine: true, text: f.text, sticker: f.sticker, at: f.at }); });
+  s.on('friend_echo', async (f) => { await friendChats.add(f.to, { id: f.id, mine: true, text: f.text, sticker: f.sticker, re: f.re, at: f.at }); });
   s.on('close', () => { setTimeout(() => { if (state.friendSock === s) { state.friendSock = null; if (LS.get('stranger_has_friends')) ensureFriendSocket(); } }, 5000); });
   return s;
 }
@@ -464,8 +629,8 @@ function friendsView() {
     h('button', { class: 'btn btn-primary btn-sm', text: t('accept'), onclick: () => { s && s.send({ t: 'friend_accept', from: r.friend }); ga('stranger_friend_add', { where: 'request' }); } }),
     h('button', { class: 'btn btn-ghost btn-sm', text: t('decline'), onclick: () => { s && s.send({ t: 'friend_decline', from: r.friend }); state.requests = state.requests.filter((x) => x !== r); go('friends', { force: true }); } })));
   const friends = state.friends.map((f) => h('button', { class: 'item', type: 'button', onclick: () => openFriendChat(f) }, avatar(f, 40),
-    h('span', { class: 'grow' }, h('b', { text: f.nick }), h('small', { text: state.presence[f.friend] ? '● online' : '' })), '›'));
-  const metList = met.list().filter((m) => !state.friends.some((f) => f.friend === m.friend)).map((m) => h('div', { class: 'item' }, avatar(m), h('span', { class: 'grow' }, h('b', { text: m.nick })),
+    h('span', { class: 'grow' }, h('b', { text: f.nick }), h('small', { text: state.presence[f.friend] ? '● ' + t('onlineWord') : '' })), '›'));
+  const metList = met.list().filter((m) => !state.friends.some((f) => f.friend === m.friend)).map((m) => h('div', { class: 'item' }, avatar(m), h('span', { class: 'grow' }, h('b', { text: m.nick || t('stranger') })),
     h('button', { class: 'btn btn-ghost btn-sm', text: t('sendRequest'), onclick: (e) => { s && s.send({ t: 'friend_req', to: m.friend }); e.target.disabled = true; e.target.textContent = t('requestSent'); } })));
   const inviteOut = h('div', { class: 'small' });
   v.append(bar(t('friends'), null), h('div', { class: 'view-pad' },
@@ -486,28 +651,36 @@ function friendsView() {
 function openFriendChat(f) {
   const v = viewEl(); v.innerHTML = '';
   const s = ensureFriendSocket();
-  const list = messageList({ onReact: (m, e) => s && s.send({ t: 'react', id: m.id, emoji: e, to: f.friend }) });
+  const list = messageList({ onReact: (m, e) => s && s.send({ t: 'react', id: m.id, emoji: e, to: f.friend }), onReply: (m) => comp.setReply(m, m.mine ? t('you') : f.nick), nameOf: () => f.nick });
   const comp = composer({
     onSend: async (body) => {
       const id = newId(), at = Date.now();
       list.add({ id, mine: true, ...body, at, status: '…' });
       await friendChats.add(f.friend, { id, mine: true, ...body, at });
       s ? s.send({ t: 'friend_msg', to: f.friend, id, ...body }) : toast(t('connError'));
+      if (body.re) ga('stranger_reply', { where: 'friend' });
     },
   });
-  v.append(bar([avatar(f, 38), h('div', {}, h('b', { text: f.nick }), h('div', { class: 'sub', text: state.presence[f.friend] ? '● online' : '' }))], null,
-    h('button', { class: 'icon-btn', 'aria-label': t('back'), text: '←', onclick: () => { state.openFriend = null; go('friends', { force: true }); } }),
-    [h('button', { class: 'icon-btn', title: t('report'), 'aria-label': t('report'), text: '⚑', onclick: () => reportFlow(() => { blocks.add(f.friend, f.nick); s && s.send({ t: 'unfriend', target: f.friend }); state.friends = state.friends.filter((x) => x !== f); toast(t('blockedToast')); go('friends', { force: true }); }) })]),
-    h('p', { class: 'small muted', style: 'padding:8px 14px;margin:0', text: t('friendChatHint') }), list.el, comp.el);
+  const unfriend = () => { blocks.add(f.friend, f.nick); s && s.send({ t: 'unfriend', target: f.friend }); state.friends = state.friends.filter((x) => x !== f); toast(t('blockedToast')); state.openFriend = null; go('friends', { force: true }); };
+  const header = chatBar({
+    back: h('button', { class: 'icon-btn ghost', 'aria-label': t('back'), text: '←', onclick: () => { state.openFriend = null; go('friends', { force: true }); } }),
+    av: avatar(f, 38), name: f.nick, status: state.presence[f.friend] ? '● ' + t('onlineWord') : '',
+    right: [moreBtn(() => [
+      { icon: '⚑', label: t('report'), onclick: () => reportFlow(() => unfriend()) },
+      { icon: '⛔', label: t('blockUnfriend'), danger: true, onclick: unfriend },
+    ])],
+  });
+  v.append(header.el, h('p', { class: 'small muted hint', text: t('friendChatHint') }), list.el, comp.el);
   v.style.display = 'flex'; v.style.flexDirection = 'column';
   state.openFriend = f.friend;
+  let lastMineSeen = null;
   friendChats.list(f.friend).then((ms) => ms.forEach((m) => list.add(m)));
   const statusText = { delivered: t('delivered'), pushed: t('alerted'), offline: t('offline') };
   s && s.on('friend_sent', (x) => { if (x.to === f.friend) { list.mark(x.id, null, statusText[x.status] || ''); friendChats.update(f.friend, x.id, { status: statusText[x.status] }); } });
   s && s.on('blocked', (x) => list.mark(x.id, 'blocked', t('blockedReason.' + x.reason)));
   s && s.on('react', (x) => { if (x.from === f.friend) list.addReaction(x.id, x.emoji); });
-  state.onFriendMsg = (m) => { list.add({ id: m.id, mine: false, text: m.text, sticker: m.sticker, at: m.at }); if (settings.get('readReceipts')) s.send({ t: 'read', id: m.id, to: f.friend }); };
-  s && s.on('read', (x) => { if (x.from === f.friend) list.mark(x.id, null, '✓✓'); });
+  state.onFriendMsg = (m) => { list.add({ id: m.id, mine: false, text: m.text, sticker: m.sticker, re: m.re, at: m.at }); if (settings.get('readReceipts') && document.visibilityState === 'visible') s.send({ t: 'read', id: m.id, to: f.friend }); };
+  s && s.on('read', (x) => { if (x.from === f.friend) { list.seen(x.id); lastMineSeen = x.id; } });
 }
 
 async function enablePush() {
@@ -540,7 +713,7 @@ function settingsView() {
       h('div', { class: 'switch' }, h('span', { text: t('language') }), h('select', { 'aria-label': t('language'), onchange: (e) => { setLang(e.target.value); go('settings', { force: true }); } },
         h('option', { value: 'en', selected: getLang() === 'en' ? true : null, text: 'English' }), h('option', { value: 'bn', selected: getLang() === 'bn' ? true : null, text: 'বাংলা' }))),
       h('div', { class: 'switch' }, h('span', { text: t('theme') }), h('select', { 'aria-label': t('theme'), onchange: (e) => { settings.set('theme', e.target.value); applyTheme(); } },
-        ...['system', 'light', 'dark'].map((x) => h('option', { value: x, selected: s.theme === x ? true : null, text: t(x) })))),
+        ...['dark', 'light', 'system'].map((x) => h('option', { value: x, selected: s.theme === x ? true : null, text: t(x) })))),
       toggle('sounds', t('sounds')),
       toggle('onlineStatus', t('onlineStatus'), (on) => state.friendSock && state.friendSock.send({ t: 'settings', online: on })),
       toggle('readReceipts', t('readReceipts')),

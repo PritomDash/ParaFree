@@ -251,7 +251,59 @@ describe('stickers and reactions (no uploads of any kind)', () => {
     await r1.next('joined'); await r2.next('joined');
     r1.send({ t: 'msg', sticker: 'cat-party', id: 'rs' });
     expect(await r2.next('msg')).toMatchObject({ sticker: 'cat-party', from: expect.any(String) });
-    r2.send({ t: 'react', id: 'rs', emoji: '🔥' });
-    expect(await r1.next('react')).toMatchObject({ id: 'rs', emoji: '🔥' });
+    r2.send({ t: 'react', id: 'rs', emoji: '🙏' });
+    expect(await r1.next('react')).toMatchObject({ id: 'rs', emoji: '🙏' });
+    r2.send({ t: 'react', id: 'rs', emoji: '🔥' });   // no longer in the set
+    expect(await r2.next('error')).toMatchObject({ code: 'bad_reaction' });
+  });
+});
+
+describe('chat UI protocol: replies, Seen, Talk again, ratings', () => {
+  const rate = (device: string, chat: string, token: string, up: boolean) => SELF.fetch('https://stranger.test/api/rate', { method: 'POST',
+    headers: { 'cf-connecting-ip': '203.0.113.9' }, body: JSON.stringify({ device, age: 18, chat, token, up }) });
+  it('a reply carries only the quoted message id; Seen is relayed', async () => {
+    const { ca, cb } = await pair(D[32], D[33]);
+    ca.send({ t: 'msg', text: 'first', id: 'q1' }); await cb.next('msg');
+    cb.send({ t: 'msg', text: 'answer', id: 'q2', re: 'q1' });
+    expect(await ca.next('msg')).toMatchObject({ text: 'answer', re: 'q1' });
+    cb.send({ t: 'msg', text: 'bad ref', id: 'q3', re: 'not a valid id!' });
+    expect((await ca.next('msg')).re).toBeUndefined();
+    ca.send({ t: 'read', id: 'q2' });
+    expect(await cb.next('read')).toMatchObject({ id: 'q2' });
+  });
+  it('"Talk again" pairs the same two people into a new chat; a forged token is refused', async () => {
+    const { fa, fb, ca, cb } = await pair(D[34], D[35]);
+    ca.send({ t: 'leave' }); await cb.next('peer_left');
+    const bad = await connect('/ws/match', { device: D[36], again: fa.chat, token: fa.token });
+    expect(await bad.next()).toMatchObject({ t: 'error', code: 'bad_token' });
+    const a = await connect('/ws/match', { device: D[34], again: fa.chat, token: fa.token });
+    expect((await a.next('again_waiting')).ms).toBe(60000);
+    const b = await connect('/ws/match', { device: D[35], again: fb.chat, token: fb.token });
+    const ma = await a.next('matched'), mb = await b.next('matched');
+    expect(ma.chat).toBe(mb.chat);
+    expect(ma.chat).not.toBe(fa.chat);
+    expect(ma.again).toBe(true);
+  });
+  it('ratings: once per chat, only after it ended; three 👎 from different people → review item, not a suspension', async () => {
+    const target = D[37];
+    let first: any;
+    for (const [i, rater] of [D[38], D[39], dev('rater-x')].entries()) {
+      if (i === 2) await seedOld([rater]);
+      const { fa, fb, ca, cb } = await pair(target, rater);
+      if (i === 0) { expect((await rate(rater, fb.chat, fb.token, false)).status).toBe(410); first = fa; }   // still running
+      cb.send({ t: 'leave' }); await ca.next('peer_left');
+      await sleep(50);
+      const r = await rate(rater, fb.chat, fb.token, false);
+      expect(r.status).toBe(200);
+      if (i === 0) expect((await rate(rater, fb.chat, fb.token, true)).status).toBe(409);   // only once
+    }
+    const res = await SELF.fetch('https://stranger.test/admin/reports', { headers: { authorization: 'Bearer test-admin-token' } });
+    const flagged = ((await res.json()) as any).reports.filter((r: any) => r.reason === 'low_ratings');
+    expect(flagged.length).toBe(1);
+    _test.reset();
+    const again = await connect('/ws/match', { device: target });
+    expect((await again.next()).t).toBe('queued');   // ratings alone never suspend
+    again.ws.close();
+    expect(first).toBeTruthy();
   });
 });

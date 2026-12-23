@@ -2,7 +2,7 @@
 // hashed IP, 7 days or permanent), automatic 24 h suspensions (3 reports from different people within 24 h) and the
 // first time each device was seen (new-device limits). Admin reads it through /admin/* (admin.html "Stranger" tab).
 import { DurableObject } from 'cloudflare:workers';
-import { shouldSuspend, banActive, REPORT_KEEP_MS, AUTO_SUSPEND_MS, AUTO_SUSPEND_WINDOW_MS, BAN_DURATIONS } from '../../stranger-core/moderation.js';
+import { shouldSuspend, banActive, shouldFlagRatings, REPORT_KEEP_MS, AUTO_SUSPEND_MS, AUTO_SUSPEND_WINDOW_MS, BAN_DURATIONS, RATING_WINDOW_MS } from '../../stranger-core/moderation.js';
 import type { Env } from './env';
 
 export interface ReportIn {
@@ -21,7 +21,29 @@ export class ModerationDO extends DurableObject<Env> {
       CREATE TABLE IF NOT EXISTS bans (id INTEGER PRIMARY KEY AUTOINCREMENT, device TEXT, iph TEXT, until INTEGER, reason TEXT, at INTEGER NOT NULL, kind TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS bans_device ON bans (device);
       CREATE INDEX IF NOT EXISTS bans_iph ON bans (iph);
-      CREATE TABLE IF NOT EXISTS devices (device TEXT PRIMARY KEY, first_seen INTEGER NOT NULL);`);
+      CREATE TABLE IF NOT EXISTS devices (device TEXT PRIMARY KEY, first_seen INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS ratings (rater TEXT NOT NULL, chat TEXT NOT NULL, target TEXT NOT NULL, up INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (rater, chat));
+      CREATE INDEX IF NOT EXISTS ratings_target ON ratings (target, at);`);
+  }
+
+  /** "How was this chat?" — one rating per person per chat. Three 👎 from different people in 24 h → a review item. */
+  rate(r: { rater: string; chat: string; target: string; targetPub: string; targetIph: string; up: boolean }) {
+    const now = Date.now();
+    if (r.rater === r.target) return { ok: false };
+    try { this.sql.exec('INSERT INTO ratings (rater, chat, target, up, at) VALUES (?, ?, ?, ?, ?)', r.rater, r.chat, r.target, r.up ? 1 : 0, now); }
+    catch (_) { return { ok: false, error: 'already_rated' }; }
+    let flagged = false;
+    if (!r.up) {
+      const downs = this.sql.exec('SELECT rater, at FROM ratings WHERE target = ? AND up = 0 AND at > ?', r.target, now - RATING_WINDOW_MS).toArray() as any[];
+      const open = this.sql.exec("SELECT 1 FROM reports WHERE target = ? AND reason = 'low_ratings' AND at > ?", r.target, now - RATING_WINDOW_MS).toArray().length;
+      if (shouldFlagRatings(downs, now) && !open) {
+        this.sql.exec('INSERT INTO reports (at, reporter, target, target_pub, target_iph, context, reason, transcript) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+          now, 'ratings', r.target, r.targetPub, r.targetIph, '3 thumbs-down ratings in 24 h (1-to-1 chats)', 'low_ratings', '[]');
+        flagged = true;
+      }
+    }
+    this.ensureAlarm();
+    return { ok: true, flagged };
   }
 
   /** Called on every new socket: ban state + first-seen (recorded now if new). */
@@ -45,7 +67,7 @@ export class ModerationDO extends DurableObject<Env> {
       this.sql.exec('INSERT INTO reports (at, reporter, target, target_pub, target_iph, context, reason, transcript) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
         now, r.reporter, r.target, r.targetPub, r.targetIph, r.context, r.reason, JSON.stringify(r.transcript.slice(-60)));
     }
-    const recent = this.sql.exec('SELECT reporter, at FROM reports WHERE target = ? AND at > ?', r.target, now - AUTO_SUSPEND_WINDOW_MS).toArray() as any[];
+    const recent = this.sql.exec("SELECT reporter, at FROM reports WHERE target = ? AND at > ? AND reason != 'low_ratings'", r.target, now - AUTO_SUSPEND_WINDOW_MS).toArray() as any[];
     let suspended = false;
     if (shouldSuspend(recent, now)) {
       const already = this.sql.exec("SELECT 1 FROM bans WHERE device = ? AND (until IS NULL OR until > ?)", r.target, now).toArray().length;
@@ -95,6 +117,7 @@ export class ModerationDO extends DurableObject<Env> {
     this.sql.exec('DELETE FROM reports WHERE at < ?', now - REPORT_KEEP_MS);
     this.sql.exec('DELETE FROM bans WHERE until IS NOT NULL AND until < ?', now);
     this.sql.exec('DELETE FROM devices WHERE first_seen < ?', now - 60 * 86400000);
+    this.sql.exec('DELETE FROM ratings WHERE at < ?', now - 7 * 86400000);
     await this.ctx.storage.setAlarm(now + 6 * 3600 * 1000);
   }
 }

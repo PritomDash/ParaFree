@@ -2,6 +2,7 @@
 //   GET  /health                      ok + usage stage (the Vercel config endpoint polls this)
 //   GET  /config                      backend, ws base URL, online counts, rooms, quota state, push key
 //   GET  /ws/match?device&region&interests&nick&last   → MatchmakerDO (region + interest bucket)
+//   GET  /ws/match?device&again=<chat>&token           → MatchmakerDO "again" ("Talk again": both within 60 s)
 //   GET  /ws/chat/<id>?device&token&nick               → ChatRoomDO "p:<id>"
 //   GET  /ws/room/<room>?device&nick                   → ChatRoomDO "r:<room>#<shard>"
 //   POST /api/group {device,title}                     → a private group + owner token
@@ -9,6 +10,7 @@
 //   GET  /ws/friend?device&nick                        → FriendDO (your friend address)
 //   POST /api/friend/redeem {device,to,code,nick}      → friend invite link
 //   POST /api/push/subscribe {device,subscription}     → web push ("New message" only)
+//   POST /api/rate {device,chat,token,up}              → 👍/👎 after a 1-to-1 chat (3 👎 from different people in 24 h → review)
 //   /admin/*  (Authorization: Bearer ADMIN_TOKEN)      → reports, bans, usage, online (admin.html)
 // Every new socket: valid device id, per-IP connection limit, ban check, new-device first-seen, quota stage.
 import { PROTO, TOPIC_ROOMS, REGIONS, frame, cleanNick, cleanInterests } from '../../stranger-core/protocol.js';
@@ -16,7 +18,7 @@ import { publicKey, friendKey, ipHash, chatToken, validDevice, persona, randomId
 import { matchShard } from '../../stranger-core/matching.js';
 import { abuseReason } from '../../stranger-core/filters.js';
 import { Window } from '../../stranger-core/limits.js';
-import { usageStage } from '../../stranger-core/moderation.js';
+import { usageStage, RATE_AFTER_MS } from '../../stranger-core/moderation.js';
 import { json, safeEqual, whoHeaders, extraTerms, type Env, type Who } from './env';
 
 export { MatchmakerDO } from './matchmaker';
@@ -150,6 +152,11 @@ export default {
         return stub.fetch(new Request(u.toString(), { headers: { upgrade: 'websocket', ...whoHeaders(who!) } }));
       };
 
+      if (path === '/ws/match' && url.searchParams.get('again')) {   // "Talk again": only the two people of that chat, both within 60 s
+        const chat = url.searchParams.get('again')!;
+        if (!/^[a-z0-9]{8,32}$/.test(chat) || !safeEqual(await chatToken(env.HMAC_SECRET, chat, who!.device), url.searchParams.get('token') || '')) return wsSay('error', { code: 'bad_token' });
+        return fwd(env.MATCHMAKER.get(env.MATCHMAKER.idFromName('again')), { shard: 'again', again: chat });
+      }
       if (path === '/ws/match') {
         const region = REGIONS.includes(url.searchParams.get('region') || '') ? url.searchParams.get('region')! : 'world';
         const interests = cleanInterests((url.searchParams.get('interests') || '').split(','));
@@ -205,6 +212,14 @@ export default {
         if (!r.ok || !r.card) return json({ ok: false, error: 'invite_expired' }, 410, h);
         await env.FRIEND.get(env.FRIEND.idFromName(who!.friend)).addFriend(r.card as any);
         return json({ ok: true, friend: r.card }, 200, h);
+      }
+      if (path === '/api/rate') {
+        const chat = String(body.chat || '');
+        if (!/^[a-z0-9]{8,32}$/.test(chat) || !safeEqual(await chatToken(env.HMAC_SECRET, chat, who!.device), String(body.token || ''))) return json({ ok: false, error: 'bad_token' }, 403, h);
+        const peer: any = await env.CHATROOM.get(env.CHATROOM.idFromName('p:' + chat)).peerOf(who!.device, RATE_AFTER_MS);
+        if (!peer) return json({ ok: false, error: 'too_late' }, 410, h);
+        const r: any = await moderation(env).rate({ rater: who!.device, chat, target: peer.device, targetPub: peer.pub, targetIph: peer.iph || '', up: !!body.up });
+        return json({ ok: !!r.ok, error: r.error }, r.ok ? 200 : 409, h);
       }
       if (path === '/api/push/subscribe') {
         const sub = body.subscription;
