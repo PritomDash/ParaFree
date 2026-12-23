@@ -1,7 +1,7 @@
 {
   "name": "Stranger — free text chat",
   "short_name": "Stranger",
-  "description": "Talk to strangers free: random text chat, group rooms and anonymous friends. No sign-up. 18+.",
+  "description": "Talk to strangers free: random text chat, group chats and anonymous friends. No sign-up. 18+.",
   "start_url": "./?source=pwa",
   "scope": "./",
   "display": "standalone",

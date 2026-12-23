@@ -11,7 +11,9 @@ const PROTO = 1;
 const REACTIONS = ['❤️', '😂', '😮', '😢', '👍', '🙏'];
 const ROOMS = ['everyone', 'study', 'bangladesh', 'tech', 'music', 'movies', 'gaming', 'random'];
 const DEVICE = deviceId();
-const ga = (name, params = {}) => { try { if (window.gtag) window.gtag('event', name, params); } catch (_) {} };
+// GA event names as shown in reports; old names still work (aliases → the new name)
+const GA_ALIAS = { stranger_room_join: 'stranger_group_chat_join' };
+const ga = (name, params = {}) => { try { if (window.gtag) window.gtag('event', GA_ALIAS[name] || name, params); } catch (_) {} };
 const fine = () => window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
 
 // ── tiny DOM helpers (user text only ever goes in as textContent) ──
@@ -554,7 +556,7 @@ function openRoom({ room, group }) {
   let me = null, isOwner = false, live = true, slowUntil = 0;
   const list = messageList({ showNames: true, onReact: (m, e) => sock.send({ t: 'react', id: m.id, emoji: e }), onReply: (m) => comp.setReply(m),
     extraActions: (m) => m.mine || !m.who ? null : h('span', { class: 'xa' },
-      h('button', { type: 'button', title: t('report'), 'aria-label': t('report'), text: '⚑', onclick: () => reportFlow((reason) => { sock.send({ t: 'report', reason, target: m.who.pub }); ga('stranger_report', { where: group ? 'group' : 'room' }); }) }),
+      h('button', { type: 'button', title: t('report'), 'aria-label': t('report'), text: '⚑', onclick: () => reportFlow((reason) => { sock.send({ t: 'report', reason, target: m.who.pub }); ga('stranger_report', { where: group ? 'private_group' : 'group_chat' }); }) }),
       isOwner ? h('button', { type: 'button', title: t('kick'), 'aria-label': t('kick'), text: '🚪', onclick: () => sock.send({ t: 'kick', target: m.who.pub }) }) : null) });
   const comp = composer({
     onSend: (body) => {
@@ -562,7 +564,7 @@ function openRoom({ room, group }) {
       const id = newId();
       list.add({ id, mine: true, ...body, who: me, at: Date.now() });
       sock.send({ t: 'msg', id, ...body });
-      if (body.re) ga('stranger_reply', { where: group ? 'group' : 'room' });
+      if (body.re) ga('stranger_reply', { where: group ? 'private_group' : 'group_chat' });
     },
     onTyping: (on) => sock.send({ t: 'typing', on }),
   });
@@ -589,7 +591,7 @@ function openRoom({ room, group }) {
     header.setName(f.kind === 'group' ? f.label : (t('roomNames.' + f.room) + (f.shard > 1 ? ' #' + f.shard : '')));
     count = f.count; status();
     f.history.forEach((l) => list.add({ id: l.id, mine: l.from === me.pub, text: l.text, sticker: l.sticker, re: l.re, who: { nick: l.nick, emoji: l.emoji, hue: l.hue, pub: l.from }, at: l.at }));
-    ga('stranger_room_join', { kind: f.kind, room: f.kind === 'room' ? f.room : 'private' });
+    ga('stranger_group_chat_join', { kind: f.kind === 'room' ? 'public' : 'private', group: f.kind === 'room' ? f.room : 'private' });
   });
   sock.on('msg', (f) => { list.add({ id: f.id, mine: false, text: f.text, sticker: f.sticker, re: f.re, who: { nick: f.nick, emoji: f.emoji, hue: f.hue, pub: f.from }, at: f.at }); beep(); });
   sock.on('sent', (f) => { list.mark(f.id); if (group) slowUntil = Date.now() + 3000; });
