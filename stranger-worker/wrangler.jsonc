@@ -6,6 +6,7 @@
   "main": "src/index.ts",
   "compatibility_date": "2025-09-01",
   "workers_dev": true,
+  "preview_urls": false,
   "observability": { "enabled": false },
   "durable_objects": {
     "bindings": [
@@ -23,6 +24,8 @@
     "DAILY_REQUEST_LIMIT": "100000",
     "MATCH_BUCKETS": "1",
     "ALLOWED_ORIGINS": "https://stranger.parafree.app,https://parafree.app,http://localhost:8788,http://127.0.0.1:8788",
+    // Vercel preview deployments of this project only (anchored regex)
+    "ALLOWED_ORIGIN_PATTERN": "^https://para-free-[a-z0-9-]+-pritomdashs-projects\\.vercel\\.app$",
     "VAPID_PUBLIC_KEY": "BHdj5ow8v6gwkJlcSamIvMO6UnylCyWCUgn4fP_BiRbXV9hU-PuWmYFXjhCRjoV6k3JDE4gjke_mM5G3NexJUvQ",
     "VAPID_SUBJECT": "mailto:hello@parafree.app",
     "BLOCKED_TERMS": "",

@@ -52,9 +52,17 @@ async function currentStage(env: Env, ctx: ExecutionContext) {
   return stage;
 }
 
+/** Extra allowed origins as one anchored regex (Vercel previews of this project only). Empty = none. */
+let patSrc: string | null = null, pat = /$^/;
+function originPattern(env: Env): RegExp {
+  const src = env.ALLOWED_ORIGIN_PATTERN || '';
+  if (src !== patSrc) { patSrc = src; try { pat = src && src.startsWith('^') && src.endsWith('$') ? new RegExp(src) : /$^/; } catch { pat = /$^/; } }
+  return pat;
+}
+
 function cors(req: Request, env: Env): Record<string, string> {
   const o = req.headers.get('origin') || '';
-  const ok = env.ALLOWED_ORIGINS.split(',').map((s) => s.trim()).includes(o);
+  const ok = !!o && (env.ALLOWED_ORIGINS.split(',').map((s) => s.trim()).includes(o) || originPattern(env).test(o));
   return ok ? { 'access-control-allow-origin': o, 'access-control-allow-headers': 'content-type, authorization', 'access-control-allow-methods': 'GET, POST, OPTIONS', vary: 'origin' } : {};
 }
 

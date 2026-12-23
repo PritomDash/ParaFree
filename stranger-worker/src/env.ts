@@ -19,6 +19,7 @@ export interface Env {
   DAILY_REQUEST_LIMIT: string;
   MATCH_BUCKETS: string;
   ALLOWED_ORIGINS: string;
+  ALLOWED_ORIGIN_PATTERN?: string;
   BLOCKED_TERMS?: string;
   ORACLE_WS_URL?: string;
 }

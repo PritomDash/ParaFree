@@ -23,6 +23,14 @@ describe('gate and basics', () => {
     expect(c.rooms.map((r: any) => r.room)).toContain('everyone');
     expect(c.ws).toBe('wss://stranger.test');
   });
+  it('CORS: the listed origins and Vercel previews of this project only', async () => {
+    const acao = async (o: string) => (await SELF.fetch('https://stranger.test/config', { headers: { origin: o } })).headers.get('access-control-allow-origin');
+    expect(await acao('https://stranger.parafree.app')).toBe('https://stranger.parafree.app');
+    expect(await acao('https://para-free-cfqt2qn9c-pritomdashs-projects.vercel.app')).toBe('https://para-free-cfqt2qn9c-pritomdashs-projects.vercel.app');
+    for (const bad of ['https://para-free-x-pritomdashs-projectsXvercel.app', 'https://other-x-pritomdashs-projects.vercel.app',
+      'https://para-free-x-pritomdashs-projects.vercel.app.evil.com', 'http://para-free-x-pritomdashs-projects.vercel.app', 'https://evil.com'])
+      expect(await acao(bad), bad).toBeNull();
+  });
   it('no chat before the 18+ rules are accepted (age=18)', async () => {
     const s = await connect('/ws/match', { device: D[0] }, { noAge: true });
     expect((await s.next()).t).toBe('rules_required');
