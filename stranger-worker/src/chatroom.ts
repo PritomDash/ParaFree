@@ -12,7 +12,7 @@ import { allowMessage, messageBucket, NEW_DEVICE_MS } from '../../stranger-core/
 import { whoFrom, extraTerms, type Env, type Who } from './env';
 
 type Kind = 'p' | 'r' | 'g';
-interface Line { from: string; nick?: string; emoji?: string; hue?: number; text: string; at: number; id?: string }
+interface Line { from: string; nick?: string; emoji?: string; hue?: number; text?: string; sticker?: string; at: number; id?: string }
 interface SockState { bucket: any; recent: any[]; mutedUntil?: number; firstSeen?: number; strikes?: number; lastSent: number; lastTyping: number }
 
 export class ChatRoomDO extends DurableObject<Env> {
@@ -122,6 +122,7 @@ export class ChatRoomDO extends DurableObject<Env> {
     switch (m.t) {
       case 'msg': return this.onMsg(ws, me, m);
       case 'typing': return this.onTyping(ws, me, m.on);
+      case 'react': return this.onReact(ws, me, m);
       case 'read': if (this.kind === 'p') this.toOthers(ws, frame('read', { id: m.id })); return;
       case 'skip': case 'leave': return this.onLeave(ws, me);
       case 'report': return this.onReport(ws, me, m);
@@ -138,16 +139,27 @@ export class ChatRoomDO extends DurableObject<Env> {
     if (this.kind === 'g' && now - s.lastSent < LIMITS.groupSlowModeMs) return ws.send(frame('blocked', { id: m.id, reason: 'slow_mode', waitMs: LIMITS.groupSlowModeMs - (now - s.lastSent) }));
     const limited = allowMessage(s, now);
     if (limited) return ws.send(frame('blocked', { id: m.id, reason: limited }));
-    const bad = checkMessage(m.text, { recent: s.recent, now, extraTerms: extraTerms(this.env) });
-    if (bad) return ws.send(frame('blocked', { id: m.id, reason: bad }));
-    remember(s.recent, m.text, now);
+    if (m.text !== undefined) {
+      const bad = checkMessage(m.text, { recent: s.recent, now, extraTerms: extraTerms(this.env) });
+      if (bad) return ws.send(frame('blocked', { id: m.id, reason: bad }));
+      remember(s.recent, m.text, now);
+    }
     s.lastSent = now;
-    const line: Line = { from: me.pub, nick: me.nick, emoji: me.emoji, hue: me.hue, text: m.text, at: now, id: m.id };
+    const body = m.sticker ? { sticker: m.sticker } : { text: m.text };
+    const line: Line = { from: me.pub, nick: me.nick, emoji: me.emoji, hue: me.hue, ...body, at: now, id: m.id };
     this.history.push(line);
     if (this.history.length > (this.kind === 'p' ? LIMITS.reportTranscriptMax : LIMITS.historyMax)) this.history.shift();
     if (this.typing.delete(me.pub)) this.markDirty();
     ws.send(frame('sent', { id: m.id, at: now }));
-    const out = this.kind === 'p' ? frame('msg', { id: m.id, text: m.text, at: now }) : frame('msg', { id: m.id, text: m.text, at: now, from: me.pub, nick: me.nick, emoji: me.emoji, hue: me.hue });
+    const out = this.kind === 'p' ? frame('msg', { id: m.id, ...body, at: now }) : frame('msg', { id: m.id, ...body, at: now, from: me.pub, nick: me.nick, emoji: me.emoji, hue: me.hue });
+    this.toOthers(ws, out);
+  }
+
+  /** An emoji reaction on a message (fixed set; rate-limited like messages, never stored) */
+  onReact(ws: WebSocket, me: Who, m: any) {
+    const s = this.st(ws);
+    if (!s.bucket.take(0.5)) return ws.send(frame('blocked', { id: m.id, reason: 'slow_down' }));
+    const out = this.kind === 'p' ? frame('react', { id: m.id, emoji: m.emoji }) : frame('react', { id: m.id, emoji: m.emoji, from: me.pub, nick: me.nick });
     this.toOthers(ws, out);
   }
 
@@ -183,7 +195,7 @@ export class ChatRoomDO extends DurableObject<Env> {
     }
     if (!target) return ws.send(frame('error', { code: 'report_target_gone' }));
     // only this chat's lines: for a 1-to-1 chat both sides, for a room the last 50 messages
-    const transcript = this.history.map((l) => ({ from: l.from === target!.pub ? 'reported' : l.from === me.pub ? 'reporter' : (l.nick || 'member'), text: l.text, at: l.at }));
+    const transcript = this.history.map((l) => ({ from: l.from === target!.pub ? 'reported' : l.from === me.pub ? 'reporter' : (l.nick || 'member'), text: l.text ?? `[sticker: ${l.sticker}]`, at: l.at }));
     const mod = this.env.MODERATION.get(this.env.MODERATION.idFromName('global'));
     const res = await mod.report({ reporter: me.device, reporterIph: me.iph, target: target.device, targetPub: target.pub, targetIph: target.iph || '',
       context: this.kind === 'p' ? '1-to-1 chat' : this.name.startsWith('g:') ? 'private group' : 'room ' + this.name.slice(2), reason: m.reason, transcript });

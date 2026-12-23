@@ -5,16 +5,16 @@ import { env, SELF, runInDurableObject } from 'cloudflare:test';
 import { connect, pair, dev } from './helpers';
 import { _test } from '../src/index';
 
-const guard = () => env.GUARD.get(env.GUARD.idFromName('global'));
+const guard = (): any => env.GUARD.get(env.GUARD.idFromName('global'));
 const used = async () => (await guard().addUsage(0)).used;
 async function setUsage(n: number) {
-  await runInDurableObject(guard(), async (inst: any) => { inst.sql.exec('DELETE FROM usage'); });
+  await (runInDurableObject as any)(guard(), async (inst: any) => { inst.sql.exec('DELETE FROM usage'); });
   if (n > 0) await guard().addUsage(n);
   _test.reset();
 }
 const A = dev('quota-a'), B = dev('quota-b'), C = dev('quota-c');
 beforeAll(async () => {
-  await runInDurableObject(env.MODERATION.get(env.MODERATION.idFromName('global')), async (inst: any) => {
+  await (runInDurableObject as any)(env.MODERATION.get(env.MODERATION.idFromName('global')), async (inst: any) => {
     for (const d of [A, B, C]) inst.sql.exec('INSERT OR REPLACE INTO devices (device, first_seen) VALUES (?, ?)', d, Date.now() - 3600000);
   });
 });

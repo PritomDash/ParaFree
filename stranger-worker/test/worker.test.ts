@@ -8,7 +8,7 @@ import { _test } from '../src/index';
 // devices seen an hour ago (so the new-device 10 s wait doesn't apply), except where a test wants a new one
 async function seedOld(devices: string[]) {
   const stub = env.MODERATION.get(env.MODERATION.idFromName('global'));
-  await runInDurableObject(stub, async (inst: any) => {
+  await (runInDurableObject as any)(stub, async (inst: any) => {
     for (const d of devices) inst.sql.exec('INSERT OR REPLACE INTO devices (device, first_seen) VALUES (?, ?)', d, Date.now() - 3600 * 1000);
   });
 }
@@ -36,7 +36,7 @@ describe('gate and basics', () => {
 });
 
 describe('random 1-to-1 chat', () => {
-  it('two strangers are matched and messages are relayed by the server', async () => {
+  it("a matched pair gets each other's messages, relayed by the server", async () => {
     const { fa, fb, ca, cb } = await pair(D[1], D[2]);
     expect(fa.chat).toBe(fb.chat);
     expect(fa.peer.nick).toBeTruthy();
@@ -106,7 +106,7 @@ describe('friends while still strangers', () => {
     expect(await B.next('friend_msg')).toMatchObject({ text: 'hi friend', from: fb.friend });
     expect(await A.next('friend_sent')).toMatchObject({ id: 'x1', status: 'delivered' });
     const stub = env.FRIEND.get(env.FRIEND.idFromName(fb.friend));
-    await runInDurableObject(stub, async (inst: any) => {
+    await (runInDurableObject as any)(stub, async (inst: any) => {
       const tables = inst.sql.exec("SELECT name FROM sqlite_master WHERE type='table'").toArray().map((r: any) => r.name);
       expect(tables).not.toContain('messages');
       const all = tables.flatMap((t: string) => inst.sql.exec(`SELECT * FROM ${t}`).toArray().map((r: any) => JSON.stringify(r)));
@@ -197,5 +197,35 @@ describe('rooms and private groups', () => {
     await owner.next('group_closed');
     const late = await connect('/ws/group/' + g.id, { device: D[25] });
     expect(await late.next()).toMatchObject({ t: 'error', code: 'group_closed' });
+  });
+});
+
+describe('stickers and reactions (no uploads of any kind)', () => {
+  it('a sticker id from our pack is relayed; anything else is refused', async () => {
+    const { ca, cb } = await pair(D[26], D[27]);
+    ca.send({ t: 'msg', sticker: 'cat-dance', id: 's1' });
+    await ca.next('sent');
+    const got = await cb.next('msg');
+    expect(got).toMatchObject({ sticker: 'cat-dance', id: 's1' });
+    expect(got.text).toBeUndefined();
+    ca.send({ t: 'msg', sticker: 'https://evil.example/x.png', id: 's2' });
+    expect(await ca.next('error')).toMatchObject({ code: 'bad_sticker' });
+    ca.send({ t: 'image', data: 'xxx' });
+    expect(await ca.next('error')).toMatchObject({ code: 'bad_type' });
+  });
+  it('emoji reactions from the fixed set are relayed (1-to-1 and rooms)', async () => {
+    const { ca, cb } = await pair(D[28], D[29]);
+    ca.send({ t: 'msg', text: 'react to this', id: 'm9' });
+    await cb.next('msg');
+    cb.send({ t: 'react', id: 'm9', emoji: '😂' });
+    expect(await ca.next('react')).toMatchObject({ id: 'm9', emoji: '😂' });
+    cb.send({ t: 'react', id: 'm9', emoji: '🍆' });
+    expect(await cb.next('error')).toMatchObject({ code: 'bad_reaction' });
+    const r1 = await connect('/ws/room/music', { device: D[30] }), r2 = await connect('/ws/room/music', { device: D[31] });
+    await r1.next('joined'); await r2.next('joined');
+    r1.send({ t: 'msg', sticker: 'cat-party', id: 'rs' });
+    expect(await r2.next('msg')).toMatchObject({ sticker: 'cat-party', from: expect.any(String) });
+    r2.send({ t: 'react', id: 'rs', emoji: '🔥' });
+    expect(await r1.next('react')).toMatchObject({ id: 'rs', emoji: '🔥' });
   });
 });

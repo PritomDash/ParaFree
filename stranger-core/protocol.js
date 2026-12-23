@@ -21,11 +21,17 @@ export const LIMITS = {
 export const REGIONS = ['world', 'bd'];
 export const TOPIC_ROOMS = ['everyone', 'study', 'bangladesh', 'tech', 'music', 'movies', 'gaming', 'random'];
 export const REPORT_REASONS = ['spam', 'harassment', 'sexual', 'hate', 'minor', 'scam', 'other'];
+// Our own sticker pack (inline SVG in the app — only the id travels; there are no uploads of any kind)
+export const STICKERS = ['cat-dance', 'cat-dance-2', 'cat-wave', 'cat-love', 'cat-laugh', 'cat-sleepy', 'cat-study', 'cat-party',
+  'hi', 'thanks', 'lol', 'gg', 'wow', 'sorry', 'bye', 'tea'];
+// Emoji reactions on messages (a fixed set)
+export const REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏', '🔥'];
 
 // Client → server message types and their allowed fields
 const CLIENT = {
   find: ['region', 'interests', 'blocked'],
-  msg: ['text', 'id'],
+  msg: ['text', 'sticker', 'id'],
+  react: ['id', 'emoji', 'to'],
   typing: ['on'],
   read: ['id', 'to'],
   skip: [],
@@ -35,7 +41,7 @@ const CLIENT = {
   friend_add: [],
   friend_accept: ['from'],
   friend_decline: ['from'],
-  friend_msg: ['to', 'text', 'id'],
+  friend_msg: ['to', 'text', 'sticker', 'id'],
   friend_req: ['to', 'nick'],
   presence: ['friends'],
   unfriend: ['target'],
@@ -78,6 +84,17 @@ export function parseClient(raw) {
   if (!m || typeof m !== 'object' || typeof m.t !== 'string' || !(m.t in CLIENT)) return { ok: false, code: 'bad_type' };
   const msg = { t: m.t };
   for (const k of CLIENT[m.t]) if (k in m) msg[k] = m[k];
+  if ((msg.t === 'msg' || msg.t === 'friend_msg') && 'sticker' in msg) {   // a sticker message: a known id, no text
+    if (!STICKERS.includes(msg.sticker)) return { ok: false, code: 'bad_sticker' };
+    delete msg.text;
+    msg.id = typeof msg.id === 'string' ? msg.id.slice(0, 40) : undefined;
+    return { ok: true, msg };
+  }
+  if (msg.t === 'react') {
+    if (!REACTIONS.includes(msg.emoji) || typeof msg.id !== 'string') return { ok: false, code: 'bad_reaction' };
+    msg.id = msg.id.slice(0, 40);
+    return { ok: true, msg };
+  }
   if (msg.t === 'msg' || msg.t === 'friend_msg') {
     if (typeof msg.text !== 'string') return { ok: false, code: 'bad_text' };
     msg.text = msg.text.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, '').trim();

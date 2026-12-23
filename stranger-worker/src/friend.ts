@@ -62,12 +62,20 @@ export class FriendDO extends DurableObject<Env> {
     if (m.t === 'friend_msg') {
       if (!this.isFriend(m.to)) return ws.send(frame('blocked', { id: m.id, reason: 'not_friend' }));
       if (!lim.msg.take()) return ws.send(frame('blocked', { id: m.id, reason: 'slow_down' }));
-      const bad = checkMessage(m.text, { recent: lim.recent, extraTerms: extraTerms(this.env) });
-      if (bad) return ws.send(frame('blocked', { id: m.id, reason: bad }));
-      remember(lim.recent, m.text);
-      const status = await this.other(m.to).deliver({ from: me.friend, text: m.text, id: m.id, at: Date.now() });
-      for (const o of this.sockets()) if (o !== ws) o.send(frame('friend_echo', { to: m.to, id: m.id, text: m.text, at: Date.now() }));   // your other tabs
+      if (m.text !== undefined) {
+        const bad = checkMessage(m.text, { recent: lim.recent, extraTerms: extraTerms(this.env) });
+        if (bad) return ws.send(frame('blocked', { id: m.id, reason: bad }));
+        remember(lim.recent, m.text);
+      }
+      const body = m.sticker ? { sticker: m.sticker } : { text: m.text };
+      const status = await this.other(m.to).deliver({ from: me.friend, ...body, id: m.id, at: Date.now() });
+      for (const o of this.sockets()) if (o !== ws) o.send(frame('friend_echo', { to: m.to, id: m.id, ...body, at: Date.now() }));   // your other tabs
       return ws.send(frame('friend_sent', { id: m.id, to: m.to, status }));
+    }
+    if (m.t === 'react') {
+      if (!m.to || !this.isFriend(m.to) || !lim.msg.take(0.5)) return;
+      await this.other(m.to).reaction({ from: me.friend, id: m.id, emoji: m.emoji });
+      return;
     }
     if (m.t === 'read') { if (m.to && this.isFriend(m.to)) await this.other(m.to).receipt({ from: me.friend, id: m.id }); return; }
     if (m.t === 'friend_req') {
@@ -105,7 +113,7 @@ export class FriendDO extends DurableObject<Env> {
 
   // ── RPC from other FriendDOs / rooms / the worker ──
   /** A message from a friend → open tabs, else an empty push. Never stored. */
-  async deliver(m: { from: string; text: string; id?: string; at: number }) {
+  async deliver(m: { from: string; text?: string; sticker?: string; id?: string; at: number }) {
     if (!this.isFriend(m.from)) return 'not_friend';
     const socks = this.sockets();
     if (socks.length) { for (const o of socks) o.send(frame('friend_msg', m)); return 'delivered'; }
@@ -115,6 +123,7 @@ export class FriendDO extends DurableObject<Env> {
     if (r === 'gone') this.setKv('push', null);
     return r === 'sent' ? 'pushed' : 'offline';
   }
+  reaction(r: { from: string; id: string; emoji: string }) { if (this.isFriend(r.from)) for (const o of this.sockets()) o.send(frame('react', r)); }
   receipt(r: { from: string; id: string }) { if (this.isFriend(r.from)) for (const o of this.sockets()) o.send(frame('read', r)); }
   request(c: FriendCard) {
     if (this.isFriend(c.friend)) return;
