@@ -1,0 +1,31 @@
+// Stranger realtime backend — Cloudflare Workers Free + SQLite-backed Durable Objects (no card needed).
+// Secrets (wrangler secret put …, never in this file): HMAC_SECRET, ADMIN_TOKEN, VAPID_PRIVATE_JWK
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "stranger-worker",
+  "main": "src/index.ts",
+  "compatibility_date": "2025-09-01",
+  "workers_dev": true,
+  "observability": { "enabled": false },
+  "durable_objects": {
+    "bindings": [
+      { "name": "MATCHMAKER", "class_name": "MatchmakerDO" },
+      { "name": "CHATROOM", "class_name": "ChatRoomDO" },
+      { "name": "FRIEND", "class_name": "FriendDO" },
+      { "name": "MODERATION", "class_name": "ModerationDO" },
+      { "name": "GUARD", "class_name": "GuardDO" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["MatchmakerDO", "ChatRoomDO", "FriendDO", "ModerationDO", "GuardDO"] }
+  ],
+  "vars": {
+    "DAILY_REQUEST_LIMIT": "100000",
+    "MATCH_BUCKETS": "1",
+    "ALLOWED_ORIGINS": "https://stranger.parafree.app,https://parafree.app,http://localhost:8788,http://127.0.0.1:8788",
+    "VAPID_PUBLIC_KEY": "",
+    "VAPID_SUBJECT": "mailto:hello@parafree.app",
+    "BLOCKED_TERMS": "",
+    "ORACLE_WS_URL": ""
+  }
+}

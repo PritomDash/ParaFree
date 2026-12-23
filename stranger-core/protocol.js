@@ -1,0 +1,111 @@
+// Stranger — wire protocol v1 (shared by the Cloudflare worker and the Oracle overflow server).
+// Backend-agnostic JSON over WebSocket; see stranger-worker/PROTOCOL.md for the full description.
+// Plain ES module with JSDoc so both TypeScript (worker) and Node (overflow server) use it unchanged.
+
+export const PROTO = 1;
+
+export const LIMITS = {
+  textMax: 500,          // characters per message
+  nickMax: 20,
+  interestsMax: 5,
+  interestMax: 24,
+  historyMax: 50,        // messages kept in memory per room (never written to disk)
+  roomShardMax: 1500,    // a topic room opens "#2" above this
+  groupMax: 20,          // private group members
+  groupSlowModeMs: 3000,
+  randomAfterMs: 8000,   // interest match first, any stranger after this
+  typingEveryMs: 1500,   // typing events are batched / throttled to this
+  reportTranscriptMax: 60,
+};
+
+export const REGIONS = ['world', 'bd'];
+export const TOPIC_ROOMS = ['everyone', 'study', 'bangladesh', 'tech', 'music', 'movies', 'gaming', 'random'];
+export const REPORT_REASONS = ['spam', 'harassment', 'sexual', 'hate', 'minor', 'scam', 'other'];
+
+// Client → server message types and their allowed fields
+const CLIENT = {
+  find: ['region', 'interests', 'blocked'],
+  msg: ['text', 'id'],
+  typing: ['on'],
+  read: ['id', 'to'],
+  skip: [],
+  leave: [],
+  report: ['reason', 'target'],
+  block: ['target'],
+  friend_add: [],
+  friend_accept: ['from'],
+  friend_decline: ['from'],
+  friend_msg: ['to', 'text', 'id'],
+  friend_req: ['to', 'nick'],
+  presence: ['friends'],
+  unfriend: ['target'],
+  settings: ['online'],
+  invite: [],
+  kick: ['target'],
+  close_group: [],
+  ping: [],
+};
+
+/** Normalised nickname: trimmed, single spaces, no control characters, max 20 chars. Empty → null. */
+export function cleanNick(nick) {
+  if (typeof nick !== 'string') return null;
+  const n = nick.normalize('NFKC').replace(/[\u0000-\u001f\u007f\u200b-\u200f\u2028-\u202e\u2060-\u206f]/g, '').replace(/\s+/g, ' ').trim().slice(0, LIMITS.nickMax);
+  return n || null;
+}
+
+/** Interest tags: lower-case words, letters/digits/space/-, max 5 × 24 chars, unique. */
+export function cleanInterests(list) {
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  for (const raw of list) {
+    if (typeof raw !== 'string') continue;
+    const t = raw.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{M}\p{N} -]/gu, '').replace(/\s+/g, ' ').trim().slice(0, LIMITS.interestMax);
+    if (t && !out.includes(t)) out.push(t);
+    if (out.length >= LIMITS.interestsMax) break;
+  }
+  return out;
+}
+
+/**
+ * Parse one client frame. Returns { ok: true, msg } with only the allowed fields, or { ok: false, code }.
+ * @param {string|ArrayBuffer} raw
+ */
+export function parseClient(raw) {
+  if (typeof raw !== 'string') return { ok: false, code: 'text_only' };   // binary frames: never (text only)
+  if (raw.length > 4096) return { ok: false, code: 'too_big' };
+  let m;
+  try { m = JSON.parse(raw); } catch (_) { return { ok: false, code: 'bad_json' }; }
+  if (!m || typeof m !== 'object' || typeof m.t !== 'string' || !(m.t in CLIENT)) return { ok: false, code: 'bad_type' };
+  const msg = { t: m.t };
+  for (const k of CLIENT[m.t]) if (k in m) msg[k] = m[k];
+  if (msg.t === 'msg' || msg.t === 'friend_msg') {
+    if (typeof msg.text !== 'string') return { ok: false, code: 'bad_text' };
+    msg.text = msg.text.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, '').trim();
+    if (!msg.text) return { ok: false, code: 'empty' };
+    if (msg.text.length > LIMITS.textMax) return { ok: false, code: 'too_long' };
+    msg.id = typeof msg.id === 'string' ? msg.id.slice(0, 40) : undefined;
+  }
+  if (msg.t === 'find') {
+    msg.region = REGIONS.includes(msg.region) ? msg.region : 'world';
+    msg.interests = cleanInterests(msg.interests);
+    msg.blocked = Array.isArray(msg.blocked) ? msg.blocked.filter((x) => typeof x === 'string').slice(0, 500) : [];
+  }
+  if (msg.t === 'report' && !REPORT_REASONS.includes(msg.reason)) msg.reason = 'other';
+  if (msg.t === 'typing') msg.on = !!msg.on;
+  if (msg.t === 'settings' && 'online' in msg) msg.online = !!msg.online;
+  if (msg.t === 'presence') msg.friends = Array.isArray(msg.friends) ? msg.friends.filter((x) => typeof x === 'string').slice(0, 100) : [];
+  return { ok: true, msg };
+}
+
+/** A server frame (always carries the protocol version). */
+export function frame(t, data = {}) { return JSON.stringify({ v: PROTO, t, ...data }); }
+
+/** The exact heartbeat strings (answered by the platform without waking the room: setWebSocketAutoResponse). */
+export const PING = '{"t":"ping"}';
+export const PONG = '{"t":"pong"}';
+
+/** "everyone" + shard 2 → "Everyone #2" */
+export function roomLabel(room, shard = 1) {
+  const name = room.charAt(0).toUpperCase() + room.slice(1);
+  return shard > 1 ? `${name} #${shard}` : name;
+}
