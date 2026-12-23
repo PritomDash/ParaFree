@@ -2,13 +2,16 @@
 // WebSocket. The first frame is { t: "find", blocked: [...] }; then: shared interests first, anyone after 8 s
 // (LIMITS.randomAfterMs, via an alarm). A pair gets a fresh private ChatRoomDO and a signed token each, then this
 // socket closes — the 1-to-1 chat runs on its own socket (/ws/chat/<id>).
+// The instance named "again" only does "Talk again": after a chat ended, both people reconnect with their old chat
+// token (checked by the worker); they are paired into a new chat only if both arrive within 60 s.
 import { DurableObject } from 'cloudflare:workers';
 import { frame, LIMITS, PING, PONG, parseClient } from '../../stranger-core/protocol.js';
 import { pickPartner, sweep } from '../../stranger-core/matching.js';
 import { chatToken, randomId } from '../../stranger-core/identity.js';
+import { AGAIN_WINDOW_MS } from '../../stranger-core/masks.js';
 import { whoFrom, type Env, type Who } from './env';
 
-interface Att extends Who { interests: string[]; since: number; blocked: string[]; last?: string; ready: boolean; region: string }
+interface Att extends Who { interests: string[]; since: number; blocked: string[]; last?: string; ready: boolean; region: string; again?: string }
 
 export class MatchmakerDO extends DurableObject<Env> {
   shard = '';
@@ -27,8 +30,23 @@ export class MatchmakerDO extends DurableObject<Env> {
     const pair = new WebSocketPair();
     const att: Att = { ...who, interests: (u.searchParams.get('interests') || '').split(',').filter(Boolean), since: Date.now(), blocked: [],
       last: u.searchParams.get('last') || undefined, ready: false, region: u.searchParams.get('region') || 'world' };
+    const again = u.searchParams.get('again') || '';
+    if (again) {   // "Talk again": wait (max 60 s) for the other person of that chat
+      att.again = again; att.ready = false;
+      for (const w of this.ctx.getWebSockets()) {   // the same device tapping twice: the newer socket wins
+        const a = w.deserializeAttachment() as Att;
+        if (a && a.again === again && a.device === who.device) try { w.close(1000, 'replaced'); } catch (_) {}
+      }
+    }
     this.ctx.acceptWebSocket(pair[1]);
     pair[1].serializeAttachment(att);
+    if (again) {
+      pair[1].send(frame('again_waiting', { ms: AGAIN_WINDOW_MS }));
+      const other = this.ctx.getWebSockets().find((w) => w !== pair[1] && w.readyState === WebSocket.OPEN && (w.deserializeAttachment() as Att)?.again === again && (w.deserializeAttachment() as Att).device !== who.device);
+      if (other) await this.pair({ ws: pair[1], a: att }, { ws: other, a: other.deserializeAttachment() as Att }, []);
+      else await this.scheduleSweep(Date.now() + AGAIN_WINDOW_MS);
+      return new Response(null, { status: 101, webSocket: pair[0] });
+    }
     pair[1].send(frame('queued', { interests: att.interests, region: att.region }));
     this.reportCount();
     return new Response(null, { status: 101, webSocket: pair[0] });
@@ -45,6 +63,7 @@ export class MatchmakerDO extends DurableObject<Env> {
     const m = p.msg;
     if (m.t === 'find') {
       const a = ws.deserializeAttachment() as Att;
+      if (a.again) return;   // "Talk again" sockets never join the random pool
       a.blocked = m.blocked; a.ready = true;
       ws.serializeAttachment(a);
       await this.tryMatch(ws);
@@ -71,6 +90,14 @@ export class MatchmakerDO extends DurableObject<Env> {
 
   async alarm() {
     const now = Date.now();
+    let againLeft = 0;
+    for (const w of this.ctx.getWebSockets()) {   // "Talk again" requests older than 60 s: the other person didn't tap in time
+      const a = w.deserializeAttachment() as Att;
+      if (!a || !a.again) continue;
+      if (now - a.since >= AGAIN_WINDOW_MS - 50) { try { w.send(frame('again_timeout')); w.close(1000, 'timeout'); } catch (_) {} }
+      else againLeft = againLeft ? Math.min(againLeft, a.since + AGAIN_WINDOW_MS) : a.since + AGAIN_WINDOW_MS;
+    }
+    if (againLeft) await this.scheduleSweep(againLeft);
     const pool = this.waiting().map((x) => this.toW(x));
     for (const [a, b, common] of sweep(pool, now)) await this.pair(a as any, b as any, common);
     const left = this.waiting().map((x) => x.a).filter((a) => a.interests.length && now - a.since < LIMITS.randomAfterMs);
@@ -81,11 +108,12 @@ export class MatchmakerDO extends DurableObject<Env> {
     const chat = randomId(12);
     const room = this.env.CHATROOM.get(this.env.CHATROOM.idFromName('p:' + chat));
     await room.initPrivate(chat, [x.a, y.a], common);
-    const peer = (a: Att) => ({ nick: a.nick, emoji: a.emoji, hue: a.hue, pub: a.pub, friend: a.friend });
+    // a random stranger stays "Stranger" (avatar only) until both tap Add friend — then their Mask ID is shown
+    const peer = (a: Att) => ({ emoji: a.emoji, hue: a.hue, pub: a.pub, friend: a.friend });
     for (const [me, other] of [[x, y], [y, x]] as const) {
       const token = await chatToken(this.env.HMAC_SECRET, chat, me.a.device);
       try {
-        me.ws.send(frame('matched', { chat, token, peer: peer(other.a), common }));
+        me.ws.send(frame('matched', { chat, token, peer: peer(other.a), common, again: !!x.a.again }));
         me.ws.close(1000, 'matched');
       } catch (_) {}
     }

@@ -11,7 +11,11 @@ export const LIMITS = {
   interestMax: 24,
   historyMax: 50,        // messages kept in memory per room (never written to disk)
   roomShardMax: 1500,    // a topic room opens "#2" above this
-  groupMax: 20,          // private group members
+  groupMax: 20,          // private group members (stored in the group)
+  groupInviteMs: 7 * 24 * 3600 * 1000,      // a group invite expires after 7 days
+  groupWarnMs: 25 * 24 * 3600 * 1000,       // no messages for 25 days → "deleted in 5 days unless someone chats"
+  groupIdleMs: 30 * 24 * 3600 * 1000,       // no messages for 30 days → the private group is deleted
+  invitesPerHour: 10,                        // group invites one Mask may send per hour
   groupSlowModeMs: 3000,
   randomAfterMs: 8000,   // interest match first, any stranger after this
   typingEveryMs: 1500,   // typing events are batched / throttled to this
@@ -25,12 +29,15 @@ export const REPORT_REASONS = ['spam', 'harassment', 'sexual', 'hate', 'minor', 
 export const STICKERS = ['cat-dance', 'cat-dance-2', 'cat-wave', 'cat-love', 'cat-laugh', 'cat-sleepy', 'cat-study', 'cat-party',
   'hi', 'thanks', 'lol', 'gg', 'wow', 'sorry', 'bye', 'tea'];
 // Emoji reactions on messages (a fixed set)
-export const REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏', '🔥'];
+export const REACTIONS = ['❤️', '😂', '😮', '😢', '👍', '🙏'];
 
 // Client → server message types and their allowed fields
 const CLIENT = {
   find: ['region', 'interests', 'blocked'],
-  msg: ['text', 'sticker', 'id'],
+  msg: ['text', 'sticker', 'id', 're', 'th'],    // re = the message this one quotes; th = the thread (parent id) it belongs to
+  vote: ['topic', 'side'],                        // Hot Topic: side 'a' | 'b' (one vote per Mask per topic)
+  poll: ['q', 'options'],                         // a member's poll: question + 2–4 options (one per hour)
+  poll_vote: ['poll', 'option'],
   react: ['id', 'emoji', 'to'],
   typing: ['on'],
   read: ['id', 'to'],
@@ -41,14 +48,19 @@ const CLIENT = {
   friend_add: [],
   friend_accept: ['from'],
   friend_decline: ['from'],
-  friend_msg: ['to', 'text', 'sticker', 'id'],
-  friend_req: ['to', 'nick'],
+  friend_msg: ['to', 'text', 'sticker', 'id', 're'],
+  friend_req: ['to', 'nick', 'mask'],             // mask = "SilentTiger#4821" (Add by Mask ID)
   presence: ['friends'],
   unfriend: ['target'],
-  settings: ['online'],
+  settings: ['online', 'invites', 'blocked'],     // invites = "Allow group invites"; blocked = pubs I blocked (no invites from them)
   invite: [],
   kick: ['target'],
-  close_group: [],
+  close_group: [],                                // owner: delete the group now
+  leave_group: [],                                // stop being a member (owner leaving → longest-standing member owns it)
+  group_settings: ['name', 'avatar', 'color', 'membersCanInvite'],   // owner only
+  group_invite: ['mask', 'to', 'group'],          // in a group: mask = "Name#1234" or to = friend address; in a 1-to-1 chat: group = my group id
+  invite_link: [],                                // the group's invite link code (owner, or members when allowed)
+  reset_link: [],                                 // owner: a new invite link (the old one stops working)
   ping: [],
 };
 
@@ -84,6 +96,11 @@ export function parseClient(raw) {
   if (!m || typeof m !== 'object' || typeof m.t !== 'string' || !(m.t in CLIENT)) return { ok: false, code: 'bad_type' };
   const msg = { t: m.t };
   for (const k of CLIENT[m.t]) if (k in m) msg[k] = m[k];
+  for (const k of ['re', 'th']) if (k in msg && !(typeof msg[k] === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(msg[k]))) delete msg[k];
+  if (msg.t === 'vote' && (typeof msg.topic !== 'string' || (msg.side !== 'a' && msg.side !== 'b'))) return { ok: false, code: 'bad_vote' };
+  if (msg.t === 'poll_vote') { if (typeof msg.poll !== 'string' || !Number.isInteger(msg.option)) return { ok: false, code: 'bad_vote' }; msg.poll = msg.poll.slice(0, 40); }
+  if (msg.t === 'poll' && (typeof msg.q !== 'string' || !Array.isArray(msg.options) || msg.options.length > 4 || msg.q.length > 400)) return { ok: false, code: 'bad_poll' };
+  if ('mask' in msg && (typeof msg.mask !== 'string' || msg.mask.length > 40)) delete msg.mask;
   if ((msg.t === 'msg' || msg.t === 'friend_msg') && 'sticker' in msg) {   // a sticker message: a known id, no text
     if (!STICKERS.includes(msg.sticker)) return { ok: false, code: 'bad_sticker' };
     delete msg.text;
@@ -109,7 +126,18 @@ export function parseClient(raw) {
   }
   if (msg.t === 'report' && !REPORT_REASONS.includes(msg.reason)) msg.reason = 'other';
   if (msg.t === 'typing') msg.on = !!msg.on;
-  if (msg.t === 'settings' && 'online' in msg) msg.online = !!msg.online;
+  if (msg.t === 'settings') {
+    if ('online' in msg) msg.online = !!msg.online;
+    if ('invites' in msg) msg.invites = !!msg.invites;
+    if ('blocked' in msg) msg.blocked = Array.isArray(msg.blocked) ? msg.blocked.filter((x) => typeof x === 'string' && x.length <= 40).slice(0, 500) : [];
+  }
+  if (msg.t === 'group_settings') {
+    if ('name' in msg && typeof msg.name !== 'string') delete msg.name;
+    if ('avatar' in msg && typeof msg.avatar !== 'string') delete msg.avatar;
+    if ('color' in msg) msg.color = Number(msg.color);
+    if ('membersCanInvite' in msg) msg.membersCanInvite = !!msg.membersCanInvite;
+  }
+  if (msg.t === 'group_invite') for (const k of ['mask', 'to', 'group']) if (k in msg && (typeof msg[k] !== 'string' || msg[k].length > 40)) delete msg[k];
   if (msg.t === 'presence') msg.friends = Array.isArray(msg.friends) ? msg.friends.filter((x) => typeof x === 'string').slice(0, 100) : [];
   return { ok: true, msg };
 }

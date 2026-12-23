@@ -1,8 +1,9 @@
 // Stranger overflow server — SQLite (node:sqlite, built into Node 22+; no native build step).
-// Stores: reports (with that transcript, 30 days), bans, device first-seen, friend lists / requests / invites / push
-// subscription / online setting. Never chat messages.
+// Stores: reports (with that transcript, 30 days), bans, device first-seen, Mask IDs, chat ratings, friend lists /
+// requests / invites / push subscription / online setting. Never chat messages.
 import { DatabaseSync } from 'node:sqlite';
 import { shouldSuspend, banActive, REPORT_KEEP_MS, AUTO_SUSPEND_MS, AUTO_SUSPEND_WINDOW_MS, BAN_DURATIONS } from '../../stranger-core/moderation.js';
+import { randomMask, randomMaskNumber, maskKey, maskId, cleanMaskName, renamesLeft, validAvatar, validColor, shouldFlagRatings, RATING_WINDOW_MS } from '../../stranger-core/masks.js';
 
 export function openStore(file = ':memory:') {
   const db = new DatabaseSync(file);
@@ -15,25 +16,82 @@ export function openStore(file = ':memory:') {
     CREATE TABLE IF NOT EXISTS friends (owner TEXT NOT NULL, friend TEXT NOT NULL, nick TEXT, emoji TEXT, hue INTEGER, since INTEGER NOT NULL, PRIMARY KEY (owner, friend));
     CREATE TABLE IF NOT EXISTS requests (owner TEXT NOT NULL, sender TEXT NOT NULL, nick TEXT, emoji TEXT, hue INTEGER, at INTEGER NOT NULL, PRIMARY KEY (owner, sender));
     CREATE TABLE IF NOT EXISTS invites (owner TEXT NOT NULL, code TEXT PRIMARY KEY, at INTEGER NOT NULL);
-    CREATE TABLE IF NOT EXISTS kv (owner TEXT NOT NULL, k TEXT NOT NULL, v TEXT, PRIMARY KEY (owner, k));`);
+    CREATE TABLE IF NOT EXISTS kv (owner TEXT NOT NULL, k TEXT NOT NULL, v TEXT, PRIMARY KEY (owner, k));
+    CREATE TABLE IF NOT EXISTS masks (device TEXT PRIMARY KEY, name TEXT NOT NULL, name_key TEXT NOT NULL, num INTEGER NOT NULL,
+      avatar TEXT NOT NULL, color INTEGER NOT NULL, renames TEXT NOT NULL DEFAULT '[]', created INTEGER NOT NULL, seen INTEGER NOT NULL);
+    CREATE UNIQUE INDEX IF NOT EXISTS masks_id ON masks (name_key, num);
+    CREATE TABLE IF NOT EXISTS ratings (rater TEXT NOT NULL, chat TEXT NOT NULL, target TEXT NOT NULL, up INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (rater, chat));`);
+  try { db.exec('ALTER TABLE reports ADD COLUMN target_mask TEXT'); } catch (_) { /* already there */ }
   const q = (sql) => db.prepare(sql);
+  const maskRow = (device) => q('SELECT name, num, avatar, color, renames FROM masks WHERE device = ?').get(device);
+  const maskOut = (r) => ({ name: r.name, num: r.num, id: maskId(r.name, r.num), avatar: r.avatar, color: r.color, renamesLeft: renamesLeft(JSON.parse(r.renames || '[]')) });
   const S = {
     db,
-    check(device, iph) {
+    // ── Mask IDs (same rules as the worker's ModerationDO) ──
+    mask(device, lang = 'en') {
+      let r = maskRow(device);
+      for (let i = 0; i < 40 && !r; i++) {
+        const m = randomMask(i > 20 ? (lang === 'bn' ? 'en' : 'bn') : lang), num = randomMaskNumber(), now = Date.now();
+        try { q('INSERT INTO masks (device, name, name_key, num, avatar, color, created, seen) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(device, m.name, maskKey(m.name), num, m.avatar, m.color, now, now); r = maskRow(device); } catch (_) {}
+      }
+      return maskOut(r);
+    },
+    updateMask(device, ch, extraTerms = []) {
+      S.mask(device);
+      const r = maskRow(device), now = Date.now();
+      let renames = JSON.parse(r.renames || '[]');
+      if (ch.avatar !== undefined || ch.color !== undefined) {
+        if (ch.avatar !== undefined && !validAvatar(ch.avatar)) return { ok: false, error: 'bad_avatar' };
+        if (ch.color !== undefined && !validColor(ch.color)) return { ok: false, error: 'bad_color' };
+        q('UPDATE masks SET avatar = ?, color = ? WHERE device = ?').run(ch.avatar ?? r.avatar, ch.color ?? r.color, device);
+      }
+      if (ch.name !== undefined && ch.name !== r.name) {
+        const c = cleanMaskName(ch.name, extraTerms);
+        if (!c.ok) return { ok: false, error: c.code };
+        if (c.name !== r.name) {
+          if (maskKey(c.name) !== maskKey(r.name) && renamesLeft(renames, now) <= 0) return { ok: false, error: 'mask_renames' };
+          if (q('SELECT 1 FROM masks WHERE name_key = ? AND num = ? AND device != ?').get(maskKey(c.name), r.num, device)) return { ok: false, error: 'mask_taken' };
+          renames = [...renames.filter((t) => now - t < 86400000), now];
+          q('UPDATE masks SET name = ?, name_key = ?, renames = ? WHERE device = ?').run(c.name, maskKey(c.name), JSON.stringify(renames), device);
+        }
+      }
+      return { ok: true, mask: maskOut(maskRow(device)) };
+    },
+    resolveMask(name, num) { const r = q('SELECT device FROM masks WHERE name_key = ? AND num = ?').get(maskKey(name), num); return r ? r.device : null; },
+    maskIdOf(device) { const r = maskRow(device); return r ? maskId(r.name, r.num) : null; },
+    rate(r) {
+      const now = Date.now();
+      if (r.rater === r.target) return { ok: false };
+      try { q('INSERT INTO ratings (rater, chat, target, up, at) VALUES (?, ?, ?, ?, ?)').run(r.rater, r.chat, r.target, r.up ? 1 : 0, now); } catch (_) { return { ok: false, error: 'already_rated' }; }
+      let flagged = false;
+      if (!r.up) {
+        const downs = q('SELECT rater, at FROM ratings WHERE target = ? AND up = 0 AND at > ?').all(r.target, now - RATING_WINDOW_MS);
+        const open = q("SELECT 1 FROM reports WHERE target = ? AND reason = 'low_ratings' AND at > ?").get(r.target, now - RATING_WINDOW_MS);
+        if (shouldFlagRatings(downs, now) && !open) {
+          q('INSERT INTO reports (at, reporter, target, target_pub, target_iph, target_mask, context, reason, transcript) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+            .run(now, 'ratings', r.target, r.targetPub, r.targetIph || '', r.targetMask || '', '3 thumbs-down ratings in 24 h (1-to-1 chats)', 'low_ratings', '[]');
+          flagged = true;
+        }
+      }
+      return { ok: true, flagged };
+    },
+    check(device, iph, lang = 'en') {
       const now = Date.now();
       const bans = q("SELECT until, kind FROM bans WHERE device = ? OR (iph = ? AND iph != '') ORDER BY at DESC").all(device, iph);
       const active = bans.find((b) => banActive({ until: b.until }, now));
       let row = q('SELECT first_seen FROM devices WHERE device = ?').get(device);
       if (!row) { q('INSERT OR IGNORE INTO devices (device, first_seen) VALUES (?, ?)').run(device, now); row = { first_seen: now }; }
-      return { banned: !!active, until: active ? active.until : null, firstSeen: row.first_seen };
+      const mask = active ? null : S.mask(device, lang);
+      if (mask) q('UPDATE masks SET seen = ? WHERE device = ? AND seen < ?').run(now, device, now - 86400000);
+      return { banned: !!active, until: active ? active.until : null, firstSeen: row.first_seen, mask };
     },
     report(r) {
       const now = Date.now();
       if (r.reporter === r.target) return { saved: false, suspended: false };
       const dup = q('SELECT 1 FROM reports WHERE reporter = ? AND target = ? AND at > ?').get(r.reporter, r.target, now - 600000);
-      if (!dup) q('INSERT INTO reports (at, reporter, target, target_pub, target_iph, context, reason, transcript) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-        .run(now, r.reporter, r.target, r.targetPub, r.targetIph || '', r.context, r.reason, JSON.stringify(r.transcript.slice(-60)));
-      const recent = q('SELECT reporter, at FROM reports WHERE target = ? AND at > ?').all(r.target, now - AUTO_SUSPEND_WINDOW_MS);
+      if (!dup) q('INSERT INTO reports (at, reporter, target, target_pub, target_iph, target_mask, context, reason, transcript) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .run(now, r.reporter, r.target, r.targetPub, r.targetIph || '', r.targetMask || S.maskIdOf(r.target) || '', r.context, r.reason, JSON.stringify(r.transcript.slice(-60)));
+      const recent = q("SELECT reporter, at FROM reports WHERE target = ? AND at > ? AND reason != 'low_ratings'").all(r.target, now - AUTO_SUSPEND_WINDOW_MS);
       let suspended = false;
       if (shouldSuspend(recent, now)) {
         if (!q('SELECT 1 FROM bans WHERE device = ? AND (until IS NULL OR until > ?)').get(r.target, now))
@@ -43,10 +101,10 @@ export function openStore(file = ':memory:') {
       return { saved: !dup, suspended };
     },
     listReports(status = 'open') {
-      return q('SELECT id, at, target_pub, context, reason, transcript, status FROM reports WHERE status = ? ORDER BY at DESC LIMIT 100').all(status)
+      return q('SELECT id, at, target_pub, target_mask, context, reason, transcript, status FROM reports WHERE status = ? ORDER BY at DESC LIMIT 100').all(status)
         .map((r) => ({ ...r, transcript: JSON.parse(r.transcript || '[]') }));
     },
-    listBans() { return q('SELECT id, until, reason, at, kind FROM bans WHERE until IS NULL OR until > ? ORDER BY at DESC LIMIT 200').all(Date.now()); },
+    listBans() { return q('SELECT id, until, reason, at, kind, device FROM bans WHERE until IS NULL OR until > ? ORDER BY at DESC LIMIT 200').all(Date.now()).map((b) => ({ ...b, device: undefined, mask: b.device ? S.maskIdOf(b.device) : null })); },
     banFromReport(id, duration, reason = 'admin') {
       const r = q('SELECT target, target_iph FROM reports WHERE id = ?').get(id);
       if (!r) return { ok: false, error: 'no such report' };
@@ -70,11 +128,15 @@ export function openStore(file = ':memory:') {
       q('DELETE FROM devices WHERE first_seen < ?').run(now - 60 * 86400000);
       q('DELETE FROM requests WHERE at < ?').run(now - 7 * 86400000);
       q('DELETE FROM invites WHERE at < ?').run(now - 7 * 86400000);
+      q('DELETE FROM ratings WHERE at < ?').run(now - 7 * 86400000);
+      q('DELETE FROM masks WHERE seen < ?').run(now - 365 * 86400000);
     },
     // ── friends ──
     isFriend(owner, f) { return !!q('SELECT 1 FROM friends WHERE owner = ? AND friend = ?').get(owner, f); },
     friends(owner) { return q('SELECT friend, nick, emoji, hue, since FROM friends WHERE owner = ? ORDER BY since').all(owner); },
     requests(owner) { return q('SELECT sender AS friend, nick, emoji, hue, at FROM requests WHERE owner = ? AND at > ?').all(owner, Date.now() - 7 * 86400000); },
+    updateCard(owner, c) { q('UPDATE friends SET nick = ?, emoji = ?, hue = ? WHERE owner = ? AND friend = ?').run(c.nick, c.emoji, c.hue, owner, c.friend); },
+    friendOwners(friend) { return q('SELECT owner FROM friends WHERE friend = ?').all(friend).map((r) => r.owner); },
     addFriend(owner, c) {
       q('INSERT INTO friends (owner, friend, nick, emoji, hue, since) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(owner, friend) DO UPDATE SET nick = excluded.nick').run(owner, c.friend, c.nick, c.emoji, c.hue, Date.now());
       q('DELETE FROM requests WHERE owner = ? AND sender = ?').run(owner, c.friend);

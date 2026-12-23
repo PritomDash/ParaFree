@@ -1,0 +1,87 @@
+// Stranger — Mask IDs (anonymous identity, no login, no recovery).
+// A Mask = a fun name + a 4-digit number assigned by the server, shown as "SilentTiger#4821", plus one of our own
+// built-in SVG avatars and a colour. The full Mask ID is unique; the number never changes (renaming keeps it).
+// Nothing personal is stored: only the Mask, the avatar choice and friend / block lists.
+import { contactReason, abuseReason } from './filters.js';
+
+export const MASK_NAME_MIN = 3, MASK_NAME_MAX = 20, MASK_RENAMES_PER_DAY = 3;
+
+const EN_ADJ = ['Silent', 'Blue', 'Brave', 'Sunny', 'Lucky', 'Gentle', 'Curious', 'Happy', 'Clever', 'Calm', 'Bright', 'Swift',
+  'Kind', 'Cosy', 'Merry', 'Witty', 'Bold', 'Chill', 'Jolly', 'Mellow', 'Breezy', 'Golden', 'Misty', 'Velvet', 'Cosmic',
+  'Quiet', 'Rapid', 'Shy', 'Wild', 'Little', 'Mighty', 'Frosty', 'Rainy', 'Starry', 'Spicy', 'Sleepy', 'Lazy', 'Dreamy', 'Funky', 'Neon'];
+const EN_NOUN = ['Tiger', 'Mango', 'Panda', 'Fox', 'Owl', 'Koala', 'Otter', 'Penguin', 'Rabbit', 'Dolphin', 'Falcon', 'Turtle',
+  'Hedgehog', 'Parrot', 'Deer', 'Cat', 'Lion', 'Whale', 'Bee', 'Frog', 'Duck', 'Comet', 'Cloud', 'River', 'Lotus', 'Pebble',
+  'Rocket', 'Pixel', 'Muffin', 'Biscuit', 'Lychee', 'Jackfruit', 'Kite', 'Lantern', 'Monsoon', 'Sparrow', 'Robin', 'Maple', 'Cactus', 'Pumpkin'];
+// Bangla words in Bangla script (shown as written; filters and the uniqueness check work on them like any other name)
+const BN_ADJ = ['নীল', 'চুপচাপ', 'সাহসী', 'রোদেলা', 'মিষ্টি', 'শান্ত', 'ঝলমলে', 'দুষ্টু', 'সবুজ', 'সোনালি', 'হাসিখুশি', 'নরম',
+  'ছোট্ট', 'বৃষ্টিভেজা', 'তারাভরা', 'চঞ্চল'];
+const BN_NOUN = ['বাঘ', 'আম', 'শালিক', 'দোয়েল', 'ইলিশ', 'কাঁঠাল', 'লিচু', 'জোনাকি', 'মেঘ', 'নদী', 'শাপলা', 'ঘুড়ি',
+  'বিড়াল', 'হরিণ', 'টিয়া', 'কদম'];
+
+/** Built-in avatars (our own SVG; the app draws them). Only the id travels; there are no photo uploads of any kind. */
+export const AVATAR_IDS = [
+  'cat', 'fox', 'bear', 'panda', 'rabbit', 'owl', 'frog', 'dog', 'tiger', 'lion', 'koala', 'penguin', 'mouse', 'pig', 'monkey', 'chick',
+  'mask-domino', 'mask-carnival', 'ninja', 'hero', 'mask-fox', 'oni', 'robot', 'ghost', 'alien', 'pumpkin', 'star', 'cloud',
+  'smile', 'wink', 'cool', 'sleepy', 'laugh', 'wow', 'love', 'nerd', 'tongue', 'calm', 'shy', 'starry',
+  'cat-dance', 'cat-dance-2', 'cat-dance-3', 'cat-dance-4',
+];
+/** Avatar background colours (index travels). */
+export const COLORS = ['#2d6a4f', '#52b788', '#f4a261', '#e76f51', '#e9c46a', '#2a9d8f', '#457b9d', '#8e7dbe', '#d977a0', '#6c757d', '#bc6c25', '#3a86ff'];
+
+export const validAvatar = (a) => typeof a === 'string' && AVATAR_IDS.includes(a);
+export const validColor = (c) => Number.isInteger(c) && c >= 0 && c < COLORS.length;
+
+const pick = (list, rand) => list[Math.floor(rand() * list.length) % list.length];
+
+/** A random mask name: "SilentTiger" (English) or "নীলবাঘ" (Bangla), and a random avatar + colour. */
+export function randomMask(lang = 'en', rand = Math.random) {
+  const bn = lang === 'bn';
+  const name = bn ? pick(BN_ADJ, rand) + pick(BN_NOUN, rand) : pick(EN_ADJ, rand) + pick(EN_NOUN, rand);
+  return { name, avatar: pick(AVATAR_IDS, rand), color: Math.floor(rand() * COLORS.length) % COLORS.length };
+}
+
+/** A random 4-digit number (1000–9999). */
+export const randomMaskNumber = (rand = Math.random) => 1000 + (Math.floor(rand() * 9000) % 9000);
+
+/** Case-insensitive key for uniqueness ("SilentTiger" and "silenttiger" are the same name). */
+export const maskKey = (name) => String(name).normalize('NFKC').toLowerCase();
+
+/**
+ * Check a mask name a person typed. → { ok: true, name } or { ok: false, code }
+ * Rules: 3–20 letters / digits / underscore (any script, Bangla included), no spaces, at most 4 digits, and the same
+ * filters as messages (no links, phone numbers, emails, @handles, app ids, slurs or sexual words).
+ */
+export function cleanMaskName(raw, extraTerms) {
+  if (typeof raw !== 'string') return { ok: false, code: 'mask_chars' };
+  const name = raw.normalize('NFKC').replace(/[\u0000-\u001f\u007f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, '').replace(/\s+/g, '');
+  const len = [...name].length;
+  if (len < MASK_NAME_MIN || len > MASK_NAME_MAX) return { ok: false, code: 'mask_length' };
+  if (!/^[\p{L}\p{M}\p{N}_]+$/u.test(name)) return { ok: false, code: 'mask_chars' };
+  if ((name.match(/\p{N}/gu) || []).length > 4) return { ok: false, code: 'mask_digits' };
+  if (contactReason(name)) return { ok: false, code: 'mask_contact' };
+  // also try the name split at capitals ("BigFuckFan" → "big fuck fan") so words can't hide inside CamelCase
+  const spaced = name.replace(/([\p{Ll}\p{N}])(\p{Lu})/gu, '$1 $2').replace(/_/g, ' ');
+  if (abuseReason(name, extraTerms) || abuseReason(spaced, extraTerms)) return { ok: false, code: 'mask_language' };
+  return { ok: true, name };
+}
+
+/** "SilentTiger" + 4821 → "SilentTiger#4821" */
+export const maskId = (name, num) => `${name}#${num}`;
+/** "SilentTiger#4821" → { name, num } or null */
+export function parseMaskId(s) {
+  if (typeof s !== 'string') return null;
+  const m = s.normalize('NFKC').trim().match(/^([\p{L}\p{M}\p{N}_]{3,20})\s*#\s*(\d{4})$/u);
+  return m ? { name: m[1], num: Number(m[2]) } : null;
+}
+
+/** How many renames are left today, from the timestamps of past renames. */
+export function renamesLeft(times, now = Date.now()) {
+  const today = (times || []).filter((t) => now - t < 24 * 3600 * 1000).length;
+  return Math.max(0, MASK_RENAMES_PER_DAY - today);
+}
+
+/** Ratings: three 👎 from different people within 24 h → flag for review (a report row, reason "low_ratings"). */
+export const RATING_FLAG_COUNT = 3, RATING_WINDOW_MS = 24 * 3600 * 1000, RATE_AFTER_MS = 15 * 60 * 1000, AGAIN_WINDOW_MS = 60 * 1000;
+export function shouldFlagRatings(downs, now = Date.now()) {
+  return new Set(downs.filter((d) => now - d.at < RATING_WINDOW_MS).map((d) => d.rater)).size >= RATING_FLAG_COUNT;
+}

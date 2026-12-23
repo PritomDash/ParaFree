@@ -1,12 +1,14 @@
 // ModerationDO (one instance, "global"): reports (with only that chat's transcript, kept 30 days), bans (device id +
-// hashed IP, 7 days or permanent), automatic 24 h suspensions (3 reports from different people within 24 h) and the
-// first time each device was seen (new-device limits). Admin reads it through /admin/* (admin.html "Stranger" tab).
+// hashed IP, 7 days or permanent), automatic 24 h suspensions (3 reports from different people within 24 h), the
+// first time each device was seen (new-device limits), Mask IDs (name + server-assigned number, unique) and chat
+// ratings (3 👎 from different people in 24 h → flagged for review). Admin reads it through /admin/*.
 import { DurableObject } from 'cloudflare:workers';
 import { shouldSuspend, banActive, REPORT_KEEP_MS, AUTO_SUSPEND_MS, AUTO_SUSPEND_WINDOW_MS, BAN_DURATIONS } from '../../stranger-core/moderation.js';
+import { randomMask, randomMaskNumber, maskKey, maskId, cleanMaskName, renamesLeft, validAvatar, validColor, shouldFlagRatings, RATING_WINDOW_MS } from '../../stranger-core/masks.js';
 import type { Env } from './env';
 
 export interface ReportIn {
-  reporter: string; reporterIph: string; target: string; targetPub: string; targetIph: string;
+  reporter: string; reporterIph: string; target: string; targetPub: string; targetIph: string; targetMask?: string;
   context: string; reason: string; transcript: { from: string; text: string; at: number }[];
 }
 
@@ -21,18 +23,104 @@ export class ModerationDO extends DurableObject<Env> {
       CREATE TABLE IF NOT EXISTS bans (id INTEGER PRIMARY KEY AUTOINCREMENT, device TEXT, iph TEXT, until INTEGER, reason TEXT, at INTEGER NOT NULL, kind TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS bans_device ON bans (device);
       CREATE INDEX IF NOT EXISTS bans_iph ON bans (iph);
-      CREATE TABLE IF NOT EXISTS devices (device TEXT PRIMARY KEY, first_seen INTEGER NOT NULL);`);
+      CREATE TABLE IF NOT EXISTS devices (device TEXT PRIMARY KEY, first_seen INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS masks (device TEXT PRIMARY KEY, name TEXT NOT NULL, name_key TEXT NOT NULL, num INTEGER NOT NULL,
+        avatar TEXT NOT NULL, color INTEGER NOT NULL, renames TEXT NOT NULL DEFAULT '[]', created INTEGER NOT NULL, seen INTEGER NOT NULL);
+      CREATE UNIQUE INDEX IF NOT EXISTS masks_id ON masks (name_key, num);
+      CREATE TABLE IF NOT EXISTS ratings (rater TEXT NOT NULL, chat TEXT NOT NULL, target TEXT NOT NULL, up INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (rater, chat));
+      CREATE INDEX IF NOT EXISTS ratings_target ON ratings (target, at);
+      CREATE TABLE IF NOT EXISTS invite_log (device TEXT NOT NULL, at INTEGER NOT NULL);
+      CREATE INDEX IF NOT EXISTS invite_log_device ON invite_log (device, at);`);
+    try { this.sql.exec('ALTER TABLE reports ADD COLUMN target_mask TEXT'); } catch (_) { /* already there */ }
   }
 
-  /** Called on every new socket: ban state + first-seen (recorded now if new). */
-  check(device: string, iph: string) {
+  // ── Mask IDs ──
+  maskRow(device: string) { return this.sql.exec('SELECT name, num, avatar, color, renames FROM masks WHERE device = ?', device).toArray()[0] as any; }
+  maskOut(r: any) { return { name: r.name, num: r.num, id: maskId(r.name, r.num), avatar: r.avatar, color: r.color, renamesLeft: renamesLeft(JSON.parse(r.renames || '[]')) }; }
+  /** This device's Mask — made now (random name, a free number, random avatar) if it has none yet. */
+  mask(device: string, lang = 'en') {
+    let r = this.maskRow(device);
+    if (!r) {
+      const now = Date.now();
+      for (let i = 0; i < 40 && !r; i++) {
+        const m = randomMask(i > 20 ? (lang === 'bn' ? 'en' : 'bn') : lang), num = randomMaskNumber();
+        try {
+          this.sql.exec('INSERT INTO masks (device, name, name_key, num, avatar, color, created, seen) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', device, m.name, maskKey(m.name), num, m.avatar, m.color, now, now);
+          r = this.maskRow(device);
+        } catch (_) { /* that name#number is taken (or a race): try another */ }
+      }
+    }
+    return this.maskOut(r);
+  }
+  /** Change name and / or avatar + colour. The number stays; max 3 name changes a day; the new Mask ID must be free. */
+  updateMask(device: string, ch: { name?: string; avatar?: string; color?: number }, extraTerms: string[] = []) {
+    const r = this.maskRow(device) || (this.mask(device), this.maskRow(device));
+    const now = Date.now();
+    let renames = JSON.parse(r.renames || '[]') as number[];
+    if (ch.avatar !== undefined || ch.color !== undefined) {
+      if (ch.avatar !== undefined && !validAvatar(ch.avatar)) return { ok: false, error: 'bad_avatar' };
+      if (ch.color !== undefined && !validColor(ch.color)) return { ok: false, error: 'bad_color' };
+      this.sql.exec('UPDATE masks SET avatar = ?, color = ? WHERE device = ?', ch.avatar ?? r.avatar, ch.color ?? r.color, device);
+    }
+    if (ch.name !== undefined && ch.name !== r.name) {
+      const c = cleanMaskName(ch.name, extraTerms);
+      if (!c.ok) return { ok: false, error: c.code };
+      if (c.name !== r.name) {
+        if (maskKey(c.name) !== maskKey(r.name) && renamesLeft(renames, now) <= 0) return { ok: false, error: 'mask_renames' };
+        const taken = this.sql.exec('SELECT 1 FROM masks WHERE name_key = ? AND num = ? AND device != ?', maskKey(c.name), r.num, device).toArray().length;
+        if (taken) return { ok: false, error: 'mask_taken' };
+        renames = [...renames.filter((t) => now - t < 86400000), now];
+        this.sql.exec('UPDATE masks SET name = ?, name_key = ?, renames = ? WHERE device = ?', c.name, maskKey(c.name), JSON.stringify(renames), device);
+      }
+    }
+    return { ok: true, mask: this.maskOut(this.maskRow(device)) };
+  }
+  /** "SilentTiger#4821" → the device behind it (never leaves the server), or null. */
+  resolveMask(name: string, num: number) {
+    return (this.sql.exec('SELECT device FROM masks WHERE name_key = ? AND num = ?', maskKey(name), num).toArray()[0]?.device as string) || null;
+  }
+
+  /** Group invites: at most 10 per hour per Mask (device). → true when this one is allowed (and counted). */
+  inviteHit(device: string, max = 10) {
+    const now = Date.now();
+    const n = (this.sql.exec('SELECT COUNT(*) AS n FROM invite_log WHERE device = ? AND at > ?', device, now - 3600000).toArray()[0] as any).n;
+    if (n >= max) return false;
+    this.sql.exec('INSERT INTO invite_log (device, at) VALUES (?, ?)', device, now);
+    return true;
+  }
+
+  // ── ratings ──
+  /** One rating per person per chat. A 👎 counts toward "3 different people in 24 h" → a review item in the report queue. */
+  rate(r: { rater: string; chat: string; target: string; targetPub: string; targetIph: string; targetMask: string; up: boolean }) {
+    const now = Date.now();
+    if (r.rater === r.target) return { ok: false };
+    try { this.sql.exec('INSERT INTO ratings (rater, chat, target, up, at) VALUES (?, ?, ?, ?, ?)', r.rater, r.chat, r.target, r.up ? 1 : 0, now); }
+    catch (_) { return { ok: false, error: 'already_rated' }; }
+    let flagged = false;
+    if (!r.up) {
+      const downs = this.sql.exec('SELECT rater, at FROM ratings WHERE target = ? AND up = 0 AND at > ?', r.target, now - RATING_WINDOW_MS).toArray() as any[];
+      const open = this.sql.exec("SELECT 1 FROM reports WHERE target = ? AND reason = 'low_ratings' AND at > ?", r.target, now - RATING_WINDOW_MS).toArray().length;
+      if (shouldFlagRatings(downs, now) && !open) {
+        this.sql.exec('INSERT INTO reports (at, reporter, target, target_pub, target_iph, target_mask, context, reason, transcript) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          now, 'ratings', r.target, r.targetPub, r.targetIph, r.targetMask, '3 thumbs-down ratings in 24 h (1-to-1 chats)', 'low_ratings', '[]');
+        flagged = true;
+      }
+    }
+    this.ensureAlarm();
+    return { ok: true, flagged };
+  }
+
+  /** Called on every new socket / API call: ban state, first-seen (recorded now if new) and the device's Mask. */
+  check(device: string, iph: string, lang = 'en') {
     const now = Date.now();
     const bans = this.sql.exec('SELECT until, reason, kind FROM bans WHERE device = ? OR (iph = ? AND iph != \'\') ORDER BY at DESC', device, iph).toArray() as any[];
     const active = bans.find((b) => banActive({ until: b.until }, now));
     let first = this.sql.exec('SELECT first_seen FROM devices WHERE device = ?', device).toArray()[0]?.first_seen as number | undefined;
     if (!first) { first = now; this.sql.exec('INSERT OR IGNORE INTO devices (device, first_seen) VALUES (?, ?)', device, now); }
     this.ensureAlarm();
-    return { banned: !!active, until: active ? active.until : null, kind: active ? active.kind : null, firstSeen: first };
+    const mask = active ? null : this.mask(device, lang);
+    if (mask) this.sql.exec('UPDATE masks SET seen = ? WHERE device = ? AND seen < ?', now, device, now - 86400000);
+    return { banned: !!active, until: active ? active.until : null, kind: active ? active.kind : null, firstSeen: first, mask };
   }
 
   /** A report → saved with its transcript; suspends the target when 3 different people reported it within 24 h. */
@@ -42,10 +130,10 @@ export class ModerationDO extends DurableObject<Env> {
     // one report per reporter per target per 10 minutes (no flooding the queue)
     const dup = this.sql.exec('SELECT 1 FROM reports WHERE reporter = ? AND target = ? AND at > ?', r.reporter, r.target, now - 600000).toArray().length;
     if (!dup) {
-      this.sql.exec('INSERT INTO reports (at, reporter, target, target_pub, target_iph, context, reason, transcript) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-        now, r.reporter, r.target, r.targetPub, r.targetIph, r.context, r.reason, JSON.stringify(r.transcript.slice(-60)));
+      this.sql.exec('INSERT INTO reports (at, reporter, target, target_pub, target_iph, target_mask, context, reason, transcript) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        now, r.reporter, r.target, r.targetPub, r.targetIph, r.targetMask || this.maskOutOrNull(r.target), r.context, r.reason, JSON.stringify(r.transcript.slice(-60)));
     }
-    const recent = this.sql.exec('SELECT reporter, at FROM reports WHERE target = ? AND at > ?', r.target, now - AUTO_SUSPEND_WINDOW_MS).toArray() as any[];
+    const recent = this.sql.exec("SELECT reporter, at FROM reports WHERE target = ? AND at > ? AND reason != 'low_ratings'", r.target, now - AUTO_SUSPEND_WINDOW_MS).toArray() as any[];
     let suspended = false;
     if (shouldSuspend(recent, now)) {
       const already = this.sql.exec("SELECT 1 FROM bans WHERE device = ? AND (until IS NULL OR until > ?)", r.target, now).toArray().length;
@@ -56,16 +144,19 @@ export class ModerationDO extends DurableObject<Env> {
     return { saved: !dup, suspended };
   }
 
+  maskOutOrNull(device: string) { const m = this.maskRow(device); return m ? maskId(m.name, m.num) : null; }
+
   // ── admin ──
   listReports(status = 'open', limit = 100) {
-    const rows = this.sql.exec('SELECT id, at, target, target_pub, context, reason, transcript, status, (SELECT COUNT(DISTINCT reporter) FROM reports r2 WHERE r2.target = reports.target AND r2.at > ?) AS reporters FROM reports WHERE status = ? ORDER BY at DESC LIMIT ?',
+    const rows = this.sql.exec('SELECT id, at, target, target_pub, target_mask, context, reason, transcript, status, (SELECT COUNT(DISTINCT reporter) FROM reports r2 WHERE r2.target = reports.target AND r2.at > ?) AS reporters FROM reports WHERE status = ? ORDER BY at DESC LIMIT ?',
       Date.now() - AUTO_SUSPEND_WINDOW_MS, status, Math.min(500, limit)).toArray() as any[];
-    // the admin sees the reported person's public key, never the raw device id
-    return rows.map((r) => ({ ...r, target: undefined, target_pub: r.target_pub, transcript: JSON.parse(r.transcript || '[]') }));
+    // the admin sees the reported person's Mask ID and public key, never the raw device id
+    return rows.map((r) => ({ ...r, target: undefined, target_pub: r.target_pub, target_mask: r.target_mask || this.maskOutOrNull(r.target), transcript: JSON.parse(r.transcript || '[]') }));
   }
   listBans() {
     const now = Date.now();
-    return (this.sql.exec('SELECT b.id, b.until, b.reason, b.at, b.kind, (SELECT target_pub FROM reports WHERE target = b.device ORDER BY at DESC LIMIT 1) AS pub FROM bans b WHERE b.until IS NULL OR b.until > ? ORDER BY b.at DESC LIMIT 200', now).toArray() as any[]);
+    return (this.sql.exec('SELECT b.id, b.until, b.reason, b.at, b.kind, b.device, (SELECT target_pub FROM reports WHERE target = b.device ORDER BY at DESC LIMIT 1) AS pub FROM bans b WHERE b.until IS NULL OR b.until > ? ORDER BY b.at DESC LIMIT 200', now).toArray() as any[])
+      .map((b) => ({ ...b, device: undefined, mask: b.device ? this.maskOutOrNull(b.device) : null }));
   }
   /** Ban the person behind a report (device + hashed IP) for 7 days or permanently. */
   banFromReport(reportId: number, duration: '7d' | 'permanent', reason = 'admin') {
@@ -95,6 +186,9 @@ export class ModerationDO extends DurableObject<Env> {
     this.sql.exec('DELETE FROM reports WHERE at < ?', now - REPORT_KEEP_MS);
     this.sql.exec('DELETE FROM bans WHERE until IS NOT NULL AND until < ?', now);
     this.sql.exec('DELETE FROM devices WHERE first_seen < ?', now - 60 * 86400000);
+    this.sql.exec('DELETE FROM ratings WHERE at < ?', now - 7 * 86400000);
+    this.sql.exec('DELETE FROM invite_log WHERE at < ?', now - 3600000);
+    this.sql.exec('DELETE FROM masks WHERE seen < ?', now - 365 * 86400000);   // a Mask unused for a year frees its name
     await this.ctx.storage.setAlarm(now + 6 * 3600 * 1000);
   }
 }

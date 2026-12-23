@@ -5,7 +5,8 @@ import { DurableObject } from 'cloudflare:workers';
 import { frame, PING, PONG, parseClient } from '../../stranger-core/protocol.js';
 import { checkMessage, remember } from '../../stranger-core/filters.js';
 import { Bucket, NEW_DEVICE_MS } from '../../stranger-core/limits.js';
-import { randomId } from '../../stranger-core/identity.js';
+import { randomId, friendKey } from '../../stranger-core/identity.js';
+import { parseMaskId } from '../../stranger-core/masks.js';
 import { pushEmpty } from './push';
 import { whoFrom, extraTerms, type Env, type Who } from './env';
 
@@ -22,7 +23,8 @@ export class FriendDO extends DurableObject<Env> {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS friends (friend TEXT PRIMARY KEY, nick TEXT, emoji TEXT, hue INTEGER, since INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS requests (sender TEXT PRIMARY KEY, nick TEXT, emoji TEXT, hue INTEGER, at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS invites (code TEXT PRIMARY KEY, at INTEGER NOT NULL);
-      CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT);`);
+      CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT);
+      CREATE TABLE IF NOT EXISTS group_invites (id TEXT PRIMARY KEY, data TEXT NOT NULL, exp INTEGER NOT NULL);`);
   }
   kv(k: string) { return (this.sql.exec('SELECT v FROM kv WHERE k = ?', k).toArray()[0]?.v as string) ?? null; }
   setKv(k: string, v: string | null) { if (v === null) this.sql.exec('DELETE FROM kv WHERE k = ?', k); else this.sql.exec('INSERT INTO kv (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v', k, v); }
@@ -45,13 +47,20 @@ export class FriendDO extends DurableObject<Env> {
     const who = whoFrom(req);
     if (!who || req.headers.get('upgrade') !== 'websocket') return new Response('expected websocket', { status: 426 });
     this.setKv('me', who.friend);
-    this.setKv('card', JSON.stringify({ nick: who.nick, emoji: who.emoji, hue: who.hue }));
+    const card = JSON.stringify({ nick: who.nick, emoji: who.emoji, hue: who.hue }), before = this.kv('card');
+    this.setKv('card', card);
+    if (before && before !== card) {   // a new Mask name / avatar: friends' lists show it from now on
+      const mine = { friend: who.friend, nick: who.nick, emoji: who.emoji, hue: who.hue };
+      for (const r of this.sql.exec('SELECT friend FROM friends').toArray() as any[]) this.ctx.waitUntil(this.other(r.friend).updateCard(mine).catch(() => {}));
+    }
     const pair = new WebSocketPair();
     this.ctx.acceptWebSocket(pair[1]);
     pair[1].serializeAttachment(who);
     const friends = this.sql.exec('SELECT friend, nick, emoji, hue, since FROM friends ORDER BY since').toArray();
     const requests = this.sql.exec('SELECT sender AS friend, nick, emoji, hue, at FROM requests WHERE at > ?', Date.now() - 7 * 86400000).toArray();
-    pair[1].send(frame('friends', { you: { friend: who.friend, nick: who.nick, emoji: who.emoji, hue: who.hue }, friends, requests, online: this.kv('visible') !== '0' }));
+    this.sql.exec('DELETE FROM group_invites WHERE exp < ?', Date.now());
+    const invites = this.sql.exec('SELECT data FROM group_invites ORDER BY exp').toArray().map((r: any) => JSON.parse(r.data));
+    pair[1].send(frame('friends', { you: { friend: who.friend, nick: who.nick, emoji: who.emoji, hue: who.hue }, friends, requests, invites, online: this.kv('visible') !== '0', allowInvites: this.kv('invites') !== '0' }));
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
 
@@ -67,7 +76,8 @@ export class FriendDO extends DurableObject<Env> {
         if (bad) return ws.send(frame('blocked', { id: m.id, reason: bad }));
         remember(lim.recent, m.text);
       }
-      const body = m.sticker ? { sticker: m.sticker } : { text: m.text };
+      const body: any = m.sticker ? { sticker: m.sticker } : { text: m.text };
+      if (m.re) body.re = m.re;
       const status = await this.other(m.to).deliver({ from: me.friend, ...body, id: m.id, at: Date.now() });
       for (const o of this.sockets()) if (o !== ws) o.send(frame('friend_echo', { to: m.to, id: m.id, ...body, at: Date.now() }));   // your other tabs
       return ws.send(frame('friend_sent', { id: m.id, to: m.to, status }));
@@ -77,7 +87,19 @@ export class FriendDO extends DurableObject<Env> {
       await this.other(m.to).reaction({ from: me.friend, id: m.id, emoji: m.emoji });
       return;
     }
-    if (m.t === 'read') { if (m.to && this.isFriend(m.to)) await this.other(m.to).receipt({ from: me.friend, id: m.id }); return; }
+    if (m.t === 'read') { if (m.to && this.isFriend(m.to) && lim.msg.take(0.2)) await this.other(m.to).receipt({ from: me.friend, id: m.id }); return; }
+    if (m.t === 'friend_req' && m.mask) {   // "Add by Mask ID"
+      const id = parseMaskId(m.mask);
+      if (!id) return ws.send(frame('error', { code: 'mask_not_found' }));
+      if (!lim.req.take()) return ws.send(frame('error', { code: 'slow_down' }));
+      const device = await this.env.MODERATION.get(this.env.MODERATION.idFromName('global')).resolveMask(id.name, id.num);
+      if (!device) return ws.send(frame('error', { code: 'mask_not_found' }));
+      m.to = await friendKey(this.env.HMAC_SECRET, device);
+      if (m.to === me.friend) return ws.send(frame('error', { code: 'mask_is_you' }));
+      if (this.isFriend(m.to)) return ws.send(frame('error', { code: 'already_friends' }));
+      await this.other(m.to).request({ friend: me.friend, nick: me.nick, emoji: me.emoji, hue: me.hue });
+      return ws.send(frame('friend_req_sent', { mask: m.mask }));
+    }
     if (m.t === 'friend_req') {
       if (!m.to || m.to === me.friend || this.isFriend(m.to)) return;
       if (!lim.req.take()) return ws.send(frame('error', { code: 'slow_down' }));
@@ -102,7 +124,12 @@ export class FriendDO extends DurableObject<Env> {
       const on = await Promise.all(mine.map((f: string) => this.other(f).isOnline().catch(() => false)));
       return ws.send(frame('presence', { online: Object.fromEntries(mine.map((f: string, i: number) => [f, on[i]])) }));
     }
-    if (m.t === 'settings') { if (typeof m.online === 'boolean') this.setKv('visible', m.online ? '1' : '0'); return; }
+    if (m.t === 'settings') {
+      if (typeof m.online === 'boolean') this.setKv('visible', m.online ? '1' : '0');
+      if (typeof m.invites === 'boolean') this.setKv('invites', m.invites ? '1' : '0');   // "Allow group invites"
+      if (Array.isArray(m.blocked)) this.setKv('blocked', JSON.stringify(m.blocked));     // no invites from people I blocked
+      return;
+    }
     if (m.t === 'invite') {
       const code = randomId(8);
       this.sql.exec('INSERT INTO invites (code, at) VALUES (?, ?)', code, Date.now());
@@ -113,7 +140,7 @@ export class FriendDO extends DurableObject<Env> {
 
   // ── RPC from other FriendDOs / rooms / the worker ──
   /** A message from a friend → open tabs, else an empty push. Never stored. */
-  async deliver(m: { from: string; text?: string; sticker?: string; id?: string; at: number }) {
+  async deliver(m: { from: string; text?: string; sticker?: string; id?: string; at: number; re?: string }) {
     if (!this.isFriend(m.from)) return 'not_friend';
     const socks = this.sockets();
     if (socks.length) { for (const o of socks) o.send(frame('friend_msg', m)); return 'delivered'; }
@@ -134,6 +161,21 @@ export class FriendDO extends DurableObject<Env> {
     this.sql.exec('INSERT INTO friends (friend, nick, emoji, hue, since) VALUES (?, ?, ?, ?, ?) ON CONFLICT(friend) DO UPDATE SET nick = excluded.nick', c.friend, c.nick, c.emoji, c.hue, Date.now());
     this.sql.exec('DELETE FROM requests WHERE sender = ?', c.friend);
     for (const o of this.sockets()) o.send(frame('friend_added', { ...c }));
+  }
+  /** A group invite for me → shown now if a tab is open, else on my next visit (7 days). 'refused' = invites off or blocked. */
+  groupInvite(inv: any) {
+    if (this.kv('invites') === '0') return 'refused';
+    const blocked = JSON.parse(this.kv('blocked') || '[]') as string[];
+    if (inv.from && blocked.includes(inv.from.pub)) return 'refused';
+    this.sql.exec('INSERT INTO group_invites (id, data, exp) VALUES (?, ?, ?) ON CONFLICT(id) DO NOTHING', inv.id, JSON.stringify(inv), inv.exp);
+    for (const o of this.sockets()) o.send(frame('group_invite', inv));
+    return 'ok';
+  }
+  dropInvite(id: string) { this.sql.exec('DELETE FROM group_invites WHERE id = ?', id); }
+  updateCard(c: FriendCard) {
+    if (!this.isFriend(c.friend)) return;
+    this.sql.exec('UPDATE friends SET nick = ?, emoji = ?, hue = ? WHERE friend = ?', c.nick, c.emoji, c.hue, c.friend);
+    for (const o of this.sockets()) o.send(frame('friend_card', { ...c }));
   }
   dropFriend(f: string) { this.sql.exec('DELETE FROM friends WHERE friend = ?', f); }
   isOnline() { return this.sockets().length > 0 && this.kv('visible') !== '0'; }
