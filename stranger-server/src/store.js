@@ -2,7 +2,7 @@
 // Stores: reports (with that transcript, 30 days), bans, device first-seen, friend lists / requests / invites / push
 // subscription / online setting. Never chat messages.
 import { DatabaseSync } from 'node:sqlite';
-import { shouldSuspend, banActive, REPORT_KEEP_MS, AUTO_SUSPEND_MS, AUTO_SUSPEND_WINDOW_MS, BAN_DURATIONS } from '../../stranger-core/moderation.js';
+import { shouldSuspend, banActive, shouldFlagRatings, REPORT_KEEP_MS, AUTO_SUSPEND_MS, AUTO_SUSPEND_WINDOW_MS, BAN_DURATIONS, RATING_WINDOW_MS } from '../../stranger-core/moderation.js';
 
 export function openStore(file = ':memory:') {
   const db = new DatabaseSync(file);
@@ -15,10 +15,28 @@ export function openStore(file = ':memory:') {
     CREATE TABLE IF NOT EXISTS friends (owner TEXT NOT NULL, friend TEXT NOT NULL, nick TEXT, emoji TEXT, hue INTEGER, since INTEGER NOT NULL, PRIMARY KEY (owner, friend));
     CREATE TABLE IF NOT EXISTS requests (owner TEXT NOT NULL, sender TEXT NOT NULL, nick TEXT, emoji TEXT, hue INTEGER, at INTEGER NOT NULL, PRIMARY KEY (owner, sender));
     CREATE TABLE IF NOT EXISTS invites (owner TEXT NOT NULL, code TEXT PRIMARY KEY, at INTEGER NOT NULL);
-    CREATE TABLE IF NOT EXISTS kv (owner TEXT NOT NULL, k TEXT NOT NULL, v TEXT, PRIMARY KEY (owner, k));`);
+    CREATE TABLE IF NOT EXISTS kv (owner TEXT NOT NULL, k TEXT NOT NULL, v TEXT, PRIMARY KEY (owner, k));
+    CREATE TABLE IF NOT EXISTS ratings (rater TEXT NOT NULL, chat TEXT NOT NULL, target TEXT NOT NULL, up INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (rater, chat));`);
   const q = (sql) => db.prepare(sql);
   const S = {
     db,
+    /** "How was this chat?" — same rules as the worker's ModerationDO.rate */
+    rate(r) {
+      const now = Date.now();
+      if (r.rater === r.target) return { ok: false };
+      try { q('INSERT INTO ratings (rater, chat, target, up, at) VALUES (?, ?, ?, ?, ?)').run(r.rater, r.chat, r.target, r.up ? 1 : 0, now); } catch (_) { return { ok: false, error: 'already_rated' }; }
+      let flagged = false;
+      if (!r.up) {
+        const downs = q('SELECT rater, at FROM ratings WHERE target = ? AND up = 0 AND at > ?').all(r.target, now - RATING_WINDOW_MS);
+        const open = q("SELECT 1 FROM reports WHERE target = ? AND reason = 'low_ratings' AND at > ?").get(r.target, now - RATING_WINDOW_MS);
+        if (shouldFlagRatings(downs, now) && !open) {
+          q('INSERT INTO reports (at, reporter, target, target_pub, target_iph, context, reason, transcript) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+            .run(now, 'ratings', r.target, r.targetPub, r.targetIph || '', '3 thumbs-down ratings in 24 h (1-to-1 chats)', 'low_ratings', '[]');
+          flagged = true;
+        }
+      }
+      return { ok: true, flagged };
+    },
     check(device, iph) {
       const now = Date.now();
       const bans = q("SELECT until, kind FROM bans WHERE device = ? OR (iph = ? AND iph != '') ORDER BY at DESC").all(device, iph);
@@ -33,7 +51,7 @@ export function openStore(file = ':memory:') {
       const dup = q('SELECT 1 FROM reports WHERE reporter = ? AND target = ? AND at > ?').get(r.reporter, r.target, now - 600000);
       if (!dup) q('INSERT INTO reports (at, reporter, target, target_pub, target_iph, context, reason, transcript) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
         .run(now, r.reporter, r.target, r.targetPub, r.targetIph || '', r.context, r.reason, JSON.stringify(r.transcript.slice(-60)));
-      const recent = q('SELECT reporter, at FROM reports WHERE target = ? AND at > ?').all(r.target, now - AUTO_SUSPEND_WINDOW_MS);
+      const recent = q("SELECT reporter, at FROM reports WHERE target = ? AND at > ? AND reason != 'low_ratings'").all(r.target, now - AUTO_SUSPEND_WINDOW_MS);
       let suspended = false;
       if (shouldSuspend(recent, now)) {
         if (!q('SELECT 1 FROM bans WHERE device = ? AND (until IS NULL OR until > ?)').get(r.target, now))
@@ -70,6 +88,7 @@ export function openStore(file = ':memory:') {
       q('DELETE FROM devices WHERE first_seen < ?').run(now - 60 * 86400000);
       q('DELETE FROM requests WHERE at < ?').run(now - 7 * 86400000);
       q('DELETE FROM invites WHERE at < ?').run(now - 7 * 86400000);
+      q('DELETE FROM ratings WHERE at < ?').run(now - 7 * 86400000);
     },
     // ── friends ──
     isFriend(owner, f) { return !!q('SELECT 1 FROM friends WHERE owner = ? AND friend = ?').get(owner, f); },

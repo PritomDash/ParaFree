@@ -80,10 +80,16 @@ test('home: H1, start button, live online count, Bangla toggle, no chat code bef
   await ctx.close();
 });
 
-test('two browsers: rules gate → matched → text, sticker, reaction, typing → Next', async ({ browser }) => {
+async function matchPair(browser: any, opts: { rulesAccepted?: boolean } = { rulesAccepted: true }) {
   const ca = await browser.newContext(), cb = await browser.newContext({ viewport: { width: 390, height: 844 } });
-  await setup(ca, DEV.a); await setup(cb, DEV.b);
+  await setup(ca, DEV.a, opts); await setup(cb, DEV.b, opts);
   const A = await ca.newPage(), B = await cb.newPage();
+  return { ca, cb, A, B };
+}
+const hoverAct = async (p: Page, row: string, label: string) => { await p.hover(row); await p.click(row + ' .acts button[aria-label="' + label + '"]'); };
+
+test('two browsers: rules gate → matched → text, link blocked, sticker, reaction, reply, Seen, typing dots → Next', async ({ browser }) => {
+  const { ca, cb, A, B } = await matchPair(browser, {});
   const errors = [...errorsOf(A), ...errorsOf(B)];
   for (const p of [A, B]) {
     await p.goto(ORIGIN + '/');
@@ -91,39 +97,59 @@ test('two browsers: rules gate → matched → text, sticker, reaction, typing �
     await p.check('#agree');
     await p.click('#agreeBtn');
   }
-  await expect(A.locator('.app-bar b').first()).not.toHaveText(/Find a stranger|Stranger$/, { timeout: 15000 });
   await expect(A.locator('.sys').first()).toContainText('You are chatting with a stranger', { timeout: 15000 });
   await expect(B.locator('.sys').first()).toContainText('You are chatting with a stranger');
-  // text
+  // the messenger header: name, status line, ⋮ menu; dark theme by default
+  await expect(A.locator('.chat-bar b')).toHaveText('Stranger');
+  await expect(A.locator('.chat-bar .status')).toHaveText('Connected');
+  expect(await A.evaluate(() => document.documentElement.getAttribute('data-theme'))).toBe('dark');
+  // text; B reads it → "Seen" under A's message
   await A.fill('.composer textarea', 'Hello from browser A');
   await A.keyboard.press('Enter');
   await expect(B.locator('.msg:not(.mine) .bubble')).toHaveText('Hello from browser A');
+  await expect(A.locator('.msg.mine .seen')).toHaveText('Seen', { timeout: 8000 });
+  // tap a bubble → its time
+  await B.click('.msg:not(.mine) .bubble');
+  await expect(B.locator('.msg:not(.mine).show-time .time')).toBeVisible();
   // a link is blocked on the server and never reaches B
   await A.fill('.composer textarea', 'visit www.example.com');
   await A.keyboard.press('Enter');
   await expect(A.locator('.msg.blocked')).toHaveCount(1);
-  await expect(A.locator('.msg.blocked .meta')).toHaveText("Links aren't allowed.");
+  await expect(A.locator('.msg.blocked .meta')).toContainText("Links aren't allowed.");
   // sticker
   await B.click('.composer button[aria-label="Stickers"]');
   await B.click('.stickers button[aria-label="Dancing cat"]');
   await expect(A.locator('.msg:not(.mine) .sticker[aria-label="Dancing cat"] svg')).toBeVisible();
-  // reaction
-  await B.click('.msg:not(.mine) .bubble');
+  // reaction (hover → React → ❤️), counted under A's bubble
+  await hoverAct(B, '.msg:not(.mine)', 'React');
   await B.click('.react-bar button[aria-label="React ❤️"]');
-  await expect(A.locator('.msg.mine .reacts span')).toHaveText('❤️');
+  await expect(A.locator('.msg.mine').first().locator('.reacts span')).toHaveText('❤️');
+  // reply (hover → Reply): a quoted preview above the box, then the sent message shows the quote on both sides
+  await hoverAct(A, '.msg:not(.mine)', 'Reply');
+  await expect(A.locator('.reply-bar')).toBeVisible();
+  await expect(A.locator('.reply-bar .rq-n')).toHaveText('Replying to Stranger');
+  await A.fill('.composer textarea', 'nice sticker');
+  await A.keyboard.press('Enter');
+  await expect(A.locator('.reply-bar')).toBeHidden();
+  await expect(B.locator('.msg:not(.mine) .quote').last()).toContainText('Replying to You');
+  await expect(B.locator('.msg:not(.mine) .bubble').last()).toHaveText('nice sticker');
   // icebreaker fills the box
   await A.click('.composer button[aria-label="Icebreaker"]');
   expect((await A.inputValue('.composer textarea')).length).toBeGreaterThan(10);
   await A.fill('.composer textarea', '');
-  // typing indicator
+  // typing: dots in the list + "Typing…" in the header
   await B.type('.composer textarea', 'typing');
-  await expect(A.locator('.typing')).toHaveText('Stranger is typing…');
-  // Next needs a second tap ("Sure?"), then the other side hears "Stranger left"
-  await A.click('.actions .btn-primary');
-  await expect(A.locator('.actions .btn-primary')).toHaveText('Sure?');
-  await A.click('.actions .btn-primary');
+  await expect(A.locator('.typing-row .dots')).toBeVisible();
+  await expect(A.locator('.chat-bar .status')).toHaveText('Typing…');
+  // Next pill: asks the first time only, then the other side hears "Stranger left" (no "Talk again" after a skip)
+  await A.click('.composer .next');
+  await A.getByRole('dialog').getByRole('button', { name: 'Next' }).click();
   await expect(B.locator('.sys').last()).toContainText('Stranger left the chat.');
-  await expect(B.locator('.banner button')).toHaveText('Find new stranger');
+  await expect(B.locator('.chat-bar .status')).toHaveText('Stranger left');
+  await expect(B.locator('.ended button:has-text("Find new stranger")')).toBeVisible();
+  await expect(B.locator('.ended button:has-text("Talk again")')).toHaveCount(0);
+  expect(await B.locator('.ended').innerText()).not.toContain('null');
+  expect(await A.evaluate(() => JSON.parse(localStorage.getItem('stranger_next_ok') || 'false'))).toBe(true);
   // no horizontal scroll on the phone-sized browser
   expect(await B.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await B.screenshot({ path: path.join(ROOT, 'tests', 'screenshots', 'stranger-chat-mobile.png') });
@@ -131,18 +157,54 @@ test('two browsers: rules gate → matched → text, sticker, reaction, typing �
   await ca.close(); await cb.close();
 });
 
-test('both tap "Add friend" → friends; friend chat relayed and kept on the device', async ({ browser }) => {
+test('end chat → both see "How was this chat?" + "Talk again"; both tap → a new chat with the same person', async ({ browser }) => {
+  const { ca, cb, A, B } = await matchPair(browser);
+  const errors = [...errorsOf(A), ...errorsOf(B)];
+  for (const p of [A, B]) { await p.goto(ORIGIN + '/'); await p.click('#startBtn'); }
+  await expect(A.locator('.sys').first()).toContainText('You are chatting with a stranger', { timeout: 15000 });
+  await expect(B.locator('.sys').first()).toContainText('You are chatting with a stranger', { timeout: 15000 });
+  // ⋮ → Save chat
+  await A.click('.chat-bar button[aria-label="More"]');
+  await expect(A.locator('.pop button')).toHaveText(['🤝Add friend', '⚑Report', '⛔Block', '💾Save chat (72 h, this device)']);
+  await A.click('.pop button:has-text("Save chat")');
+  await expect(A.locator('.toast').last()).toHaveText('Saved on this device for 72 hours.');
+  await A.fill('.composer textarea', 'bye for now'); await A.keyboard.press('Enter');
+  await expect(B.locator('.msg:not(.mine) .bubble')).toHaveText('bye for now');
+  // ← ends the chat (confirm) but stays on it
+  await A.click('.chat-bar button[aria-label="Leave"]');
+  await A.getByRole('dialog').getByRole('button', { name: 'End chat' }).click();
+  await expect(A.locator('.ended .rate')).toContainText('How was this chat?');
+  await expect(B.locator('.ended .rate')).toContainText('How was this chat?', { timeout: 8000 });
+  // rating
+  const rated = A.waitForRequest((r) => r.url().includes('/api/rate'));
+  await A.click('.ended .rate button[aria-label="👍"]');
+  expect(JSON.parse((await rated).postData() || '{}')).toMatchObject({ up: true, age: 18 });
+  await expect(A.locator('.ended .rate')).toContainText('Thanks');
+  // Talk again: both tap within 60 s → matched again
+  await A.click('.ended button:has-text("Talk again")');
+  await expect(A.locator('.ended button:has-text("Waiting for the stranger")')).toBeVisible();
+  await B.bringToFront();
+  await B.click('.ended button:has-text("Talk again")');
+  await expect(B.locator('.sys').first()).toHaveText('You are talking again. Say hi!', { timeout: 10000 });
+  await A.bringToFront();
+  await expect(A.locator('.sys').first()).toHaveText('You are talking again. Say hi!', { timeout: 10000 });
+  expect(errors).toEqual([]);
+  await ca.close(); await cb.close();
+});
+
+test('both tap "Add friend" (⋮ menu) → friends; friend chat relayed and kept on the device', async ({ browser }) => {
   const ca = await browser.newContext(), cb = await browser.newContext();
   await setup(ca, DEV.a, { rulesAccepted: true }); await setup(cb, DEV.b, { rulesAccepted: true });
   const A = await ca.newPage(), B = await cb.newPage();
   for (const p of [A, B]) { await p.goto(ORIGIN + '/'); await p.click('#startBtn'); }
   await expect(A.locator('.sys').first()).toContainText('You are chatting with a stranger', { timeout: 15000 });
   await expect(B.locator('.sys').first()).toContainText('You are chatting with a stranger', { timeout: 15000 });
-  await A.click('.actions button:has-text("Add friend")');
+  await A.click('.chat-bar button[aria-label="More"]');
+  await A.click('.pop button:has-text("Add friend")');
   await expect(B.locator('.sys').last()).toContainText('wants to be friends');
-  await B.click('.actions button:has-text("Add friend")');
-  await expect(A.locator('.sys').last()).toContainText('are now friends');
-  await expect(B.locator('.sys').last()).toContainText('are now friends');
+  await B.click('.banner button:has-text("Add friend")');
+  await expect(A.locator('.sys').last()).toHaveText('You are now friends');
+  await expect(B.locator('.sys').last()).toHaveText('You are now friends');
   // to Friends (confirm leaving the live chat)
   // (each page is brought to the front before it is used: a page in the background doesn't paint)
   await A.bringToFront();
@@ -159,6 +221,11 @@ test('both tap "Add friend" → friends; friend chat relayed and kept on the dev
   await B.bringToFront();
   await B.locator('.list .item').first().click();
   await expect(B.locator('.msg:not(.mine) .bubble')).toHaveText('hi friend', { timeout: 10000 });
+  // reply in a friend chat
+  await hoverAct(B, '.msg:not(.mine)', 'Reply');
+  await B.fill('.composer textarea', 'hello back'); await B.keyboard.press('Enter');
+  await A.bringToFront();
+  await expect(A.locator('.msg:not(.mine) .quote')).toContainText('Replying to You', { timeout: 10000 });
   const stored = await B.evaluate(() => new Promise((res) => { const r = indexedDB.open('stranger'); r.onsuccess = () => { const g = r.result.transaction('friendmsgs').objectStore('friendmsgs').getAll(); g.onsuccess = () => res(g.result.map((m: any) => m.text)); }; }));
   expect(stored).toContain('hi friend');
   await ca.close(); await cb.close();
@@ -171,7 +238,7 @@ test('rooms: join a topic room and see messages with nicknames; "full" is shown 
   await page.goto(ORIGIN + '/');
   await page.click('.cta button:has-text("Join a group chat")');
   await page.click('.list .item:has-text("Study")');
-  await expect(page.locator('.app-bar b')).toHaveText('Study');
+  await expect(page.locator('.chat-bar b')).toHaveText('Study');
   await page.fill('.composer textarea', 'anyone revising?');
   await page.keyboard.press('Enter');
   await expect(page.locator('.msg.mine .bubble')).toHaveText('anyone revising?');
@@ -217,7 +284,7 @@ test('room via ?start=rooms: box focused and typing anywhere goes into it; anoth
   const errors = errorsOf(A);
   await A.goto(ORIGIN + '/?start=rooms');
   await A.click('.list .item:has-text("Tech")');
-  await expect(A.locator('.app-bar b')).toHaveText('Tech');
+  await expect(A.locator('.chat-bar b')).toHaveText('Tech');
   const box = A.locator('.composer textarea');
   await expect(box).toBeEnabled();
   await expect(box).toBeFocused();
@@ -235,7 +302,7 @@ test('room via ?start=rooms: box focused and typing anywhere goes into it; anoth
   await A.bringToFront();
   await A.waitForTimeout(500);
   await expect(A.locator('#app')).toBeVisible();
-  await expect(A.locator('.app-bar b')).toHaveText('Tech');
+  await expect(A.locator('.chat-bar b')).toHaveText('Tech');
   await expect(box).toBeEnabled();
   await box.fill('still here');
   await A.keyboard.press('Enter');

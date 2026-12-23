@@ -25,12 +25,12 @@ export const REPORT_REASONS = ['spam', 'harassment', 'sexual', 'hate', 'minor', 
 export const STICKERS = ['cat-dance', 'cat-dance-2', 'cat-wave', 'cat-love', 'cat-laugh', 'cat-sleepy', 'cat-study', 'cat-party',
   'hi', 'thanks', 'lol', 'gg', 'wow', 'sorry', 'bye', 'tea'];
 // Emoji reactions on messages (a fixed set)
-export const REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏', '🔥'];
+export const REACTIONS = ['❤️', '😂', '😮', '😢', '👍', '🙏'];
 
 // Client → server message types and their allowed fields
 const CLIENT = {
   find: ['region', 'interests', 'blocked'],
-  msg: ['text', 'sticker', 'id'],
+  msg: ['text', 'sticker', 'id', 're'],          // re = the id of the message this one replies to
   react: ['id', 'emoji', 'to'],
   typing: ['on'],
   read: ['id', 'to'],
@@ -41,7 +41,7 @@ const CLIENT = {
   friend_add: [],
   friend_accept: ['from'],
   friend_decline: ['from'],
-  friend_msg: ['to', 'text', 'sticker', 'id'],
+  friend_msg: ['to', 'text', 'sticker', 'id', 're'],
   friend_req: ['to', 'nick'],
   presence: ['friends'],
   unfriend: ['target'],
@@ -84,6 +84,7 @@ export function parseClient(raw) {
   if (!m || typeof m !== 'object' || typeof m.t !== 'string' || !(m.t in CLIENT)) return { ok: false, code: 'bad_type' };
   const msg = { t: m.t };
   for (const k of CLIENT[m.t]) if (k in m) msg[k] = m[k];
+  if ('re' in msg && !(typeof msg.re === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(msg.re))) delete msg.re;
   if ((msg.t === 'msg' || msg.t === 'friend_msg') && 'sticker' in msg) {   // a sticker message: a known id, no text
     if (!STICKERS.includes(msg.sticker)) return { ok: false, code: 'bad_sticker' };
     delete msg.text;

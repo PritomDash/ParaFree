@@ -67,7 +67,8 @@ export class FriendDO extends DurableObject<Env> {
         if (bad) return ws.send(frame('blocked', { id: m.id, reason: bad }));
         remember(lim.recent, m.text);
       }
-      const body = m.sticker ? { sticker: m.sticker } : { text: m.text };
+      const body: any = m.sticker ? { sticker: m.sticker } : { text: m.text };
+      if (m.re) body.re = m.re;
       const status = await this.other(m.to).deliver({ from: me.friend, ...body, id: m.id, at: Date.now() });
       for (const o of this.sockets()) if (o !== ws) o.send(frame('friend_echo', { to: m.to, id: m.id, ...body, at: Date.now() }));   // your other tabs
       return ws.send(frame('friend_sent', { id: m.id, to: m.to, status }));
@@ -77,7 +78,7 @@ export class FriendDO extends DurableObject<Env> {
       await this.other(m.to).reaction({ from: me.friend, id: m.id, emoji: m.emoji });
       return;
     }
-    if (m.t === 'read') { if (m.to && this.isFriend(m.to)) await this.other(m.to).receipt({ from: me.friend, id: m.id }); return; }
+    if (m.t === 'read') { if (m.to && this.isFriend(m.to) && lim.msg.take(0.2)) await this.other(m.to).receipt({ from: me.friend, id: m.id }); return; }
     if (m.t === 'friend_req') {
       if (!m.to || m.to === me.friend || this.isFriend(m.to)) return;
       if (!lim.req.take()) return ws.send(frame('error', { code: 'slow_down' }));
@@ -113,7 +114,7 @@ export class FriendDO extends DurableObject<Env> {
 
   // ── RPC from other FriendDOs / rooms / the worker ──
   /** A message from a friend → open tabs, else an empty push. Never stored. */
-  async deliver(m: { from: string; text?: string; sticker?: string; id?: string; at: number }) {
+  async deliver(m: { from: string; text?: string; sticker?: string; id?: string; at: number; re?: string }) {
     if (!this.isFriend(m.from)) return 'not_friend';
     const socks = this.sockets();
     if (socks.length) { for (const o of socks) o.send(frame('friend_msg', m)); return 'delivered'; }

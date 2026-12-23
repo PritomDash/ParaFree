@@ -115,3 +115,29 @@ test('health and config say "oracle" and protocol 1', async () => {
   const c = await hub.http('GET', '/config', new URLSearchParams(), {}, {}, '1.1.1.1', 'ws.example');
   assert.equal(c.body.ws, 'wss://ws.example');
 });
+
+test('replies, Seen, "Talk again" and ratings (same as the worker)', async () => {
+  const { fa, fb, ca, cb } = await pair(dev(20), dev(21));
+  await msg(ca, { t: 'msg', text: 'first', id: 'q1' });
+  await msg(cb, { t: 'msg', text: 'answer', id: 'q2', re: 'q1' });
+  assert.equal(ca.last('msg').re, 'q1');
+  await msg(ca, { t: 'read', id: 'q2' });
+  assert.equal(cb.last('read').id, 'q2');
+  await msg(cb, { t: 'react', id: 'q1', emoji: '🔥' });
+  assert.equal(cb.last('error').code, 'bad_reaction');
+  const rate = (device, f, up) => hub.http('POST', '/api/rate', new URLSearchParams(), { device, age: 18, chat: f.chat, token: f.token, up }, {}, '9.9.9.9', 'h');
+  assert.equal((await rate(dev(21), fb, false)).status, 410);   // still running
+  await msg(ca, { t: 'leave' });
+  assert.ok(cb.last('peer_left'));
+  assert.equal((await rate(dev(21), fb, false)).status, 200);
+  assert.equal((await rate(dev(21), fb, true)).status, 409);    // once per chat
+  const bad = await open('/ws/match', { device: dev(22), again: fa.chat, token: fa.token });
+  assert.equal(bad.frames[0].code, 'bad_token');
+  const a = await open('/ws/match', { device: dev(20), again: fa.chat, token: fa.token });
+  assert.equal(a.last('again_waiting').ms, 60000);
+  const b = await open('/ws/match', { device: dev(21), again: fb.chat, token: fb.token });
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(a.last('matched').chat, b.last('matched').chat);
+  assert.notEqual(a.last('matched').chat, fa.chat);
+  assert.equal(a.last('matched').again, true);
+});

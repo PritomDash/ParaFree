@@ -8,6 +8,7 @@ import { allowMessage, messageBucket, Bucket, Window, NEW_DEVICE_MS } from '../.
 import { pickPartner, sweep, matchShard } from '../../stranger-core/matching.js';
 import { publicKey, friendKey, ipHash, chatToken, validDevice, persona, randomId } from '../../stranger-core/identity.js';
 import { pushEmpty } from '../../stranger-core/push.js';
+import { AGAIN_WINDOW_MS, RATE_AFTER_MS } from '../../stranger-core/moderation.js';
 import { createHash, timingSafeEqual } from 'node:crypto';
 
 const sha256 = (s) => createHash('sha256').update(s).digest('hex');
@@ -21,6 +22,7 @@ export class Hub {
     this.chats = new Map();     // id → { members, socks: Map<device, sock>, ended, history, adds: Set, common, timer }
     this.rooms = new Map();     // "r:<room>#<n>" | "g:<id>" → { socks: Set, history, typing: Map, meta? }
     this.friendSocks = new Map(); // friendKey → Set<sock>
+    this.again = new Map();       // chat id → Set<sock> ("Talk again": both within 60 s)
     this.ipConnects = new Window(30, 60000);
     this.ipApi = new Window(60, 60000);
     this.timer = setInterval(() => this.sweepAll(), 1000);
@@ -63,6 +65,7 @@ export class Hub {
     if (deny) return this.say(sock, deny[0], deny[1], deny[0] === 'banned' ? 4003 : 4000);
     sock.meta = { who, kind: '', key: '', st: null };
     let m;
+    if (path === '/ws/match' && q.get('again')) return this.openAgain(sock, who, q.get('again'), q.get('token') || '');
     if (path === '/ws/match') return this.openMatch(sock, who, q);
     if ((m = path.match(/^\/ws\/chat\/([a-z0-9]{8,32})$/))) return this.openChat(sock, who, m[1], q.get('token') || '');
     if ((m = path.match(/^\/ws\/room\/([a-z]+)$/))) return this.openRoom(sock, who, m[1]);
@@ -90,6 +93,20 @@ export class Hub {
     this.pools.get(shard).add(sock);
     sock.send(frame('queued', { interests, region }));
   }
+  /** "Talk again": the two people of an ended chat, both within 60 s → a new chat. */
+  async openAgain(sock, who, chat, token) {
+    if (!/^[a-z0-9]{8,32}$/.test(chat) || !safeEqual(await chatToken(this.o.secret, chat, who.device), token)) return this.say(sock, 'error', { code: 'bad_token' });
+    Object.assign(sock.meta, { kind: 'again', key: chat, since: this.now() });
+    if (!this.again.has(chat)) this.again.set(chat, new Set());
+    const set = this.again.get(chat);
+    for (const o of [...set]) if (o.meta.who.device === who.device) { set.delete(o); o.close(1000, 'replaced'); }
+    sock.send(frame('again_waiting', { ms: AGAIN_WINDOW_MS }));
+    const other = [...set].find((o) => o.meta.who.device !== who.device);
+    if (other) { this.again.delete(chat); return this.pair(sock, other, [], true); }
+    set.add(sock);
+    const t = setTimeout(() => { if (set.has(sock)) { set.delete(sock); if (!set.size) this.again.delete(chat); sock.send(frame('again_timeout')); sock.close(1000, 'timeout'); } }, AGAIN_WINDOW_MS);
+    t.unref?.();
+  }
   w(sock) { const m = sock.meta; return { id: m.who.device, key: m.who.pub, interests: m.interests, since: m.since, blocked: m.blocked, last: m.last, sock }; }
   tryMatch(sock) {
     const pool = [...this.pools.get(sock.meta.key)].filter((s) => s !== sock && s.meta.ready).map((s) => this.w(s));
@@ -102,18 +119,18 @@ export class Hub {
       for (const [a, b, common] of sweep(ready, this.now())) this.pair(a.sock, b.sock, common);
     }
   }
-  async pair(a, b, common) {
-    for (const s of [a, b]) this.pools.get(s.meta.key)?.delete(s);
+  async pair(a, b, common, again = false) {
+    for (const s of [a, b]) if (s.meta.kind === 'match') this.pools.get(s.meta.key)?.delete(s);
     const id = randomId(12);
     const members = [a.meta.who, b.meta.who];
-    const chat = { members, socks: new Map(), ended: false, history: [], adds: new Set(), common };
-    chat.timer = setTimeout(() => { if (chat.socks.size < 2 && !chat.ended) { chat.ended = true; for (const s of chat.socks.values()) s.send(frame('peer_left')); } }, 20000);
+    const chat = { members, socks: new Map(), ended: false, endedAt: 0, history: [], adds: new Set(), common };
+    chat.timer = setTimeout(() => { if (chat.socks.size < 2 && !chat.ended) { this.endChat(id, chat); for (const s of chat.socks.values()) s.send(frame('peer_left')); } }, 20000);
     chat.timer.unref?.();
     this.chats.set(id, chat);
     const peer = (w) => ({ nick: w.nick, emoji: w.emoji, hue: w.hue, pub: w.pub, friend: w.friend });
     for (const [me, other] of [[a, b], [b, a]]) {
       const token = await chatToken(this.o.secret, id, me.meta.who.device);
-      try { me.send(frame('matched', { chat: id, token, peer: peer(other.meta.who), common })); me.meta.kind = 'matched'; me.close(1000, 'matched'); } catch (_) {}
+      try { me.send(frame('matched', { chat: id, token, peer: peer(other.meta.who), common, again })); me.meta.kind = 'matched'; me.close(1000, 'matched'); } catch (_) {}
     }
   }
 
@@ -135,8 +152,15 @@ export class Hub {
     if (peerHere) clearTimeout(chat.timer);
   }
   endChat(id, chat) {
-    chat.ended = true;
-    setTimeout(() => { if (!chat.socks.size) this.chats.delete(id); }, 60000).unref?.();
+    if (chat.ended) return;
+    chat.ended = true; chat.endedAt = this.now();
+    setTimeout(() => this.chats.delete(id), RATE_AFTER_MS + 60000).unref?.();   // kept only for ratings, then forgotten
+  }
+  /** For a rating: the other member of an ended 1-to-1 chat (within 15 min), or null. */
+  peerOf(id, device) {
+    const chat = this.chats.get(id);
+    if (!chat || !chat.endedAt || this.now() - chat.endedAt > RATE_AFTER_MS || !chat.members.some((m) => m.device === device)) return null;
+    return chat.members.find((m) => m.device !== device) || null;
   }
 
   // ── rooms + groups ──
@@ -220,6 +244,7 @@ export class Hub {
       if (m.t === 'leave' || m.t === 'skip') return sock.close(1000, 'left');
       return;
     }
+    if (meta.kind === 'again') return;
     if (meta.kind === 'chat') return this.chatMessage(sock, m);
     if (meta.kind === 'room' || meta.kind === 'group') return this.roomMessage(sock, m);
     if (meta.kind === 'friend') return this.friendMessage(sock, m);
@@ -246,6 +271,7 @@ export class Hub {
       const bad = this.checkSend(sock, m);
       if (bad) return sock.send(frame('blocked', { id: m.id, reason: bad }));
       const at = this.now(), body = m.sticker ? { sticker: m.sticker } : { text: m.text };
+      if (m.re) body.re = m.re;
       chat.history.push({ from: me.pub, ...body, at });
       if (chat.history.length > LIMITS.reportTranscriptMax) chat.history.shift();
       sock.send(frame('sent', { id: m.id, at }));
@@ -258,7 +284,7 @@ export class Hub {
       return peerSock?.send(frame('typing', { on: m.on }));
     }
     if (m.t === 'react') { if (this.limits(sock).bucket.take(0.5)) peerSock?.send(frame('react', { id: m.id, emoji: m.emoji })); return; }
-    if (m.t === 'read') return peerSock?.send(frame('read', { id: m.id }));
+    if (m.t === 'read') { if (this.limits(sock).bucket.take(0.2)) peerSock?.send(frame('read', { id: m.id })); return; }
     if (m.t === 'friend_add') {
       chat.adds.add(me.pub);
       if (chat.adds.has(peer.pub)) {
@@ -276,7 +302,7 @@ export class Hub {
     }
     if (m.t === 'skip' || m.t === 'leave' || m.t === 'block' || m.t === 'report') {
       this.endChat(id, chat);
-      peerSock?.send(frame('peer_left'));
+      peerSock?.send(frame('peer_left', { how: m.t === 'leave' ? 'leave' : m.t }));
       sock.close(1000, 'left');
     }
   }
@@ -291,7 +317,7 @@ export class Hub {
       const bad = this.checkSend(sock, m);
       if (bad) return sock.send(frame('blocked', { id: m.id, reason: bad }));
       s.lastSent = now;
-      const line = { from: me.pub, nick: me.nick, emoji: me.emoji, hue: me.hue, ...(m.sticker ? { sticker: m.sticker } : { text: m.text }), at: now, id: m.id };
+      const line = { from: me.pub, nick: me.nick, emoji: me.emoji, hue: me.hue, ...(m.sticker ? { sticker: m.sticker } : { text: m.text }), at: now, id: m.id, ...(m.re ? { re: m.re } : {}) };
       r.history.push(line); if (r.history.length > LIMITS.historyMax) r.history.shift();
       if (r.typing.delete(me.pub)) r.dirty = true;
       sock.send(frame('sent', { id: m.id, at: now }));
@@ -337,12 +363,13 @@ export class Hub {
         remember(s.recent, m.text);
       }
       const body = m.sticker ? { sticker: m.sticker } : { text: m.text };
+      if (m.re) body.re = m.re;
       const status = await this.deliver(m.to, { from: me.friend, ...body, id: m.id, at: this.now() });
       for (const o of this.friendSocks.get(me.friend) || []) if (o !== sock) o.send(frame('friend_echo', { to: m.to, id: m.id, ...body, at: this.now() }));
       return sock.send(frame('friend_sent', { id: m.id, to: m.to, status }));
     }
     if (m.t === 'react') { if (m.to && this.store.isFriend(me.friend, m.to) && s.bucket.take(0.5)) this.toFriend(m.to, 'react', { from: me.friend, id: m.id, emoji: m.emoji }); return; }
-    if (m.t === 'read') { if (m.to && this.store.isFriend(me.friend, m.to)) this.toFriend(m.to, 'read', { from: me.friend, id: m.id }); return; }
+    if (m.t === 'read') { if (m.to && this.store.isFriend(me.friend, m.to) && s.bucket.take(0.2)) this.toFriend(m.to, 'read', { from: me.friend, id: m.id }); return; }
     if (m.t === 'friend_req') {
       if (!m.to || m.to === me.friend || this.store.isFriend(me.friend, m.to)) return;
       if (!s.req.take()) return sock.send(frame('error', { code: 'slow_down' }));
@@ -375,6 +402,7 @@ export class Hub {
     const meta = sock.meta;
     if (!meta || !meta.kind) return;
     if (meta.kind === 'match') this.pools.get(meta.key)?.delete(sock);
+    else if (meta.kind === 'again') { const set = this.again.get(meta.key); if (set) { set.delete(sock); if (!set.size) this.again.delete(meta.key); } }
     else if (meta.kind === 'chat') {
       const chat = this.chats.get(meta.key);
       if (chat && chat.socks.get(meta.who.device) === sock) {
@@ -415,6 +443,14 @@ export class Hub {
         const them = { friend: to, nick: card.nick || persona(to).nick, emoji: card.emoji || '🙂', hue: card.hue || 0 };
         this.addFriendBoth({ friend: who.friend, nick: who.nick, emoji: who.emoji, hue: who.hue }, them);
         return { status: 200, body: { ok: true, friend: them } };
+      }
+      if (path === '/api/rate') {
+        const chat = String(body.chat || '');
+        if (!/^[a-z0-9]{8,32}$/.test(chat) || !safeEqual(await chatToken(this.o.secret, chat, who.device), String(body.token || ''))) return { status: 403, body: { ok: false, error: 'bad_token' } };
+        const peer = this.peerOf(chat, who.device);
+        if (!peer) return { status: 410, body: { ok: false, error: 'too_late' } };
+        const r = this.store.rate({ rater: who.device, chat, target: peer.device, targetPub: peer.pub, targetIph: peer.iph, up: !!body.up });
+        return { status: r.ok ? 200 : 409, body: { ok: !!r.ok, error: r.error } };
       }
       if (path === '/api/push/subscribe') {
         const sub = body.subscription;

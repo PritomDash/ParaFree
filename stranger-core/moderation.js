@@ -15,6 +15,14 @@ export function shouldSuspend(reports, now = Date.now()) {
   return recent.size >= AUTO_SUSPEND_REPORTS;
 }
 
+/** Chat ratings: three 👎 from different people within 24 h → flagged for review (a report row, reason "low_ratings"). */
+export const RATING_FLAG_COUNT = 3, RATING_WINDOW_MS = 24 * 3600 * 1000;
+export const RATE_AFTER_MS = 15 * 60 * 1000;   // a 1-to-1 chat can be rated up to 15 min after it ended (then it is forgotten)
+export const AGAIN_WINDOW_MS = 60 * 1000;      // "Talk again" connects only if both tap within 60 s
+export function shouldFlagRatings(downs, now = Date.now()) {
+  return new Set(downs.filter((d) => now - d.at < RATING_WINDOW_MS).map((d) => d.rater)).size >= RATING_FLAG_COUNT;
+}
+
 /** A ban row → is it active now? (until null = permanent) */
 export const banActive = (ban, now = Date.now()) => !!ban && (ban.until === null || ban.until === undefined || ban.until > now);
 

@@ -54,20 +54,22 @@ test('live: two devices match → message → link & phone blocked → friends b
 
   await A.fill('.composer textarea', 'visit www.example.com');
   await A.keyboard.press('Enter');
-  await expect(A.locator('.msg.blocked .meta').last()).toHaveText("Links aren't allowed.", { timeout: 10000 });
+  await expect(A.locator('.msg.blocked .meta').last()).toContainText("Links aren't allowed.", { timeout: 10000 });
   await A.fill('.composer textarea', 'call me 01712 345678');
   await A.keyboard.press('Enter');
-  await expect(A.locator('.msg.blocked .meta').last()).toHaveText("Phone numbers aren't allowed.", { timeout: 10000 });
+  await expect(A.locator('.msg.blocked .meta').last()).toContainText("Phone numbers aren't allowed.", { timeout: 10000 });
   await A.waitForTimeout(1500);
   expect(await B.locator('.msg:not(.mine) .bubble').allTextContents()).toEqual(['hello from the live test']);   // nothing blocked reached B
 
-  await A.click('.actions button:has-text("Add friend")');
+  await A.click('.chat-bar button[aria-label="More"]');
+  await A.click('.pop button:has-text("Add friend")');
   await expect(B.locator('.sys').last()).toContainText('wants to be friends', { timeout: 15000 });
-  await B.click('.actions button:has-text("Add friend")');
-  await expect(A.locator('.sys').last()).toContainText('are now friends', { timeout: 15000 });
-  await expect(B.locator('.sys').last()).toContainText('are now friends', { timeout: 15000 });
+  await B.click('.banner button:has-text("Add friend")');
+  await expect(A.locator('.sys').last()).toContainText('now friends', { timeout: 15000 });
+  await expect(B.locator('.sys').last()).toContainText('now friends', { timeout: 15000 });
 
-  await B.click('.actions button:has-text("Report")');
+  await B.click('.chat-bar button[aria-label="More"]');
+  await B.click('.pop button:has-text("Report")');
   await B.getByRole('dialog').locator('.list .item').first().click();
   await expect(B.locator('.toast').filter({ hasText: 'The report was sent.' })).toBeVisible({ timeout: 15000 });
 
