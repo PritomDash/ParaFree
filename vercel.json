@@ -19,6 +19,29 @@
       "dest": "/stranger/index.html"
     },
     {
+      "src": "/group-chat/?",
+      "has": [
+        {
+          "type": "host",
+          "value": "stranger.parafree.app"
+        }
+      ],
+      "dest": "/stranger/index.html"
+    },
+    {
+      "src": "/rooms/?",
+      "has": [
+        {
+          "type": "host",
+          "value": "stranger.parafree.app"
+        }
+      ],
+      "headers": {
+        "Location": "/group-chat"
+      },
+      "status": 301
+    },
+    {
       "src": "/bn(?:/.*)?",
       "has": [
         {
@@ -73,6 +96,32 @@
       "headers": {
         "X-Robots-Tag": "noindex"
       }
+    },
+    {
+      "src": "/stranger/group-chat/?",
+      "missing": [
+        {
+          "type": "host",
+          "value": "stranger.parafree.app"
+        }
+      ],
+      "dest": "/stranger/index.html",
+      "headers": {
+        "X-Robots-Tag": "noindex"
+      }
+    },
+    {
+      "src": "/stranger/rooms/?",
+      "missing": [
+        {
+          "type": "host",
+          "value": "stranger.parafree.app"
+        }
+      ],
+      "headers": {
+        "Location": "/stranger/group-chat"
+      },
+      "status": 301
     },
     {
       "src": "/stranger/bn(?:/.*)?",

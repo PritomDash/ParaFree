@@ -151,9 +151,9 @@
         'showing data from': $('sb').value, 'overflow configured': ov.overflowConfigured ? 'yes' : 'no' }, (v) => String(v)));
       const u = ov.usage || {};
       out.appendChild(table('Cloudflare usage today (UTC)', { 'requests (estimate)': (u.used || 0).toLocaleString(), 'daily limit': (u.limit || 0).toLocaleString(), 'used': (u.pct || 0) + ' %',
-        'room joins': u.roomsOpen === false ? 'STOPPED (≥ 90 %)' : 'open', 'new sessions': u.newSessions === false ? 'STOPPED (≥ 95 %)' : 'open' }, (v) => String(v)));
+        'group chat joins': u.roomsOpen === false ? 'STOPPED (≥ 90 %)' : 'open', 'new sessions': u.newSessions === false ? 'STOPPED (≥ 95 %)' : 'open' }, (v) => String(v)));
       const o = ov.online || {};
-      out.appendChild(table('Online now', { total: o.total || 0, 'waiting to match': o.match || 0, '1-to-1 chats': o.chat || 0, rooms: o.room || 0, 'private groups': o.group || 0 }));
+      out.appendChild(table('Online now', { total: o.total || 0, 'waiting to match': o.match || 0, '1-to-1 chats': o.chat || 0, 'group chats': o.room || 0, 'private groups': o.group || 0 }));
       out.appendChild(table('Moderation', ov.moderation || {}));
       if (ov.today) out.appendChild(table('Today', ov.today));
       await sreports(); await sbans();

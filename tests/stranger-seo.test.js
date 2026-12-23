@@ -54,7 +54,7 @@ for (const [file, url] of pages) {
 
 console.log('\n── 2. the app home ──');
 const home = read(path.join(S, 'index.html'));
-assert('home title', tag(home, /<title>([^<]+)<\/title>/) === 'Stranger — Talk to Strangers Free | Random &amp; Anonymous Chat Rooms');
+assert('home title', tag(home, /<title>([^<]+)<\/title>/) === 'Stranger — Talk to Strangers Free | Random Chat &amp; Group Chats');
 assert('home H1', text(tag(home, /<h1[^>]*>([\s\S]*?)<\/h1>/)) === 'Talk to Strangers — Free Random Chat');
 assert('home description is about 155 characters', Math.abs(tag(home, /<meta name="description" content="([^"]+)"/).length - 155) <= 12);
 assert('no chat code on the home page until "Start chatting" (app.js only via dynamic import / modulepreload on ?start)', !/<script[^>]+src="js\/app\.js"/.test(home) && /import\('\.\/js\/app\.js'\)/.test(home));
@@ -71,7 +71,8 @@ for (const slug of [...LANDING, 'bn/index']) {
   for (const [, href] of html.matchAll(/<a [^>]*href="([^"#?:]+)"/g)) {
     if (/^https?:|^mailto:/.test(href)) continue;
     const target = path.normalize(path.join(path.dirname(path.join(S, file)), decodeURIComponent(href)));
-    const exists = fs.existsSync(target) || fs.existsSync(target + '.html') || fs.existsSync(path.join(target, 'index.html')) || (/bn[\\/]/.test(target) && fs.existsSync(path.join(S, 'bn', 'index.html')));
+    const routed = /(^|\/)group-chat$/.test(href);   // /group-chat is a route in vercel.json (the app's Group Chat page)
+    const exists = routed || fs.existsSync(target) || fs.existsSync(target + '.html') || fs.existsSync(path.join(target, 'index.html')) || (/bn[\\/]/.test(target) && fs.existsSync(path.join(S, 'bn', 'index.html')));
     if (!exists) assert(`${file}: link ${href} resolves`, false, target);
   }
 }
@@ -84,6 +85,28 @@ console.log('\n── 4. sitemap, robots, llms, IndexNow, routing ──');
 const sm = read(path.join(S, 'sitemap.xml')), locs = [...sm.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
 assert('subdomain sitemap lists the home, 12 landing pages, the Bangla page and safety/terms/privacy', locs.length === 17 && locs.includes(SITE + '/') && locs.includes(BN) && LANDING.every((s) => locs.includes(`${SITE}/${s}`)));
 assert('robots.txt points to the sitemap', read(path.join(S, 'robots.txt')).includes(`Sitemap: ${SITE}/sitemap.xml`));
+// Phase 2 rename: users never see "Rooms" — it is "Group Chat" (গ্রুপ চ্যাট). Allowed: URL slugs, idioms, sentences
+// about old chat-room sites in general, and the titles of the two "chat room" keyword pages.
+{
+  const i18n = read(path.join(S, 'js', 'i18n.js'));
+  const strings = (i18n.match(/'(?:[^'\\]|\\.)*'|`[^`]*`/g) || []).filter((x) => !/^'[a-z_]+'$/.test(x));
+  const badI = strings.filter((x) => /\b[Rr]ooms?\b|রুম/.test(x));
+  assert('app strings: no "Rooms" / "রুম" left (EN + BN)', badI.length === 0, badI.join(' | '));
+  assert('app strings: tab "Group Chat" / "গ্রুপ চ্যাট", topics "Study group"', /rooms: 'Group Chat'/.test(i18n) && /rooms: 'গ্রুপ চ্যাট'/.test(i18n) && /study: 'Study group'/.test(i18n));
+  const ALLOW = [/free-chat-rooms/g, /bangla-chat-room/g, /leaves no room for/g, /Old-style Bangla chat rooms/g, /Classic chat rooms kept logs/g, /old-school chat rooms/g,
+    /<title>Free Chat Rooms — Online Group Chats, No Sign-Up \| Stranger<\/title>/g, /<title>Bangla Chat Room — Free Bangla Group Chat Online \| Stranger<\/title>/g,
+    /"(?:name|headline)":"(?:Free Chat Rooms — Online Group Chats, No Sign-Up|Bangla Chat Room — Free Bangla Group Chat Online)[^"]*"/g,
+    /content="(?:Free Chat Rooms — Online Group Chats, No Sign-Up|Bangla Chat Room — Free Bangla Group Chat Online)[^"]*"/g, /data-open="rooms"|#rooms|start=rooms|'rooms'/g];
+  for (const f of fs.readdirSync(S).filter((x) => x.endsWith('.html')).concat(['bn/index.html'])) {
+    let html = read(path.join(S, f)).replace(/<script(?![^>]*ld\+json)[^>]*>[\s\S]*?<\/script>/g, '');   // code, not text (JSON-LD is kept: it is shown in search)
+    for (const re of ALLOW) html = html.replace(re, '');
+    const left = html.match(/.{0,40}(\b[Rr]ooms?\b|রুম).{0,20}/g) || [];
+    assert(`${f}: no user-facing "room(s)" / "রুম"`, left.length === 0, left.slice(0, 3).join(' | '));
+  }
+  const vj = JSON.parse(read(path.join(ROOT, 'vercel.json'))).routes;
+  assert('/group-chat is served and /rooms 301-redirects to it (subdomain and /stranger/)', vj.some((r) => r.src === '/group-chat/?' && r.dest === '/stranger/index.html')
+    && vj.some((r) => r.src === '/rooms/?' && r.status === 301 && r.headers.Location === '/group-chat') && vj.some((r) => r.src === '/stranger/rooms/?' && r.status === 301));
+}
 assert('stranger/llms.txt and an entry in parafree.app/llms.txt', fs.existsSync(path.join(S, 'llms.txt')) && read(path.join(ROOT, 'llms.txt')).includes('https://stranger.parafree.app/'));
 const key = fs.readdirSync(ROOT).find((n) => /^[0-9a-f]{32}\.txt$/.test(n));
 assert('IndexNow key file also served on the subdomain', fs.existsSync(path.join(S, key)));

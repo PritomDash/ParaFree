@@ -9,10 +9,10 @@ module.exports = [
   {
     slug: 'talk-to-strangers',
     title: 'Talk to Strangers Online — Free Text Chat, No Sign-Up | Stranger',
-    description: 'Talk to strangers online in a free text chat. Random 1-to-1 chats, group rooms and anonymous friends — no account, 18+, and chats disappear when you leave.',
+    description: 'Talk to strangers online in a free text chat. Random 1-to-1 chats, group chats and anonymous friends — no account, 18+, and chats disappear when you leave.',
     h1: 'Talk to Strangers Online, Free',
     intro: P(
-      'Sometimes you want to talk to someone who doesn\'t already know you — someone new, with no history and no pressure. Stranger is a free text chat where you can <strong>talk to strangers</strong> one at a time, join a group room, or keep the people you click with as anonymous friends.',
+      'Sometimes you want to talk to someone who doesn\'t already know you — someone new, with no history and no pressure. Stranger is a free text chat where you can <strong>talk to strangers</strong> one at a time, join a group chat, or keep the people you click with as anonymous friends.',
       'There is nothing to install and no account to create. Tick that you are 18 or older, agree to the rules, and you are matched with a random stranger in a few seconds.'),
     sections: [
       ['Why talk to strangers at all?', P(
@@ -68,7 +68,7 @@ module.exports = [
   {
     slug: 'stranger-chat',
     title: 'Stranger Chat — Free Random Stranger Chat in Your Browser | Stranger',
-    description: 'A stranger chat that opens in your browser: random stranger chat 1-to-1, group rooms and anonymous friends. Free, no sign-up, text only, 18+.',
+    description: 'A stranger chat that opens in your browser: random stranger chat 1-to-1, group chats and anonymous friends. Free, no sign-up, text only, 18+.',
     h1: 'Stranger Chat in Your Browser',
     intro: P(
       '"Stranger chat" means one thing: a conversation with someone you have never met. Stranger is our take on it — a <strong>random stranger chat</strong> that runs in any modern browser, with nothing to download and no account to make.',
@@ -76,14 +76,14 @@ module.exports = [
     sections: [
       ['Three ways to chat', UL(
         '<strong>Random 1-to-1:</strong> one stranger at a time, matched by region and interests.',
-        '<strong>Group rooms:</strong> Everyone, Study, Bangladesh, Tech, Music, Movies, Gaming and Random — see <a href="group-chat-with-strangers">group chat with strangers</a>.',
+        '<strong>Group chats:</strong> Everyone, Study, Bangladesh, Tech, Music, Movies, Gaming and Random — see <a href="group-chat-with-strangers">group chat with strangers</a>.',
         '<strong>Anonymous friends:</strong> keep the strangers you click with, without swapping numbers or socials.')],
       ['A stranger chat that respects your time', P(
-        'There are no pop-up games, no paid "boosts" and no gender filters behind a paywall. You open the page, accept the rules, and you are talking. When a big room fills up, a second copy opens automatically ("Everyone #2") so it never becomes an unreadable wall of messages.')],
+        'There are no pop-up games, no paid "boosts" and no gender filters behind a paywall. You open the page, accept the rules, and you are talking. When a big group fills up, a second copy opens automatically ("Everyone #2") so it never becomes an unreadable wall of messages.')],
       ['Install it like an app', P(
         'Stranger is a Progressive Web App. On Android, Chrome offers "Install app"; on iPhone, use Share → Add to Home Screen. It then opens full-screen like a native app, loads fast on slow connections and can alert you when a friend sends a message. The alert only ever says "New message" — never who or what.')],
       ['Built with safety in mind', P(
-        'Our filters block contact details and abuse in three languages, new devices have to wait a few seconds before their first message (which slows down spam bots), and there is a Report button in every chat, room and friend chat. Nothing is perfect, so please also read the <a href="safety">safety tips</a>.')],
+        'Our filters block contact details and abuse in three languages, new devices have to wait a few seconds before their first message (which slows down spam bots), and there is a Report button in every chat, group chat and friend chat. Nothing is perfect, so please also read the <a href="safety">safety tips</a>.')],
     ],
     faq: [
       ['Is Stranger an app or a website?', 'Both: it is a website that you can install as an app (a Progressive Web App). There is nothing to download from an app store.'],
@@ -94,17 +94,17 @@ module.exports = [
   },
   {
     slug: 'random-chat',
-    title: 'Random Chat — Free Random Text Chat Rooms & 1-to-1 | Stranger',
-    description: 'Free random chat online: get matched 1-to-1 with a random stranger in seconds, or drop into a random chat room. Text only, no sign-up, 18+.',
+    title: 'Random Chat — Free Random Text Chat & Group Chats | Stranger',
+    description: 'Free random chat online: get matched 1-to-1 with a random stranger in seconds, or drop into a random group chat. Text only, no sign-up, 18+.',
     h1: 'Random Chat, One Tap Away',
     intro: P(
       'A <strong>random chat</strong> is the fastest way to meet someone new: you press a button and a stranger appears. Stranger keeps that simplicity and adds just enough control — interests, region, and an easy way to move on.'),
     sections: [
       ['How random is random?', P(
         'Completely random if you want it: leave the interests empty and you are paired with whoever is waiting longest in your region. Add interests and Stranger becomes a little less random — it tries to pair people who share something, then falls back to anyone after about eight seconds. Either way you never see a queue or a "premium" fast lane.')],
-      ['Random 1-to-1 or a random room?', UL(
+      ['Random 1-to-1 or a random group chat?', UL(
         '<strong>1-to-1</strong> is better for real conversation — you get each other\'s full attention.',
-        '<strong>The Random room</strong> (one of our <a href="free-chat-rooms">free chat rooms</a>) is better when you just want to see what people are talking about. The last 50 messages are shown when you join, then they disappear when the room empties.')],
+        '<strong>The Random group</strong> (one of our <a href="free-chat-rooms">free group chats</a>) is better when you just want to see what people are talking about. The last 50 messages are shown when you join, then they disappear when the group empties.')],
       ['Moving on without awkwardness', P(
         'Random chat only works if leaving is easy. <em>Next</em> asks once ("Sure?") and then finds someone new; the other person simply sees "Stranger left". If you want to stay in touch instead, tap <em>Add friend</em> — when you both tap it, you become anonymous friends.')],
       ['Fair limits for everyone', P(
@@ -129,7 +129,7 @@ module.exports = [
         '<strong>No account:</strong> your browser makes a random device ID, kept on your device. Nobody else ever sees it.',
         '<strong>Derived keys:</strong> other people only see keys our server derives from that ID with a secret, so they can block or report you without learning anything about you.',
         '<strong>No contact details:</strong> phone numbers, emails, links and social handles are blocked in messages — for your protection as much as anyone\'s.',
-        '<strong>No message history on our servers:</strong> random chats and rooms are not written to a database. Friend chats are kept only on your devices.')],
+        '<strong>No message history on our servers:</strong> random chats and group chats are not written to a database. Friend chats are kept only on your devices.')],
       ['What anonymity can\'t do', P(
         'We want to be straight with you: no chat can make you completely anonymous. Our hosting providers see network data in order to deliver the service, reports keep one chat\'s messages for 30 days, and — most of all — what you type can give you away. Don\'t share your full name, school, workplace or address, and be wary of anyone who asks.')],
       ['Anonymous, but not lawless', P(

@@ -21,7 +21,7 @@ module.exports = {
   },
   'stranger-chat': {
     sections: [['What happens behind a stranger chat', P(
-      'When you press Start, your browser opens a secure connection to our chat service. A matchmaker pairs you with someone in your region pool (and, if you set interests, someone who shares one). The two of you then talk in a private room that exists only for that chat: every message goes through our server, which checks it against the filters and passes it on. When the chat ends, the room is gone.',
+      'When you press Start, your browser opens a secure connection to our chat service. A matchmaker pairs you with someone in your region pool (and, if you set interests, someone who shares one). The two of you then talk in a private space that exists only for that chat: every message goes through our server, which checks it against the filters and passes it on. When the chat ends, it is gone.',
       'If you both tap Add friend, our server remembers only that you are friends — not what you said. That is how Stranger can offer friends without keeping a chat history.'),
     ], ['Stranger chat etiquette', UL(
       'Say hello before asking questions; nobody likes an interview.',
@@ -55,29 +55,29 @@ module.exports = {
       ['Can I use Stranger on Grameenphone, Robi or Banglalink data?', 'Yes. Any mobile connection works, and the text-only design keeps data use low.']],
   },
   'bangla-chat-room': {
-    sections: [['Bangla chat room manners', UL(
-      'Greet the room ("সবাইকে সালাম / hi everyone") before jumping in.',
-      'Keep personal questions out of the public room; move to a 1-to-1 chat or a private group if you both want.',
-      'Use reactions instead of flooding the room with "😂😂😂".',
+    sections: [['Bangla group chat manners', UL(
+      'Greet the group ("সবাইকে সালাম / hi everyone") before jumping in.',
+      'Keep personal questions out of the public group chat; move to a 1-to-1 chat or a private group if you both want.',
+      'Use reactions instead of flooding the group with "😂😂😂".',
       'Report anyone who spams, harasses or asks for money — tap their message, then ⚑.')], ['Bangla, phonetic Bangla or English?', P(
-      'All three are welcome. Many people type Bangla phonetically ("kemon acho?") because it is faster on a phone keyboard; others use Avro or a Bangla keyboard. Stranger\'s filters understand both scripts, so the room stays clean whichever way people type.')]],
-    faq: [['How many people can be in the Bangla chat room?', 'Up to about 1,500 in one room. Above that, a second room opens automatically so the conversation stays readable.'],
-      ['Can I chat in the room without a nickname?', 'Yes. You get a random nickname like "Jolly Tiger" unless you choose one in Settings.']],
+      'All three are welcome. Many people type Bangla phonetically ("kemon acho?") because it is faster on a phone keyboard; others use Avro or a Bangla keyboard. Stranger\'s filters understand both scripts, so the group stays clean whichever way people type.')]],
+    faq: [['How many people can be in the Bangla group chat?', 'Up to about 1,500 in one group. Above that, a second group opens automatically so the conversation stays readable.'],
+      ['Can I chat in the group without a nickname?', 'Yes. You get a random nickname like "Jolly Tiger" unless you choose one in Settings.']],
   },
   'free-chat-rooms': {
-    sections: [['Why our chat rooms have no history', P(
-      'Classic chat rooms kept logs, which meant anything you typed could be read, copied or searched long after you left. Stranger rooms keep only the last 50 messages, in memory, for people who join mid-conversation. When the room is empty, they are gone. If someone reports a message, that report keeps the room\'s last 50 messages for 30 days so it can be reviewed — and nothing else.')], ['Picking the right room', P(
-      'If you want to be noticed, choose a smaller topic room: in a quieter room your messages stay on screen longer and people reply to each other. The Everyone room is great for quick back-and-forth when lots of people are online. When you find a few people you like, a private group is the next step.')]],
-    faq: [['Can I create a new public room?', 'Not yet — the eight topic rooms are fixed. You can create a private group with an invite link for up to 20 people.'],
-      ['Are the chat rooms moderated?', 'Yes, by automatic filters, rate limits and reports. Anyone reported by three different people within 24 hours is paused automatically, and the team can ban devices.']],
+    sections: [['Why our group chats have no history', P(
+      'Classic chat rooms kept logs, which meant anything you typed could be read, copied or searched long after you left. Stranger group chats keep only the last 50 messages, in memory, for people who join mid-conversation. When the group is empty, they are gone. If someone reports a message, that report keeps the group\'s last 50 messages for 30 days so it can be reviewed — and nothing else.')], ['Picking the right group chat', P(
+      'If you want to be noticed, choose a smaller topic group: in a quieter group your messages stay on screen longer and people reply to each other. The Everyone group is great for quick back-and-forth when lots of people are online. When you find a few people you like, a private group is the next step.')]],
+    faq: [['Can I create a new public group chat?', 'Not yet — the eight topic group chats are fixed. You can create a private group with an invite link for up to 20 people.'],
+      ['Are the group chats moderated?', 'Yes, by automatic filters, rate limits and reports. Anyone reported by three different people within 24 hours is paused automatically, and the team can ban devices.']],
   },
   'group-chat-with-strangers': {
     sections: [['Running a good private group', UL(
       'Give the group a clear name so people know what it is for.',
       'Share the invite link only where you want people to join — anyone with the link can come in until the group is full.',
       'Use slow mode to your advantage: shorter messages, more voices.',
-      'Close the group when the conversation is done; that ends it for everyone.')], ['Groups versus rooms', P(
-      'Rooms are public and always open; groups are private and temporary. A room is a good place to find people, a group is a good place to keep talking with the ones you found — without anyone having to share a phone number or a social-media account.')]],
+      'Close the group when the conversation is done; that ends it for everyone.')], ['Private groups versus public group chats', P(
+      'Public group chats are always open; private groups are invite-only and temporary. A public group chat is a good place to find people, a group is a good place to keep talking with the ones you found — without anyone having to share a phone number or a social-media account.')]],
     faq: [['What happens when the creator leaves?', 'The group keeps running for the people in it. Only the creator can close it, using the same device they created it on.'],
       ['Can someone rejoin after being removed?', 'Not with the same device — once removed, the invite link no longer lets them in.']],
   },
@@ -116,8 +116,8 @@ const MORE = {
     'A lot of Stranger\'s users are university students and young professionals. Stranger is strictly 18+, though: if you meet someone who says they are under 18, end the chat and report it with the reason "Seems to be under 18". Those reports are reviewed first.')],
   'bangla-chat-room': ['Private Bangla groups for classmates', P(
     'A private group is handy for a batch, a coaching class or a group project when you don\'t want to share phone numbers. Create it, share the link in person or in your class chat, and everyone joins with a nickname. Slow mode keeps it calm, and when the project is over the creator can close the group for everyone.')],
-  'free-chat-rooms': ['Free chat rooms that stay free', P(
-    'There are no paid rooms, no VIP badges and no coins. Stranger is part of ParaFree, which is funded by voluntary donations and runs on free hosting plans. The one cost of that is a daily limit: on the busiest days new room joins can pause for a while, and the app says so plainly instead of slowing everyone down.')],
+  'free-chat-rooms': ['Free group chats that stay free', P(
+    'There are no paid groups, no VIP badges and no coins. Stranger is part of ParaFree, which is funded by voluntary donations and runs on free hosting plans. The one cost of that is a daily limit: on the busiest days new group chat joins can pause for a while, and the app says so plainly instead of slowing everyone down.')],
   'group-chat-with-strangers': ['Anonymous group chat, honest limits', P(
     'A private group is anonymous to its members, not invisible to moderation. Messages still pass through the filters, and a report includes the group\'s recent messages so it can be reviewed. That balance — anonymous to each other, accountable for abuse — is what keeps an anonymous group chat worth joining.')],
   'make-friends-online': ['Meet new people by interest', P(
@@ -131,6 +131,6 @@ const MORE = {
     'People who used Omegle often ask whether Stranger has "interests" (yes, up to five), whether it is anonymous (no account, and nicknames instead of names — see the anonymous chat page for the honest details), and whether it will stay free (yes; it runs on free plans and voluntary donations to ParaFree, with no paid features).')],
 };
 for (const [slug, sec] of Object.entries(MORE)) module.exports[slug].sections.push(sec);
-module.exports['group-chat-with-strangers'].faq.push(['Can I find a group to join without an invite?', 'Private groups need their invite link. To meet people first, join one of the public topic rooms — Study, Tech, Music, Movies, Gaming, Bangladesh, Random or Everyone — and start a group from there with the people you click with.']);
+module.exports['group-chat-with-strangers'].faq.push(['Can I find a group to join without an invite?', 'Private groups need their invite link. To meet people first, join one of the public topic group chats — Study, Tech, Music, Movies, Gaming, Bangladesh, Random or Everyone — and start a group from there with the people you click with.']);
 module.exports['chat-without-registration'].faq.push(['Is there a limit on how much I can chat without an account?', 'No daily message quota for you personally. There are only anti-spam limits (for example, no flooding and no repeating the same message), and the service as a whole can be full on its busiest days.']);
 module.exports['omegle-alternative'].faq.push(['Is Stranger only for people in Bangladesh?', 'No. Anyone 18 or older can use it, from anywhere. Choose Worldwide to meet people from every country, or Only Bangladesh to stay in the Bangladesh pool.']);

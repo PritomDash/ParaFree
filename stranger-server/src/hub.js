@@ -332,7 +332,7 @@ export class Hub {
       if (!target) return sock.send(frame('error', { code: 'report_target_gone' }));
       const t = target.meta.who;
       const transcript = r.history.map((l) => ({ from: l.from === t.pub ? 'reported' : l.from === me.pub ? 'reporter' : (l.nick || 'member'), text: l.text ?? `[sticker: ${l.sticker}]`, at: l.at }));
-      const res = this.store.report({ reporter: me.device, target: t.device, targetPub: t.pub, targetIph: t.iph, context: isGroup ? 'private group' : 'room ' + sock.meta.key.slice(2), reason: m.reason, transcript });
+      const res = this.store.report({ reporter: me.device, target: t.device, targetPub: t.pub, targetIph: t.iph, context: isGroup ? 'private group chat' : 'group chat: ' + sock.meta.key.slice(2), reason: m.reason, transcript });
       sock.send(frame('reported', { saved: res.saved }));
       if (res.suspended) { target.send(frame('suspended')); target.close(4003, 'suspended'); }
       return;

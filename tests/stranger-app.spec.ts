@@ -48,7 +48,7 @@ async function setup(ctx: BrowserContext, device: string, opts: { rulesAccepted?
         api: `http://127.0.0.1:${PORT}`, friendApi: `http://127.0.0.1:${PORT}`, online: 3, rooms: [{ room: 'everyone', online: 2 }], roomsOpen: true, full: false, vapid: null }) });
     }
     let p = u.pathname.replace(/^\/stranger\//, '/');
-    if (p === '/' || p === '') p = '/index.html';
+    if (p === '/' || p === '' || p === '/group-chat') p = '/index.html';   // /group-chat: a route to the home page (vercel.json)
     if (!path.extname(p)) p += '.html';
     const file = path.join(ROOT, 'stranger', decodeURIComponent(p));
     if (!file.startsWith(path.join(ROOT, 'stranger')) || !fs.existsSync(file)) return route.fulfill({ status: 404, body: 'not found' });
@@ -66,7 +66,7 @@ test('home: H1, start button, live online count, Bangla toggle, no chat code bef
   page.on('request', (r) => scripts.push(r.url()));
   await page.goto(ORIGIN + '/');
   await expect(page.locator('h1')).toHaveText('Talk to Strangers — Free Random Chat');
-  await expect(page).toHaveTitle('Stranger — Talk to Strangers Free | Random & Anonymous Chat Rooms');
+  await expect(page).toHaveTitle('Stranger — Talk to Strangers Free | Random Chat & Group Chats');
   await expect(page.locator('#onlineText')).toHaveText('3 people online now', { timeout: 8000 });
   expect(scripts.some((u) => /\/js\/app\.js/.test(u)), 'app.js is not loaded on the home page').toBe(false);
   await page.click('#langBtn');
@@ -238,7 +238,7 @@ test('rooms: join a topic room and see messages with nicknames; "full" is shown 
   await page.goto(ORIGIN + '/');
   await page.click('.cta button:has-text("Join a group chat")');
   await page.click('.list .item:has-text("Study")');
-  await expect(page.locator('.chat-bar b')).toHaveText('Study');
+  await expect(page.locator('.chat-bar b')).toHaveText('Study group');
   await page.fill('.composer textarea', 'anyone revising?');
   await page.keyboard.press('Enter');
   await expect(page.locator('.msg.mine .bubble')).toHaveText('anyone revising?');
@@ -284,7 +284,7 @@ test('room via ?start=rooms: box focused and typing anywhere goes into it; anoth
   const errors = errorsOf(A);
   await A.goto(ORIGIN + '/?start=rooms');
   await A.click('.list .item:has-text("Tech")');
-  await expect(A.locator('.chat-bar b')).toHaveText('Tech');
+  await expect(A.locator('.chat-bar b')).toHaveText('Tech group');
   const box = A.locator('.composer textarea');
   await expect(box).toBeEnabled();
   await expect(box).toBeFocused();
@@ -302,7 +302,7 @@ test('room via ?start=rooms: box focused and typing anywhere goes into it; anoth
   await A.bringToFront();
   await A.waitForTimeout(500);
   await expect(A.locator('#app')).toBeVisible();
-  await expect(A.locator('.chat-bar b')).toHaveText('Tech');
+  await expect(A.locator('.chat-bar b')).toHaveText('Tech group');
   await expect(box).toBeEnabled();
   await box.fill('still here');
   await A.keyboard.press('Enter');
@@ -315,6 +315,26 @@ test('room via ?start=rooms: box focused and typing anywhere goes into it; anoth
   await expect(A.locator('#app')).toBeHidden();
   await expect(A.locator('h1')).toBeVisible();
   await expect(A.locator('main')).toBeVisible();
+  expect(errors).toEqual([]);
+  await ctx.close();
+});
+
+test('Group Chat: /group-chat opens it straight away; tab, title and topics say "Group Chat" (English + Bangla)', async ({ browser }) => {
+  const ctx = await browser.newContext();
+  await setup(ctx, DEV.c, { rulesAccepted: true });
+  const page = await ctx.newPage();
+  const errors = errorsOf(page);
+  await page.goto(ORIGIN + '/group-chat');
+  await expect(page.locator('.app-bar b').first()).toHaveText('Group Chats', { timeout: 8000 });
+  await expect(page.locator('.tabs button[aria-current="page"]')).toContainText('Group Chat');
+  await expect(page.locator('.list .item').first()).toContainText('Everyone group');
+  await expect(page.locator('.list .item:has-text("Study group")')).toHaveCount(1);
+  expect(await page.locator('#app').innerText()).not.toMatch(/Rooms?/);
+  await page.evaluate(() => localStorage.setItem('stranger_lang', 'bn'));
+  await page.goto(ORIGIN + '/group-chat');
+  await expect(page.locator('.tabs button[aria-current="page"]')).toContainText('গ্রুপ চ্যাট', { timeout: 8000 });
+  await expect(page.locator('.list .item').first()).toContainText('সবার গ্রুপ');
+  expect(await page.locator('#app').innerText()).not.toContain('রুম');
   expect(errors).toEqual([]);
   await ctx.close();
 });

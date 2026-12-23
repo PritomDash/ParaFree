@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <script>/* at parafree.app/stranger (no slash) relative paths would resolve to the site root */if (/^\/stranger$/.test(location.pathname)) document.write('<base href="/stranger/">');</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Stranger — Talk to Strangers Free | Random &amp; Anonymous Chat Rooms</title>
-<meta name="description" content="Talk to strangers free in a text chat: random 1-to-1 chats, group chat rooms and anonymous friends. No sign-up, 18+, and chats disappear when you leave.">
+<title>Stranger — Talk to Strangers Free | Random Chat &amp; Group Chats</title>
+<meta name="description" content="Talk to strangers free in a text chat: random 1-to-1 chats, group chats and anonymous friends. No sign-up, 18+, and chats disappear when you leave.">
 <link rel="canonical" href="https://stranger.parafree.app/">
 <link rel="alternate" hreflang="en" href="https://stranger.parafree.app/">
 <link rel="alternate" hreflang="bn" href="https://stranger.parafree.app/bn/%E0%A6%85%E0%A6%9A%E0%A7%87%E0%A6%A8%E0%A6%BE-%E0%A6%AE%E0%A6%BE%E0%A6%A8%E0%A7%81%E0%A6%B7%E0%A7%87%E0%A6%B0-%E0%A6%B8%E0%A6%BE%E0%A6%A5%E0%A7%87-%E0%A6%9A%E0%A7%8D%E0%A6%AF%E0%A6%BE%E0%A6%9F">
@@ -17,31 +17,31 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Stranger by ParaFree">
 <meta property="og:title" content="Stranger — Talk to Strangers Free">
-<meta property="og:description" content="Free random text chat, group rooms and anonymous friends. No sign-up. 18+.">
+<meta property="og:description" content="Free random text chat, group chats and anonymous friends. No sign-up. 18+.">
 <meta property="og:url" content="https://stranger.parafree.app/">
 <meta property="og:image" content="https://stranger.parafree.app/og-stranger.jpg">
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Stranger: two chat bubbles over a world map with connection lines">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Stranger — Talk to Strangers Free">
-<meta name="twitter:description" content="Free random text chat, group rooms and anonymous friends. No sign-up. 18+.">
+<meta name="twitter:description" content="Free random text chat, group chats and anonymous friends. No sign-up. 18+.">
 <meta name="twitter:image" content="https://stranger.parafree.app/og-stranger.jpg">
 <link rel="stylesheet" href="assets/stranger.css">
 <script>(function(){try{var s=JSON.parse(localStorage.getItem('stranger_settings')||'{}');if(s.theme&&s.theme!=='system')document.documentElement.setAttribute('data-theme',s.theme);}catch(e){}
-// ?start=1 | rooms | friends (from parafree.app): skip the landing content and preload the chat app, so the 18+ start screen
+// ?start=1 | rooms | friends (from parafree.app) and the /group-chat page: skip the landing content and preload the chat app, so the 18+ start screen
 // (or the chat, if the rules were accepted before) appears at once
-if(/[?&]start=(1|chat|rooms|friends)\b/.test(location.search)){document.documentElement.className+=' pf-start';
+if(/[?&]start=(1|chat|rooms|group-chat|friends)\b/.test(location.search)||/\/group-chat\/?$/.test(location.pathname)){document.documentElement.className+=' pf-start';
 ['js/app.js','js/i18n.js','js/store.js','js/stickers.js','js/icebreakers.js'].forEach(function(f){var l=document.createElement('link');l.rel='modulepreload';l.href=f;document.head.appendChild(l);});}})();</script>
 <style>.pf-start body > main, .pf-start body > footer, .pf-start .top nav a { display: none; } .pf-start body { min-height: 100vh; } .back-pf { color: var(--text2); text-decoration: none; font-size: 14px; font-weight: 650; margin-right: 4px; white-space: nowrap; } .back-pf:hover { color: var(--text); }</style>
 <script type="application/ld+json">
 {"@context":"https://schema.org","@graph":[
- {"@type":"WebApplication","@id":"https://stranger.parafree.app/#app","name":"Stranger","url":"https://stranger.parafree.app/","applicationCategory":"CommunicationApplication","operatingSystem":"Any (web browser)","inLanguage":["en","bn"],"isAccessibleForFree":true,"description":"Free anonymous text chat with strangers: random 1-to-1 chat, group chat rooms and anonymous friends. No sign-up. 18+.","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"publisher":{"@id":"https://parafree.app/#org"}},
+ {"@type":"WebApplication","@id":"https://stranger.parafree.app/#app","name":"Stranger","url":"https://stranger.parafree.app/","applicationCategory":"CommunicationApplication","operatingSystem":"Any (web browser)","inLanguage":["en","bn"],"isAccessibleForFree":true,"description":"Free anonymous text chat with strangers: random 1-to-1 chat, group chats and anonymous friends. No sign-up. 18+.","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"publisher":{"@id":"https://parafree.app/#org"}},
  {"@type":"Organization","@id":"https://parafree.app/#org","name":"ParaFree","url":"https://parafree.app/","logo":"https://parafree.app/logo.svg"},
  {"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"ParaFree","item":"https://parafree.app/"},{"@type":"ListItem","position":2,"name":"Stranger","item":"https://stranger.parafree.app/"}]},
  {"@type":"FAQPage","mainEntity":[
   {"@type":"Question","name":"Is Stranger free?","acceptedAnswer":{"@type":"Answer","text":"Yes. Stranger is free to use with no sign-up and no card. It runs on free hosting plans; when they are full for the day you may see \"Stranger is full right now — try again in a few minutes.\""}},
   {"@type":"Question","name":"Do I need an account to talk to strangers?","acceptedAnswer":{"@type":"Answer","text":"No. Stranger creates an anonymous ID on your device. You can pick a nickname or use a random one like \"Calm Otter\"."}},
-  {"@type":"Question","name":"Are chats saved?","acceptedAnswer":{"@type":"Answer","text":"Random chats and room messages are not stored on our servers and disappear when you leave. Friend chats are stored only on your device. If you report someone, only that chat's messages are kept with the report for 30 days."}},
+  {"@type":"Question","name":"Are chats saved?","acceptedAnswer":{"@type":"Answer","text":"Random chats and group chat messages are not stored on our servers and disappear when you leave. Friend chats are stored only on your device. If you report someone, only that chat's messages are kept with the report for 30 days."}},
   {"@type":"Question","name":"Can I send photos or voice messages?","acceptedAnswer":{"@type":"Answer","text":"No. Stranger is text only, with our own stickers and emoji reactions. Links, phone numbers and social media handles are blocked to keep people safe."}},
   {"@type":"Question","name":"Who can use Stranger?","acceptedAnswer":{"@type":"Answer","text":"Adults only: you must be 18 or older and agree to the rules before chatting."}}
  ]}
@@ -53,7 +53,7 @@ if(/[?&]start=(1|chat|rooms|friends)\b/.test(location.search)){document.document
   <a class="back-pf" href="https://parafree.app/" aria-label="Back to ParaFree">← ParaFree</a>
   <a class="brand" href="./"><svg width="28" height="28" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#2d6a4f"/><path d="M11 13h14a4 4 0 0 1 4 4v6a4 4 0 0 1-4 4h-7l-5 4v-4h-2a4 4 0 0 1-4-4v-6a4 4 0 0 1 4-4z" fill="#d8f3dc"/><circle cx="15" cy="20" r="1.8" fill="#2d6a4f"/><circle cx="20" cy="20" r="1.8" fill="#2d6a4f"/><circle cx="25" cy="20" r="1.8" fill="#2d6a4f"/></svg>Stranger <small>by ParaFree</small></a>
   <nav aria-label="Main">
-    <a href="#rooms" class="hide-sm" data-open="rooms" data-bn="রুম">Rooms</a>
+    <a href="#rooms" class="hide-sm" data-open="rooms" data-bn="গ্রুপ চ্যাট">Group Chat</a>
     <a href="#friends" class="hide-sm" data-open="friends" data-bn="বন্ধু">Friends</a>
     <a href="safety" data-bn="নিরাপত্তা">Safety</a>
     <button type="button" class="btn btn-ghost btn-sm" id="langBtn" aria-label="বাংলা / English">বাংলা</button>
@@ -64,7 +64,7 @@ if(/[?&]start=(1|chat|rooms|friends)\b/.test(location.search)){document.document
 <section class="hero"><div class="wrap">
   <span class="badge-new" data-bn="নতুন">NEW</span>
   <h1 data-bn="অচেনা মানুষের সাথে কথা বলুন — ফ্রি র‍্যান্ডম চ্যাট">Talk to Strangers — Free Random Chat</h1>
-  <p class="lead" data-bn="ফ্রি টেক্সট চ্যাট। সাইন-আপ লাগবে না। বের হলে চ্যাট মুছে যায়। র‍্যান্ডম ১-টু-১ চ্যাট, গ্রুপ রুম আর বেনামি বন্ধু।">Free text chat. No sign-up. Chats disappear when you leave. Random 1-to-1 chats, group rooms and anonymous friends.</p>
+  <p class="lead" data-bn="ফ্রি টেক্সট চ্যাট। সাইন-আপ লাগবে না। বের হলে চ্যাট মুছে যায়। র‍্যান্ডম ১-টু-১ চ্যাট, গ্রুপ চ্যাট আর বেনামি বন্ধু।">Free text chat. No sign-up. Chats disappear when you leave. Random 1-to-1 chats, group chats and anonymous friends.</p>
   <div class="cta">
     <button type="button" class="btn btn-primary btn-big" id="startBtn" data-open="chat" data-bn="চ্যাট শুরু করুন">Start chatting</button>
   </div>
@@ -81,7 +81,7 @@ if(/[?&]start=(1|chat|rooms|friends)\b/.test(location.search)){document.document
 <section class="section"><div class="wrap">
   <div class="modes">
     <div class="card"><h3>💬 <span data-bn="র‍্যান্ডম চ্যাট">Random 1-to-1 chat</span></h3><p class="muted small" data-bn="সারা বিশ্ব বা শুধু বাংলাদেশ বেছে নিন, আগ্রহ যোগ করুন, তারপর একজন অচেনা মানুষের সাথে কথা বলুন। ভালো না লাগলে 'পরবর্তী'।">Pick Worldwide or Only Bangladesh, add interests, and meet one stranger at a time. Not a good match? Tap Next.</p></div>
-    <div class="card"><h3>👥 <span data-bn="গ্রুপ রুম">Group chat rooms</span></h3><p class="muted small" data-bn="সবাই, পড়াশোনা, বাংলাদেশ, টেক, গান, সিনেমা, গেমিং, যা খুশি — অথবা আমন্ত্রণ লিংক দিয়ে নিজের প্রাইভেট গ্রুপ খুলুন।">Everyone, Study, Bangladesh, Tech, Music, Movies, Gaming and Random — or open your own private group with an invite link.</p></div>
+    <div class="card"><h3>👥 <span data-bn="গ্রুপ চ্যাট">Group chats</span></h3><p class="muted small" data-bn="সবাই, পড়াশোনা, বাংলাদেশ, টেক, গান, সিনেমা, গেমিং, যা খুশি — অথবা আমন্ত্রণ লিংক দিয়ে নিজের প্রাইভেট গ্রুপ খুলুন।">Everyone, Study, Bangladesh, Tech, Music, Movies, Gaming and Random — or open your own private group with an invite link.</p></div>
     <div class="card"><h3>🤝 <span data-bn="বেনামি বন্ধু">Anonymous friends</span></h3><p class="muted small" data-bn="ভালো আলাপ হলে দুজনেই 'বন্ধু করুন' চাপুন। বন্ধুরা শুধু ডাকনাম আর অ্যাভাটার দেখেন; চ্যাট থাকে শুধু আপনার ডিভাইসে।">Had a good chat? If you both tap Add friend you stay in touch — just a nickname and an avatar, with chats kept only on your device.</p></div>
   </div>
 </div></section>
@@ -101,7 +101,7 @@ if(/[?&]start=(1|chat|rooms|friends)\b/.test(location.search)){document.document
   <h2 data-bn="সাধারণ প্রশ্ন">Questions</h2>
   <details><summary>Is Stranger free?</summary><p>Yes — free, with no sign-up and no card. It runs on free hosting plans; when they are full for the day you may see "Stranger is full right now — try again in a few minutes."</p></details>
   <details><summary>Do I need an account to talk to strangers?</summary><p>No. Stranger makes an anonymous ID on your device. Pick a nickname or keep a random one like "Calm Otter".</p></details>
-  <details><summary>Are chats saved?</summary><p>Random chats and room messages are not stored on our servers and disappear when you leave. Friend chats are stored only on your device. If you report someone, only that chat's messages are kept with the report for 30 days.</p></details>
+  <details><summary>Are chats saved?</summary><p>Random chats and group chat messages are not stored on our servers and disappear when you leave. Friend chats are stored only on your device. If you report someone, only that chat's messages are kept with the report for 30 days.</p></details>
   <details><summary>Can I send photos or voice messages?</summary><p>No. Stranger is text only, with our own stickers and emoji reactions. Links, phone numbers and social handles are blocked.</p></details>
   <details><summary>Who can use Stranger?</summary><p>Adults only: you must be 18 or older and agree to the rules before chatting.</p></details>
 </div></section>
@@ -111,7 +111,7 @@ if(/[?&]start=(1|chat|rooms|friends)\b/.test(location.search)){document.document
   <p class="small">
     <a href="talk-to-strangers">Talk to strangers</a> · <a href="chat-with-strangers">Chat with strangers</a> · <a href="stranger-chat">Stranger chat</a> ·
     <a href="random-chat">Random chat</a> · <a href="anonymous-chat">Anonymous chat</a> · <a href="random-chat-bangladesh">Random chat Bangladesh</a> ·
-    <a href="bangla-chat-room">Bangla chat room</a> · <a href="free-chat-rooms">Free chat rooms</a> · <a href="group-chat-with-strangers">Group chat with strangers</a> ·
+    <a href="bangla-chat-room">Bangla group chat</a> · <a href="free-chat-rooms">Free group chats</a> · <a href="group-chat-with-strangers">Group chat with strangers</a> ·
     <a href="make-friends-online">Make friends online</a> · <a href="chat-without-registration">Chat without registration</a> · <a href="omegle-alternative">Omegle alternative</a> ·
     <a href="bn/অচেনা-মানুষের-সাথে-চ্যাট" lang="bn">অচেনা মানুষের সাথে চ্যাট</a>
   </p>
@@ -194,11 +194,12 @@ if(/[?&]start=(1|chat|rooms|friends)\b/.test(location.search)){document.document
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !rules.hidden) closeRules(); });
   document.querySelectorAll('[data-open]').forEach(function (b) { b.addEventListener('click', function (e) { e.preventDefault(); gate(b.dataset.open); }); });
   if (/^#(group|add)=/.test(location.hash)) gate(location.hash.indexOf('#group=') === 0 ? 'rooms' : 'friends');
-  // links from the parafree.app home card: ?start=1 (chat) | rooms | friends — straight to the start screen
+  // links from the parafree.app home card: ?start=1 (chat) | rooms | friends, and the /group-chat page — straight to the start screen
   var regionQ = new URLSearchParams(location.search).get('region');
   if (regionQ === 'bd' || regionQ === 'world') { try { var st = JSON.parse(localStorage.getItem('stranger_settings') || '{}'); st.region = regionQ; localStorage.setItem('stranger_settings', JSON.stringify(st)); } catch (e) {} }
   var startQ = new URLSearchParams(location.search).get('start');
-  if (startQ && /^(1|chat|rooms|friends)$/.test(startQ)) { history.replaceState(null, '', location.pathname); gate(startQ === '1' ? 'chat' : startQ); }
+  if (startQ && /^(1|chat|rooms|group-chat|friends)$/.test(startQ)) { history.replaceState(null, '', location.pathname); gate(startQ === '1' ? 'chat' : startQ === 'group-chat' ? 'rooms' : startQ); }
+  else if (/\/group-chat\/?$/.test(location.pathname)) gate('rooms');   // stranger.parafree.app/group-chat (old /rooms links redirect here)
 
   // ── PWA + analytics after load (never blocking the first paint) ──
   window.addEventListener('load', function () {

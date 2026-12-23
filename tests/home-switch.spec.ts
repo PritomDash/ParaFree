@@ -65,7 +65,7 @@ test('Talk to Strangers: full first screen, no reload; region → Start link; re
   await expect(page.locator('#pfSvGo')).toHaveAttribute('href', 'https://stranger.parafree.app/?start=1&region=world');
   await page.click('#pfStrangerView [data-region="bd"]');
   await expect(page.locator('#pfSvGo')).toHaveAttribute('href', 'https://stranger.parafree.app/?start=1&region=bd');
-  await expect(page.locator('#pfStrangerView a:has-text("Join a group chat")')).toHaveAttribute('href', 'https://stranger.parafree.app/?start=rooms');
+  await expect(page.locator('#pfStrangerView a:has-text("Join a group chat")')).toHaveAttribute('href', 'https://stranger.parafree.app/group-chat');
   await expect(page.locator('#pfStrangerView a:has-text("Add friends")')).toHaveAttribute('href', 'https://stranger.parafree.app/?start=friends');
   await expect(page.locator('#pfStrangerView .sv-ticks')).toHaveText('No account · Text only · 18+');
   // the whole view fits the first screen (Start chatting visible without scrolling)

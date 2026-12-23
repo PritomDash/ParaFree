@@ -65,7 +65,7 @@ function page(p) {
 <p class="crumbs"><a href="${up}./">Stranger</a> › ${esc(p.h1)}</p>
 <h1>${esc(p.h1)}</h1>
 ${p.intro}
-<div class="cta-box"><a class="btn btn-primary btn-big" href="${up}?start=1">${L.start}</a><a class="btn btn-ghost" href="${up}?start=rooms">${L.rooms}</a></div>
+<div class="cta-box"><a class="btn btn-primary btn-big" href="${up}?start=1">${L.start}</a><a class="btn btn-ghost" href="${up}group-chat">${L.rooms}</a></div>
 <p class="small muted">${L.ticks}</p>
 ${p.sections.map(([h, body]) => `<h2>${esc(h)}</h2>\n${body}`).join('\n')}
 <section class="faq"><h2>${L.faq}</h2>
@@ -99,7 +99,7 @@ ${urls.map((u) => `  <url><loc>${u}</loc><lastmod>${LASTMOD}</lastmod>${u === SI
 fs.writeFileSync(path.join(OUT, 'robots.txt'), `User-agent: *\nAllow: /\nDisallow: /api/\n\nSitemap: ${SITE}/sitemap.xml\n`);
 fs.writeFileSync(path.join(OUT, 'llms.txt'), `# Stranger (by ParaFree)
 
-> Stranger is a free, text-only chat for adults (18+): random 1-to-1 chat with a stranger, topic chat rooms, private
+> Stranger is a free, text-only chat for adults (18+): random 1-to-1 chat with a stranger, topic group chats, private
 > groups by invite link and anonymous friends. No account, no sign-up. English and Bangla.
 
 - Home: ${SITE}/
@@ -111,7 +111,7 @@ fs.writeFileSync(path.join(OUT, 'llms.txt'), `# Stranger (by ParaFree)
 - Free; runs on free hosting plans, so it can be full on a very busy day ("Stranger is full right now — try again in a few minutes.").
 - Text only: no photos, voice, video or files. Our own stickers and emoji reactions.
 - Links, phone numbers, emails and social-media handles are blocked in messages; abuse is filtered in English, Bangla and Banglish.
-- Random chats and room messages are not stored on the server. Friend chats are stored only on the user's device.
+- Random chats and group chat messages are not stored on the server. Friend chats are stored only on the user's device.
 - A report keeps only that chat's messages, for 30 days. Three reports from different people within 24 hours pause an account for 24 hours.
 
 ## Pages

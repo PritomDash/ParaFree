@@ -22,7 +22,7 @@
 
 <h2>Messages</h2>
 <ul>
-  <li><strong>Random chats, rooms and groups:</strong> messages pass through our server to be delivered and filtered. They are not written to a database. A room keeps its last 50 messages in memory so newcomers can catch up, and they are gone when the room empties.</li>
+  <li><strong>Random chats and group chats:</strong> messages pass through our server to be delivered and filtered. They are not written to a database. A group chat keeps its last 50 messages in memory so newcomers can catch up, and they are gone when the group empties.</li>
   <li><strong>Friend chats:</strong> relayed by our server and <strong>stored only on your device</strong> (IndexedDB). If your friend is offline and turned on alerts, they get a push notification that only says "New message" — the push contains no content.</li>
   <li><strong>Saved random chats</strong> (off unless you turn it on): stored only on your device for 72 hours.</li>
   <li>Settings → "Delete my chats on this device" removes friend chats, saved chats and "people you met today" from your device.</li>
@@ -30,7 +30,7 @@
 
 <h2>What our server stores</h2>
 <ul>
-  <li><strong>Reports:</strong> the reason and that one chat's messages (for a room, its last 50), kept 30 days, then deleted.</li>
+  <li><strong>Reports:</strong> the reason and that one chat's messages (for a group chat, its last 50), kept 30 days, then deleted.</li>
   <li><strong>Bans:</strong> the banned device ID and a one-way hash of its network address (never the address itself), for the ban's duration.</li>
   <li><strong>When a device was first seen</strong> (for new-device limits), kept up to 60 days.</li>
   <li><strong>Friend lists:</strong> your friends' nicknames, avatars and friend keys, pending friend requests, your online-status setting and, if you turned alerts on, your push subscription address.</li>
