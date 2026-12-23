@@ -26,7 +26,12 @@
 <meta name="twitter:description" content="Free random text chat, group rooms and anonymous friends. No sign-up. 18+.">
 <meta name="twitter:image" content="https://stranger.parafree.app/og-stranger.jpg">
 <link rel="stylesheet" href="assets/stranger.css">
-<script>(function(){try{var s=JSON.parse(localStorage.getItem('stranger_settings')||'{}');if(s.theme&&s.theme!=='system')document.documentElement.setAttribute('data-theme',s.theme);}catch(e){}})();</script>
+<script>(function(){try{var s=JSON.parse(localStorage.getItem('stranger_settings')||'{}');if(s.theme&&s.theme!=='system')document.documentElement.setAttribute('data-theme',s.theme);}catch(e){}
+// ?start=1 | rooms | friends (from parafree.app): skip the landing content and preload the chat app, so the 18+ start screen
+// (or the chat, if the rules were accepted before) appears at once
+if(/[?&]start=(1|chat|rooms|friends)\b/.test(location.search)){document.documentElement.className+=' pf-start';
+['js/app.js','js/i18n.js','js/store.js','js/stickers.js','js/icebreakers.js'].forEach(function(f){var l=document.createElement('link');l.rel='modulepreload';l.href=f;document.head.appendChild(l);});}})();</script>
+<style>.pf-start body > main, .pf-start body > footer, .pf-start .top nav a { display: none; } .pf-start body { min-height: 100vh; } .back-pf { color: var(--text2); text-decoration: none; font-size: 14px; font-weight: 650; margin-right: 4px; white-space: nowrap; } .back-pf:hover { color: var(--text); }</style>
 <script type="application/ld+json">
 {"@context":"https://schema.org","@graph":[
  {"@type":"WebApplication","@id":"https://stranger.parafree.app/#app","name":"Stranger","url":"https://stranger.parafree.app/","applicationCategory":"CommunicationApplication","operatingSystem":"Any (web browser)","inLanguage":["en","bn"],"isAccessibleForFree":true,"description":"Free anonymous text chat with strangers: random 1-to-1 chat, group chat rooms and anonymous friends. No sign-up. 18+.","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"publisher":{"@id":"https://parafree.app/#org"}},
@@ -44,6 +49,7 @@
 </head>
 <body>
 <header class="top"><div class="wrap">
+  <a class="back-pf" href="https://parafree.app/" aria-label="Back to ParaFree">← ParaFree</a>
   <a class="brand" href="./"><svg width="28" height="28" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#2d6a4f"/><path d="M11 13h14a4 4 0 0 1 4 4v6a4 4 0 0 1-4 4h-7l-5 4v-4h-2a4 4 0 0 1-4-4v-6a4 4 0 0 1 4-4z" fill="#d8f3dc"/><circle cx="15" cy="20" r="1.8" fill="#2d6a4f"/><circle cx="20" cy="20" r="1.8" fill="#2d6a4f"/><circle cx="25" cy="20" r="1.8" fill="#2d6a4f"/></svg>Stranger <small>by ParaFree</small></a>
   <nav aria-label="Main">
     <a href="#rooms" class="hide-sm" data-open="rooms" data-bn="রুম">Rooms</a>
@@ -182,9 +188,16 @@
     rules.hidden = false; agree.focus();
   }
   agreeBtn.addEventListener('click', function () { if (!agree.checked) return; LS.set('stranger_rules_v1', 'yes'); rules.hidden = true; openApp(pending); });
-  rules.addEventListener('click', function (e) { if (e.target === rules) rules.hidden = true; });
+  function closeRules() { rules.hidden = true; document.documentElement.classList.remove('pf-start'); }
+  rules.addEventListener('click', function (e) { if (e.target === rules) closeRules(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !rules.hidden) closeRules(); });
   document.querySelectorAll('[data-open]').forEach(function (b) { b.addEventListener('click', function (e) { e.preventDefault(); gate(b.dataset.open); }); });
   if (/^#(group|add)=/.test(location.hash)) gate(location.hash.indexOf('#group=') === 0 ? 'rooms' : 'friends');
+  // links from the parafree.app home card: ?start=1 (chat) | rooms | friends — straight to the start screen
+  var regionQ = new URLSearchParams(location.search).get('region');
+  if (regionQ === 'bd' || regionQ === 'world') { try { var st = JSON.parse(localStorage.getItem('stranger_settings') || '{}'); st.region = regionQ; localStorage.setItem('stranger_settings', JSON.stringify(st)); } catch (e) {} }
+  var startQ = new URLSearchParams(location.search).get('start');
+  if (startQ && /^(1|chat|rooms|friends)$/.test(startQ)) { history.replaceState(null, '', location.pathname); gate(startQ === '1' ? 'chat' : startQ); }
 
   // ── PWA + analytics after load (never blocking the first paint) ──
   window.addEventListener('load', function () {

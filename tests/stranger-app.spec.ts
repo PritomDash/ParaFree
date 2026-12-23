@@ -183,3 +183,29 @@ test('rooms: join a topic room and see messages with nicknames; "full" is shown 
   await expect(p2.locator('#onlineText')).toHaveText('Stranger is full right now — try again in a few minutes.', { timeout: 8000 });
   await full.close();
 });
+
+test('?start=1 from parafree.app: landing skipped, 18+ start screen at once, app preloaded, region carried', async ({ browser }) => {
+  const ctx = await browser.newContext();
+  await setup(ctx, DEV.c);
+  const page = await ctx.newPage();
+  await page.goto(ORIGIN + '/?start=1&region=bd');
+  await expect(page.locator('#rules')).toBeVisible();                          // the start screen, straight away
+  expect(await page.locator('main').isVisible()).toBe(false);                  // no landing content behind it
+  await expect(page.locator('a.back-pf')).toHaveAttribute('href', 'https://parafree.app/');
+  expect(await page.locator('link[rel=modulepreload][href="js/app.js"]').count()).toBe(1);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('stranger_settings') || '{}').region)).toBe('bd');
+  expect(page.url()).toBe(ORIGIN + '/');                                       // the query is cleaned up
+  await page.check('#agree');
+  await page.click('#agreeBtn');
+  await expect(page.locator('.waiting')).toBeVisible({ timeout: 8000 });        // searching for a stranger
+  await ctx.close();
+  // ?start=rooms → the rooms list; dismissing the rules shows the normal landing page again
+  const c2 = await browser.newContext();
+  await setup(c2, DEV.c);
+  const p2 = await c2.newPage();
+  await p2.goto(ORIGIN + '/?start=rooms');
+  await expect(p2.locator('#rules')).toBeVisible();
+  await p2.keyboard.press('Escape');
+  await expect(p2.locator('main')).toBeVisible();
+  await c2.close();
+});

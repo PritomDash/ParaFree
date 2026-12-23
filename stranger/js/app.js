@@ -237,7 +237,7 @@ function chatHome() {
     onclick: (e) => { settings.set('region', r); e.target.parentElement.querySelectorAll('.chip').forEach((c) => c.setAttribute('aria-pressed', String(c === e.target))); } });
   const onlineEl = h('p', { class: 'online' }, h('span', { class: 'dot' }), config ? t('online', config.online || 0) : t('connecting'));
   drawTags();
-  v.append(bar('Stranger', null), h('div', { class: 'view-pad' },
+  v.append(bar('Stranger', null, null, [h('a', { class: 'back-pf', href: 'https://parafree.app/', text: '← ParaFree', 'aria-label': 'Back to ParaFree' })]), h('div', { class: 'view-pad' },
     h('div', { class: 'card' },
       h('h2', { text: t('findStranger') }),
       h('div', { class: 'row', style: 'display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px' }, region('world'), region('bd')),

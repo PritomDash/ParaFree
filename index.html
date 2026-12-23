@@ -1526,6 +1526,7 @@ body.pf-cv-open #pf-scroll-top,body.pf-cv-open #pf-feedback-card{display:none!im
     <a href="/" style="color:#52b788;text-decoration:none;font-size:16px;padding:12px 8px;border-bottom:1px solid rgba(255,255,255,0.08);display:block;font-weight:600;">Home</a>
     <a href="/flashcard-quiz-maker.html" style="color:#ccc;text-decoration:none;font-size:16px;padding:12px 8px;border-bottom:1px solid rgba(255,255,255,0.08);display:block;">📚 Flashcards &amp; Quiz</a>
     <a href="/cv-builder.html" style="color:#ccc;text-decoration:none;font-size:16px;padding:12px 8px;border-bottom:1px solid rgba(255,255,255,0.08);display:block;">CV Builder</a>
+    <a href="https://stranger.parafree.app/" style="color:#ccc;text-decoration:none;font-size:16px;padding:12px 8px;border-bottom:1px solid rgba(255,255,255,0.08);display:block;">💬 Stranger — free chat <span class="tab-new">NEW</span></a>
     <a href="/pdf-tools.html" style="color:#ccc;text-decoration:none;font-size:16px;padding:12px 8px;border-bottom:1px solid rgba(255,255,255,0.08);display:block;">📄 PDF Tools</a>
     <a href="/code.html" style="color:#ccc;text-decoration:none;font-size:16px;padding:12px 8px;border-bottom:1px solid rgba(255,255,255,0.08);display:block;">✨ ParaFree AI</a>
     <a href="/blog.html" style="color:#ccc;text-decoration:none;font-size:16px;padding:12px 8px;border-bottom:1px solid rgba(255,255,255,0.08);display:block;">Blog</a>
@@ -1544,6 +1545,7 @@ body.pf-cv-open #pf-scroll-top,body.pf-cv-open #pf-feedback-card{display:none!im
   <div id="homeNavLinks" style="display:flex;gap:8px;align-items:center;">
     <a href="/cv-builder.html" class="nav-link" style="color:rgba(255,255,255,0.85);font-size:14px;font-weight:500;text-decoration:none;padding:8px 12px;transition:color 0.2s;">CV Builder</a>
     <a href="/flashcard-quiz-maker.html" class="nav-link pf-nav-sp" style="color:rgba(255,255,255,0.85);font-size:14px;font-weight:500;text-decoration:none;padding:8px 12px;transition:color 0.2s;">Flashcards &amp; Quiz</a>
+    <a href="https://stranger.parafree.app/" class="nav-link" style="color:rgba(255,255,255,0.85);font-size:14px;font-weight:500;text-decoration:none;padding:8px 12px;transition:color 0.2s;">Stranger <span class="tab-new">NEW</span></a>
     <a href="/pdf-tools.html" class="nav-link pf-nav-pdf" style="color:rgba(255,255,255,0.85);font-size:14px;font-weight:500;text-decoration:none;padding:8px 12px;transition:color 0.2s;">PDF Tools</a>
     <a href="/code.html" class="nav-link" style="color:rgba(255,255,255,0.85);font-size:14px;font-weight:500;text-decoration:none;padding:8px 12px;transition:color 0.2s;">ParaFree AI</a>
     <a href="/blog.html" class="nav-link" style="color:rgba(255,255,255,0.85);font-size:14px;font-weight:500;text-decoration:none;padding:8px 12px;transition:color 0.2s;">Blog</a>
@@ -1594,6 +1596,129 @@ body.pf-cv-open #pf-scroll-top,body.pf-cv-open #pf-feedback-card{display:none!im
 })();
 </script>
 
+<!-- HOME SWITCH: "Writing Tools" (default — the home as it was) | "Talk to Strangers". Both views are in the HTML;
+     the Stranger view stays hidden until chosen and loads its map / online count only then. Choice remembered
+     (localStorage "pf_home_view"); ?tab=stranger opens it. -->
+<style>
+#pfSwitchBar{background:linear-gradient(135deg,#0a1c14,#13301f);padding:72px 16px 6px;text-align:center}
+#pfSwitch{display:inline-flex;gap:4px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);border-radius:999px;padding:3px;max-width:100%}
+#pfSwitch button{border:0;border-radius:999px;padding:8px 20px;font:700 15px/1.1 'DM Sans',system-ui,sans-serif;color:rgba(255,255,255,.85);background:transparent;cursor:pointer;display:inline-flex;align-items:center;gap:8px;min-height:42px;white-space:nowrap}
+#pfSwitch button[aria-pressed="true"]{background:#fff;color:#1a3a2a;box-shadow:0 2px 10px rgba(0,0,0,.2)}
+#pfSwitch .sw-new{background:#f4a261;color:#3b2205;font-size:10px;font-weight:800;letter-spacing:.06em;padding:3px 7px;border-radius:999px}
+#pfSwitch .sw-on{font-size:12px;font-weight:600;opacity:.8}
+#pfSwitch .sw-on:empty{display:none}
+#pfSwitchBar .sw-row{display:flex;align-items:center;justify-content:center;gap:14px;flex-wrap:wrap}
+#pfSwitchBar .sw-badge{color:rgba(255,255,255,.92);font:600 13px/1.3 'DM Sans',system-ui,sans-serif;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.22);border-radius:24px;padding:7px 14px}
+@media (max-width:979px){#pfSwitchBar .sw-badge{display:none}}
+#mainHero .hero-content{padding-top:12px!important}
+/* the hero's "100% Free Forever" pill now sits beside the switch (keeps the tool on the first screen) */
+#mainHero .hero-content > div:first-child{display:none!important}
+@media (max-width:640px){#pfSwitchBar{padding:72px 12px 4px}#pfSwitch{display:flex;width:100%}#pfSwitch button{flex:1 1 0;min-width:0;justify-content:center;padding:8px 6px;font-size:14px;gap:5px;min-height:44px}#pfSwitch .sw-on{display:none}}
+#pfStrangerView{background:linear-gradient(135deg,#0a1c14,#1f4d39 55%,#2d6a4f);color:#fff;min-height:calc(100vh - 142px);min-height:calc(100svh - 142px);display:flex;align-items:center;padding:24px 16px 40px}
+#pfStrangerView[hidden]{display:none!important}
+#pfStrangerView .sv{max-width:1100px;margin:0 auto;width:100%;display:grid;grid-template-columns:1fr 1fr;gap:28px;align-items:center}
+#pfStrangerView .sv-new{display:inline-block;background:#f4a261;color:#3b2205;font:800 11px/1 'DM Sans',system-ui,sans-serif;letter-spacing:.08em;padding:5px 9px;border-radius:999px}
+#pfStrangerView .sv-h{font-family:'Syne',sans-serif;font-size:clamp(32px,5vw,54px);font-weight:900;letter-spacing:-1.5px;line-height:1.05;margin:12px 0 10px;color:#fff}
+#pfStrangerView .sv-line{color:#d8f3dc;font-size:17px;margin:0 0 12px}
+#pfStrangerView .sv-online{display:flex;align-items:center;gap:8px;font-weight:700;margin:0 0 16px;min-height:22px}
+#pfStrangerView .sv-dot{width:10px;height:10px;border-radius:50%;background:#52e08a;box-shadow:0 0 0 4px rgba(82,224,138,.25)}
+#pfStrangerView .sv-region{display:flex;gap:8px;margin:0 0 16px;flex-wrap:wrap}
+#pfStrangerView .sv-region button{border:1px solid rgba(255,255,255,.35);background:transparent;color:#fff;border-radius:999px;padding:8px 16px;font:650 14px 'DM Sans',system-ui,sans-serif;cursor:pointer;min-height:40px}
+#pfStrangerView .sv-region button[aria-pressed="true"]{background:#d8f3dc;color:#1a3a2a;border-color:#d8f3dc}
+#pfStrangerView .sv-go{display:inline-flex;align-items:center;justify-content:center;background:#52b788;color:#0b2a1c;font:800 19px/1 'DM Sans',system-ui,sans-serif;padding:17px 34px;border-radius:999px;text-decoration:none;box-shadow:0 8px 22px rgba(0,0,0,.25);min-height:56px}
+#pfStrangerView .sv-go:hover{background:#74c69d}
+#pfStrangerView .sv-links{display:flex;flex-wrap:wrap;gap:8px 18px;margin:14px 0 12px}
+#pfStrangerView .sv-links a{color:#d8f3dc;font-weight:700;text-decoration:underline;text-underline-offset:3px}
+#pfStrangerView .sv-ticks{color:#b7e4c7;font-size:14px;margin:0}
+#pfStrangerView .sv-map{position:relative;aspect-ratio:2/1}
+#pfStrangerView .sv-map img{width:100%;height:100%;display:block}
+#pfStrangerView .sv-b{position:absolute;background:#fff;color:#1a1814;font:700 14px/1.2 'DM Sans',system-ui,sans-serif;padding:9px 13px;border-radius:16px 16px 16px 4px;box-shadow:0 6px 18px rgba(0,0,0,.25);white-space:nowrap;animation:svFloat 4s ease-in-out infinite}
+#pfStrangerView .sv-b2{background:#f4a261;color:#3b2205;border-radius:16px 16px 4px 16px;animation-delay:-2s}
+@keyframes svFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
+@media (prefers-reduced-motion:reduce){#pfStrangerView .sv-b{animation:none}}
+@media (max-width:760px){#pfStrangerView .sv{grid-template-columns:1fr;gap:12px}#pfStrangerView .sv-map{order:-1;max-height:190px}#pfStrangerView{align-items:flex-start}}
+/* the Stranger view takes the whole first screen: everything of the writing tools is hidden while it is on */
+body.pf-view-stranger > :not(#mainNav):not(#pfSwitchBar):not(#pfStrangerView):not(#mobileMenu):not(script):not(style){display:none!important}
+</style>
+<div id="pfSwitchBar">
+  <div class="sw-row">
+  <div id="pfSwitch" role="group" aria-label="Choose a ParaFree feature">
+    <button type="button" id="swTools" aria-pressed="true">✍️ Writing Tools</button>
+    <button type="button" id="swStranger" aria-pressed="false">💬 Talk to Strangers <span class="sw-new">NEW</span><span class="sw-on" id="swOnline"></span></button>
+  </div>
+  <span class="sw-badge" aria-hidden="true">100% Free Forever · No Signup · No Watermark · No Word Limit</span>
+  </div>
+</div>
+<script>
+(function () {
+  var v = null;
+  try { var q = new URLSearchParams(location.search).get('tab'); v = q === 'stranger' || q === 'tools' ? q : localStorage.getItem('pf_home_view'); } catch (e) {}
+  if (v === 'stranger') { document.body.classList.add('pf-view-stranger'); document.getElementById('swTools').setAttribute('aria-pressed', 'false'); document.getElementById('swStranger').setAttribute('aria-pressed', 'true'); }
+})();
+</script>
+<section id="pfStrangerView" hidden aria-labelledby="pfStrangerTitle">
+  <div class="sv">
+    <div>
+      <span class="sv-new">NEW</span>
+      <h2 class="sv-h" id="pfStrangerTitle" role="heading" aria-level="1">Talk to a random stranger</h2>
+      <p class="sv-line">Free text chat. No sign-up. Chats disappear when you leave.</p>
+      <p class="sv-online" aria-live="polite"><span class="sv-dot" aria-hidden="true"></span><span id="pfSvOnline">Meet someone new in seconds</span></p>
+      <div class="sv-region" role="group" aria-label="Who to meet">
+        <button type="button" data-region="world" aria-pressed="true">🌍 Worldwide</button>
+        <button type="button" data-region="bd" aria-pressed="false">🇧🇩 Only Bangladesh</button>
+      </div>
+      <a class="sv-go" id="pfSvGo" href="https://stranger.parafree.app/?start=1&amp;region=world" data-pfs="start">Start chatting</a>
+      <div class="sv-links"><a href="https://stranger.parafree.app/?start=rooms" data-pfs="rooms">Join a group chat</a><a href="https://stranger.parafree.app/?start=friends" data-pfs="friends">Add friends</a></div>
+      <p class="sv-ticks">No account · Text only · 18+</p>
+    </div>
+    <div class="sv-map" aria-hidden="true">
+      <img data-src="/stranger/assets/world-dots.svg" width="600" height="300" alt="">
+      <span class="sv-b" style="left:52%;top:6%">Hi from Dhaka 👋</span>
+      <span class="sv-b sv-b2" style="left:12%;top:62%">Connected ✓</span>
+    </div>
+  </div>
+</section>
+<script>
+(function () {
+  var view = document.getElementById('pfStrangerView'), tools = document.getElementById('swTools'), str = document.getElementById('swStranger');
+  var store = function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} };
+  var loaded = false;
+  function online(c) {
+    if (!c || !c.configured || c.full || !(c.online > 0)) return;
+    document.getElementById('pfSvOnline').textContent = c.online + ' people online now';
+    document.getElementById('swOnline').textContent = '● ' + c.online + ' online';
+  }
+  function loadStranger() {   // only when the Stranger view is opened
+    if (loaded) return; loaded = true;
+    var img = view.querySelector('img[data-src]'); img.src = img.getAttribute('data-src');
+    fetch('/api/stranger-config').then(function (r) { return r.json(); }).then(online).catch(function () {});
+  }
+  function show(which, track) {
+    var s = which === 'stranger';
+    document.body.classList.toggle('pf-view-stranger', s);
+    view.hidden = !s;
+    tools.setAttribute('aria-pressed', String(!s)); str.setAttribute('aria-pressed', String(s));
+    store('pf_home_view', which);
+    if (s) loadStranger();
+    if (track && window.PFEvents) PFEvents.homeSwitch(which);
+    window.scrollTo(0, 0);
+  }
+  tools.addEventListener('click', function () { show('tools', true); });
+  str.addEventListener('click', function () { show('stranger', true); });
+  if (document.body.classList.contains('pf-view-stranger')) show('stranger', false);
+  // Worldwide / Only Bangladesh → carried to the Stranger start screen
+  var go = document.getElementById('pfSvGo');
+  view.querySelectorAll('[data-region]').forEach(function (b) { b.addEventListener('click', function () {
+    view.querySelectorAll('[data-region]').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
+    go.href = 'https://stranger.parafree.app/?start=1&region=' + b.getAttribute('data-region');
+  }); });
+  document.querySelectorAll('[data-pfs]').forEach(function (a) { a.addEventListener('click', function () { if (window.PFEvents) PFEvents.homeStrangerClick(a.getAttribute('data-pfs')); }); });
+  // the live count in the switch itself, once the page is idle (cached 30 s at the edge)
+  var idle = window.requestIdleCallback || function (f) { return setTimeout(f, 1500); };
+  window.addEventListener('load', function () { idle(function () { if (!loaded) fetch('/api/stranger-config').then(function (r) { return r.json(); }).then(online).catch(function () {}); }, { timeout: 2500 }); });
+})();
+</script>
+
 <!-- HERO (slim: the paraphraser starts right below it; the rest of the intro is below the tool, #heroMore) -->
 <div id="mainHero" style="position:relative;display:flex;align-items:flex-start;overflow:hidden;">
   <img src="https://images.unsplash.com/photo-1455390582262-044cdead277a?w=1400&q=80" srcset="https://images.unsplash.com/photo-1455390582262-044cdead277a?w=600&q=75 600w, https://images.unsplash.com/photo-1455390582262-044cdead277a?w=1000&q=80 1000w, https://images.unsplash.com/photo-1455390582262-044cdead277a?w=1400&q=80 1400w" sizes="100vw" alt="Writing and AI" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;" loading="eager" fetchpriority="high">
@@ -1607,7 +1732,6 @@ body.pf-cv-open #pf-scroll-top,body.pf-cv-open #pf-feedback-card{display:none!im
     <p id="pfHeroLine" style="font-size:16px;color:rgba(255,255,255,0.85);margin:0 auto;line-height:1.55;max-width:600px;">Paste your text below, or upload Word, PDF or <a href="/paraphrase-powerpoint.html" style="color:#d8f3dc;text-decoration:underline;text-underline-offset:3px;">PowerPoint files</a>.</p>
   </div>
 </div>
-
 <!-- TOOL TABS -->
 <div class="tool-tabs-wrap" id="tools">
   <div class="tool-tabs" style="flex-wrap:wrap;">
@@ -2987,6 +3111,7 @@ document.addEventListener('DOMContentLoaded', function() {
     <a href="/blog.html" style="color:#ccc; text-decoration:none; font-size:14px;">Blog</a>
     <a href="/cv-builder.html" style="color:#ccc; text-decoration:none; font-size:14px;">CV Builder</a>
     <a href="/code.html" style="color:#ccc; text-decoration:none; font-size:14px;">ParaFree AI</a>
+    <a href="https://stranger.parafree.app/" style="color:#ccc; text-decoration:none; font-size:14px;">Stranger chat</a>
     <a href="/cv-blog.html" style="color:#ccc; text-decoration:none; font-size:14px;">CV Blog</a>
     <a href="/faq.html" style="color:#ccc; text-decoration:none; font-size:14px;">FAQ</a>
     <a href="/contact.html" style="color:#ccc; text-decoration:none; font-size:14px;">Contact</a>
