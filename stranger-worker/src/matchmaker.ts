@@ -105,7 +105,8 @@ export class MatchmakerDO extends DurableObject<Env> {
     const chat = randomId(12);
     const room = this.env.CHATROOM.get(this.env.CHATROOM.idFromName('p:' + chat));
     await room.initPrivate(chat, [x.a, y.a], common);
-    const peer = (a: Att) => ({ nick: a.nick, emoji: a.emoji, hue: a.hue, pub: a.pub, friend: a.friend });
+    // a random stranger stays "Stranger" (avatar only) until both tap Add friend — then their Mask ID is shown
+    const peer = (a: Att) => ({ emoji: a.emoji, hue: a.hue, pub: a.pub, friend: a.friend });
     for (const [me, other] of [[x, y], [y, x]] as const) {
       const token = await chatToken(this.env.HMAC_SECRET, chat, me.a.device);
       try {

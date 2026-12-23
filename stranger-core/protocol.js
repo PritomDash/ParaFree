@@ -42,7 +42,7 @@ const CLIENT = {
   friend_accept: ['from'],
   friend_decline: ['from'],
   friend_msg: ['to', 'text', 'sticker', 'id', 're'],
-  friend_req: ['to', 'nick'],
+  friend_req: ['to', 'nick', 'mask'],            // mask = "SilentTiger#4821" (Add by Mask ID)
   presence: ['friends'],
   unfriend: ['target'],
   settings: ['online'],
@@ -85,6 +85,7 @@ export function parseClient(raw) {
   const msg = { t: m.t };
   for (const k of CLIENT[m.t]) if (k in m) msg[k] = m[k];
   if ('re' in msg && !(typeof msg.re === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(msg.re))) delete msg.re;
+  if ('mask' in msg && (typeof msg.mask !== 'string' || msg.mask.length > 40)) delete msg.mask;
   if ((msg.t === 'msg' || msg.t === 'friend_msg') && 'sticker' in msg) {   // a sticker message: a known id, no text
     if (!STICKERS.includes(msg.sticker)) return { ok: false, code: 'bad_sticker' };
     delete msg.text;

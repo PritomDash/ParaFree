@@ -141,3 +141,23 @@ test('replies, Seen, "Talk again" and ratings (same as the worker)', async () =>
   assert.notEqual(a.last('matched').chat, fa.chat);
   assert.equal(a.last('matched').again, true);
 });
+
+test('Mask IDs: made on first visit, renamed under the rules, shown after friends, Add by Mask ID', async () => {
+  const api = (path, body) => hub.http('POST', path, new URLSearchParams(), { age: 18, ...body }, {}, '7.7.7.7', 'h');
+  const m = (await api('/api/mask', { device: dev(30) })).body.mask;
+  assert.match(m.id, /^[A-Za-z]+#\d{4}$/);
+  assert.equal((await api('/api/mask', { device: dev(30) })).body.mask.id, m.id);
+  assert.equal((await api('/api/mask/update', { device: dev(30), name: 'BigFuckFan' })).body.error, 'mask_language');
+  const r = (await api('/api/mask/update', { device: dev(30), name: 'BlueMango', avatar: 'owl', color: 2 })).body;
+  assert.deepEqual([r.mask.id, r.mask.avatar, r.mask.color], ['BlueMango#' + m.num, 'owl', 2]);
+  const { fa, ca, cb } = await pair(dev(30), dev(31));
+  assert.equal(fa.peer.nick, undefined);
+  await msg(ca, { t: 'friend_add' }); await msg(cb, { t: 'friend_add' });
+  assert.equal(cb.last('friend_added').nick, 'BlueMango#' + m.num);
+  old(dev(32));
+  const C = await open('/ws/friend', { device: dev(32) });
+  await msg(C, { t: 'friend_req', mask: 'bluemango#' + m.num });
+  assert.equal(C.last('friend_req_sent').mask, 'bluemango#' + m.num);
+  await msg(C, { t: 'friend_req', mask: 'Nobody#1111' });
+  assert.equal(C.last('error').code, 'mask_not_found');
+});

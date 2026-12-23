@@ -216,7 +216,7 @@ export class ChatRoomDO extends DurableObject<Env> {
     const transcript = this.history.map((l) => ({ from: l.from === target!.pub ? 'reported' : l.from === me.pub ? 'reporter' : (l.nick || 'member'), text: l.text ?? `[sticker: ${l.sticker}]`, at: l.at }));
     const mod = this.env.MODERATION.get(this.env.MODERATION.idFromName('global'));
     const res = await mod.report({ reporter: me.device, reporterIph: me.iph, target: target.device, targetPub: target.pub, targetIph: target.iph || '',
-      context: this.kind === 'p' ? '1-to-1 chat' : this.name.startsWith('g:') ? 'private group chat' : 'group chat: ' + this.name.slice(2), reason: m.reason, transcript });
+      targetMask: target.nick, context: this.kind === 'p' ? '1-to-1 chat' : this.name.startsWith('g:') ? 'private group chat' : 'group chat: ' + this.name.slice(2), reason: m.reason, transcript });
     ws.send(frame('reported', { saved: res.saved }));
     this.ctx.waitUntil(this.env.GUARD.get(this.env.GUARD.idFromName('global')).count('report'));
     if (res.suspended) for (const o of this.sockets()) if (this.att(o).device === target.device) { o.send(frame('suspended')); o.close(4003, 'suspended'); }

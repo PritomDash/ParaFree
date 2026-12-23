@@ -65,7 +65,8 @@ describe('random 1-to-1 chat', () => {
   it("a matched pair gets each other's messages, relayed by the server", async () => {
     const { fa, fb, ca, cb } = await pair(D[1], D[2]);
     expect(fa.chat).toBe(fb.chat);
-    expect(fa.peer.nick).toBeTruthy();
+    expect(fa.peer.nick).toBeUndefined();            // a random stranger is just "Stranger" + avatar…
+    expect(fa.peer.emoji).toBeTruthy();
     expect(fa.peer.device).toBeUndefined();   // the device id never leaves the server
     ca.send({ t: 'msg', text: 'hello stranger', id: 'm1' });
     expect(await ca.next('sent')).toMatchObject({ id: 'm1' });
@@ -182,7 +183,7 @@ describe('reports and bans', () => {
 
 describe('rooms and private groups', () => {
   it('topic rooms: history of the last messages, counts, relayed messages carry nickname + avatar', async () => {
-    const a = await connect('/ws/room/study', { device: D[20], nick: 'Rafi' });
+    const a = await connect('/ws/room/study', { device: D[20], nick: 'Rafi' });   // a nick parameter is ignored: group chats show the Mask ID
     const ja = await a.next('joined');
     expect(ja).toMatchObject({ kind: 'room', label: 'Study', shard: 1 });
     a.send({ t: 'msg', text: 'anyone revising physics?', id: 'p1' });
@@ -191,7 +192,10 @@ describe('rooms and private groups', () => {
     const jb = await b.next('joined');
     expect(jb.history.map((l: any) => l.text)).toContain('anyone revising physics?');
     a.send({ t: 'msg', text: 'second line', id: 'p2' });
-    expect(await b.next('msg')).toMatchObject({ text: 'second line', nick: 'Rafi' });
+    const got = await b.next('msg');
+    expect(got.text).toBe('second line');
+    expect(got.nick).toMatch(/^[\p{L}\p{M}\p{N}_]{3,20}#\d{4}$/u);
+    expect(got.nick).toBe(ja.you.nick);
   });
   it('the Everyone room shards above 1,500 members ("Everyone #2")', async () => {
     const g = env.GUARD.get(env.GUARD.idFromName('global'));
@@ -305,5 +309,72 @@ describe('chat UI protocol: replies, Seen, Talk again, ratings', () => {
     expect((await again.next()).t).toBe('queued');   // ratings alone never suspend
     again.ws.close();
     expect(first).toBeTruthy();
+  });
+});
+
+describe('Mask IDs', () => {
+  const api = (path: string, body: any, ip = '203.0.113.50') => SELF.fetch('https://stranger.test' + path, { method: 'POST', headers: { 'cf-connecting-ip': ip }, body: JSON.stringify({ age: 18, ...body }) });
+  it('made on first visit, stable, unique number assigned by the server; Bangla names on request', async () => {
+    const m1 = ((await (await api('/api/mask', { device: dev('mask-a') })).json()) as any).mask;
+    expect(m1.id).toMatch(/^[A-Za-z]+#\d{4}$/);
+    expect(m1.id).toBe(m1.name + '#' + m1.num);
+    expect(m1.num).toBeGreaterThanOrEqual(1000);
+    expect(m1.renamesLeft).toBe(3);
+    const again = ((await (await api('/api/mask', { device: dev('mask-a') })).json()) as any).mask;
+    expect(again.id).toBe(m1.id);
+    const bn = ((await (await api('/api/mask', { device: dev('mask-bn'), lang: 'bn' })).json()) as any).mask;
+    expect(bn.name).toMatch(/[ঀ-৿]/);
+  });
+  it('rename: filters like messages, number kept, 3 a day, a taken Mask ID refused; avatar + colour', async () => {
+    const d = dev('mask-r'), mk = ((await (await api('/api/mask', { device: d })).json()) as any).mask;
+    for (const [name, code] of [['ab', 'mask_length'], ['call01712345678', 'mask_digits'], ['BigFuckFan', 'mask_language'], ['x@y.com', 'mask_chars'], ['wwwexamplecom', null]] as const) {
+      const r = (await (await api('/api/mask/update', { device: d, name })).json()) as any;
+      if (code) expect(r.error, name).toBe(code);
+    }
+    const r1 = (await (await api('/api/mask/update', { device: d, name: 'BlueMango' })).json()) as any;
+    expect(r1.mask.id).toBe('BlueMango#' + mk.num);
+    await api('/api/mask/update', { device: d, name: 'CalmKite' });
+    const r3 = (await (await api('/api/mask/update', { device: d, name: 'BoldComet' })).json()) as any;
+    expect(r3.ok === true || r3.error === 'mask_renames').toBe(true);
+    const r4 = (await (await api('/api/mask/update', { device: d, name: 'LazyLotus' })).json()) as any;
+    expect(r4.error).toBe('mask_renames');
+    const other = dev('mask-t'), om = ((await (await api('/api/mask', { device: other })).json()) as any).mask;
+    await runInDurableObject(env.MODERATION.get(env.MODERATION.idFromName('global')) as any, async (inst: any) => { inst.sql.exec('UPDATE masks SET num = ? WHERE device = ?', mk.num, other); inst.sql.exec("UPDATE masks SET name = 'TakenName', name_key = 'takenname' WHERE device = ?", other); });
+    const dd = dev('mask-u');
+    await api('/api/mask', { device: dd });
+    await runInDurableObject(env.MODERATION.get(env.MODERATION.idFromName('global')) as any, async (inst: any) => { inst.sql.exec('UPDATE masks SET num = ? WHERE device = ?', mk.num, dd); });
+    expect(((await (await api('/api/mask/update', { device: dd, name: 'takenname' })).json()) as any).error).toBe('mask_taken');
+    const av = (await (await api('/api/mask/update', { device: dd, avatar: 'cat-dance', color: 3 })).json()) as any;
+    expect(av.mask).toMatchObject({ avatar: 'cat-dance', color: 3 });
+    expect(((await (await api('/api/mask/update', { device: dd, avatar: 'https://x/y.png' })).json()) as any).error).toBe('bad_avatar');
+    expect(om).toBeTruthy();
+  });
+  it('random chat: "Stranger" until both add friend, then each sees the Mask ID; Add by Mask ID; a rename reaches friends', async () => {
+    const [a, b, c] = [D[0], D[1], dev('mask-c')];
+    await seedOld([c]);
+    const ma = ((await (await api('/api/mask', { device: a })).json()) as any).mask;
+    const mb = ((await (await api('/api/mask', { device: b })).json()) as any).mask;
+    const { fa, ca, cb } = await pair(a, b);
+    expect(JSON.stringify(fa.peer)).not.toContain(mb.name);
+    ca.send({ t: 'friend_add' }); await cb.next('friend_asked'); cb.send({ t: 'friend_add' });
+    expect((await ca.next('friend_added')).nick).toBe(mb.id);
+    expect((await cb.next('friend_added')).nick).toBe(ma.id);
+    const C = await connect('/ws/friend', { device: c });
+    await C.next('friends');
+    C.send({ t: 'friend_req', mask: ma.id.toLowerCase() });   // case doesn't matter
+    expect((await C.next('friend_req_sent')).mask).toBe(ma.id.toLowerCase());
+    C.send({ t: 'friend_req', mask: 'NoSuchMask#1234' });
+    expect((await C.next('error')).code).toBe('mask_not_found');
+    const A = await connect('/ws/friend', { device: a });
+    const fr = await A.next('friends');
+    expect(fr.requests.some((r: any) => r.nick && r.nick.includes('#'))).toBe(true);
+    const B = await connect('/ws/friend', { device: b });
+    await B.next('friends');
+    await api('/api/mask/update', { device: a, name: 'RenamedFox' });
+    _test.reset();
+    A.ws.close();
+    const A2 = await connect('/ws/friend', { device: a });
+    await A2.next('friends');
+    expect((await B.next('friend_card')).nick).toBe('RenamedFox#' + ma.num);
   });
 });

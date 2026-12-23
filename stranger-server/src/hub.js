@@ -6,7 +6,8 @@ import { PROTO, LIMITS, TOPIC_ROOMS, REGIONS, frame, parseClient, cleanNick, cle
 import { checkMessage, remember, abuseReason } from '../../stranger-core/filters.js';
 import { allowMessage, messageBucket, Bucket, Window, NEW_DEVICE_MS } from '../../stranger-core/limits.js';
 import { pickPartner, sweep, matchShard } from '../../stranger-core/matching.js';
-import { publicKey, friendKey, ipHash, chatToken, validDevice, persona, randomId } from '../../stranger-core/identity.js';
+import { publicKey, friendKey, ipHash, chatToken, validDevice, randomId } from '../../stranger-core/identity.js';
+import { parseMaskId } from '../../stranger-core/masks.js';
 import { pushEmpty } from '../../stranger-core/push.js';
 import { AGAIN_WINDOW_MS, RATE_AFTER_MS } from '../../stranger-core/moderation.js';
 import { createHash, timingSafeEqual } from 'node:crypto';
@@ -44,16 +45,15 @@ export class Hub {
   }
 
   // ── identity + checks (the worker's identify()) ──
-  async identify(device, ip, nickRaw) {
+  // nick = Mask ID ("SilentTiger#4821"), emoji = avatar id, hue = colour index (same as the worker)
+  async identify(device, ip, lang = 'en') {
     if (!validDevice(device)) return { deny: ['error', { code: 'bad_device' }] };
     const s = this.o.secret;
     const [pub, friend, iph] = await Promise.all([publicKey(s, device), friendKey(s, device), ipHash(s, ip)]);
-    const c = this.store.check(device, iph);
+    const c = this.store.check(device, iph, lang === 'bn' ? 'bn' : 'en');
     if (c.banned) return { deny: ['banned', { until: c.until }] };
-    const p = persona(pub);
-    let nick = cleanNick(nickRaw);
-    if (nick && abuseReason(nick, this.o.extraTerms)) nick = null;
-    return { who: { device, pub, friend, iph, firstSeen: c.firstSeen, nick: nick || p.nick, emoji: p.emoji, hue: p.hue } };
+    const m = c.mask;
+    return { who: { device, pub, friend, iph, firstSeen: c.firstSeen, nick: m.id, emoji: m.avatar, hue: m.color }, mask: m };
   }
   say(sock, t, data = {}, code = 4000) { try { sock.send(frame(t, data)); sock.close(code, t); } catch (_) {} }
 
@@ -61,7 +61,7 @@ export class Hub {
   async open(path, q, ip, sock) {
     if (q.get('age') !== '18') return this.say(sock, 'rules_required');
     if (!this.ipConnects.hit(ip)) return this.say(sock, 'error', { code: 'slow_down' });
-    const { who, deny } = await this.identify(q.get('device') || '', ip, q.get('nick'));
+    const { who, deny } = await this.identify(q.get('device') || '', ip, q.get('lang') || 'en');
     if (deny) return this.say(sock, deny[0], deny[1], deny[0] === 'banned' ? 4003 : 4000);
     sock.meta = { who, kind: '', key: '', st: null };
     let m;
@@ -127,7 +127,8 @@ export class Hub {
     chat.timer = setTimeout(() => { if (chat.socks.size < 2 && !chat.ended) { this.endChat(id, chat); for (const s of chat.socks.values()) s.send(frame('peer_left')); } }, 20000);
     chat.timer.unref?.();
     this.chats.set(id, chat);
-    const peer = (w) => ({ nick: w.nick, emoji: w.emoji, hue: w.hue, pub: w.pub, friend: w.friend });
+    // a random stranger stays "Stranger" (avatar only) until both tap Add friend
+    const peer = (w) => ({ emoji: w.emoji, hue: w.hue, pub: w.pub, friend: w.friend });
     for (const [me, other] of [[a, b], [b, a]]) {
       const token = await chatToken(this.o.secret, id, me.meta.who.device);
       try { me.send(frame('matched', { chat: id, token, peer: peer(other.meta.who), common, again })); me.meta.kind = 'matched'; me.close(1000, 'matched'); } catch (_) {}
@@ -211,7 +212,12 @@ export class Hub {
   // ── friends ──
   openFriend(sock, who) {
     Object.assign(sock.meta, { kind: 'friend', key: who.friend });
-    this.store.setKv(who.friend, 'card', JSON.stringify({ nick: who.nick, emoji: who.emoji, hue: who.hue }));
+    const card = JSON.stringify({ nick: who.nick, emoji: who.emoji, hue: who.hue }), before = this.store.kv(who.friend, 'card');
+    this.store.setKv(who.friend, 'card', card);
+    if (before && before !== card) {   // a new Mask name / avatar → friends' lists
+      const mine = { friend: who.friend, nick: who.nick, emoji: who.emoji, hue: who.hue };
+      for (const owner of this.store.friendOwners(who.friend)) { this.store.updateCard(owner, mine); this.toFriend(owner, 'friend_card', mine); }
+    }
     if (!this.friendSocks.has(who.friend)) this.friendSocks.set(who.friend, new Set());
     this.friendSocks.get(who.friend).add(sock);
     sock.send(frame('friends', { you: { friend: who.friend, nick: who.nick, emoji: who.emoji, hue: who.hue }, friends: this.store.friends(who.friend),
@@ -296,7 +302,7 @@ export class Hub {
     }
     if (m.t === 'report') {
       const transcript = chat.history.map((l) => ({ from: l.from === peer.pub ? 'reported' : 'reporter', text: l.text ?? `[sticker: ${l.sticker}]`, at: l.at }));
-      const r = this.store.report({ reporter: me.device, target: peer.device, targetPub: peer.pub, targetIph: peer.iph, context: '1-to-1 chat', reason: m.reason, transcript });
+      const r = this.store.report({ reporter: me.device, target: peer.device, targetPub: peer.pub, targetIph: peer.iph, targetMask: peer.nick, context: '1-to-1 chat', reason: m.reason, transcript });
       sock.send(frame('reported', { saved: r.saved }));
       if (r.suspended && peerSock) { peerSock.send(frame('suspended')); peerSock.close(4003, 'suspended'); }
     }
@@ -332,7 +338,7 @@ export class Hub {
       if (!target) return sock.send(frame('error', { code: 'report_target_gone' }));
       const t = target.meta.who;
       const transcript = r.history.map((l) => ({ from: l.from === t.pub ? 'reported' : l.from === me.pub ? 'reporter' : (l.nick || 'member'), text: l.text ?? `[sticker: ${l.sticker}]`, at: l.at }));
-      const res = this.store.report({ reporter: me.device, target: t.device, targetPub: t.pub, targetIph: t.iph, context: isGroup ? 'private group chat' : 'group chat: ' + sock.meta.key.slice(2), reason: m.reason, transcript });
+      const res = this.store.report({ reporter: me.device, target: t.device, targetPub: t.pub, targetIph: t.iph, targetMask: t.nick, context: isGroup ? 'private group chat' : 'group chat: ' + sock.meta.key.slice(2), reason: m.reason, transcript });
       sock.send(frame('reported', { saved: res.saved }));
       if (res.suspended) { target.send(frame('suspended')); target.close(4003, 'suspended'); }
       return;
@@ -370,6 +376,20 @@ export class Hub {
     }
     if (m.t === 'react') { if (m.to && this.store.isFriend(me.friend, m.to) && s.bucket.take(0.5)) this.toFriend(m.to, 'react', { from: me.friend, id: m.id, emoji: m.emoji }); return; }
     if (m.t === 'read') { if (m.to && this.store.isFriend(me.friend, m.to) && s.bucket.take(0.2)) this.toFriend(m.to, 'read', { from: me.friend, id: m.id }); return; }
+    if (m.t === 'friend_req' && m.mask) {   // "Add by Mask ID"
+      const id = parseMaskId(m.mask);
+      if (!id) return sock.send(frame('error', { code: 'mask_not_found' }));
+      if (!s.req.take()) return sock.send(frame('error', { code: 'slow_down' }));
+      const device = this.store.resolveMask(id.name, id.num);
+      if (!device) return sock.send(frame('error', { code: 'mask_not_found' }));
+      const to = await friendKey(this.o.secret, device);
+      if (to === me.friend) return sock.send(frame('error', { code: 'mask_is_you' }));
+      if (this.store.isFriend(me.friend, to)) return sock.send(frame('error', { code: 'already_friends' }));
+      const card = { friend: me.friend, nick: me.nick, emoji: me.emoji, hue: me.hue };
+      this.store.addRequest(to, card);
+      this.toFriend(to, 'friend_request', card);
+      return sock.send(frame('friend_req_sent', { mask: m.mask }));
+    }
     if (m.t === 'friend_req') {
       if (!m.to || m.to === me.friend || this.store.isFriend(me.friend, m.to)) return;
       if (!s.req.take()) return sock.send(frame('error', { code: 'slow_down' }));
@@ -429,8 +449,17 @@ export class Hub {
       if (method !== 'POST') return { status: 405, body: { ok: false, error: 'POST only' } };
       if (!this.ipApi.hit(ip)) return { status: 429, body: { ok: false, error: 'slow_down' } };
       if (String(body.age) !== '18') return { status: 403, body: { ok: false, error: 'rules_required' } };
-      const { who, deny } = await this.identify(String(body.device || ''), ip, body.nick || null);
+      const { who, deny, mask } = await this.identify(String(body.device || ''), ip, body.lang === 'bn' ? 'bn' : 'en');
       if (deny) return { status: 403, body: { ok: false, error: 'not_allowed' } };
+      if (path === '/api/mask') return { status: 200, body: { ok: true, mask } };
+      if (path === '/api/mask/update') {
+        const ch = {};
+        if (typeof body.name === 'string') ch.name = body.name;
+        if (typeof body.avatar === 'string') ch.avatar = body.avatar;
+        if (body.color !== undefined) ch.color = Number(body.color);
+        const r = this.store.updateMask(who.device, ch, this.o.extraTerms);
+        return { status: r.ok ? 200 : 400, body: r };
+      }
       if (path === '/api/group') {
         let title = cleanNick(body.title) || 'Private group';
         if (abuseReason(title, this.o.extraTerms)) title = 'Private group';
@@ -440,7 +469,7 @@ export class Hub {
         const to = String(body.to || ''), code = String(body.code || '');
         if (!/^[0-9a-f]{24}$/.test(to) || !code || to === who.friend || !this.store.takeInvite(to, code)) return { status: 410, body: { ok: false, error: 'invite_expired' } };
         const card = JSON.parse(this.store.kv(to, 'card') || '{}');
-        const them = { friend: to, nick: card.nick || persona(to).nick, emoji: card.emoji || '🙂', hue: card.hue || 0 };
+        const them = { friend: to, nick: card.nick || 'Friend', emoji: card.emoji || 'smile', hue: card.hue || 0 };
         this.addFriendBoth({ friend: who.friend, nick: who.nick, emoji: who.emoji, hue: who.hue }, them);
         return { status: 200, body: { ok: true, friend: them } };
       }
