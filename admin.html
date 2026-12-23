@@ -27,10 +27,26 @@
   .empty { color: var(--muted); }
   #status { color: var(--muted); margin: 0 0 12px; min-height: 1.5em; }
   #status.err { color: var(--warn); }
+  .tabs { display: flex; gap: 6px; margin: 0 0 14px; }
+  .tabs button { background: var(--card); color: var(--muted); border: 1px solid var(--line); }
+  .tabs button[aria-selected="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .rep { border-top: 1px solid var(--line); padding: 8px 0; }
+  .rep .t { color: var(--muted); font-size: 12px; }
+  .rep .line { font-size: 13px; margin: 2px 0; }
+  .rep .line b { color: var(--muted); font-weight: 600; }
+  .rep .acts { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+  .rep .acts button { padding: 5px 10px; font-size: 13px; }
+  .btn2 { background: transparent !important; color: var(--text) !important; border: 1px solid var(--line) !important; }
+  select { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); font: inherit; }
 </style>
 </head>
 <body>
 <main>
+  <div class="tabs" role="tablist">
+    <button type="button" role="tab" aria-selected="true" id="tabP">Providers</button>
+    <button type="button" role="tab" aria-selected="false" id="tabS">Stranger</button>
+  </div>
+  <div id="paneP">
   <h1>Provider dashboard</h1>
   <p class="note">Today (UTC) — counts only: no text, keys or IP addresses are stored or shown. The password stays in this tab and is sent only to /api/process.</p>
   <form id="f">
@@ -40,6 +56,23 @@
   </form>
   <p id="status" role="status"></p>
   <div class="grid" id="out"></div>
+  </div>
+
+  <div id="paneS" hidden>
+  <h1>Stranger</h1>
+  <p class="note">Reports (with only that chat's transcript, kept 30 days), bans, the active backend, Cloudflare usage and online counts. The Stranger admin token stays in this tab (memory only) and is sent only to the backend you pick.</p>
+  <form id="sf">
+    <label for="sb" style="position:absolute;left:-9999px">Backend</label>
+    <select id="sb"><option value="cf">Cloudflare (main)</option><option value="oracle">Oracle (overflow)</option></select>
+    <label for="st" style="position:absolute;left:-9999px">Stranger admin token</label>
+    <input id="st" type="password" autocomplete="off" placeholder="Stranger ADMIN_TOKEN" required>
+    <button type="submit">Load</button>
+  </form>
+  <p id="sstatus" role="status"></p>
+  <div class="grid" id="sout"></div>
+  <section style="margin-top:12px"><h2>Open reports</h2><div id="sreports"><p class="empty">—</p></div></section>
+  <section style="margin-top:12px"><h2>Active bans</h2><div id="sbans"><p class="empty">—</p></div></section>
+  </div>
 </main>
 <script>
 (function () {
@@ -93,6 +126,70 @@
     } catch (e) { $('status').className = 'err'; $('status').textContent = 'Could not load: ' + e.message; }
   }
   $('f').addEventListener('submit', (e) => { e.preventDefault(); pw = $('pw').value; $('pw').value = ''; load(); });
+
+  // ── Stranger tab ──
+  for (const [tab, pane, other, otherPane] of [['tabP', 'paneP', 'tabS', 'paneS'], ['tabS', 'paneS', 'tabP', 'paneP']]) {
+    $(tab).addEventListener('click', () => { $(tab).setAttribute('aria-selected', 'true'); $(other).setAttribute('aria-selected', 'false'); $(pane).hidden = false; $(otherPane).hidden = true; });
+  }
+  let stoken = '', scfg = null;                  // token in memory only, never stored
+  const el = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text !== undefined) x.textContent = text; return x; };
+  async function sapi(path, body) {
+    const base = $('sb').value === 'oracle' ? (scfg && scfg.oracleApi) : (scfg && scfg.cfApi);
+    if (!base) throw new Error('backend URL unknown — is STRANGER_CF_URL / ORACLE_WS_URL set on Vercel?');
+    const r = await fetch(base + path, { method: body ? 'POST' : 'GET', headers: { Authorization: 'Bearer ' + stoken, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+    if (r.status === 401) throw new Error('wrong token');
+    return r.json();
+  }
+  async function sload() {
+    $('sstatus').className = ''; $('sstatus').textContent = 'Loading…';
+    try {
+      const c = await (await fetch('/api/stranger-config', { cache: 'no-store' })).json();
+      scfg = { active: c.backend, cfApi: c.backend === 'cf' ? c.api : c.friendApi, oracleApi: c.backend === 'oracle' ? c.api : null };
+      const ov = await sapi('/admin/overview');
+      const out = $('sout'); out.textContent = '';
+      out.appendChild(table('Backend', { 'active for new sessions': c.backend || 'not configured', 'switched at': c.switchedAt ? new Date(c.switchedAt).toLocaleString() : '—',
+        'showing data from': $('sb').value, 'overflow configured': ov.overflowConfigured ? 'yes' : 'no' }, (v) => String(v)));
+      const u = ov.usage || {};
+      out.appendChild(table('Cloudflare usage today (UTC)', { 'requests (estimate)': (u.used || 0).toLocaleString(), 'daily limit': (u.limit || 0).toLocaleString(), 'used': (u.pct || 0) + ' %',
+        'room joins': u.roomsOpen === false ? 'STOPPED (≥ 90 %)' : 'open', 'new sessions': u.newSessions === false ? 'STOPPED (≥ 95 %)' : 'open' }, (v) => String(v)));
+      const o = ov.online || {};
+      out.appendChild(table('Online now', { total: o.total || 0, 'waiting to match': o.match || 0, '1-to-1 chats': o.chat || 0, rooms: o.room || 0, 'private groups': o.group || 0 }));
+      out.appendChild(table('Moderation', ov.moderation || {}));
+      if (ov.today) out.appendChild(table('Today', ov.today));
+      await sreports(); await sbans();
+      $('sstatus').textContent = 'Updated ' + new Date().toLocaleTimeString();
+    } catch (e) { $('sstatus').className = 'err'; $('sstatus').textContent = 'Could not load: ' + e.message; }
+  }
+  async function sreports() {
+    const box = $('sreports'); box.textContent = '';
+    const { reports } = await sapi('/admin/reports?status=open');
+    if (!reports || !reports.length) { box.appendChild(el('p', 'empty', 'No open reports.')); return; }
+    for (const r of reports) {
+      const d = el('div', 'rep');
+      d.appendChild(el('div', 't', new Date(r.at).toLocaleString() + ' · ' + r.reason + ' · ' + r.context + ' · person ' + (r.target_pub || '?') + (r.reporters ? ' · ' + r.reporters + ' reporter(s) in 24 h' : '')));
+      for (const l of r.transcript || []) { const p = el('div', 'line'); p.appendChild(el('b', '', l.from + ': ')); p.appendChild(document.createTextNode(l.text)); d.appendChild(p); }
+      const acts = el('div', 'acts');
+      const act = (label, fn, cls) => { const b = el('button', cls || '', label); b.type = 'button'; b.addEventListener('click', async () => { b.disabled = true; try { await fn(); await sreports(); await sbans(); } catch (e) { alertless(e); } }); acts.appendChild(b); };
+      act('Ban 7 days', () => sapi('/admin/ban', { report: r.id, duration: '7d', reason: r.reason }));
+      act('Ban permanently', () => sapi('/admin/ban', { report: r.id, duration: 'permanent', reason: r.reason }));
+      act('Dismiss', () => sapi('/admin/dismiss', { report: r.id }), 'btn2');
+      d.appendChild(acts); box.appendChild(d);
+    }
+  }
+  async function sbans() {
+    const box = $('sbans'); box.textContent = '';
+    const { bans } = await sapi('/admin/bans');
+    if (!bans || !bans.length) { box.appendChild(el('p', 'empty', 'No active bans.')); return; }
+    for (const b of bans) {
+      const d = el('div', 'rep');
+      d.appendChild(el('div', 't', (b.kind === 'auto' ? 'auto-suspended' : b.kind) + ' · ' + (b.until ? 'until ' + new Date(b.until).toLocaleString() : 'permanent') + ' · ' + (b.reason || '') + (b.pub ? ' · person ' + b.pub : '')));
+      const acts = el('div', 'acts'), u = el('button', 'btn2', 'Unban'); u.type = 'button';
+      u.addEventListener('click', async () => { u.disabled = true; try { await sapi('/admin/unban', { ban: b.id }); await sbans(); } catch (e) { alertless(e); } });
+      acts.appendChild(u); d.appendChild(acts); box.appendChild(d);
+    }
+  }
+  function alertless(e) { $('sstatus').className = 'err'; $('sstatus').textContent = 'Action failed: ' + e.message; }
+  $('sf').addEventListener('submit', (e) => { e.preventDefault(); stoken = $('st').value; $('st').value = ''; sload(); });
 })();
 </script>
 </body>
