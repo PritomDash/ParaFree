@@ -94,9 +94,16 @@ test('live: two devices match → message → link & phone blocked → friends b
   await expect(B.locator('.react-layer')).toHaveCount(0);
   await expect(A.locator('.msg.mine .reacts .chip').last()).toHaveText('😂', { timeout: 15000 });
 
+  // B reports (the random chat ends for both: strangers stay strangers — it leaves the Chat list)
+  await B.click('.chat-bar button[aria-label="More"]');
+  await B.click('.pop button:has-text("Report")');
+  await B.getByRole('dialog').locator('.list .item').first().click();
+  await expect(B.locator('.toast').filter({ hasText: 'The report was sent.' })).toBeVisible({ timeout: 15000 });
+
   // QA 10 / 11 / 8 / 6: A makes a group and adds B from the friends list (no link); B joins from the bell; mask card; tabs
   await A.click('.chat-bar .back-btn');
-  await A.getByRole('dialog').getByRole('button', { name: 'End chat' }).click();   // Back in a random chat asks first (M2)
+  const endA = A.getByRole('dialog').getByRole('button', { name: 'End chat' });
+  if (await endA.isVisible({ timeout: 1500 }).catch(() => false)) await endA.click();   // (asks only while the chat is live)
   await A.click('.tabs button[data-tab="rooms"]');
   await A.click('.create-group-btn');
   await A.getByRole('dialog').locator('input').first().fill('Live test group');
@@ -104,7 +111,6 @@ test('live: two devices match → message → link & phone blocked → friends b
   await A.getByRole('dialog').locator('.pick-row input[type=checkbox]').first().check();
   await A.getByRole('dialog').getByRole('button', { name: /Send invites/ }).click();
   await expect(A.locator('.chat-bar b')).toHaveText('Live test group', { timeout: 15000 });
-  await expect(B.locator('.sys').last()).toContainText(/left|ended/i, { timeout: 15000 });   // A left the random chat
   await B.click('.chat-bar .back-btn');
   await expect(B.locator('.bell .badge')).toHaveText(/\d/, { timeout: 15000 });
   await B.click('.bell'); await B.click('.notice-list .notice button:has-text("Join")');
@@ -118,13 +124,6 @@ test('live: two devices match → message → link & phone blocked → friends b
   await A.click('.chat-bar .back-btn'); await expect(A.getByRole('dialog')).toHaveCount(0);   // no "Leave this chat?"
   await A.click('.tabs button[data-tab="rooms"]'); await A.locator('.my-groups .item').first().click();
   await expect(A.locator('.msg .bubble', { hasText: 'joined without a link' })).toHaveCount(1, { timeout: 15000 });   // still a member, history kept
-  // back to the random chat for the report
-  await B.click('.chat-bar .back-btn'); await B.locator('.chat-row', { hasText: 'live message' }).first().click();
-
-  await B.click('.chat-bar button[aria-label="More"]');
-  await B.click('.pop button:has-text("Report")');
-  await B.getByRole('dialog').locator('.list .item').first().click();
-  await expect(B.locator('.toast').filter({ hasText: 'The report was sent.' })).toBeVisible({ timeout: 15000 });
 
   expect(errors).toEqual([]);
   await cA.close(); await cB.close();

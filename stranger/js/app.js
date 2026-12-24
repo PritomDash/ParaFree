@@ -183,6 +183,7 @@ function avWithDot(f, size) { return h('span', { class: 'av-wrap', 'data-friend'
 function refreshPresence() {
   document.querySelectorAll('.act[data-friend]').forEach((x) => { x.textContent = activeText(x.dataset.friend); x.classList.toggle('on', !!(state.presence && state.presence[x.dataset.friend])); });
   document.querySelectorAll('.av-wrap[data-friend]').forEach((w) => { const on = !!(state.presence && state.presence[w.dataset.friend]) && !state.hiddenMe; let d = w.querySelector('.on-dot'); if (on && !d) w.append(h('span', { class: 'on-dot', 'aria-label': t('activeNow') })); if (!on && d) d.remove(); });
+  if (state.drawStrip) state.drawStrip();
   refreshMeTab();
 }
 function refreshMeTab() { const ti = document.querySelector('.tabs [data-tab="settings"] .ti'); if (!ti || !MASK) return; ti.className = 'ti ti-av'; ti.textContent = ''; ti.append(avatar(meCard(), 24)); if (settings.get('onlineStatus') !== false) ti.append(h('span', { class: 'on-dot me-dot', 'aria-hidden': 'true' })); }
@@ -994,7 +995,6 @@ function peoplePicker({ title, cta, exclude = [], onDone }) {
   return modal((box, close) => {
     go2.onclick = () => { const l = [...chosen.values()]; close(); onDone(l); };
     box.append(h('h3', { text: title }),
-      h('div', { class: 'row-in' }, maskIn, h('button', { class: 'btn btn-ghost btn-sm', text: t('add'), onclick: addMask })), added,
       h('h4', { class: 'pick-h', text: t('friends') + (friends.length ? ' · ' + friends.length : '') }),
       friends.length ? h('div', { class: 'list pick-list' }, ...friends.map((f) => row('f:' + f.friend, f, { to: f.friend }))) : h('p', { class: 'muted small', text: t('noFriendsYet') }),
       metToday.length ? h('h4', { class: 'pick-h', text: t('metToday') }) : null,
@@ -1195,7 +1195,7 @@ function ensureFriendSocket() {
     if (!knownFriends.get().has(f.friend)) { knownFriends.add(f.friend); notices.add('friends_now', { nick: f.nick, friend: f.friend }, 'fn:' + f.friend); }
     LS.set('stranger_has_friends', true);
     if (view === 'friends' && !current) go('friends', { force: true }); });
-  s.on('friend_request', (f) => { state.requests = [...state.requests.filter((r) => r.friend !== f.friend), f]; notices.add('friend_request', { nick: f.nick, friend: f.friend }, 'fr:' + f.friend); toast('🤝 ' + t('nFriendRequest', f.nick)); if (view === 'friends' && !current) go('friends', { force: true }); });
+  s.on('friend_request', (f) => { state.requests = [...state.requests.filter((r) => r.friend !== f.friend), f]; { const c = document.querySelector('.req-chip'); if (c) { c.hidden = false; c.querySelector('.badge').textContent = String(state.requests.length); } } notices.add('friend_request', { nick: f.nick, friend: f.friend }, 'fr:' + f.friend); toast('🤝 ' + t('nFriendRequest', f.nick)); if (view === 'friends' && !current) go('friends', { force: true }); });
   s.on('group_answer', (f) => {
     if (f.ok && f.joined) { keepGroup(f.group, { title: f.title, code: f.code }); ga('stranger_group_join_invite'); return openRoom({ group: f.group }); }
     if (!f.ok) toast(t('groupErr.' + f.error) === 'groupErr.' + f.error ? t('connError') : t('groupErr.' + f.error), 3500);
@@ -1216,34 +1216,73 @@ function ensureFriendSocket() {
 function friendsView() {
   const v = viewEl();
   const s = ensureFriendSocket();
-  const reqs = state.requests.map((r) => h('div', { class: 'item' }, avatar(r), h('span', { class: 'grow' }, h('b', { text: r.nick })),
-    h('button', { class: 'btn btn-primary btn-sm', text: t('accept'), onclick: () => { s && s.send({ t: 'friend_accept', from: r.friend }); notices.remove('fr:' + r.friend); ga('stranger_friend_add', { where: 'request' }); } }),
-    h('button', { class: 'btn btn-ghost btn-sm', text: t('decline'), onclick: () => { s && s.send({ t: 'friend_decline', from: r.friend }); notices.remove('fr:' + r.friend); state.requests = state.requests.filter((x) => x !== r); go('friends', { force: true }); } })));
   const u = unread.get();
-  const friends = state.friends.map((f) => h('button', { class: 'item', type: 'button', onclick: () => openFriendChat(f) }, avWithDot(f, 40),
-    h('span', { class: 'grow' }, h('b', { text: f.nick }), h('small', { class: 'act' + (state.presence[f.friend] ? ' on' : ''), 'data-friend': f.friend, text: activeText(f.friend) })), u[f.friend] ? h('span', { class: 'unread-badge', text: String(u[f.friend]) }) : '›'));
-  const metList = met.list().filter((m) => !state.friends.some((f) => f.friend === m.friend)).map((m) => h('div', { class: 'item' }, avatar(m), h('span', { class: 'grow' }, h('b', { text: m.nick || t('stranger') })),
-    h('button', { class: 'btn btn-ghost btn-sm', text: t('sendRequest'), onclick: (e) => { s && s.send({ t: 'friend_req', to: m.friend }); e.target.disabled = true; e.target.textContent = t('requestSent'); } })));
-  const inviteOut = h('div', { class: 'small' });
-  const maskIn = h('input', { type: 'text', maxlength: '30', placeholder: 'SilentTiger#4821', 'aria-label': t('addByMask'), autocomplete: 'off', spellcheck: 'false' });
-  const addByMask = () => { const val = maskIn.value.trim(); if (!/#\s*\d{4}$/.test(val)) return toast(maskErr('mask_not_found')); if (!s) return toast(t('connError')); s.send({ t: 'friend_req', mask: val }); maskIn.value = ''; };
-  maskIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') addByMask(); });
-  v.append(topBar(t('friends')), h('div', { class: 'view-pad' },
-    h('p', { class: 'muted small', text: t('friendsIntro') }),
-    h('section', { class: 'card add-mask' }, h('h3', { text: t('addByMask') }), h('p', { class: 'muted small', text: t('addByMaskHint') }),
-      h('div', { class: 'row-in' }, maskIn, h('button', { class: 'btn btn-primary btn-sm', text: t('add'), onclick: addByMask })),
-      MASK ? h('p', { class: 'small muted', style: 'margin:8px 0 0' }, t('yourMaskId'), ' ', h('b', { text: MASK.id })) : null),
-    reqs.length ? h('section', {}, h('h3', { text: t('requests') }), h('div', { class: 'list' }, reqs)) : null,
-    h('section', {}, h('h3', { style: 'margin-top:16px', text: t('friends') }), friends.length ? h('div', { class: 'list' }, friends) : h('p', { class: 'muted small', text: t('noFriends') })),
-    h('section', {}, h('h3', { style: 'margin-top:16px', text: t('metToday') }), h('p', { class: 'muted small', text: t('metHint') }), metList.length ? h('div', { class: 'list' }, metList) : h('p', { class: 'muted small', text: '—' })),
-    h('section', { class: 'card', style: 'margin-top:16px' }, h('h3', { text: t('invite') }), h('p', { class: 'muted small', text: t('inviteHint') }),
-      h('button', { class: 'btn btn-ghost btn-sm', text: t('makeInvite'), onclick: () => {
-        if (!s) return toast(t('connError'));
-        s.on('invite', (f) => { const link = location.origin + location.pathname.replace(/\/(app|group-chat)\/?$/, '/') + '#add=' + f.friend + '.' + f.code; inviteOut.innerHTML = ''; inviteOut.append(h('input', { type: 'text', readonly: true, value: link }), h('button', { class: 'btn btn-ghost btn-sm', style: 'margin-top:6px', text: t('copy'), onclick: () => { navigator.clipboard?.writeText(link); toast(t('copied')); } })); });
-        s.send({ t: 'invite' });
-      } }), inviteOut),
-    'PushManager' in window && config && config.vapid ? h('section', { class: 'card', style: 'margin-top:16px' }, h('h3', { text: t('alerts') }), h('p', { class: 'muted small', text: t('alertsHint') }),
-      h('button', { class: 'btn btn-ghost btn-sm', text: '🔔 ' + t('alerts'), onclick: enablePush })) : null));
+  // people, Messenger-style: a strip of round avatars (online friends, then people met today), then a compact list
+  const byActive = (a, b) => (Number(!!state.presence[b.friend]) - Number(!!state.presence[a.friend])) || ((state.lastSeen?.[b.friend] || 0) - (state.lastSeen?.[a.friend] || 0));
+  const friends = [...state.friends].sort(byActive);
+  const metToday = met.list().filter((m) => m.friend && !state.friends.some((f) => f.friend === m.friend));
+  const firstName = (n) => String(n || '').split('#')[0].replace(/([a-z])([A-Z]).*/, '$1').slice(0, 10) || t('stranger');
+  // header: "Friends" + requests chip + search + 🔔
+  const reqChip = h('button', { type: 'button', class: 'req-chip', 'aria-label': t('requests'), hidden: !state.requests.length, onclick: () => requestsSheet() },
+    h('span', { class: 'ic-svg', svg: ICON_PERSON_PLUS }), h('span', { class: 'badge', text: String(state.requests.length) }));
+  const searchIn = h('input', { type: 'search', class: 'friend-search', placeholder: t('searchFriends'), 'aria-label': t('searchFriends'), hidden: true });
+  const searchBtn = h('button', { type: 'button', class: 'icon-btn ghost', 'aria-label': t('searchFriends'), svg: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>',
+    onclick: () => { searchIn.hidden = !searchIn.hidden; if (!searchIn.hidden) searchIn.focus(); else { searchIn.value = ''; filter(); } } });
+  const head = h('div', { class: 'app-bar top-bar friends-bar' }, h('div', { class: 'title' }, h('b', { text: t('friends') })), reqChip, searchBtn, bellBtn());
+  // the strip
+  const bubble = (p, kind) => h('button', { type: 'button', class: 'strip-item ' + kind, 'aria-label': (p.nick || t('stranger')) + (kind === 'met' ? ' · ' + t('metToday') : ''),
+    onclick: () => (kind === 'met' ? metCard(p) : openFriendChat(p)) },
+    h('span', { class: 'ring' }, avatar(p, 56), kind === 'online' ? h('span', { class: 'on-dot' }) : null, kind === 'met' ? h('span', { class: 'plus', text: '+' }) : null),
+    h('small', { text: kind === 'met' ? t('stranger') : firstName(p.nick) }));
+  const strip = h('div', { class: 'people-strip', role: 'list' });
+  const drawStrip = () => {   // redrawn when presence arrives (online friends first, then people met today)
+    const online = [...state.friends].sort(byActive).filter((f) => state.presence[f.friend] && !state.hiddenMe);
+    strip.innerHTML = '';
+    online.forEach((f) => strip.append(bubble(f, 'online'))); metToday.forEach((m) => strip.append(bubble(m, 'met')));
+    strip.hidden = !strip.children.length;
+  };
+  drawStrip();
+  state.drawStrip = () => { if (strip.isConnected) drawStrip(); };
+  // the list
+  const rowFor = (f) => {
+    const row = h('div', { class: 'friend-row', 'data-name': String(f.nick || '').toLowerCase(), role: 'button', tabindex: '0', onclick: () => openFriendChat(f), onkeydown: (e) => { if (e.key === 'Enter') openFriendChat(f); } },
+      avWithDot(f, 44),
+      h('span', { class: 'grow' }, h('b', { text: f.nick }), h('small', { class: 'act' + (state.presence[f.friend] ? ' on' : ''), 'data-friend': f.friend, text: activeText(f.friend) })),
+      u[f.friend] ? h('span', { class: 'unread-badge', text: String(u[f.friend]) }) : null,
+      h('button', { type: 'button', class: 'msg-btn', 'aria-label': t('message') + ' ' + f.nick, svg: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>', onclick: (e) => { e.stopPropagation(); openFriendChat(f); } }));
+    const menu = () => popMenu(row, [
+      { icon: '➕', label: t('inviteToGroup'), onclick: () => pickGroupThen((g) => sendGroupInvite(g, { to: f.friend })) },
+      { icon: LS.get('stranger_mute_f_' + f.friend) ? '🔔' : '🔕', label: LS.get('stranger_mute_f_' + f.friend) ? t('unmuteFriend') : t('muteFriend'), onclick: () => { const on = !LS.get('stranger_mute_f_' + f.friend); LS.set('stranger_mute_f_' + f.friend, on ? 1 : null); toast(on ? t('mutedFriendToast') : t('unmutedToast')); } },
+      { icon: '⛔', label: t('blockUnfriend'), danger: true, onclick: async () => { if (!(await confirmBox(t('blockUnfriend'), f.nick, t('blockUnfriend'), t('cancel')))) return; s && s.send({ t: 'block', target: f.friend }); blocks.add(f.friend, f.nick); state.friends = state.friends.filter((x) => x.friend !== f.friend); go('friends', { force: true }); } },
+    ]);
+    row.addEventListener('contextmenu', (e) => { e.preventDefault(); menu(); });   // long-press (desktop right-click)
+    let x0 = 0, y0 = 0;
+    row.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
+    row.addEventListener('touchend', (e) => { const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; if (dx < -60 && Math.abs(dy) < 40) menu(); });   // swipe left
+    return row;
+  };
+  const list = h('div', { class: 'friend-list' }, ...friends.map(rowFor));
+  const filter = () => { const q = searchIn.value.trim().toLowerCase(); list.querySelectorAll('.friend-row').forEach((r) => { r.hidden = !!q && !r.dataset.name.includes(q); }); };
+  searchIn.addEventListener('input', filter);
+  const empty = !friends.length && !metToday.length ? h('div', { class: 'empty friends-empty' }, h('p', { text: t('friendsEmpty') }),
+    h('button', { class: 'btn btn-primary', text: '🔎 ' + t('findStrangerBig'), onclick: () => startMatching() })) : null;
+  v.append(head, h('div', { class: 'view-pad friends-pad' }, searchIn, strip, empty, friends.length ? list : null));
+  setTimeout(refreshBadges);
+  if (s && state.friends.length) s.send({ t: 'presence', friends: state.friends.map((x) => x.friend) });
+
+  function requestsSheet() {
+    modal((box, close) => box.append(h('div', { class: 'sheet-head' }, h('h3', { text: t('requests') + ' · ' + state.requests.length })),
+      h('div', { class: 'list' }, ...state.requests.map((r) => h('div', { class: 'item' }, avatar(r, 40), h('span', { class: 'grow' }, h('b', { text: r.nick })),
+        h('button', { class: 'btn btn-primary btn-sm', text: t('accept'), onclick: () => { s && s.send({ t: 'friend_accept', from: r.friend }); notices.remove('fr:' + r.friend); state.requests = state.requests.filter((x) => x.friend !== r.friend); ga('stranger_friend_add', { where: 'request' }); close(); go('friends', { force: true }); } }),
+        h('button', { class: 'btn btn-ghost btn-sm', text: t('decline'), onclick: () => { s && s.send({ t: 'friend_decline', from: r.friend }); notices.remove('fr:' + r.friend); state.requests = state.requests.filter((x) => x.friend !== r.friend); close(); go('friends', { force: true }); } })))),
+      h('div', { class: 'row' }, h('button', { class: 'btn btn-ghost', text: t('back'), onclick: () => close() }))), 'sheet');
+  }
+  /** someone met today: only a friend request is possible (they decide) */
+  function metCard(m) {
+    modal((box, close) => box.append(h('div', { class: 'mask-card' }, avatar(m, 72), h('div', { class: 'mask-id', text: t('stranger') }), h('p', { class: 'small muted', text: t('metToday') })),
+      h('div', { class: 'list' }, h('button', { class: 'item', type: 'button', onclick: (e) => { s && s.send({ t: 'friend_req', to: m.friend }); toast(t('requestSentShort')); close(); } }, h('span', { class: 'ic-svg', svg: ICON_PERSON_PLUS }), ' ', t('addFriend'))),
+      h('div', { class: 'row' }, h('button', { class: 'btn btn-ghost', text: t('back'), onclick: () => close() }))));
+  }
 }
 
 function openFriendChat(f) {
@@ -1385,12 +1424,7 @@ function settingsView() {
     h('div', { class: 'bio-wrap' }, bioIn, bioCount), bioErr,
     h('div', { class: 'row me-actions' },
       h('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: '✏️ ' + t('editMask'), onclick: () => myMaskView() }),
-      h('button', { type: 'button', class: 'btn btn-primary btn-sm', text: '🔗 ' + t('inviteFriend'), onclick: async (e) => {
-        e.target.disabled = true; const link = await makeInviteLink(); e.target.disabled = false;
-        if (!link) return toast(t('connError'));
-        if (navigator.share) { try { await navigator.share({ title: 'Stranger', text: t('inviteShareText'), url: link }); return; } catch (_) { /* cancelled: copy instead */ } }
-        copyText(link);
-      } })));
+));
   const blockedBox = h('div', { class: 'me-sub', hidden: true },
     blocked.length ? h('div', { class: 'list' }, ...blocked.map((b) => h('div', { class: 'item' }, h('span', { class: 'grow', text: b.nick || b.pub }), h('button', { class: 'btn btn-ghost btn-sm', text: t('unblock'), onclick: () => { blocks.remove(b.pub); go('settings', { force: true }); } }))))
       : h('p', { class: 'muted small', text: t('none') }));
@@ -1403,6 +1437,7 @@ function settingsView() {
       toggle('sounds', '🔔 ' + t('sounds')),
       toggle('readReceipts', '✓✓ ' + t('readReceipts')),
       toggle('skipConfirm', '⏭ ' + t('skipConfirm')),
+      'PushManager' in window && config && config.vapid ? row('🔔', t('alerts'), () => enablePush()) : null,
       toggle('saveRandom', '💾 ' + t('saveRandom'))),
     group(t('mePrivacy'),
       toggle('onlineStatus', '🟢 ' + t('onlineStatus'), (on) => { if (state.friendSock) { state.friendSock.send({ t: 'settings', online: on }); state.friendSock.send({ t: 'presence', friends: state.friends.map((x) => x.friend) }); } refreshMeTab(); const ms = document.querySelector('.my-status'); if (ms) { ms.classList.toggle('on', on); ms.lastChild.textContent = on ? t('youActive') : t('youHidden'); } }),
@@ -1526,15 +1561,7 @@ export async function start(opts = {}) {
   ensureFriendSocket();   // friend requests, messages and notices arrive live
   const hash = new URLSearchParams(location.hash.slice(1));
   if (hash.get('group')) { const [gid, code] = hash.get('group').split('.'); if (code) keepGroup(gid, { code, title: (LS.get('stranger_group_' + gid) || {}).title || t('privateGroup') }); return openRoom({ group: gid }); }
-  if (hash.get('add')) {
-    const [to, code] = hash.get('add').split('.');
-    history.replaceState(null, '', location.pathname);
-    try {
-      const r = await (await fetch((config.friendApi || config.api) + '/api/friend/redeem', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device: DEVICE, age: 18, to, code }) })).json();
-      if (r.ok) { ga('stranger_friend_add', { where: 'invite' }); toast(t('friendAdded', r.friend.nick), 4000); LS.set('stranger_has_friends', true); state.friendSock?.close(); state.friendSock = null; ensureFriendSocket(); return go('friends', { force: true }); }
-      toast(t('connError'));
-    } catch (_) { toast(t('connError')); }
-  }
+  if (hash.get('add')) { history.replaceState(null, '', location.pathname); toast(t('friendLinksGone'), 5000); }
   if (location.hash === '#notifications') { history.replaceState(null, '', location.pathname); go('chat', { force: true }); return openNotices(); }
   if (opts.view === 'rooms' && opts.room) return openRoom({ room: opts.room });
   if (opts.autostart) return startMatching();

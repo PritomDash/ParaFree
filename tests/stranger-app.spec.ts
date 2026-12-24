@@ -12,7 +12,7 @@ const ORIGIN = 'http://localhost:7799';   // a loopback origin: Chrome only lets
 const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json', '.json': 'application/json' };
 const PORT = 19000 + Math.floor(Math.random() * 900);
 const DB = path.join(os.tmpdir(), `stranger-pw-${process.pid}.db`);
-const SEEDED = ['deviceplaywrightreactaaaaaaaaaaa', 'deviceplaywrightreactbbbbbbbbbbb', 'deviceplaywrighttypingaaaaaaaaaa', 'deviceplaywrighttypingbbbbbbbbbb', 'deviceplaywrightnavaaaaaaaaaaaaa', 'deviceplaywrightnavbbbbbbbbbbbbb', 'deviceplaywrightinstallaaaaaaaaa', 'deviceplaywrightinstallbbbbbbbbb', 'deviceplaywrightcardaaaaaaaaaaaa', 'deviceplaywrightcardbbbbbbbbbbbb', 'deviceplaywrightgroupaaaaaaaaaaa', 'deviceplaywrightgroupbbbbbbbbbbb', 'deviceplaywrightmetaaaaaaaaaaaaa', 'deviceplaywrightmetbbbbbbbbbbbbb', 'deviceplaywrightbootaaaaaaaaaaaa', 'deviceplaywrightbootbbbbbbbbbbbb', 'deviceplaywrightbootcccccccccccc', 'deviceplaywrightactiveaaaaaaaaaa', 'deviceplaywrightactivebbbbbbbbbb', 'deviceplaywrightaddbtnaaaaaaaaaa', 'deviceplaywrightaddbtnbbbbbbbbbb', 'deviceplaywrightbackaaaaaaaaaaaa', 'deviceplaywrightbackbbbbbbbbbbbb', 'deviceplaywrightfastbootaaaaaaaa', 'deviceplaywrightleftaaaaaaaaaaaa', 'deviceplaywrightleftbbbbbbbbbbbb', 'deviceplaywrightnexttapaaaaaaaaa', 'deviceplaywrightnexttapbbbbbbbbb', 'deviceplaywrightprivaaaaaaaaaaaa', 'deviceplaywrightprivbbbbbbbbbbbb'];   // more devices without the new-device wait
+const SEEDED = ['deviceplaywrightreactaaaaaaaaaaa', 'deviceplaywrightreactbbbbbbbbbbb', 'deviceplaywrighttypingaaaaaaaaaa', 'deviceplaywrighttypingbbbbbbbbbb', 'deviceplaywrightnavaaaaaaaaaaaaa', 'deviceplaywrightnavbbbbbbbbbbbbb', 'deviceplaywrightinstallaaaaaaaaa', 'deviceplaywrightinstallbbbbbbbbb', 'deviceplaywrightcardaaaaaaaaaaaa', 'deviceplaywrightcardbbbbbbbbbbbb', 'deviceplaywrightgroupaaaaaaaaaaa', 'deviceplaywrightgroupbbbbbbbbbbb', 'deviceplaywrightmetaaaaaaaaaaaaa', 'deviceplaywrightmetbbbbbbbbbbbbb', 'deviceplaywrightbootaaaaaaaaaaaa', 'deviceplaywrightbootbbbbbbbbbbbb', 'deviceplaywrightbootcccccccccccc', 'deviceplaywrightactiveaaaaaaaaaa', 'deviceplaywrightactivebbbbbbbbbb', 'deviceplaywrightaddbtnaaaaaaaaaa', 'deviceplaywrightaddbtnbbbbbbbbbb', 'deviceplaywrightbackaaaaaaaaaaaa', 'deviceplaywrightbackbbbbbbbbbbbb', 'deviceplaywrightfastbootaaaaaaaa', 'deviceplaywrightleftaaaaaaaaaaaa', 'deviceplaywrightleftbbbbbbbbbbbb', 'deviceplaywrightnexttapaaaaaaaaa', 'deviceplaywrightnexttapbbbbbbbbb', 'deviceplaywrightprivaaaaaaaaaaaa', 'deviceplaywrightprivbbbbbbbbbbbb', 'deviceplaywrightfriendsaaaaaaaax', 'deviceplaywrightfriendsbbbbbbbbx', 'deviceplaywrightfriendsaaaaaaaay', 'deviceplaywrightfriendsbbbbbbbby'];   // more devices without the new-device wait
 const DEV = { a: 'deviceplaywrightaaaaaaaaaaaaaaaa', b: 'deviceplaywrightbbbbbbbbbbbbbbbb', c: 'deviceplaywrightcccccccccccccccc' };
 let server: ChildProcess;
 test.setTimeout(120000);
@@ -224,11 +224,11 @@ test('both tap "Add friend" (⋮ menu) → friends; friend chat relayed and kept
   await toTab(B, '.tabs button:has-text("Friends")');
   await expect(B.locator('.modal:visible')).toHaveCount(0);
   await A.bringToFront();
-  await A.locator('.list .item').first().click();
+  await A.locator('.friend-row').first().click();
   await A.fill('.composer textarea', 'hi friend');
   await A.keyboard.press('Enter');
   await B.bringToFront();
-  await B.locator('.list .item').first().click();
+  await B.locator('.friend-row').first().click();
   await expect(B.locator('.msg:not(.mine) .bubble')).toHaveText('hi friend', { timeout: 10000 });
   // reply in a friend chat
   await hoverAct(B, '.msg:not(.mine)', 'Reply');
@@ -438,7 +438,7 @@ test('🔔 notifications: a friend request shows in the bell with Accept inline;
   await B.click('.chat-bar button[aria-label="More"]'); await B.click('.pop button:has-text("Leave chat")');
   await B.getByRole('dialog').getByRole('button', { name: 'End chat' }).click();
   await toTab(B, '.tabs button:has-text("Friends")');
-  await B.click('.item button:has-text("Send friend request")');
+  await B.click('.strip-item.met'); await B.getByRole('dialog').getByRole('button', { name: /Add friend/ }).click();
   await A.bringToFront();
   await toTab(A, '.tabs button:has-text("Chat")');
   await expect(A.locator('.bell .badge')).toHaveText('1', { timeout: 10000 });
@@ -448,7 +448,7 @@ test('🔔 notifications: a friend request shows in the bell with Accept inline;
   await expect(A.locator('.notice-list .notice')).toHaveCount(0);
   await A.keyboard.press('Escape');
   await toTab(A, '.tabs button:has-text("Friends")');
-  await expect(A.locator('.item:has-text("●"), .list .item').first()).toBeVisible();
+  await expect(A.locator('.friend-row').first()).toBeVisible();
   await expect(A.locator('.bell .badge')).toHaveText('1', { timeout: 10000 });   // "You and … are now friends"
   await ca.close(); await cb.close();
 });
@@ -545,16 +545,12 @@ test('Mask ID: made on first visit (Name#1234), shown on the home screen; rename
   await A.click('.avatar-grid button[data-id="owl"]');
   await expect(A.locator('.avatar-grid button[data-id="owl"]')).toHaveAttribute('aria-checked', 'true');
   expect(await A.evaluate(() => JSON.parse(localStorage.getItem('stranger_mask') || '{}').avatar)).toBe('owl');
-  // B adds A by Mask ID (case doesn't matter) → A gets the request in the bell
+  // item 7: friends only by both tapping Add friend — no "Add by Mask ID" box, no invite links, no explanation cards
   await B.goto(ORIGIN + '/app');
   await toTab(B, '.tabs button:has-text("Friends")');
-  await B.fill('.add-mask input', 'quietriver' + num); await B.click('.add-mask button');
-  await expect(B.locator('.toast').last()).toContainText('Friend request sent', { timeout: 10000 });
-  await B.fill('.add-mask input', 'Nobody#0000'); await B.click('.add-mask button');
-  await expect(B.locator('.toast').last()).toContainText('No one', { timeout: 10000 });
-  await A.bringToFront();
-  await toTab(A, '.tabs button:has-text("Chat")');
-  await expect(A.locator('.bell .badge')).toHaveText('1', { timeout: 10000 });
+  await expect(B.locator('.add-mask, input[placeholder*="#"]')).toHaveCount(0);
+  await expect(B.locator('button:has-text("invite link")')).toHaveCount(0);
+  await expect(B.locator('.friends-empty')).toContainText('tap Add friend');
   expect(errs).toEqual([]);
   await ca.close(); await cb.close();
 });
@@ -771,7 +767,7 @@ test('extra 23 (320 + 390 px): every main tab shows the logo + "Stranger" + a li
     const P = await ctx.newPage();
     await P.goto(ORIGIN + '/app');
     const heights: number[] = [];
-    for (const tab of ['chat', 'rooms', 'friends', 'settings']) {
+    for (const tab of ['chat', 'rooms', 'settings']) {   // (Friends has its own header: "Friends" + requests + search — item 7)
       await P.click(`.tabs button[data-tab="${tab}"]`);
       const bar = P.locator('.top-bar');
       await expect(bar.locator('.logo svg')).toBeVisible();
@@ -869,26 +865,28 @@ test('QA 9 (390px): group ⋮ menu — Members (avatars + Mask IDs, online dot, 
   await ca.close(); await cb.close();
 });
 
-test('QA 10 + 11 (390px): Create a group (name + icon) → invite by Mask ID without links → the invite shows in the bell with Join → joined; the group is in Chats; owner ⋮ has Add member', async ({ browser }) => {
+test('QA 10 + 11 (390px): Create a group (name + icon) → invite someone met today without links → the invite shows in the bell with Join → joined; the group is in Chats; owner ⋮ has Add member', async ({ browser }) => {
   const ca = await browser.newContext({ viewport: { width: 390, height: 844 } }), cb = await browser.newContext({ viewport: { width: 390, height: 844 } });
   await setup(ca, 'deviceplaywrightgroupaaaaaaaaaaa', { rulesAccepted: true }); await setup(cb, 'deviceplaywrightgroupbbbbbbbbbbb', { rulesAccepted: true });
   const A = await ca.newPage(), B = await cb.newPage();
-  await B.goto(ORIGIN + '/app'); await B.click('.tabs button[data-tab="settings"]');
-  const bId = ((await B.locator('.mask-chip b').textContent({ timeout: 10000 })) || '').trim();
-  await B.click('.tabs button[data-tab="chat"]');
-  await A.goto(ORIGIN + '/app');
-  await A.click('.tabs button[data-tab="rooms"]');
+  await startBoth(A, B);                                                             // they meet in a random chat first
+  await A.bringToFront(); await toTab(A, '.tabs button[data-tab="rooms"]');
+  await B.bringToFront(); await B.click('.chat-bar .back-btn'); { const e = B.getByRole('dialog').getByRole('button', { name: 'End chat' }); if (await e.isVisible({ timeout: 1000 }).catch(() => false)) await e.click(); }
+  await A.bringToFront();
   await A.click('.create-group-btn');                                                 // at the top of Group Chats
   await A.getByRole('dialog').locator('input').fill('Cricket fans');
   await A.getByRole('dialog').locator('.icon-row button', { hasText: '🏏' }).click();
   await A.getByRole('dialog').getByRole('button', { name: /Next/ }).click();
-  // no friends yet → the group opens; add a member from ⋮ by Mask ID
-  await expect(A.locator('.chat-bar b')).toHaveText('Cricket fans', { timeout: 10000 });
-  await A.click('.chat-bar button[aria-label="More"]'); await A.click('.pop button:has-text("Add member")');
+  // the picker opens right away: my friends + people met today (B) — no Mask ID search
   const pick = A.getByRole('dialog');
-  await pick.locator('.row-in input').fill(bId); await pick.locator('.row-in button').click();
+  await expect(pick).toContainText('People you met today');
+  await expect(pick.locator('.row-in input')).toHaveCount(0);
+  await pick.locator('.pick-row input[type=checkbox]').first().check();
   await pick.getByRole('button', { name: /Send invites/ }).click();
-  await expect(A.locator('.toast').last()).toContainText(/invite sent/i);
+  await expect(A.locator('.chat-bar b')).toHaveText('Cricket fans', { timeout: 10000 });
+  await A.click('.chat-bar button[aria-label="More"]');
+  await expect(A.locator('.pop button', { hasText: 'Add member' })).toBeVisible();      // owner ⋮ has Add member
+  await A.keyboard.press('Escape');
   // B: the bell → Join
   await B.bringToFront();
   await expect(B.locator('.bell .badge')).toHaveText(/\d/, { timeout: 10000 });
@@ -939,14 +937,14 @@ test('QA 14 + 16 (390px): after a random chat the stranger is in "People you met
   const C = await cc.newPage(), D = await cd.newPage();
   await startBoth(C, D);
   await C.bringToFront(); await toTab(C, '.tabs button[data-tab="friends"]');
-  await expect(C.locator('button:has-text("Send friend request")')).toHaveCount(1);
-  await C.click('button:has-text("Send friend request")');
+  await expect(C.locator('.strip-item.met')).toHaveCount(1);                       // people met today: the strip
+  await C.click('.strip-item.met'); await C.getByRole('dialog').getByRole('button', { name: /Add friend/ }).click();
   await D.bringToFront(); await D.click('.chat-bar .back-btn');
   await expect(D.locator('.bell .badge')).toHaveText(/\d/, { timeout: 10000 });
   await D.click('.bell'); await D.click('.notice-list .notice button:has-text("Accept")'); await D.keyboard.press('Escape');
   await C.bringToFront();
   await C.click('.tabs button[data-tab="chat"]'); await C.click('.tabs button[data-tab="friends"]');
-  await C.locator('.list .item').first().click();
+  await C.locator('.friend-row').first().click();
   await C.click('.chat-bar button[aria-label="More"]');
   for (const item of ['Invite to my group', 'View mask card', 'Mute']) await expect(C.locator('.pop button', { hasText: item })).toBeVisible();
   await C.click('.pop button:has-text("Mute")');
@@ -1062,7 +1060,7 @@ test('item 24 (390px): active status — green dot + "Active now" for an online 
   await expect(B.locator('.sys').last()).toContainText('now friends', { timeout: 10000 });
   await A.bringToFront(); await A.goto(ORIGIN + '/app');
   await A.click('.tabs button[data-tab="friends"]');
-  const row = A.locator('.list .item').first();
+  const row = A.locator('.friend-row').first();
   await expect(row.locator('.on-dot')).toBeVisible({ timeout: 10000 });
   await expect(row.locator('.act')).toHaveText('Active now');
   await row.click();
@@ -1230,4 +1228,41 @@ test('combined item 6 (390px): an ended random chat leaves the Chat list at once
   await expect(dlg).toContainText('keep this one');
   await expect(dlg.locator('textarea, input[type=text]')).toHaveCount(0);              // read-only: no way to contact them
   await ca.close(); await cb.close();
+});
+
+test('combined item 7 (320 + 390 px): Friends, Messenger-style — requests chip → Accept sheet, a strip of round avatars (online friends, then people met today), 60 px rows with a message button, search, long-press menu; no Mask ID box / invite links', async ({ browser }) => {
+  for (const width of [320, 390]) {
+    const ca = await browser.newContext({ viewport: { width, height: 800 } }), cb = await browser.newContext({ viewport: { width, height: 800 } });
+    await setup(ca, 'deviceplaywrightfriendsaaaaaaaa' + (width === 320 ? 'x' : 'y'), { rulesAccepted: true }); await setup(cb, 'deviceplaywrightfriendsbbbbbbbb' + (width === 320 ? 'x' : 'y'), { rulesAccepted: true });
+    const A = await ca.newPage(), B = await cb.newPage();
+    await startBoth(A, B);
+    // B: people met today → the strip (dashed, +) → Add friend
+    await B.bringToFront(); await toTab(B, '.tabs button[data-tab="friends"]');
+    await expect(B.locator('.friends-bar .title b')).toHaveText('Friends');
+    await expect(B.locator('.strip-item.met .plus')).toBeVisible();
+    await B.click('.strip-item.met'); await B.getByRole('dialog').getByRole('button', { name: /Add friend/ }).click();
+    // A: the requests chip with a red badge → Accept
+    await A.bringToFront(); await toTab(A, '.tabs button[data-tab="friends"]');
+    await expect(A.locator('.req-chip .badge')).toHaveText('1', { timeout: 10000 });
+    await A.click('.req-chip');
+    await A.getByRole('dialog').getByRole('button', { name: 'Accept' }).click();
+    // the list: a 60 px row with a message button; online friends also in the strip with a green ring
+    const row = A.locator('.friend-row').first();
+    await expect(row).toBeVisible({ timeout: 10000 });
+    expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(58);
+    await expect(row.locator('.msg-btn')).toBeVisible();
+    await expect(A.locator('.strip-item.online .on-dot')).toBeVisible({ timeout: 10000 });
+    // search filters by name
+    await A.click('.friends-bar button[aria-label="Search friends"]');
+    await A.fill('.friend-search', 'zzzz'); await expect(row).toBeHidden();
+    await A.fill('.friend-search', ''); await expect(row).toBeVisible();
+    // long-press (right-click) → Invite to group / Mute / Unfriend & block
+    await row.click({ button: 'right' });
+    for (const item of ['Invite to my group', 'Mute', 'Unfriend']) await expect(A.locator('.pop button', { hasText: item })).toBeVisible();
+    await A.keyboard.press('Escape');
+    // nothing else: no Mask ID box, no invite link, no explanation cards
+    await expect(A.locator('#view .add-mask, #view .card')).toHaveCount(0);
+    expect(await A.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await ca.close(); await cb.close();
+  }
 });
