@@ -11,18 +11,28 @@
 const fs = require('fs'), path = require('path');
 const ROOT = path.join(__dirname, '..'), OUT = path.join(ROOT, 'stranger');
 const SITE = 'https://stranger.parafree.app';
-const pages = [...require('./stranger-pages-content.js'), ...require('./stranger-pages-content-2.js')];
+const BD = require('./stranger-pages-bd.js');   // SEO §4: Bangladesh keyword pages (English + Bangla)
+const pages = [...require('./stranger-pages-content.js'), ...require('./stranger-pages-content-2.js'), ...BD.en];
 const bangla = require('./stranger-pages-content-2.js').bangla;
+const bnPages = BD.bn.map((p) => ({ ...p, file: p.slug + '.html' }));
+// every BD page gets the same short "How it works (৩ ধাপে)" + safety blocks (page-specific copy stays the bulk)
+const HOW_EN = ['How it works (৩ ধাপে)', '<ol><li><strong>Tap Start chatting</strong> and confirm you are 18+ — choose Only Bangladesh or Worldwide.</li><li><strong>Chat</strong> in Bangla, English or Banglish: replies, emoji reactions, stickers, 💡 icebreakers.</li><li><strong>Next</strong> for someone new, or both tap <strong>Add friend</strong> to keep talking.</li></ol>'];
+const HOW_BN = ['কীভাবে কাজ করে (৩ ধাপে)', '<ol><li><strong>“চ্যাট শুরু করুন”</strong> চাপুন, ১৮+ নিশ্চিত করুন — শুধু বাংলাদেশ বা সারা বিশ্ব বেছে নিন।</li><li><strong>চ্যাট করুন</strong> বাংলা, ইংরেজি বা বাংলিশে: রিপ্লাই, ইমোজি রিঅ্যাকশন, স্টিকার।</li><li>নতুন কাউকে চাইলে <strong>পরেরজন</strong>, ভালো লাগলে দুজনেই <strong>বন্ধু যোগ করুন</strong>।</li></ol>'];
+const SAFE_EN = ['Safety in short', '<p>Links, phone numbers, emails and social handles are blocked in messages; abuse is filtered in English, Bangla and Banglish; <em>Block</em> and <em>Report</em> are one tap away. Read the <a href="safety">Safety</a> and <a href="privacy">Privacy</a> pages for details.</p>'];
+const SAFE_BN = ['সংক্ষেপে নিরাপত্তা', '<p>মেসেজে লিংক, ফোন নম্বর, ইমেইল আর সোশ্যাল আইডি ব্লক হয়; বাংলা, ইংরেজি ও বাংলিশে গালাগাল ফিল্টার হয়; <em>ব্লক</em> আর <em>রিপোর্ট</em> এক ট্যাপে। বিস্তারিত <a href="../safety">নিরাপত্তা</a> ও <a href="../privacy">প্রাইভেসি</a> পাতায়।</p>'];
+for (const p of BD.en) { if (!p.sections.some(([h]) => /৩ ধাপে/.test(h))) p.sections.splice(1, 0, HOW_EN); p.sections.push(SAFE_EN); }
+for (const p of bnPages) { p.sections.splice(1, 0, HOW_BN); p.sections.push(SAFE_BN); }
 // extra sections + FAQ per page (scripts/stranger-pages-extra.js)
-const EXTRA = require('./stranger-pages-extra.js');
-for (const p of [...pages, bangla]) { const x = EXTRA[p.slug]; if (x) { p.sections = [...p.sections, ...(x.sections || [])]; p.faq = [...p.faq, ...(x.faq || [])]; } }
+const EXTRA = { ...require('./stranger-pages-extra.js') };
+for (const more of [require('./stranger-pages-bd-more.js'), require('./stranger-pages-bd-more2.js'), require('./stranger-pages-bd-more3.js')]) for (const [k, v] of Object.entries(more)) EXTRA[k] = { sections: [...((EXTRA[k] || {}).sections || []), ...(v.sections || [])], faq: [...((EXTRA[k] || {}).faq || []), ...(v.faq || [])] };
+for (const p of [...pages, bangla, ...bnPages]) { const x = EXTRA[p.slug]; if (x) { p.sections = [...p.sections, ...(x.sections || [])]; p.faq = [...p.faq, ...(x.faq || [])]; } }
 const BN_URL = SITE + '/' + encodeURI(bangla.slug);
-const LASTMOD = '2026-12-24';
+const LASTMOD = '2026-12-25';
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const strip = (h) => h.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
-const urlOf = (slug) => slug === bangla.slug ? BN_URL : `${SITE}/${slug}`;
-const titleOf = Object.fromEntries([...pages, bangla].map((p) => [p.slug, p.h1]));
+const urlOf = (slug) => slug === bangla.slug ? BN_URL : /^bn\//.test(slug) ? SITE + '/' + encodeURI(slug) : `${SITE}/${slug}`;
+const titleOf = Object.fromEntries([...pages, bangla, ...bnPages].map((p) => [p.slug, p.h1]));
 
 function page(p) {
   const bn = p.lang === 'bn', up = bn ? '../' : '';
@@ -40,7 +50,8 @@ function page(p) {
       { '@type': 'ListItem', position: 2, name: p.h1, item: url }] },
     { '@type': 'FAQPage', mainEntity: p.faq.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })) },
   ] };
-  const related = p.related.map((s) => `<a href="${up}${s}">${esc(titleOf[s])}</a>`).join(' · ');
+  const rel = (s) => (bn && /^bn\//.test(s) ? s.slice(3) : up + s);
+  const related = p.related.filter((s) => titleOf[s]).map((s) => `<a href="${rel(s)}">${esc(titleOf[s])}</a>`).join(' · ');
   return `<!doctype html>
 <html lang="${bn ? 'bn' : 'en'}">
 <head>
@@ -82,7 +93,7 @@ ${p.faq.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></
 }
 
 const words = {};
-for (const p of [...pages, bangla]) {
+for (const p of [...pages, bangla, ...bnPages]) {
   const html = page(p);
   const file = path.join(OUT, p.file || p.slug + '.html');
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -90,8 +101,10 @@ for (const p of [...pages, bangla]) {
   words[p.slug] = strip(html.split('<main')[1].split('</main>')[0]).split(' ').length;
 }
 
+fs.copyFileSync(path.join(OUT, bangla.file), path.join(OUT, bangla.slug + '.html'));   // /bn/<its slug> → this file
+
 // sitemap (the app home, the legal/safety pages and every landing page)
-const urls = [SITE + '/', ...pages.map((p) => urlOf(p.slug)), BN_URL, SITE + '/safety', SITE + '/terms', SITE + '/privacy'];
+const urls = [SITE + '/', ...pages.map((p) => urlOf(p.slug)), BN_URL, ...bnPages.map((p) => urlOf(p.slug)), SITE + '/safety', SITE + '/terms', SITE + '/privacy'];
 fs.writeFileSync(path.join(OUT, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
 ${urls.map((u) => `  <url><loc>${u}</loc><lastmod>${LASTMOD}</lastmod>${u === SITE + '/' || u === BN_URL ? `<xhtml:link rel="alternate" hreflang="en" href="${SITE}/"/><xhtml:link rel="alternate" hreflang="bn" href="${BN_URL}"/>` : ''}</url>`).join('\n')}
@@ -116,7 +129,7 @@ fs.writeFileSync(path.join(OUT, 'llms.txt'), `# Stranger (by ParaFree)
 - A report keeps only that chat's messages, for 30 days. Three reports from different people within 24 hours pause an account for 24 hours.
 
 ## Pages
-${[...pages, bangla].map((p) => `- [${p.h1}](${urlOf(p.slug)}): ${p.description}`).join('\n')}
+${[...pages, bangla, ...bnPages].map((p) => `- [${p.h1}](${urlOf(p.slug)}): ${p.description}`).join('\n')}
 `);
 console.log(Object.entries(words).map(([s, n]) => `${String(n).padStart(4)} words  ${s}`).join('\n'));
-console.log(`wrote ${pages.length + 1} pages, sitemap.xml (${urls.length} URLs), robots.txt, llms.txt`);
+console.log(`wrote ${pages.length + 1 + bnPages.length} pages, sitemap.xml (${urls.length} URLs), robots.txt, llms.txt`);

@@ -72,7 +72,7 @@
       "status": 301
     },
     {
-      "src": "/bn(?:/.*)?",
+      "src": "/bn/?",
       "has": [
         {
           "type": "host",
@@ -80,6 +80,16 @@
         }
       ],
       "dest": "/stranger/bn/index.html"
+    },
+    {
+      "src": "/bn/([^/]+?)/?",
+      "has": [
+        {
+          "type": "host",
+          "value": "stranger.parafree.app"
+        }
+      ],
+      "dest": "/stranger/bn/$1.html"
     },
     {
       "src": "/((?:assets|js|icons)/.+|[A-Za-z0-9_.-]+\\.(?:js|webmanifest|jpg|png|svg|xml|txt))",
