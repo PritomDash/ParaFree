@@ -1,5 +1,6 @@
 // Stranger — matching rules (pure). Interest match first; after LIMITS.randomAfterMs anyone in the same pool.
-// Never the same device, never someone either side blocked, never the stranger you just skipped.
+// Never the same device, never someone either side blocked. The stranger you just met is avoided while anyone else
+// is there; after LIMITS.repeatAfterMs of waiting with no one else, you can meet them again (never a blocked person).
 import { LIMITS } from './protocol.js';
 
 /**
@@ -8,10 +9,10 @@ import { LIMITS } from './protocol.js';
  * last = the public key of their previous stranger.
  */
 
-function compatible(a, b) {
+function compatible(a, b, repeatOk = false) {
   if (a.id === b.id || a.key === b.key) return false;
   if (a.blocked.includes(b.key) || b.blocked.includes(a.key)) return false;
-  if (a.last === b.key || b.last === a.key) return false;
+  if (!repeatOk && (a.last === b.key || b.last === a.key)) return false;
   return true;
 }
 const common = (a, b) => a.interests.filter((t) => b.interests.includes(t));
@@ -24,6 +25,18 @@ const common = (a, b) => a.interests.filter((t) => b.interests.includes(t));
  * @returns {{ partner: Waiting, common: string[] } | null}
  */
 export function pickPartner(me, pool, now = Date.now()) {
+  const fresh = pickFresh(me, pool, now);
+  if (fresh) return fresh;
+  // only people we just met are there: after repeatAfterMs of waiting (either side), meet them again
+  let any = null;
+  for (const p of pool) {
+    if (!compatible(me, p, true)) continue;
+    if (now - me.since < LIMITS.repeatAfterMs && now - p.since < LIMITS.repeatAfterMs) continue;
+    if (!any || p.since < any.since) any = p;
+  }
+  return any ? { partner: any, common: common(me, any) } : null;
+}
+function pickFresh(me, pool, now) {
   let best = null, bestScore = 0;
   for (const p of pool) {
     if (!compatible(me, p)) continue;

@@ -15,7 +15,8 @@ export const LIMITS = {
   roomShardMax: 1500,    // a topic room opens "#2" above this
   groupMax: 20,          // private group members
   groupSlowModeMs: 3000,
-  randomAfterMs: 8000,   // interest match first, any stranger after this
+  randomAfterMs: 8000,
+  repeatAfterMs: 10000,   // the stranger you just met again: only when no one else is there, after this long waiting   // interest match first, any stranger after this
   typingEveryMs: 1500,   // typing events are batched / throttled to this
   reportTranscriptMax: 60,
   resumeGraceMs: 60000,  // a dropped 1-to-1 socket (phone locked, app switched, network blip) can come back within 60 s

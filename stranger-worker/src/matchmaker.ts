@@ -76,8 +76,10 @@ export class MatchmakerDO extends DurableObject<Env> {
     const pool = this.waiting(ws).map((x) => this.toW(x));
     const hit = pickPartner(me, pool, Date.now());
     if (hit) return this.pair(me, hit.partner as any, hit.common);
-    // nobody yet: check again when the interest-only window ends
+    // nobody yet: check again when the interest-only window ends, and when a repeat match becomes allowed
     if (meA.interests.length) await this.scheduleSweep(meA.since + LIMITS.randomAfterMs);
+    const later = meA.since + LIMITS.repeatAfterMs;
+    if (pool.length && pickPartner(me, pool, later)) await this.scheduleSweep(later);   // only the person we just met is here
   }
 
   async scheduleSweep(at: number) {
@@ -99,6 +101,9 @@ export class MatchmakerDO extends DurableObject<Env> {
     for (const [a, b, common] of sweep(pool, now)) await this.pair(a as any, b as any, common);
     const left = this.waiting().map((x) => x.a).filter((a) => a.interests.length && now - a.since < LIMITS.randomAfterMs);
     if (left.length) await this.scheduleSweep(Math.min(...left.map((a) => a.since + LIMITS.randomAfterMs)));
+    const rest = this.waiting().map((x) => this.toW(x));
+    const soon = rest.filter((w) => now - w.since < LIMITS.repeatAfterMs && pickPartner(w, rest.filter((o) => o !== w), w.since + LIMITS.repeatAfterMs)).map((w) => w.since + LIMITS.repeatAfterMs);
+    if (soon.length) await this.scheduleSweep(Math.min(...soon));
   }
 
   async pair(x: { ws: WebSocket; a: Att }, y: { ws: WebSocket; a: Att }, common: string[]) {
