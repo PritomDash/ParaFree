@@ -113,9 +113,15 @@ export class ChatRoomDO extends DurableObject<Env> {
       const peer = members.find((m) => m.device !== who.device);
       const peerHere = others.some((o) => this.att(o).device === peer?.device);
       ws.send(frame('chat_ready', { peerHere, common: (await this.ctx.storage.get('common')) || [] }));
-      const pending = (await this.ctx.storage.get<any[]>('pending')) || [];   // what the other side sent while this one was away
-      if (pending.length) { for (const p of pending) ws.send(frame('msg', p)); await this.ctx.storage.delete('pending'); }
-      for (const o of others) o.send(frame('peer_here'));
+      // what the other side sent while this one was away: held messages + the last 90 s of the chat (a dropped socket is
+      // not always noticed at once, so something may have gone to the dead one). The app ignores ids it already has.
+      const pending = (await this.ctx.storage.get<any[]>('pending')) || [];
+      const seen = new Set(pending.map((p) => p.id));
+      const recent = this.history.filter((l) => l.from !== who.pub && l.id && !seen.has(l.id) && Date.now() - l.at < 90000)
+        .map((l) => ({ id: l.id, ...(l.sticker ? { sticker: l.sticker } : { text: l.text }), ...(l.re ? { re: l.re } : {}), at: l.at }));
+      for (const p of [...recent, ...pending].sort((a, b) => a.at - b.at)) ws.send(frame('msg', p));
+      if (pending.length) await this.ctx.storage.delete('pending');
+      for (const o of others) if (this.att(o).device !== who.device) try { o.send(frame('peer_here')); } catch (_) {}   // never the replaced socket
       if (peerHere) await this.ctx.storage.deleteAlarm();
     } else {
       const shard = Number(this.name.split('#')[1]) || 1;

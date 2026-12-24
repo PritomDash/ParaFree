@@ -357,3 +357,14 @@ describe('dropped connections resume (phones locking, app switching, network bli
     await SELF.fetch('https://stranger.test/admin/unban', { method: 'POST', headers: auth, body: JSON.stringify({ ban: 0 }) });
   });
 });
+
+describe('nothing is lost when a drop is noticed late', () => {
+  it('a message that went to the dead socket is sent again when the device rejoins (last 90 s); duplicates carry the same id', async () => {
+    const { fa, ca, cb } = await pair(D[6], D[7]);
+    cb.send({ t: 'msg', text: 'went to a socket that was already dead', id: 'late1' });
+    await ca.next('msg');                                   // it reached A's (soon to be dead) socket
+    const back = await connect('/ws/chat/' + fa.chat, { device: D[6], token: fa.token });   // A rejoins before the old close is seen
+    await back.next('chat_ready');
+    expect(await back.next('msg')).toMatchObject({ id: 'late1', text: 'went to a socket that was already dead' });
+  });
+});

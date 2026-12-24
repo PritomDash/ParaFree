@@ -148,7 +148,12 @@ export class Hub {
     const peerHere = chat.socks.has(peer.device);
     chat.socks.set(who.device, sock);
     sock.send(frame('chat_ready', { peerHere, common: chat.common }));
-    if (chat.pending && chat.pending.length) { for (const p of chat.pending) sock.send(frame('msg', p)); chat.pending = []; }
+    {   // held messages + the other side's last 90 s (a dropped socket isn't always noticed at once); the app ignores ids it has
+      const held = chat.pending || [], ids = new Set(held.map((p) => p.id));
+      const recent = chat.history.filter((l) => l.from !== who.pub && l.id && !ids.has(l.id) && this.now() - l.at < 90000).map(({ from, ...rest }) => rest);
+      for (const p of [...recent, ...held].sort((a, b) => a.at - b.at)) sock.send(frame('msg', p));
+      chat.pending = [];
+    }
     for (const [d, s] of chat.socks) if (d !== who.device) s.send(frame('peer_here'));
     if (peerHere) clearTimeout(chat.timer);
   }
@@ -285,7 +290,7 @@ export class Hub {
       if (bad) return sock.send(frame('blocked', { id: m.id, reason: bad }));
       const at = this.now(), body = m.sticker ? { sticker: m.sticker } : { text: m.text };
       if (m.re) body.re = m.re;
-      chat.history.push({ from: me.pub, ...body, at });
+      chat.history.push({ from: me.pub, id: m.id, ...body, at });
       if (chat.history.length > LIMITS.reportTranscriptMax) chat.history.shift();
       if (!peerSock) {   // reconnecting: keep it (max 30) for when they are back (like the worker)
         chat.pending = [...(chat.pending || []).slice(-29), { id: m.id, ...body, at }];

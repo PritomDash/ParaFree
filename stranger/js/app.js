@@ -571,6 +571,7 @@ function createRandomChat(m) {
   // noAgain: no "Talk again" after a skip, block or report (by either side)
   let ended = false, friendState = 'none', noAgain = false, saveOn = false, againSock = null, lastPeerMsg = null, peerAway = false, meDown = false;
   const transcript = [];
+  const unacked = new Map();   // my messages the server hasn't confirmed yet → sent again after a reconnect (ids make it safe)
   const S = { id: m.chat, peer, mounted: false, unread: 0, lastAt: Date.now(), ended: false, lastLine: null };
   const peerName = () => (friendState === 'friends' && peer.mask ? peer.mask : t('stranger'));
   const list = messageList({ onReact: (msg, e) => sock.send({ t: 'react', id: msg.id, emoji: e }), onReply: (msg) => { if (!ended) comp.setReply(msg, msg.mine ? t('you') : peerName()); }, nameOf: () => peerName() });
@@ -584,6 +585,7 @@ function createRandomChat(m) {
       transcript.push({ mine: true, ...body, at });
       S.lastLine = { mine: true, ...body }; S.lastAt = at;
       sock.send({ t: 'msg', id, ...body });
+      unacked.set(id, { t: 'msg', id, ...body });
       if (body.re) ga('stranger_reply', { where: 'chat' });
     },
     onTyping: (on) => sock.send({ t: 'typing', on }),
@@ -663,7 +665,8 @@ function createRandomChat(m) {
 
   sock.on('msg', (f) => { list.add({ id: f.id, mine: false, text: f.text, sticker: f.sticker, re: f.re, at: f.at }); transcript.push({ mine: false, text: f.text, sticker: f.sticker, at: f.at }); S.lastLine = { mine: false, text: f.text, sticker: f.sticker }; setTyping(false); beep();
     lastPeerMsg = f.id; sendRead(); gotLine(f.at); });
-  sock.on('sent', (f) => list.mark(f.id, null, ''));
+  sock.on('sent', (f) => { unacked.delete(f.id); list.mark(f.id, null, ''); });
+  sock.on('reopen', () => { for (const o of unacked.values()) sock.send(o); });
   sock.on('read', (f) => list.seen(f.id));
   sock.on('blocked', (f) => { list.mark(f.id, 'blocked', t('blockedReason.' + f.reason)); if (f.reason !== 'peer_gone' && f.reason !== 'peer_away') toast(t('blockedReason.' + f.reason)); });
   sock.on('typing', (f) => setTyping(!!f.on));
