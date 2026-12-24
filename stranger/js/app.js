@@ -616,8 +616,9 @@ async function inbox() {
     live ? null : h('details', { class: 'opts' }, h('summary', { text: t('whoToMeet') + ' · ' + (settings.get('region') === 'bd' ? t('onlyBd') : t('worldwide')) }),
       h('div', { class: 'row', style: 'display:flex;gap:8px;flex-wrap:wrap;margin:10px 0' }, regionBtn('world'), regionBtn('bd')),
       h('label', { class: 'small muted', text: t('interests') }), input, tagBox),
-    h('p', { class: 'online small' }, h('span', { class: 'dot' }), config ? t('online', config.online || 0) : t('connecting')),
-    MASK ? h('button', { type: 'button', class: 'you-are small', onclick: () => myMaskView() }, avatar(meCard(), 22), ' ' + t('youAre') + ' ', h('b', { text: MASK.id })) : null,
+    h('div', { class: 'who-line' },   // two lines: the live count, then my avatar + "You are …" (never overlapping, even at 320 px)
+      h('p', { class: 'online small' }, h('span', { class: 'dot' }), config ? t('online', config.online || 0) : t('connecting')),
+      MASK ? h('button', { type: 'button', class: 'you-are small', onclick: () => myMaskView() }, avatar(meCard(), 22), h('span', { class: 'ya-t' }, t('youAre') + ' ', h('b', { text: MASK.id }))) : null),
     rows));
   // the rows: the current random chat, friend chats, my private group chats, saved random chats (72 h)
   const items = [];

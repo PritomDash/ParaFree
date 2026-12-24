@@ -376,3 +376,9 @@ button.you-are { border: 0; background: none; color: inherit; font: inherit; dis
 .pick-row { display: flex; align-items: center; gap: 10px; cursor: pointer; }
 .pick-row input[type=checkbox] { width: 20px; height: 20px; flex: none; accent-color: var(--accent2); }
 .tabs .ti-av { display: grid; place-items: center; height: 24px; } .tabs .ti-av .avatar svg { display: block; } .tabs button[aria-current="page"] .ti-av .avatar { box-shadow: 0 0 0 2px var(--accent2, #52b788); border-radius: 50%; }
+/* extra 21: the chat list's live count and "You are …" on two lines, no overlap at 320 px */
+.who-line { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin: 12px 0 12px; min-width: 0; max-width: 100%; }
+.who-line .online { margin: 0; }
+.who-line .you-are { margin: 0; display: flex; align-items: center; gap: 8px; max-width: 100%; min-width: 0; text-align: left; }
+.who-line .you-are .avatar { flex: none; }
+.who-line .ya-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
