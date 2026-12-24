@@ -34,7 +34,7 @@
 - Me: Mask ID (3 renames a day), 44 built-in avatars, 60-character bio, wallpaper, language, theme, delete chats on this device.
 - App: works in any browser, installable (PWA), Android back button stays inside the app, desktop window layout.
 
-## Pages (29)
+## Pages (30)
 ### Talk to Strangers Online, Free
 URL: https://stranger.parafree.app/talk-to-strangers
 Talk to strangers online in a free text chat. Random 1-to-1 chats, group chats and anonymous friends — no account, 18+, random chats are never stored.
@@ -80,7 +80,7 @@ URL: https://stranger.parafree.app/chat-without-registration
 Chat without registration: no email, no phone number, no password. Random text chat, online group chats with no sign-up and anonymous friends. Free, 18+.
 
 ### A Text-Only Omegle Alternative
-URL: https://stranger.parafree.app/omegle-alternative
+URL: https://stranger.parafree.app/alternatives
 Looking for an Omegle alternative? Stranger is a free text-only chat with strangers: random 1-to-1, group chats and anonymous friends, with an 18+ gate.
 
 ### Stranger BD — Chat With Strangers in Bangladesh

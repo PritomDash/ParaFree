@@ -93,7 +93,7 @@ module.exports = {
     faq: [['Can I use the same Stranger on two devices?', 'Each device has its own anonymous ID, settings and friends, and nothing syncs between them. Pick one main device for Stranger; a second device is a new Mask, and friendships start again there.'],
       ['Does chatting without registration mean messages are public?', 'No. 1-to-1 chats are only between the two of you, and nothing is stored on our servers after the chat ends.']],
   },
-  'omegle-alternative': {
+  'alternatives': {
     sections: [['Why text instead of video?', P(
       'Video chat with strangers has a well-known problem: you can\'t un-see what someone shows you. Text puts you in control. You read a message before deciding how to answer, filters can stop contact details and abuse before they arrive, and a report includes the actual words that were sent — which makes moderation fairer.',
       'Text also works for more people: on slow connections, in quiet places, and for people who are shy on camera. It is why many old-school chat rooms were text-only, and why we chose it.')]],
@@ -127,10 +127,10 @@ const MORE = {
     'Read the five rules and tick "I am 18 or older and agree to the rules".',
     'Choose Worldwide or Only Bangladesh, add interests if you like, and tap Start chatting.',
     'That\'s it — no forms, no inbox to check, no password to remember.')],
-  'omegle-alternative': ['What Omegle fans ask us most', P(
+  'alternatives': ['What Omegle fans ask us most', P(
     'People who used Omegle often ask whether Stranger has "interests" (yes, up to five), whether it is anonymous (no account, and nicknames instead of names — see the anonymous chat page for the honest details), and whether it will stay free (yes; it runs on free plans and voluntary donations to ParaFree, with no paid features).')],
 };
 for (const [slug, sec] of Object.entries(MORE)) module.exports[slug].sections.push(sec);
 module.exports['group-chat-with-strangers'].faq.push(['Can I find a group to join without an invite?', 'Private groups need their invite link. To meet people first, join one of the public topic group chats — Study, Tech, Music, Movies, Gaming, Bangladesh, Random or Everyone — and start a group from there with the people you click with.']);
 module.exports['chat-without-registration'].faq.push(['Is there a limit on how much I can chat without an account?', 'No daily message quota for you personally. There are only anti-spam limits (for example, no flooding and no repeating the same message), and the service as a whole can be full on its busiest days.']);
-module.exports['omegle-alternative'].faq.push(['Is Stranger only for people in Bangladesh?', 'No. Anyone 18 or older can use it, from anywhere. Choose Worldwide to meet people from every country, or Only Bangladesh to stay in the Bangladesh pool.']);
+module.exports['alternatives'].faq.push(['Is Stranger only for people in Bangladesh?', 'No. Anyone 18 or older can use it, from anywhere. Choose Worldwide to meet people from every country, or Only Bangladesh to stay in the Bangladesh pool.']);

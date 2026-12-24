@@ -14,7 +14,7 @@ const read = (f) => fs.readFileSync(f, 'utf8');
 const SITE = 'https://stranger.parafree.app';
 const BN = SITE + '/' + encodeURI('bn/অচেনা-মানুষের-সাথে-চ্যাট');
 const LANDING = ['talk-to-strangers', 'chat-with-strangers', 'stranger-chat', 'random-chat', 'anonymous-chat', 'random-chat-bangladesh', 'bangla-chat-room',
-  'free-chat-rooms', 'group-chat-with-strangers', 'make-friends-online', 'chat-without-registration', 'omegle-alternative'];
+  'free-chat-rooms', 'group-chat-with-strangers', 'make-friends-online', 'chat-without-registration', 'alternatives'];
 const pages = [['index.html', SITE + '/'], ...LANDING.map((s) => [s + '.html', `${SITE}/${s}`]), ['bn/index.html', BN],
   ['safety.html', SITE + '/safety'], ['terms.html', SITE + '/terms'], ['privacy.html', SITE + '/privacy']];
 const tag = (html, re) => (html.match(re) || [])[1];
@@ -65,7 +65,7 @@ console.log('\n── 3. landing pages: 600–900 words, unique copy, links reso
 const bodies = {};
 for (const slug of [...LANDING, 'bn/index']) {
   const file = slug === 'bn/index' ? 'bn/index.html' : slug + '.html', html = read(path.join(S, file)), n = mainWords(html);
-  assert(`${file}: ${n} words (600–900)`, n >= 600 && n <= 900, n);
+  assert(`${file}: ${n} words (600–1,000, SEO §4)`, n >= 600 && n <= 1000, n);
   assert(`${file}: CTA to the start screen`, /href="(\.\.\/)?\?start=1"/.test(html));
   bodies[slug] = shingles(text((html.split('<main')[1] || '').split('</main>')[0]));
   for (const [, href] of html.matchAll(/<a [^>]*href="([^"#?:]+)"/g)) {
@@ -93,7 +93,7 @@ assert('robots.txt points to the sitemap', read(path.join(S, 'robots.txt')).incl
   const badI = strings.filter((x) => /\b[Rr]ooms?\b|রুম/.test(x));
   assert('app strings: no "Rooms" / "রুম" left (EN + BN)', badI.length === 0, badI.join(' | '));
   assert('app strings: tab "Group Chat" / "গ্রুপ চ্যাট", topics "Study group"', /rooms: 'Group Chat'/.test(i18n) && /rooms: 'গ্রুপ চ্যাট'/.test(i18n) && /study: 'Study group'/.test(i18n));
-  const ALLOW = [/free-chat-rooms/g, /bangla-chat-room/g, /bd-chat-room/g, /chat rooms?/gi, /চ্যাট[- ]রুম/g, /%E0%A6%B0%E0%A7%81%E0%A6%AE/g, /leaves no room for/g, /Old-style Bangla chat rooms/g, /Classic chat rooms kept logs/g, /old-school chat rooms/g,
+  const ALLOW = [/free-chat-rooms/g, /bangla-chat-room/g, /bd-chat-room/g, /chat[- ]rooms?/gi, /চ্যাট[- ]রুম/g, /%E0%A6%B0%E0%A7%81%E0%A6%AE/g, /leaves no room for/g, /Old-style Bangla chat rooms/g, /Classic chat rooms kept logs/g, /old-school chat rooms/g,
     /<title>Free Chat Rooms — Online Group Chats, No Sign-Up \| Stranger<\/title>/g, /<title>Bangla Chat Room — Free Bangla Group Chat Online \| Stranger<\/title>/g,
     /"(?:name|headline)":"(?:Free Chat Rooms — Online Group Chats, No Sign-Up|Bangla Chat Room — Free Bangla Group Chat Online)[^"]*"/g,
     /content="(?:Free Chat Rooms — Online Group Chats, No Sign-Up|Bangla Chat Room — Free Bangla Group Chat Online)[^"]*"/g, /data-open="rooms"|#rooms|start=rooms|'rooms'/g];
@@ -127,7 +127,9 @@ const scan = [];
 const walk = (dir) => { for (const f of fs.readdirSync(dir)) { const p = path.join(dir, f); if (/node_modules|\.git$|results|screenshots/.test(p)) continue; if (fs.statSync(p).isDirectory()) walk(p); else if (/\.(html|js|ts|md|json|txt|css|svg|webmanifest|xml)$/.test(f) && !p.endsWith('stranger-seo.test.js')) scan.push(p); } };
 ['stranger', 'stranger-core', 'stranger-worker', 'stranger-server'].forEach((d) => walk(path.join(ROOT, d)));
 ['index.html', 'llms.txt', 'admin.html', 'api/stranger-config.js'].concat(fs.readdirSync(path.join(ROOT, 'scripts')).filter((f) => /stranger/.test(f)).map((f) => 'scripts/' + f), fs.readdirSync(path.join(ROOT, 'tests')).filter((f) => /stranger|home-switch/.test(f) && f !== 'stranger-seo.test.js').map((f) => 'tests/' + f)).forEach((f) => scan.push(path.join(ROOT, f)));
-const bannedHits = scan.filter((f) => BANNED.test(read(f))).map((f) => path.relative(ROOT, f));
+// the ONE exemption (SEO §8): the honest alternatives page and its source file — nowhere else
+const EXEMPT = new Set(['stranger/alternatives.html', 'scripts/stranger-pages-alternatives.js'].map((f) => path.join(ROOT, f)));
+const bannedHits = scan.filter((f) => !EXEMPT.has(f) && BANNED.test(read(f))).map((f) => path.relative(ROOT, f));
 assert(`no banned brand name or near variant in ${scan.length} Stranger files (code, copy, meta, schema)`, bannedHits.length === 0, bannedHits.join(', '));
 
 

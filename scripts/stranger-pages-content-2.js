@@ -170,7 +170,7 @@ module.exports = [
     related: ['anonymous-chat', 'free-chat-rooms', 'talk-to-strangers', 'stranger-chat'],
   },
   {
-    slug: 'omegle-alternative',
+    slug: 'alternatives',
     title: 'Omegle Alternative — Free Text Chat With Strangers | Stranger',
     description: 'Looking for an Omegle alternative? Stranger is a free text-only chat with strangers: random 1-to-1, group chats and anonymous friends, with an 18+ gate.',
     h1: 'A Text-Only Omegle Alternative',
