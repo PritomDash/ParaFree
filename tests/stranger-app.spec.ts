@@ -900,3 +900,31 @@ test('QA 10 + 11 (390px): Create a group (name + icon) → invite by Mask ID wit
   await expect(A.locator('.chat-row', { hasText: 'Cricket fans' })).toBeVisible();
   await ca.close(); await cb.close();
 });
+
+test('QA 12 + 17: chats kept on this device belong to one identity — a new identity in the same browser never sees (or shows as "mine") old messages; "Delete my chats" empties IndexedDB', async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await setup(ctx, 'deviceplaywrightownaaaaaaaaaaaaa', { rulesAccepted: true });
+  const P = await ctx.newPage();
+  await P.goto(ORIGIN + '/app');
+  await expect(P.locator('.tabs')).toBeVisible();
+  const count = () => P.evaluate(() => new Promise<number>((res) => { const r = indexedDB.open('stranger'); r.onsuccess = () => { const c = r.result.transaction('friendmsgs').objectStore('friendmsgs').count(); c.onsuccess = () => res(c.result); }; }));
+  const seed = () => P.evaluate(async () => { const st: any = await import('/js/store.js'); await st.friendChats.add('ffffffffffffffffffffffff', { id: 'old1', mine: true, text: 'from the old identity', at: Date.now() }); await st.savedChats.save({ id: 's1', at: Date.now(), peer: { nick: 'X' }, lines: [] }); });
+  await seed();
+  expect(await count()).toBe(1);
+  // the same browser, another identity (a different device id) → the old messages are gone
+  // (the test harness pins the device id, so the identity change is made where the app checks it: the chats' owner)
+  await P.evaluate(() => new Promise((res) => { const r = indexedDB.open('stranger'); r.onsuccess = () => { const t = r.result.transaction('meta', 'readwrite'); t.objectStore('meta').put('deviceSomeoneElseOnThisBrowser00', 'owner'); t.oncomplete = () => res(1); }; }));
+  const P2 = await ctx.newPage();
+  await P2.goto(ORIGIN + '/app'); await expect(P2.locator('.tabs')).toBeVisible();
+  await P2.waitForTimeout(500);
+  expect(await P2.evaluate(() => new Promise<number>((res) => { const r = indexedDB.open('stranger'); r.onsuccess = () => { const c = r.result.transaction('friendmsgs').objectStore('friendmsgs').count(); c.onsuccess = () => res(c.result); }; }))).toBe(0);
+  // Delete my chats (Me → Your data): IndexedDB, met today, notifications, unread — all gone
+  await P2.evaluate(async () => { const st: any = await import('/js/store.js'); await st.friendChats.add('eeeeeeeeeeeeeeeeeeeeeeee', { id: 'n1', mine: true, text: 'mine now', at: Date.now() }); localStorage.setItem('stranger_notices', JSON.stringify([{ key: 'x', kind: 'friend_msg', data: {}, at: Date.now() }])); });
+  await P2.click('.tabs button[data-tab="settings"]');
+  await P2.click('.me-row:has-text("Delete")');
+  await P2.getByRole('dialog').getByRole('button', { name: /Delete/ }).click();
+  await expect(P2.locator('.toast').last()).toBeVisible();
+  expect(await P2.evaluate(() => new Promise<number[]>((res) => { const r = indexedDB.open('stranger'); r.onsuccess = () => { const t = r.result.transaction(['friendmsgs', 'saved']); const a = t.objectStore('friendmsgs').count(), b = t.objectStore('saved').count(); t.oncomplete = () => res([a.result, b.result]); }; }))).toEqual([0, 0]);
+  expect(await P2.evaluate(() => localStorage.getItem('stranger_notices'))).toBeNull();
+  await ctx.close();
+});

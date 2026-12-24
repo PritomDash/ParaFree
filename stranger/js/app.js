@@ -6,7 +6,7 @@
 import { t, getLang, setLang } from './i18n.js';
 import { STICKERS, stickerSvg } from './stickers.js';
 import { icebreaker } from './icebreakers.js';
-import { LS, deviceId, settings, blocks, met, friendChats, savedChats, deleteEverythingOnDevice } from './store.js';
+import { LS, deviceId, settings, blocks, met, friendChats, savedChats, deleteEverythingOnDevice, claimStorage } from './store.js';
 import { AVATARS, COLORS, avatarSvg, isAvatar, isDancing, avatarLabel } from './avatars.js';
 
 const PROTO = 1;
@@ -1382,6 +1382,7 @@ export async function start(opts = {}) {
   viewEl().append(h('div', { class: 'waiting' }, h('div', { class: 'spinner' }), h('p', { class: 'muted', text: t('connecting') })));
   await loadConfig();
   if (!config || !config.configured) { go(view, { force: true }); return toast(t('connError'), 4000); }
+  await claimStorage(DEVICE);   // chats kept here belong to this identity only
   await ensureMask();      // the Mask ID (made on the first visit)
   ensureFriendSocket();   // friend requests, messages and notices arrive live
   const hash = new URLSearchParams(location.hash.slice(1));
