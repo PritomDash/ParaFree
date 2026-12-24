@@ -317,7 +317,7 @@ describe('dropped connections resume (phones locking, app switching, network bli
     const { fa, ca, cb } = await pair(D[0], D[1]);
     ca.send({ t: 'msg', text: 'before the drop', id: 'd1' }); await cb.next('msg');
     ca.ws.close(1000, 'network');                       // no "leave": just gone
-    expect((await cb.next('peer_away')).graceMs).toBe(60000);
+    expect((await cb.next('peer_away')).graceMs).toBe(30000);
     cb.send({ t: 'msg', text: 'are you there?', id: 'd2' });
     expect(await cb.next('sent')).toMatchObject({ id: 'd2', queued: true });   // kept for when they are back
     await sleep(300);
@@ -639,5 +639,21 @@ describe('active status (item 24)', () => {
     const p3 = await B2.next('presence');
     expect(p3.online[fa.you.friend]).toBe(false); expect(p3.last[fa.you.friend]).toBe(null);   // and shows nothing
     A.ws.close(); B2.ws.close(); await sleep(200);
+  });
+});
+
+describe('stranger left detection (combined item 2)', () => {
+  it('a socket that dies without a goodbye (no ping for 45 s) → the other side hears peer_away, then peer_left after 30 s', async () => {
+    const { fa, ca, cb } = await pair(dev('stale-a'), dev('stale-b'));
+    const stub: any = env.CHATROOM.get(env.CHATROOM.idFromName('p:' + fa.chat));
+    // A's socket has been silent for a minute (its app was killed)
+    await (runInDurableObject as any)(stub, async (inst: any) => {
+      for (const o of inst.sockets()) { const a = inst.att(o); if (a.device === dev('stale-a')) o.serializeAttachment({ ...a, joined: Date.now() - 60000 }); }
+    });
+    await (runDurableObjectAlarm as any)(stub);
+    expect((await cb.next('peer_away')).graceMs).toBe(30000);
+    await (runDurableObjectAlarm as any)(stub);   // the 30 s grace ends
+    await cb.next('peer_left');
+    ca.ws.close(); cb.ws.close(); await sleep(200);
   });
 });

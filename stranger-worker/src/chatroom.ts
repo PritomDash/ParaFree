@@ -29,6 +29,7 @@ export class ChatRoomDO extends DurableObject<Env> {
   msgCount = 0;
   lastReport = 0;
   lastTouch = 0;
+  lastHeard = new WeakMap<WebSocket, number>();
   dirty = false;
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -250,7 +251,7 @@ export class ChatRoomDO extends DurableObject<Env> {
       for (const p of [...recent, ...pending].sort((a, b) => a.at - b.at)) ws.send(frame('msg', p));
       if (pending.length) await this.ctx.storage.delete('pending');
       for (const o of others) if (this.att(o).device !== who.device) try { o.send(frame('peer_here')); } catch (_) {}   // never the replaced socket
-      if (peerHere) await this.ctx.storage.deleteAlarm();
+      if (peerHere) await this.ctx.storage.setAlarm(Date.now() + 20000);   // both here: check for silently dead sockets every 20 s
     } else {
       const shard = Number(this.name.split('#')[1]) || 1;
       const room = this.name.slice(2).split('#')[0];
@@ -271,6 +272,7 @@ export class ChatRoomDO extends DurableObject<Env> {
     const p = parseClient(raw);
     if (!p.ok) return ws.send(frame('error', { code: p.code }));
     const m = p.msg, me = this.att(ws);
+    this.lastHeard.set(ws, Date.now());
     this.countMsg();
     switch (m.t) {
       case 'msg': return this.onMsg(ws, me, m);
@@ -483,6 +485,16 @@ export class ChatRoomDO extends DurableObject<Env> {
     if (this.kind === 'p') {
       const endedAt = await this.ctx.storage.get<number>('endedAt');
       if (endedAt && Date.now() >= endedAt + RATE_AFTER_MS) { for (const o of this.sockets()) o.close(1000, 'ended'); await this.ctx.storage.deleteAll(); return; }   // nothing kept
+      // a socket that died without a goodbye (app killed, phone off): the client pings every 15 s — nothing heard for 45 s
+      // means it's gone → "Stranger is reconnecting…" for 30 s, then "Stranger left"
+      if (!(await this.ctx.storage.get('ended'))) {
+        const now = Date.now();
+        for (const o of this.sockets()) {
+          const a = this.att(o);
+          const ts = Math.max(this.ctx.getWebSocketAutoResponseTimestamp(o)?.getTime() || 0, (this.lastHeard.get(o) || 0), a.joined || 0);
+          if (now - ts > LIMITS.staleSocketMs) { console.log(JSON.stringify({ ev: 'ws_stale', secs: Math.round((now - ts) / 1000) })); try { o.close(4005, 'stale'); } catch (_) {} await this.closed(o, 1006); return; }
+        }
+      }
       // the second stranger never arrived
       const socks = this.sockets();
       if (socks.length < 2 && !(await this.ctx.storage.get('ended'))) {
@@ -490,6 +502,7 @@ export class ChatRoomDO extends DurableObject<Env> {
         await this.markEnded();
         for (const o of socks) o.send(frame('peer_left'));
       }
+      if (socks.length === 2 && !(await this.ctx.storage.get('ended'))) await this.ctx.storage.setAlarm(Date.now() + 20000);   // keep checking
       return;
     }
     this.dirty = false;
