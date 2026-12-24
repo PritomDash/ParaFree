@@ -179,6 +179,9 @@ test('Mask IDs: made on first visit, renamed under the rules, shown after friend
   assert.equal((await api('/api/mask/update', { device: dev(30), name: 'BigFuckFan' })).body.error, 'mask_language');
   const r = (await api('/api/mask/update', { device: dev(30), name: 'BlueMango', avatar: 'owl', color: 2 })).body;
   assert.deepEqual([r.mask.id, r.mask.avatar, r.mask.color], ['BlueMango#' + m.num, 'owl', 2]);
+  assert.equal((await api('/api/mask/update', { device: dev(30), bio: 'x'.repeat(61) })).body.error, 'bio_length');
+  assert.equal((await api('/api/mask/update', { device: dev(30), bio: ' rain  and tea ' })).body.mask.bio, 'rain and tea');
+  assert.deepEqual((await api('/api/mask/peek', { device: dev(33), mask: 'bluemango#' + m.num })).body.card, { id: 'BlueMango#' + m.num, avatar: 'owl', color: 2, bio: 'rain and tea' });
   const { fa, ca, cb } = await pair(dev(30), dev(31));
   assert.equal(fa.peer.nick, undefined);
   await msg(ca, { t: 'friend_add' }); await msg(cb, { t: 'friend_add' });

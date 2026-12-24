@@ -497,7 +497,7 @@ test('no sideways scrolling at 320 / 360 / 390 / 414 px (landing, start screen, 
   await P.click('.tabs button:has-text("Group Chat")'); await check(P, 'group chat list');
   await P.click('.list .item:has-text("Music group")'); await expect(P.locator('.chat-bar b')).toHaveText('Music group'); await check(P, 'group chat');
   await P.click('.tabs button:has-text("Friends")'); await P.getByRole('dialog').getByRole('button', { name: 'Leave' }).click(); await check(P, 'friends');
-  await P.click('.tabs button:has-text("Settings")'); await check(P, 'settings');
+  await P.click('.tabs button[data-tab="settings"]'); await check(P, 'settings');
   await ctx.close();
   const { ca, cb, A, B } = await matchPair(browser);
   await startBoth(A, B);
@@ -526,9 +526,9 @@ test('Mask ID: made on first visit (Name#1234), shown on the home screen; rename
   const A = await ca.newPage(), B = await cb.newPage();
   const errs = errorsOf(A);
   await A.goto(ORIGIN + '/app');
-  await A.click('.tabs button:has-text("Settings")');
-  await expect(A.locator('.mask-card-btn b')).toHaveText(/^[A-Za-z]+#\d{4}$/, { timeout: 10000 });
-  await A.click('.mask-card-btn');
+  await A.click('.tabs button:has-text("Me")');
+  await expect(A.locator('.mask-chip b')).toHaveText(/^[A-Za-z]+#\d{4}$/, { timeout: 10000 });
+  await A.click('.me-av');
   const num = ((await A.locator('.row-in .num').textContent()) || '').trim();
   expect(num).toMatch(/^#\d{4}$/);
   await A.fill('.row-in input', 'BigFuckFan'); await A.click('.row-in button');
@@ -551,4 +551,33 @@ test('Mask ID: made on first visit (Name#1234), shown on the home screen; rename
   await expect(A.locator('.bell .badge')).toHaveText('1', { timeout: 10000 });
   expect(errs).toEqual([]);
   await ca.close(); await cb.close();
+});
+
+test('Me tab (replaces Settings): profile card, Mask ID chip copies, 60-char bio saved on the server, friends · member since, grouped rows', async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 360, height: 780 }, permissions: ['clipboard-read', 'clipboard-write'] });
+  await setup(ctx, 'deviceplaywrightmetabaaaaaaaaaaa', { rulesAccepted: true });
+  const P = await ctx.newPage(); const errs = errorsOf(P);
+  await P.goto(ORIGIN + '/app');
+  await expect(P.locator('.tabs button[data-tab="settings"]')).toHaveText(/Me/);
+  await expect(P.locator('.tabs button:has-text("Settings")')).toHaveCount(0);
+  await P.click('.tabs button[data-tab="settings"]');
+  const id = (await P.locator('.mask-chip b').textContent({ timeout: 10000 })) || '';
+  expect(id).toMatch(/#\d{4}$/);
+  await expect(P.locator('.me-stats')).toContainText('0 friends · Member since');
+  await P.click('.mask-chip');
+  expect(await P.evaluate(() => navigator.clipboard.readText())).toBe(id);
+  await P.fill('.bio-in', 'call me on 01712345678'); await P.locator('.bio-in').blur();
+  await expect(P.locator('.me-profile .err')).toContainText('No links, phone numbers');
+  await P.fill('.bio-in', 'tea, rain and old songs'); await P.locator('.bio-in').blur();
+  await expect(P.locator('.toast').last()).toBeVisible();
+  for (const g of ['Chat', 'Privacy', 'Your data', 'App']) await expect(P.locator('.me-group-title', { hasText: g })).toHaveCount(1);
+  await P.click('.me-row:has-text("Blocked people")'); await expect(P.locator('.me-sub').first()).toBeVisible();
+  await P.reload();
+  await P.click('.tabs button[data-tab="settings"]');
+  await expect(P.locator('.bio-in')).toHaveValue('tea, rain and old songs');
+  // the avatar ✏️ opens Edit mask
+  await P.click('.me-av'); await expect(P.locator('.avatar-grid')).toBeVisible();
+  const w = await P.evaluate(() => document.documentElement.scrollWidth); expect(w).toBeLessThanOrEqual(360);
+  expect(errs).toEqual([]);
+  await ctx.close();
 });

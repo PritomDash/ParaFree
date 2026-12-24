@@ -65,6 +65,18 @@ export function cleanMaskName(raw, extraTerms) {
   return { ok: true, name };
 }
 
+export const BIO_MAX = 60;
+/** A short bio (optional, up to 60 characters, one line) with the same filters as messages. → { ok, bio } or { ok: false, code } */
+export function cleanBio(raw, extraTerms) {
+  if (typeof raw !== 'string') return { ok: false, code: 'bio_length' };
+  const bio = raw.normalize('NFKC').replace(/[\u0000-\u001f\u007f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, ' ').replace(/\s+/g, ' ').trim();
+  if ([...bio].length > BIO_MAX) return { ok: false, code: 'bio_length' };
+  if (!bio) return { ok: true, bio: '' };
+  if (contactReason(bio)) return { ok: false, code: 'mask_contact' };
+  if (abuseReason(bio, extraTerms)) return { ok: false, code: 'mask_language' };
+  return { ok: true, bio };
+}
+
 /** "SilentTiger" + 4821 → "SilentTiger#4821" */
 export const maskId = (name, num) => `${name}#${num}`;
 /** "SilentTiger#4821" → { name, num } or null */
