@@ -417,3 +417,9 @@ button.you-are { border: 0; background: none; color: inherit; font: inherit; dis
 @media (max-width: 340px) { .chat-bar .add-friend-ic { display: inline-flex; } .chat-bar .avatar svg { width: 32px; height: 32px; } }
 .pop .ic-svg, .mask-card ~ .list .ic-svg, .list .item .ic-svg { display: inline-grid; place-items: center; vertical-align: middle; }
 .pop .ic-svg svg { width: 18px; height: 18px; }
+
+/* combined item 3: the Next pill — a full 44 px tap area (the visible pill stays compact), on top of everything in the header */
+.chat-bar .next-pill { position: relative; z-index: 2; height: 44px; padding: 0 16px; background: transparent; color: #3b2205; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.chat-bar .next-pill::before { content: ''; position: absolute; inset: 6px 0; border-radius: 999px; background: var(--amber); z-index: -1; }
+.chat-bar .next-pill:active::before { filter: brightness(.95); }
+.chat-bar .add-friend-ic { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }

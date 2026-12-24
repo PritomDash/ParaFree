@@ -665,7 +665,7 @@ function composer({ onSend, onTyping, onNext, extraButtons = [] }) {
   } });
   const ice = h('button', { type: 'button', class: 'in-btn', 'aria-label': t('icebreaker'), title: t('icebreaker'), text: '💡', onclick: () => { ta.value = icebreaker(getLang()); ta.focus(); ta.dispatchEvent(new Event('input')); } });
   // "Next" lives in the chat header now (a compact pill next to ⋮); the composer only builds it
-  const next = onNext ? h('button', { type: 'button', class: 'next next-pill', text: t('next'), onclick: () => onNext() }) : null;
+  const next = onNext ? h('button', { type: 'button', class: 'next next-pill', text: t('next'), onpointerdown: (e) => e.preventDefault(), onclick: () => { ga('stranger_next', { where: 'header' }); onNext(); } }) : null;
   const sendBtn = h('button', { type: 'button', class: 'send', 'aria-label': t('send'), text: '➤', onclick: () => send() });
   const field = h('div', { class: 'field' }, h('div', { class: 'in-left' }, stickerBtn, ice, ...extraButtons), ta, sendBtn);
   const row = h('div', { class: 'composer' }, field);
@@ -755,9 +755,14 @@ function startMatching(last) {
 
 /** "Next" asks once (the first time ever), then skips straight away. */
 async function confirmNextOnce() {
-  if (LS.get('stranger_next_ok')) return true;
-  const ok = await confirmBox(t('nextTitle'), t('nextBody'), t('next'), t('stay'));
-  if (ok) LS.set('stranger_next_ok', true);
+  if (settings.get('skipConfirm')) return true;
+  const ok = await modal((box, close) => {
+    const cb = h('input', { type: 'checkbox', id: 'nextNoAsk' });
+    box.append(h('h3', { text: t('nextTitle') }), h('p', { class: 'muted', text: t('nextBody2') }),
+      h('label', { class: 'check', for: 'nextNoAsk' }, cb, ' ', t('dontAskAgain')),
+      h('div', { class: 'row' }, h('button', { class: 'btn btn-ghost', text: t('stay'), onclick: () => close(false) }),
+        h('button', { class: 'btn btn-primary', text: t('next'), onclick: () => { if (cb.checked) settings.set('skipConfirm', true); close(true); } })));
+  });
   return !!ok;
 }
 
@@ -813,7 +818,7 @@ function createRandomChat(m) {
   });
   const findNew = () => { if (againSock) againSock.close(); rc = null; startMatching(peer.pub); };
   const leave = async () => { if (ended) return; if (!(await confirmBox(t('endTitle'), t('leaveBody'), t('endChat'), t('stay')))) return; finish('leave'); list.sys(t('youEndedChat')); showEnded(t('youEnded')); };
-  const addBtn = h('button', { type: 'button', class: 'add-friend-ic', 'aria-label': t('addFriend'), title: t('addFriend') }, h('span', { class: 'af-ic', svg: ICON_PERSON_PLUS }), h('span', { class: 'af-label' }));
+  const addBtn = h('button', { type: 'button', class: 'add-friend-ic', 'aria-label': t('addFriend'), title: t('addFriend'), onpointerdown: (e) => e.preventDefault() }, h('span', { class: 'af-ic', svg: ICON_PERSON_PLUS }), h('span', { class: 'af-label' }));
   const setAdd = (st) => {   // none | sent | asked | friends
     addBtn.dataset.state = st;
     addBtn.querySelector('.af-ic').innerHTML = st === 'friends' ? ICON_PERSON_CHECK : ICON_PERSON_PLUS;
@@ -1396,6 +1401,7 @@ function settingsView() {
       h('div', { class: 'me-row static' }, h('span', { class: 'ic', text: '🌍' }), h('span', { class: 'grow' }, t('whoToMeet'), h('small', { class: 'muted', text: (s.region === 'bd' ? t('onlyBd') : t('worldwide')) + (s.interests.length ? ' · ' + s.interests.join(', ') : '') }))),
       toggle('sounds', '🔔 ' + t('sounds')),
       toggle('readReceipts', '✓✓ ' + t('readReceipts')),
+      toggle('skipConfirm', '⏭ ' + t('skipConfirm')),
       toggle('saveRandom', '💾 ' + t('saveRandom'))),
     group(t('mePrivacy'),
       toggle('onlineStatus', '🟢 ' + t('onlineStatus'), (on) => { if (state.friendSock) { state.friendSock.send({ t: 'settings', online: on }); state.friendSock.send({ t: 'presence', friends: state.friends.map((x) => x.friend) }); } refreshMeTab(); const ms = document.querySelector('.my-status'); if (ms) { ms.classList.toggle('on', on); ms.lastChild.textContent = on ? t('youActive') : t('youHidden'); } }),

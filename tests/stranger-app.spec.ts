@@ -12,7 +12,7 @@ const ORIGIN = 'http://localhost:7799';   // a loopback origin: Chrome only lets
 const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json', '.json': 'application/json' };
 const PORT = 19000 + Math.floor(Math.random() * 900);
 const DB = path.join(os.tmpdir(), `stranger-pw-${process.pid}.db`);
-const SEEDED = ['deviceplaywrightreactaaaaaaaaaaa', 'deviceplaywrightreactbbbbbbbbbbb', 'deviceplaywrighttypingaaaaaaaaaa', 'deviceplaywrighttypingbbbbbbbbbb', 'deviceplaywrightnavaaaaaaaaaaaaa', 'deviceplaywrightnavbbbbbbbbbbbbb', 'deviceplaywrightinstallaaaaaaaaa', 'deviceplaywrightinstallbbbbbbbbb', 'deviceplaywrightcardaaaaaaaaaaaa', 'deviceplaywrightcardbbbbbbbbbbbb', 'deviceplaywrightgroupaaaaaaaaaaa', 'deviceplaywrightgroupbbbbbbbbbbb', 'deviceplaywrightmetaaaaaaaaaaaaa', 'deviceplaywrightmetbbbbbbbbbbbbb', 'deviceplaywrightbootaaaaaaaaaaaa', 'deviceplaywrightbootbbbbbbbbbbbb', 'deviceplaywrightbootcccccccccccc', 'deviceplaywrightactiveaaaaaaaaaa', 'deviceplaywrightactivebbbbbbbbbb', 'deviceplaywrightaddbtnaaaaaaaaaa', 'deviceplaywrightaddbtnbbbbbbbbbb', 'deviceplaywrightbackaaaaaaaaaaaa', 'deviceplaywrightbackbbbbbbbbbbbb', 'deviceplaywrightfastbootaaaaaaaa', 'deviceplaywrightleftaaaaaaaaaaaa', 'deviceplaywrightleftbbbbbbbbbbbb'];   // more devices without the new-device wait
+const SEEDED = ['deviceplaywrightreactaaaaaaaaaaa', 'deviceplaywrightreactbbbbbbbbbbb', 'deviceplaywrighttypingaaaaaaaaaa', 'deviceplaywrighttypingbbbbbbbbbb', 'deviceplaywrightnavaaaaaaaaaaaaa', 'deviceplaywrightnavbbbbbbbbbbbbb', 'deviceplaywrightinstallaaaaaaaaa', 'deviceplaywrightinstallbbbbbbbbb', 'deviceplaywrightcardaaaaaaaaaaaa', 'deviceplaywrightcardbbbbbbbbbbbb', 'deviceplaywrightgroupaaaaaaaaaaa', 'deviceplaywrightgroupbbbbbbbbbbb', 'deviceplaywrightmetaaaaaaaaaaaaa', 'deviceplaywrightmetbbbbbbbbbbbbb', 'deviceplaywrightbootaaaaaaaaaaaa', 'deviceplaywrightbootbbbbbbbbbbbb', 'deviceplaywrightbootcccccccccccc', 'deviceplaywrightactiveaaaaaaaaaa', 'deviceplaywrightactivebbbbbbbbbb', 'deviceplaywrightaddbtnaaaaaaaaaa', 'deviceplaywrightaddbtnbbbbbbbbbb', 'deviceplaywrightbackaaaaaaaaaaaa', 'deviceplaywrightbackbbbbbbbbbbbb', 'deviceplaywrightfastbootaaaaaaaa', 'deviceplaywrightleftaaaaaaaaaaaa', 'deviceplaywrightleftbbbbbbbbbbbb', 'deviceplaywrightnexttapaaaaaaaaa', 'deviceplaywrightnexttapbbbbbbbbb'];   // more devices without the new-device wait
 const DEV = { a: 'deviceplaywrightaaaaaaaaaaaaaaaa', b: 'deviceplaywrightbbbbbbbbbbbbbbbb', c: 'deviceplaywrightcccccccccccccccc' };
 let server: ChildProcess;
 test.setTimeout(120000);
@@ -150,7 +150,7 @@ test('two browsers: rules gate → matched → text, link blocked, sticker, reac
   await B.type('.composer textarea', 'typing');
   await expect(A.locator('.typing-row .dots')).toBeVisible();
   await expect(A.locator('.chat-bar .status')).toHaveText('Typing…');
-  // Next pill: asks the first time only, then the other side hears "Stranger left" (no "Talk again" after a skip)
+  // Next pill: asks (Stay / Next, Don’t ask again), then the other side hears "Stranger left" (no "Talk again" after a skip)
   await A.click('.chat-bar .next-pill');
   await A.getByRole('dialog').getByRole('button', { name: 'Next' }).click();
   await expect(B.locator('.sys').last()).toContainText('Stranger left the chat.');
@@ -158,7 +158,7 @@ test('two browsers: rules gate → matched → text, link blocked, sticker, reac
   await expect(B.locator('.ended button:has-text("Find new stranger")')).toBeVisible();
   await expect(B.locator('.ended button:has-text("Talk again")')).toHaveCount(0);
   expect(await B.locator('.ended').innerText()).not.toContain('null');
-  expect(await A.evaluate(() => JSON.parse(localStorage.getItem('stranger_next_ok') || 'false'))).toBe(true);
+  expect(await A.evaluate(() => JSON.parse(localStorage.getItem('stranger_settings') || '{}').skipConfirm)).toBeFalsy();   // asks every time unless "Don’t ask again" (item 3)
   // no horizontal scroll on the phone-sized browser
   expect(await B.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await B.screenshot({ path: path.join(ROOT, 'tests', 'screenshots', 'stranger-chat-mobile.png') });
@@ -1181,4 +1181,29 @@ test('combined item 2 (390px): the other side closes the app mid-chat → "Stran
   await expect(A.locator('button:has-text("Find new stranger")')).toBeVisible();
   await expect(A.locator('button:has-text("Talk again")')).toBeVisible();
   await ca.close();
+});
+
+test('combined item 3 (360 + 390 px): tapping Next (even while typing) asks "Skip to the next stranger?" with Don’t ask again → a new search starts at once, same region; then one tap', async ({ browser }) => {
+  for (const width of [360, 390]) {
+    const opt = { viewport: { width, height: 800 }, hasTouch: true, isMobile: true };
+    const ca = await browser.newContext(opt), cb = await browser.newContext(opt);
+    await setup(ca, 'deviceplaywrightnexttapaaaaaaaaa', { rulesAccepted: true }); await setup(cb, 'deviceplaywrightnexttapbbbbbbbbb', { rulesAccepted: true });
+    await ca.addInitScript(() => { try { const s = JSON.parse(localStorage.getItem('stranger_settings') || '{}'); delete s.skipConfirm; localStorage.setItem('stranger_settings', JSON.stringify(s)); sessionStorage.setItem('stranger_region', 'bd'); } catch (e) {} });
+    const A = await ca.newPage(), B = await cb.newPage();
+    await startBoth(A, B);
+    await A.bringToFront();
+    await A.locator('.composer textarea').focus();                                  // typing: the keyboard is up
+    const pill = A.locator('.chat-bar .next-pill');
+    const box = (await pill.boundingBox())!;
+    expect(box.height).toBeGreaterThanOrEqual(44);
+    await pill.tap();
+    const dlg = A.getByRole('dialog');
+    await expect(dlg).toContainText('Skip to the next stranger?');
+    await dlg.locator('input[type=checkbox]').check();
+    await dlg.getByRole('button', { name: 'Next' }).tap();
+    await expect(A.locator('.waiting')).toBeVisible({ timeout: 5000 });             // searching again at once
+    expect(await A.evaluate(() => JSON.parse(localStorage.getItem('stranger_settings') || '{}').region)).toBe('bd');
+    expect(await A.evaluate(() => JSON.parse(localStorage.getItem('stranger_settings') || '{}').skipConfirm)).toBe(true);
+    await ca.close(); await cb.close();
+  }
 });
