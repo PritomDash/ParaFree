@@ -100,7 +100,7 @@ test('rooms shard at 1,500; groups: owner kicks/closes, slow mode', async () => 
   const g = await hub.http('POST', '/api/group', new URLSearchParams(), { device: dev(11), age: 18, title: 'Exam prep' }, {}, '2.2.2.2', 'h');
   const owner = await open('/ws/group/' + g.body.id, { device: dev(11), owner: g.body.ownerToken });
   assert.equal(owner.last('joined').owner, true);
-  const m = await open('/ws/group/' + g.body.id, { device: dev(12) });
+  const m = await open('/ws/group/' + g.body.id, { device: dev(12), code: g.body.code });
   await msg(m, { t: 'msg', text: 'one', id: 'a' });
   await msg(m, { t: 'msg', text: 'two', id: 'b' });
   assert.equal(m.last('blocked').reason, 'slow_mode');
@@ -192,4 +192,25 @@ test('Mask IDs: made on first visit, renamed under the rules, shown after friend
   assert.equal(C.last('friend_req_sent').mask, 'bluemango#' + m.num);
   await msg(C, { t: 'friend_req', mask: 'Nobody#1111' });
   assert.equal(C.last('error').code, 'mask_not_found');
+});
+
+test('private groups (same as the worker): invite a friend → bell → Join → member; no code → not_member; 10 invites an hour', async () => {
+  const api = (path, body) => hub.http('POST', path, new URLSearchParams(), { age: 18, ...body }, {}, '8.8.4.4', 'h');
+  const g = (await api('/api/group', { device: dev(60), title: 'Study', icon: '📚' })).body;
+  assert.ok(g.code);
+  old(dev(61));
+  const A = await open('/ws/friend', { device: dev(61) });
+  const fa = A.last('friends');
+  assert.equal((await api('/api/group/invite', { device: dev(60), group: g.id, to: fa.you.friend })).body.ok, true);
+  const inv = A.last('notice_item');
+  assert.equal(inv.kind, 'group_invite'); assert.equal(inv.icon, '📚');
+  await msg(A, { t: 'group_respond', group: g.id, id: inv.id, join: true });
+  assert.equal(A.last('group_answer').joined, true);
+  const ga = await open('/ws/group/' + g.id, { device: dev(61) });
+  assert.equal(ga.last('joined').members, 2);
+  const ge = await open('/ws/group/' + g.id, { device: dev(62) });
+  assert.equal(ge.last('error').code, 'not_member');
+  let ok = 0;
+  for (let i = 0; i < 12; i++) if ((await api('/api/group/invite', { device: dev(60), group: g.id, mask: 'Ghost' + i + '#1234' })).body.error !== 'invite_limit') ok++;
+  assert.equal(ok, 9);   // 1 invite already sent above
 });

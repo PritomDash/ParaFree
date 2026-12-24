@@ -211,7 +211,7 @@ describe('rooms and private groups', () => {
     expect(g).toMatchObject({ ok: true, title: 'Exam prep' });
     const owner = await connect('/ws/group/' + g.id, { device: D[23], owner: g.ownerToken });
     expect(await owner.next('joined')).toMatchObject({ kind: 'group', owner: true, slowModeMs: 3000 });
-    const m = await connect('/ws/group/' + g.id, { device: D[24] });
+    const m = await connect('/ws/group/' + g.id, { device: D[24], code: g.code });
     const jm = await m.next('joined');
     expect(jm.owner).toBe(false);
     m.send({ t: 'msg', text: 'first', id: 'g1' }); await m.next('sent');
@@ -530,5 +530,68 @@ describe('group ⋮ menu (QA 9)', () => {
     b.send({ t: 'report', target: 'group', reason: 'spam' });
     expect(await b.next('reported')).toMatchObject({ group: true });
     a.ws.close(); b.ws.close(); await sleep(200);
+  });
+});
+
+describe('private groups owned by a Mask: invites without links, members, lifetime (QA 10 / 11, Step 12)', () => {
+  const api = (path: string, body: any, ip = '203.0.113.77') => SELF.fetch('https://stranger.test' + path, { method: 'POST', headers: { 'cf-connecting-ip': ip }, body: JSON.stringify({ age: 18, ...body }) });
+  it('owner creates → invites a friend (by friend key) and a Mask ID → the invite arrives in their bell → Join makes them a member; others need the link code', async () => {
+    const owner = dev('grp-owner'), amy = dev('grp-amy'), bob = dev('grp-bob'), eve = dev('grp-eve');
+    const g = (await (await api('/api/group', { device: owner, title: 'Study buddies', icon: '📚' })).json()) as any;
+    expect(g.ok).toBe(true); expect(g.code).toBeTruthy();
+    // Amy listens on her friend socket
+    const A = await connect('/ws/friend', { device: amy }); const fa = await A.next('friends');
+    const r1 = (await (await api('/api/group/invite', { device: owner, group: g.id, to: fa.you.friend })).json()) as any;
+    expect(r1).toMatchObject({ ok: true });
+    const inv = await A.next('notice_item');
+    expect(inv).toMatchObject({ kind: 'group_invite', group: g.id, title: 'Study buddies', icon: '📚' });
+    A.send({ t: 'group_respond', group: g.id, id: inv.id, join: true });
+    expect(await A.next('group_answer')).toMatchObject({ ok: true, joined: true, group: g.id });
+    // Amy can now open the group without a link code; Eve (no invite, no code) cannot
+    const ga = await connect('/ws/group/' + g.id, { device: amy }); const j = await ga.next('joined');
+    expect(j.icon).toBe('📚'); expect(j.members).toBe(2); expect(j.canInvite).toBe(false);
+    const ge = await connect('/ws/group/' + g.id, { device: eve });
+    expect((await ge.next('error')).code).toBe('not_member');
+    // members can't invite until the owner allows it
+    expect(((await (await api('/api/group/invite', { device: amy, group: g.id, mask: 'Nobody#1234' })).json()) as any).error).toBe('not_allowed');
+    // by Mask ID
+    const mb = ((await (await api('/api/mask', { device: bob })).json()) as any).mask;
+    const B = await connect('/ws/friend', { device: bob }); await B.next('friends');
+    expect(((await (await api('/api/group/invite', { device: owner, group: g.id, mask: mb.id.toLowerCase() })).json()) as any).ok).toBe(true);
+    const invB = await B.next('notice_item');
+    B.send({ t: 'group_respond', group: g.id, id: invB.id, join: false });
+    expect(await B.next('group_answer')).toMatchObject({ ok: true, joined: false });
+    // "Allow group invites" off → refused silently
+    B.send({ t: 'settings', invites: false }); await sleep(100);
+    expect(((await (await api('/api/group/invite', { device: owner, group: g.id, mask: mb.id })).json()) as any).ok).toBe(true);
+    await sleep(300); expect(B.frames.filter((f) => f.t === 'notice_item').length).toBe(1);
+    for (const x of [A, B, ga, ge]) x.ws.close(); await sleep(200);
+  });
+  it('10 invites an hour; the last member leaving deletes the group; the owner leaving hands it over', async () => {
+    const owner = dev('grp2-own'), m1 = dev('grp2-m1');
+    const g = (await (await api('/api/group', { device: owner, title: 'Tiny' }, '203.0.113.78')).json()) as any;
+    const M = await connect('/ws/friend', { device: m1 }); const fm = await M.next('friends');
+    let ok = 0;
+    for (let i = 0; i < 11; i++) { const r = (await (await api('/api/group/invite', { device: owner, group: g.id, mask: 'Ghost' + i + '#1234' }, '203.0.113.78')).json()) as any; if (r.error !== 'invite_limit') ok++; }
+    expect(ok).toBe(10);
+    // a member joins by the link code, the owner leaves → the member owns it; then the member leaves → deleted
+    const gm = await connect('/ws/group/' + g.id, { device: m1, code: g.code }); await gm.next('joined');
+    const go = await connect('/ws/group/' + g.id, { device: owner }); expect((await go.next('joined')).owner).toBe(true);
+    go.send({ t: 'leave_group' }); await gm.next('you_own');
+    gm.send({ t: 'leave_group' }); await sleep(300);
+    const again = await connect('/ws/group/' + g.id, { device: m1, code: g.code });
+    expect((await again.next('error')).code).toBe('group_closed');
+    M.ws.close(); again.ws.close(); await sleep(200);
+  });
+  it('lifetime: 25 days quiet → a warning to members; 30 days → deleted', async () => {
+    const owner = dev('grp3-own');
+    const g = (await (await api('/api/group', { device: owner, title: 'Quiet' }, '203.0.113.79')).json()) as any;
+    const stub: any = env.CHATROOM.get(env.CHATROOM.idFromName('g:' + g.id));
+    await (runInDurableObject as any)(stub, async (inst: any) => { await inst.ctx.storage.put('lastActivity', Date.now() - 26 * 86400000); });
+    await (runDurableObjectAlarm as any)(stub);
+    expect(await (runInDurableObject as any)(stub, (inst: any) => inst.ctx.storage.get('warned'))).toBe(true);
+    await (runInDurableObject as any)(stub, async (inst: any) => { await inst.ctx.storage.put('lastActivity', Date.now() - 31 * 86400000); });
+    await (runDurableObjectAlarm as any)(stub);
+    expect(await (runInDurableObject as any)(stub, (inst: any) => inst.ctx.storage.get('closed'))).toBe(true);
   });
 });

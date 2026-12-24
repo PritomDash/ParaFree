@@ -364,3 +364,14 @@ button.you-are { border: 0; background: none; color: inherit; font: inherit; dis
 @keyframes livePulse { 0% { box-shadow: 0 0 0 0 rgba(46,204,113,.55); } 70% { box-shadow: 0 0 0 7px rgba(46,204,113,0); } 100% { box-shadow: 0 0 0 0 rgba(46,204,113,0); } }
 @media (prefers-reduced-motion: reduce) { .live-count .pulse { animation: none; } }
 .badge-friend { display: inline-block; font-size: 11px; font-weight: 700; color: #0b1a12; background: var(--accent2, #52b788); border-radius: 999px; padding: 1px 8px; } .mask-bio { margin: 0; text-align: center; max-width: 260px; overflow-wrap: anywhere; }
+
+/* QA 10 / 11: private groups — create, pick people, invites */
+.create-group-btn { margin-bottom: 12px; }
+.my-groups { margin-bottom: 14px; }
+.icon-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+.icon-row button { width: 40px; height: 40px; border-radius: 12px; border: 2px solid transparent; background: var(--surface2); font-size: 20px; cursor: pointer; }
+.icon-row button[aria-checked="true"] { border-color: var(--accent2); }
+.pick-h { margin: 14px 2px 6px; font-size: 13px; color: var(--text2); text-transform: uppercase; letter-spacing: .06em; }
+.pick-list { max-height: 34vh; overflow-y: auto; }
+.pick-row { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.pick-row input[type=checkbox] { width: 20px; height: 20px; flex: none; accent-color: var(--accent2); }

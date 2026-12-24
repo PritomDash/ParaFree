@@ -62,7 +62,7 @@ export class FriendDO extends DurableObject<Env> {
     this.sql.exec('DELETE FROM notices WHERE at < ?', Date.now() - 30 * 86400000);
     const notices = this.sql.exec('SELECT data FROM notices ORDER BY at').toArray().map((r: any) => JSON.parse(r.data));
     this.sql.exec('DELETE FROM notices');
-    pair[1].send(frame('friends', { you: { friend: who.friend, nick: who.nick, emoji: who.emoji, hue: who.hue }, friends, requests, notices, online: this.kv('visible') !== '0' }));
+    pair[1].send(frame('friends', { you: { friend: who.friend, nick: who.nick, emoji: who.emoji, hue: who.hue }, friends, requests, notices, online: this.kv('visible') !== '0', invites: this.kv('invites') !== '0' }));
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
 
@@ -126,7 +126,16 @@ export class FriendDO extends DurableObject<Env> {
       const on = await Promise.all(mine.map((f: string) => this.other(f).isOnline().catch(() => false)));
       return ws.send(frame('presence', { online: Object.fromEntries(mine.map((f: string, i: number) => [f, on[i]])) }));
     }
-    if (m.t === 'settings') { if (typeof m.online === 'boolean') this.setKv('visible', m.online ? '1' : '0'); return; }
+    if (m.t === 'settings') {
+      if (typeof m.online === 'boolean') this.setKv('visible', m.online ? '1' : '0');
+      if (typeof m.invites === 'boolean') this.setKv('invites', m.invites ? '1' : '0');   // "Allow group invites"
+      return;
+    }
+    if (m.t === 'group_respond') {
+      if (typeof m.group !== 'string' || !/^[a-z0-9]{6,32}$/.test(m.group) || typeof m.id !== 'string') return;
+      const r: any = await (this.env.CHATROOM.get(this.env.CHATROOM.idFromName('g:' + m.group)) as any).respond(me, m.id, m.join === true);
+      return ws.send(frame('group_answer', { group: m.group, id: m.id, ...r }));
+    }
     if (m.t === 'invite') {
       const code = randomId(8);
       this.sql.exec('INSERT INTO invites (code, at) VALUES (?, ?)', code, Date.now());
@@ -174,6 +183,11 @@ export class FriendDO extends DurableObject<Env> {
     if (!this.isFriend(c.friend)) return;
     this.sql.exec('UPDATE friends SET nick = ?, emoji = ?, hue = ? WHERE friend = ?', c.nick, c.emoji, c.hue, c.friend);
     for (const o of this.sockets()) o.send(frame('friend_card', { ...c }));
+  }
+  /** A group invite for this person (they decide). Off in their settings → refused (the inviter isn't told). */
+  async groupInvite(inv: Record<string, unknown>) {
+    if (this.kv('invites') === '0') return 'refused';
+    return this.notice({ kind: 'group_invite', ...inv });
   }
   dropFriend(f: string) { this.sql.exec('DELETE FROM friends WHERE friend = ?', f); }
   isOnline() { return this.sockets().length > 0 && this.kv('visible') !== '0'; }

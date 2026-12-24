@@ -14,6 +14,10 @@ export const LIMITS = {
   groupKeepMs: 24 * 3600 * 1000,
   roomShardMax: 1500,    // a topic room opens "#2" above this
   groupMax: 20,          // private group members
+  groupInviteMs: 7 * 24 * 3600 * 1000,   // a group invite is valid for 7 days
+  groupWarnMs: 25 * 24 * 3600 * 1000,    // a private group with no messages for 25 days: members are warned
+  groupIdleMs: 30 * 24 * 3600 * 1000,    // … and at 30 days it is deleted
+  invitesPerHour: 10,                    // group invites one person can send per hour
   groupSlowModeMs: 3000,
   randomAfterMs: 8000,
   repeatAfterMs: 10000,   // the stranger you just met again: only when no one else is there, after this long waiting   // interest match first, any stranger after this
@@ -49,12 +53,18 @@ const CLIENT = {
   friend_req: ['to', 'nick', 'mask'],            // mask = "SilentTiger#4821" (Add by Mask ID)
   presence: ['friends'],
   unfriend: ['target'],
-  settings: ['online'],
+  settings: ['online', 'invites'],             // invites = "Allow group invites"
   invite: [],
   kick: ['target'],
   close_group: [],
   history: ['before'],
-  members: [],                                    // group chats: who is here (avatar + Mask ID; online first)                            // group chats: older messages (scrolling up), before = a time
+  members: [],
+  group_invite: ['to', 'mask'],                  // invite a friend (friend key) or a Mask ID to this private group
+  invite_link: [], reset_link: [],
+  set_invites: ['on'],                           // owner: "Members can invite"
+  transfer: ['target'],                          // owner: make another member the owner
+  leave_group: [],                               // leave a private group for good (switching tabs never does)
+  group_respond: ['group', 'id', 'join'],        // friend socket: answer a group invite                                    // group chats: who is here (avatar + Mask ID; online first)                            // group chats: older messages (scrolling up), before = a time
   ping: [],
 };
 

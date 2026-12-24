@@ -363,6 +363,8 @@ function noticeText(n) {
   if (n.kind === 'friend_msg') return t('nFriendMsg', { nick: d.nick || t('friends'), n: n.count || 1 });
   if (n.kind === 'friends_now') return t('nFriendsNow', d.nick || t('stranger'));
   if (n.kind === 'report_action') return t('nReportAction');
+  if (n.kind === 'group_invite') return t('nGroupInvite', { nick: (d.from && d.from.nick) || t('stranger'), title: d.title || t('privateGroup') });
+  if (n.kind === 'group_warning') return t('nGroupWarning', { title: d.title || t('privateGroup'), date: new Date(d.deleteAt || Date.now()).toLocaleDateString() });
   return t('nGeneric');
 }
 function openNotices() {
@@ -376,11 +378,14 @@ function openNotices() {
       if (!l.length) box.append(h('p', { class: 'muted', text: t('noNotifications') }));
       box.append(h('div', { class: 'list notice-list' }, ...l.map((n) => {
         const d = n.data || {};
-        const actions = n.kind === 'friend_request' ? h('div', { class: 'row-actions' },
+        const actions = n.kind === 'group_invite' ? h('div', { class: 'row-actions' },
+          h('button', { type: 'button', class: 'btn btn-primary btn-sm', text: t('join'), onclick: (e) => { e.stopPropagation(); friendSock()?.send({ t: 'group_respond', group: d.group, id: d.id, join: true }); notices.remove(n.key); close(); } }),
+          h('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: t('noThanks'), onclick: (e) => { e.stopPropagation(); friendSock()?.send({ t: 'group_respond', group: d.group, id: d.id, join: false }); notices.remove(n.key); draw(); } }))
+          : n.kind === 'friend_request' ? h('div', { class: 'row-actions' },
           h('button', { type: 'button', class: 'btn btn-primary btn-sm', text: t('accept'), onclick: (e) => { e.stopPropagation(); friendSock()?.send({ t: 'friend_accept', from: d.friend }); notices.remove(n.key); ga('stranger_friend_add', { where: 'notification' }); draw(); } }),
           h('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: t('decline'), onclick: (e) => { e.stopPropagation(); friendSock()?.send({ t: 'friend_decline', from: d.friend }); notices.remove(n.key); state.requests = state.requests.filter((r) => r.friend !== d.friend); draw(); } })) : null;
         return h('div', { class: 'item notice' + (n.read ? '' : ' unread'), role: 'button', tabindex: '0', onclick: () => { notices.read(n.key); close(); openNotice(n); } },
-          h('span', { class: 'n-ic', text: { friend_request: '🤝', friend_msg: '💬', friends_now: '🎉', report_action: '🛡️' }[n.kind] || '🔔' }),
+          h('span', { class: 'n-ic', text: { friend_request: '🤝', friend_msg: '💬', friends_now: '🎉', report_action: '🛡️', group_invite: '👥', group_warning: '⏳' }[n.kind] || '🔔' }),
           h('span', { class: 'grow' }, h('span', { class: 'n-t', text: noticeText(n) }), h('small', { text: whenOf(n.at) }), actions));
       })));
       box.append(h('div', { class: 'row' }, h('button', { class: 'btn btn-ghost', text: t('back'), onclick: () => close() })));
@@ -394,6 +399,7 @@ function openNotice(n) {
   if (n.kind === 'friend_msg') { const f = state.friends.find((x) => x.friend === d.friend); if (f) return openFriendChat(f); }
   if (n.kind === 'friend_request' || n.kind === 'friends_now') return go('friends');
   if (n.kind === 'report_action') return toast(t('nReportAction'), 4000);
+  if (n.kind === 'group_warning' && d.group) return openRoom({ group: d.group });
 }
 
 // ── message list (shared by random chat, group chats, friend chats) ──
@@ -620,7 +626,7 @@ async function inbox() {
   state.friends.forEach((f, i) => { const last = lasts[i]; items.push({ at: last ? last.at : f.since || 0, el: chatRow({ av: avatar(f, 46), name: f.nick, preview: last ? (last.mine ? t('you') + ': ' : '') + snippet(last) : t('sayHi'), at: last && last.at, badge: u[f.friend] || 0, online: !!state.presence[f.friend], onclick: () => openFriendChat(f) }) }); });
   for (const k of Object.keys(localStorage).filter((x) => x.startsWith('stranger_group_'))) {
     const g = LS.get(k); const id = k.slice('stranger_group_'.length);
-    if (g) items.push({ at: g.at || 0, el: chatRow({ av: h('span', { class: 'room-ic big', 'aria-hidden': 'true', text: '🔒' }), name: g.title || t('privateGroup'), preview: t('privateGroup'), at: g.at, badge: 0, onclick: () => openRoom({ group: id }) }) });
+    if (g) items.push({ at: g.at || 0, el: chatRow({ av: h('span', { class: 'room-ic big', 'aria-hidden': 'true', text: g.icon || '🔒' }), name: g.title || t('privateGroup'), preview: t('privateGroup'), at: g.at, badge: 0, onclick: () => openRoom({ group: id }) }) });
   }
   const saved = await savedChats.list().catch(() => []);
   saved.filter((c) => !rc || c.id !== rc.id).forEach((c) => { const last = c.lines[c.lines.length - 1]; items.push({ at: c.at, el: chatRow({ av: avatar(c.peer, 46), name: c.peer.nick, preview: t('savedChat') + (last ? ' · ' + snippet(last) : ''), at: c.at, badge: 0, onclick: () => showSaved(c) }) }); });
@@ -726,6 +732,7 @@ function createRandomChat(m) {
     av: avatar(peer, 38), name: t('stranger'), status: onlineText(), extra: [addBtn, comp.next], back: () => go('chat', { force: true }),
     menu: () => [
       friendState !== 'friends' && !ended ? { icon: '🤝', label: t('addFriend'), onclick: () => { sock.send({ t: 'friend_add' }); } } : null,
+      !ended ? { icon: '➕', label: t('inviteToGroup'), onclick: () => pickGroupThen((g) => sendGroupInvite(g, { chat: m.chat, token: m.token })) } : null,
       { icon: '⚑', label: t('report'), onclick: () => reportFlow((reason) => { sock.send({ t: 'report', reason }); noAgain = true; ga('stranger_report', { where: 'chat' }); }) },
       { icon: '⛔', label: t('block'), danger: true, onclick: () => { blocks.add(peer.pub, peer.nick); sock.send({ t: 'block' }); toast(t('blockedToast')); noAgain = true; ended = true; showEnded(t('youEnded')); } },
       { icon: '💾', label: t('saveChat'), onclick: () => { saveOn = true; saveTranscript(true); toast(t('savedToast')); ga('stranger_save_chat'); } },
@@ -837,29 +844,97 @@ function reportFlow(onReport) {
     h('div', { class: 'row' }, h('button', { class: 'btn btn-ghost', text: t('cancel'), onclick: () => close(null) }))));
 }
 
+
+// ══════════ private groups: my groups, invites (no links needed), the add-member picker ══════════
+const GROUP_ICONS = ['🔒', '💬', '🎮', '📚', '🎵', '🎬', '⚽', '☕', '🌙', '🔥', '🌸', '🏏'];
+function myGroups() {
+  return Object.keys(localStorage).filter((k) => k.startsWith('stranger_group_')).map((k) => ({ id: k.slice('stranger_group_'.length), ...(LS.get(k) || {}) }))
+    .filter((g) => g.title !== undefined).sort((a, b) => (b.at || 0) - (a.at || 0));
+}
+function keepGroup(id, info) { LS.set('stranger_group_' + id, { ...(LS.get('stranger_group_' + id) || {}), base: config.ws, at: Date.now(), ...info }); }
+/** target: { to: friendKey } | { mask: 'Name#1234' } | { chat, token } (the stranger of a 1-to-1 chat) */
+async function sendGroupInvite(group, target, quiet = false) {
+  try {
+    const r = await (await fetch((config.api || '') + '/api/group/invite', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device: DEVICE, age: 18, group, ...target }) })).json();
+    if (!quiet) toast(r.ok ? t('inviteSentToast') : (t('groupErr.' + r.error) === 'groupErr.' + r.error ? t('connError') : t('groupErr.' + r.error)), 3500);
+    if (r.ok) ga('stranger_group_invite', { how: target.to ? 'friend' : target.mask ? 'mask' : 'chat' });
+    return r.ok;
+  } catch (_) { if (!quiet) toast(t('connError')); return false; }
+}
+/** "Invite to my group": pick one of my private groups (or create one), then `fn(groupId)` */
+function pickGroupThen(fn) {
+  const gs = myGroups();
+  if (!gs.length) return createGroupFlow();
+  if (gs.length === 1) return fn(gs[0].id);
+  modal((box, close) => box.append(h('h3', { text: t('inviteToGroup') }),
+    h('div', { class: 'list' }, ...gs.map((g) => h('button', { type: 'button', class: 'item', onclick: () => { close(); fn(g.id); } }, h('span', { class: 'room-ic', text: g.icon || '🔒' }), h('span', { class: 'grow' }, h('b', { text: g.title || t('privateGroup') })), '›'))),
+    h('div', { class: 'row' }, h('button', { class: 'btn btn-ghost', text: t('back'), onclick: () => close() }))), 'sheet');
+}
+/** a picker: my friends (checkboxes), people met today, and search by Mask ID. `exclude` = Mask IDs already in. → [{to}|{mask}] */
+function peoplePicker({ title, cta, exclude = [], onDone }) {
+  const ex = new Set(exclude.map((x) => String(x).toLowerCase()));
+  const chosen = new Map();
+  const row = (key, p, target) => {
+    const cb = h('input', { type: 'checkbox', 'aria-label': p.nick || t('stranger'), onchange: (e) => { if (e.target.checked) chosen.set(key, target); else chosen.delete(key); count(); } });
+    return h('label', { class: 'item pick-row' }, cb, avatar(p, 34), h('span', { class: 'grow' }, h('b', { text: p.nick || t('stranger') })));
+  };
+  const friends = state.friends.filter((f) => !ex.has(String(f.nick || '').toLowerCase()));
+  const metToday = met.list().filter((m) => m.friend && !state.friends.some((f) => f.friend === m.friend));
+  const maskIn = h('input', { type: 'text', maxlength: '30', placeholder: 'SilentTiger#4821', 'aria-label': t('addByMask'), autocomplete: 'off', spellcheck: 'false' });
+  const added = h('div', { class: 'list' });
+  const addMask = () => { const v = maskIn.value.trim(); if (!/#\s*\d{4}$/.test(v)) return toast(maskErr('mask_not_found')); const k = 'm:' + v.toLowerCase(); if (!chosen.has(k)) { chosen.set(k, { mask: v }); added.append(h('div', { class: 'item' }, h('span', { class: 'grow' }, h('b', { text: v })), '✓')); } maskIn.value = ''; count(); };
+  maskIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addMask(); } });
+  const go2 = h('button', { class: 'btn btn-primary', text: cta, disabled: true });
+  const count = () => { go2.disabled = !chosen.size; go2.textContent = chosen.size ? cta + ' (' + chosen.size + ')' : cta; };
+  return modal((box, close) => {
+    go2.onclick = () => { const l = [...chosen.values()]; close(); onDone(l); };
+    box.append(h('h3', { text: title }),
+      h('div', { class: 'row-in' }, maskIn, h('button', { class: 'btn btn-ghost btn-sm', text: t('add'), onclick: addMask })), added,
+      h('h4', { class: 'pick-h', text: t('friends') + (friends.length ? ' · ' + friends.length : '') }),
+      friends.length ? h('div', { class: 'list pick-list' }, ...friends.map((f) => row('f:' + f.friend, f, { to: f.friend }))) : h('p', { class: 'muted small', text: t('noFriendsYet') }),
+      metToday.length ? h('h4', { class: 'pick-h', text: t('metToday') }) : null,
+      metToday.length ? h('div', { class: 'list pick-list' }, ...metToday.map((m) => row('t:' + m.friend, { ...m, nick: m.nick || t('stranger') }, { to: m.friend }))) : null,
+      h('div', { class: 'row' }, h('button', { class: 'btn btn-ghost', text: t('cancel'), onclick: () => close() }), go2));
+  }, 'sheet');
+}
+/** "Create a group": name + icon + friends to invite → the group opens; it is listed in Chats */
+function createGroupFlow() {
+  let icon = GROUP_ICONS[0];
+  const nameIn = h('input', { type: 'text', maxlength: '20', placeholder: t('groupTitle'), 'aria-label': t('groupTitle') });
+  const icons = h('div', { class: 'icon-row', role: 'radiogroup', 'aria-label': t('groupIcon') }, ...GROUP_ICONS.map((ic) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(ic === icon), text: ic,
+    onclick: (e) => { icon = ic; icons.querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', String(b.textContent === ic))); } })));
+  modal((box, close) => box.append(h('h3', { text: t('createGroup') }), h('p', { class: 'small muted', text: t('createGroupHint') }), nameIn, icons,
+    h('div', { class: 'row' }, h('button', { class: 'btn btn-ghost', text: t('cancel'), onclick: () => close() }),
+      h('button', { class: 'btn btn-primary', text: t('next') + ' →', onclick: async () => {
+        try {
+          const r = await fetch(config.api + '/api/group', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device: DEVICE, age: 18, title: nameIn.value, icon }) });
+          const g = await r.json();
+          if (!g.ok) return toast(g.error === 'rooms_full' ? t('roomsFull') : t('connError'));
+          close();
+          keepGroup(g.id, { owner: g.ownerToken, title: g.title, code: g.code, icon });
+          ga('stranger_group_create');
+          const pick = () => peoplePicker({ title: t('inviteFriendsTo', g.title), cta: t('sendInvites'), onDone: async (l) => { let n = 0; for (const x of l) if (await sendGroupInvite(g.id, x, true)) n++; if (n) toast(t('invitesSent', n)); openRoom({ group: g.id }); } });
+          if (state.friends.length || met.list().length) pick(); else openRoom({ group: g.id });
+        } catch (_) { toast(t('connError')); }
+      } }))));
+  setTimeout(() => nameIn.focus(), 50);
+}
+
 // ══════════ group chats (public topics + private groups) ══════════
 function roomsView() {
   const v = viewEl();
   const counts = {};
   (config && config.rooms || []).forEach((r) => (counts[r.room] = r.online));
-  const titleIn = h('input', { type: 'text', maxlength: '20', placeholder: t('groupTitle'), 'aria-label': t('groupTitle') });
   v.append(topBar(t('rooms')), h('div', { class: 'view-pad' },
+    h('button', { type: 'button', class: 'btn btn-primary btn-big find-btn create-group-btn', text: '➕ ' + t('createGroup'), onclick: () => createGroupFlow() }),
+    myGroups().length ? h('div', { class: 'list my-groups' }, ...myGroups().map((g) => h('button', { class: 'item', type: 'button', onclick: () => openRoom({ group: g.id }) },
+      h('span', { class: 'room-ic', text: g.icon || '🔒' }), h('span', { class: 'grow' }, h('b', { text: g.title || t('privateGroup') }), h('small', { text: t('privateGroup') })), '›'))) : null,
     h('p', { class: 'muted small', text: t('roomsIntro') }),
     config && config.roomsOpen === false ? h('p', { class: 'card', text: t('roomsFull') }) : null,
     h('div', { class: 'list' }, ...ROOMS.map((r) => h('button', { class: 'item', type: 'button', onclick: () => openRoom({ room: r }) },
       h('span', { style: 'font-size:24px', text: ROOM_ICON[r] }),
       h('span', { class: 'grow' }, h('b', { text: t('roomNames.' + r) }), h('small', { text: t('members', counts[r] || 0) })), '›'))),
-    h('div', { class: 'card', style: 'margin-top:18px' }, h('h3', { text: t('createGroup') }), titleIn,
-      h('button', { class: 'btn btn-primary', style: 'margin-top:10px', text: t('create'), onclick: async () => {
-        try {
-          const r = await fetch(config.api + '/api/group', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device: DEVICE, age: 18, title: titleIn.value }) });
-          const g = await r.json();
-          if (!g.ok) return toast(g.error === 'rooms_full' ? t('roomsFull') : t('connError'));
-          LS.set('stranger_group_' + g.id, { owner: g.ownerToken, title: g.title, base: config.ws, at: Date.now() });
-          ga('stranger_group_create');
-          openRoom({ group: g.id });
-        } catch (_) { toast(t('connError')); }
-      } }))));
+    ));
 }
 
 function openRoom({ room, group }) {
@@ -870,7 +945,8 @@ function openRoom({ room, group }) {
   const v = viewEl();
   const mine = group ? LS.get('stranger_group_' + group) : null;
   const base = (mine && mine.base) || config.ws;
-  const sock = connect(group ? wsUrl(base, '/ws/group/' + group, { owner: mine && mine.owner }) : wsUrl(config.ws, '/ws/room/' + room), { reconnect: true });
+  const sock = connect(group ? wsUrl(base, '/ws/group/' + group, { owner: mine && mine.owner, code: mine && mine.code }) : wsUrl(config.ws, '/ws/room/' + room), { reconnect: true });
+  let canInvite = false, membersCanInvite = false, memberIds = [];
   let me = null, isOwner = false, live = true, slowUntil = 0, joinedOnce = false, oldest = 0, more = true, loading = false;
   const blockedPubs = new Set(blocks.keys());
   const muteKey = 'stranger_mute_' + (group || room), muted = () => !!LS.get(muteKey);
@@ -878,6 +954,7 @@ function openRoom({ room, group }) {
     report: () => reportFlow((reason) => { sock.send({ t: 'report', reason, target: who.pub }); ga('stranger_report', { where: group ? 'private_group' : 'group_chat' }); }),
     block: () => { blocks.add(who.pub, who.nick); blockedPubs.add(who.pub); list.el.querySelectorAll('.msg').forEach((r) => { if (r.dataset.sender === who.pub) r.remove(); }); toast(t('blockedToast')); },
     kick: isOwner && who.pub !== (me && me.pub) ? () => sock.send({ t: 'kick', target: who.pub }) : null,
+    makeOwner: group && isOwner && who.pub !== (me && me.pub) ? () => sock.send({ t: 'transfer', target: who.pub }) : null,
   });
   const list = messageList({ showNames: true, onAvatar: (who) => card(who), onReact: (m, e, off) => sock.send({ t: 'react', id: m.id, emoji: e, ...(off ? { off: true } : {}) }), onReply: (m) => comp.setReply(m),
     extraActions: (m) => m.mine || !m.who ? null : h('span', { class: 'xa' },
@@ -893,7 +970,11 @@ function openRoom({ room, group }) {
     },
     onTyping: (on) => sock.send({ t: 'typing', on }),
   });
-  const leaveRoom = async () => { if (!(await confirmBox(group ? t('leaveGroup') : t('leaveChat'), t('leaveGroupBody'), t('yesLeave'), t('stay')))) return; end(); go(group ? 'chat' : 'rooms', { force: true }); };
+  const leaveRoom = async () => {
+    if (!(await confirmBox(group ? t('leaveGroup') : t('leaveChat'), group ? t('leaveGroupForGood') : t('leaveGroupBody'), t('yesLeave'), t('stay')))) return;
+    if (group) { sock.send({ t: 'leave_group' }); localStorage.removeItem('stranger_group_' + group); live = false; setTimeout(() => sock.close(), 300); } else end();
+    go(group ? 'chat' : 'rooms', { force: true });
+  };
   const header = chatBar({
     av: h('span', { class: 'room-ic', 'aria-hidden': 'true', text: group ? '🔒' : (ROOM_ICON[room] || '👥') }),
     name: group ? (mine && mine.title) || '…' : t('roomNames.' + room), status: '', back: () => go(group ? 'chat' : 'rooms', { force: true }),
@@ -901,7 +982,10 @@ function openRoom({ room, group }) {
       { icon: '👥', label: t('membersMenu'), onclick: () => { sock.send({ t: 'members' }); } },
       { icon: muted() ? '🔔' : '🔕', label: muted() ? t('unmuteGroup') : t('muteGroup'), onclick: () => { LS.set(muteKey, muted() ? null : 1); toast(muted() ? t('mutedToast') : t('unmutedToast')); } },
       { icon: '⚑', label: t('reportGroup'), onclick: () => reportFlow((reason) => { sock.send({ t: 'report', reason, target: 'group' }); ga('stranger_report', { where: 'group_whole' }); }) },
-      group ? { icon: '🔗', label: t('inviteLink'), onclick: () => { navigator.clipboard?.writeText(location.origin + location.pathname.replace(/\/(app|group-chat)\/?$/, '/') + '#group=' + group); toast(t('copied')); } } : null,
+      group && canInvite ? { icon: '➕', label: t('addMember'), onclick: () => addMembers() } : null,
+      group && canInvite ? { icon: '🔗', label: t('inviteLink'), onclick: () => sock.send({ t: 'invite_link' }) } : null,
+      group && isOwner ? { icon: membersCanInvite ? '☑️' : '⬜', label: t('membersCanInvite'), onclick: () => sock.send({ t: 'set_invites', on: !membersCanInvite }) } : null,
+      group && isOwner ? { icon: '♻️', label: t('resetLink'), onclick: () => sock.send({ t: 'reset_link' }) } : null,
       group && isOwner ? { icon: '🗑', label: t('closeGroup'), danger: true, onclick: async () => { if (await confirmBox(t('closeGroup'), t('leaveBody'), t('closeGroup'), t('stay'))) sock.send({ t: 'close_group' }); } } : null,
       { icon: '🚪', label: group ? t('leaveGroup') : t('leaveChat'), danger: true, onclick: leaveRoom },
     ],
@@ -917,7 +1001,8 @@ function openRoom({ room, group }) {
   if (mine) LS.set('stranger_group_' + group, { ...mine, at: Date.now() });
 
   sock.on('joined', (f) => {
-    me = f.you; isOwner = !!f.owner;
+    me = f.you; isOwner = !!f.owner; canInvite = !!f.canInvite; membersCanInvite = !!f.membersCanInvite;
+    if (group) keepGroup(group, { title: f.room || (mine && mine.title), ...(f.icon ? { icon: f.icon } : {}) });
     comp.setDisabled(false); comp.ta.focus();
     header.setName(f.kind === 'group' ? f.label : (t('roomNames.' + f.room) + (f.shard > 1 ? ' #' + f.shard : '')));
     count = f.count; status();
@@ -952,7 +1037,15 @@ function openRoom({ room, group }) {
   sock.on('room_state', (f) => { count = f.count; typingNames = f.typing.length ? t('typingNames', f.typing.join(', ') + (f.typingMore ? ` +${f.typingMore}` : '')) : ''; status(); });
   sock.on('react', (f) => list.addReaction(f.id, f.emoji, false, f.off ? -1 : 1));
   sock.on('reported', () => toast(t('reported')));
+  const addMembers = () => { sock.send({ t: 'members' }); pendingAdd = true; };
+  let pendingAdd = false;
+  sock.on('invite_link', (f) => { const link = location.origin + location.pathname.replace(/\/(app|group-chat)\/?$/, '/') + '#group=' + f.group + '.' + f.code; keepGroup(group, { code: f.code }); copyText(link); });
+  sock.on('group_settings', (f) => { membersCanInvite = !!f.membersCanInvite; canInvite = isOwner || membersCanInvite; toast(membersCanInvite ? t('membersCanInviteOn') : t('membersCanInviteOff')); });
+  sock.on('you_own', () => { isOwner = true; canInvite = true; list.sys(t('youOwnNow')); });
+  sock.on('invite_sent', () => toast(t('inviteSentToast')));
   sock.on('members', (f) => {
+    memberIds = (f.list || []).map((x) => x.nick);
+    if (pendingAdd) { pendingAdd = false; return peoplePicker({ title: t('addMember'), cta: t('sendInvites'), exclude: memberIds, onDone: async (l) => { let n = 0; for (const x of l) if (await sendGroupInvite(group, x, true)) n++; toast(n ? t('invitesSent', n) : t('connError')); } }); }
     const list2 = (f.list || []).sort((a, b) => Number(b.online) - Number(a.online));
     modal((box, close) => box.append(h('div', { class: 'sheet-head' }, h('h3', { text: t('membersMenu') + ' · ' + list2.length })),
       h('div', { class: 'list members-list' }, ...list2.map((x) => {
@@ -979,7 +1072,7 @@ function ensureFriendSocket() {
   if (!config) return null;
   const s = connect(wsUrl(config.friendWs || config.ws, '/ws/friend'), { reconnect: true });
   state.friendSock = s;
-  s.on('open', () => s.send({ t: 'settings', online: !!settings.get('onlineStatus') }));
+  s.on('open', () => s.send({ t: 'settings', online: !!settings.get('onlineStatus'), invites: settings.get('groupInvites') !== false }));
   s.on('friends', (f) => {
     const first = LS.get('stranger_known_friends') === null;
     const known = knownFriends.get();
@@ -996,7 +1089,11 @@ function ensureFriendSocket() {
     LS.set('stranger_has_friends', true);
     if (view === 'friends' && !current) go('friends', { force: true }); });
   s.on('friend_request', (f) => { state.requests = [...state.requests.filter((r) => r.friend !== f.friend), f]; notices.add('friend_request', { nick: f.nick, friend: f.friend }, 'fr:' + f.friend); toast('🤝 ' + t('nFriendRequest', f.nick)); if (view === 'friends' && !current) go('friends', { force: true }); });
-  s.on('notice_item', (n) => { notices.add(n.kind, n, 'nt:' + n.id); if (n.kind === 'report_action') toast('🛡️ ' + t('nReportAction'), 4000); });
+  s.on('group_answer', (f) => {
+    if (f.ok && f.joined) { keepGroup(f.group, { title: f.title, code: f.code }); ga('stranger_group_join_invite'); return openRoom({ group: f.group }); }
+    if (!f.ok) toast(t('groupErr.' + f.error) === 'groupErr.' + f.error ? t('connError') : t('groupErr.' + f.error), 3500);
+  });
+  s.on('notice_item', (n) => { notices.add(n.kind, n, 'nt:' + n.id); if (n.kind === 'group_invite') toast('👥 ' + noticeText({ kind: n.kind, data: n }), 4000); if (n.kind === 'report_action') toast('🛡️ ' + t('nReportAction'), 4000); });
   s.on('presence', (f) => { state.presence = f.online; });
   s.on('friend_card', (f) => { const x = state.friends.find((y) => y.friend === f.friend); if (x) Object.assign(x, { nick: f.nick, emoji: f.emoji, hue: f.hue }); if (view === 'friends' && !current) go('friends', { force: true }); });
   s.on('friend_req_sent', (f) => { if (f.mask) toast(t('requestSentTo', f.mask)); });
@@ -1064,6 +1161,8 @@ function openFriendChat(f) {
   const header = chatBar({
     av: avatar(f, 38), name: f.nick, status: state.presence[f.friend] ? '● ' + t('onlineWord') : '', back: () => go(from, { force: true }),
     menu: () => [
+      { icon: '➕', label: t('inviteToGroup'), onclick: () => pickGroupThen((g) => sendGroupInvite(g, { to: f.friend })) },
+      { icon: '🎭', label: t('viewMaskCard'), onclick: () => maskCard({ nick: f.nick, emoji: f.emoji, hue: f.hue, pub: f.friend }) },
       { icon: '⚑', label: t('report'), onclick: () => reportFlow(() => unfriend()) },
       { icon: '⛔', label: t('blockUnfriend'), danger: true, onclick: unfriend },
       { icon: '←', label: t('backToChats'), onclick: () => go('chat', { force: true }) },
@@ -1193,6 +1292,7 @@ function settingsView() {
       toggle('saveRandom', '💾 ' + t('saveRandom'))),
     group(t('mePrivacy'),
       toggle('onlineStatus', '🟢 ' + t('onlineStatus'), (on) => state.friendSock && state.friendSock.send({ t: 'settings', online: on })),
+      toggle('groupInvites', '👥 ' + t('allowGroupInvites'), (on) => state.friendSock && state.friendSock.send({ t: 'settings', invites: on })),
       row('⛔', t('blockList') + (blocked.length ? ` (${blocked.length})` : ''), opener(blockedBox)), blockedBox,
       row('🛡️', t('safety'), () => { location.href = 'safety'; })),
     group(t('meData'),
@@ -1261,7 +1361,8 @@ function maskCard(who, actions = {}) {
     h('div', { class: 'list' },
       fr ? h('button', { class: 'item', type: 'button', onclick: () => { close(); openFriendChat(fr); } }, '💬 ', t('message'))
         : h('button', { class: 'item', type: 'button', onclick: () => { const fs = ensureFriendSocket(); if (fs) fs.send({ t: 'friend_req', mask: who.nick }); close(); } }, '🤝 ', t('addFriend')),
-      actions.invite ? h('button', { class: 'item', type: 'button', onclick: () => { close(); actions.invite(); } }, '➕ ', t('inviteToGroup')) : null,
+      h('button', { class: 'item', type: 'button', onclick: () => { close(); (actions.invite || (() => pickGroupThen((g) => sendGroupInvite(g, { mask: who.nick }))))(); } }, '➕ ', t('inviteToGroup')),
+      actions.makeOwner ? h('button', { class: 'item', type: 'button', onclick: () => { close(); actions.makeOwner(); } }, '👑 ', t('makeOwner')) : null,
       actions.report ? h('button', { class: 'item', type: 'button', onclick: () => { close(); actions.report(); } }, '⚑ ', t('report')) : null,
       actions.block ? h('button', { class: 'item danger', type: 'button', onclick: () => { close(); actions.block(); } }, '⛔ ', t('block')) : null,
       actions.kick ? h('button', { class: 'item danger', type: 'button', onclick: () => { close(); actions.kick(); } }, '🚪 ', t('kick')) : null),
@@ -1284,7 +1385,7 @@ export async function start(opts = {}) {
   await ensureMask();      // the Mask ID (made on the first visit)
   ensureFriendSocket();   // friend requests, messages and notices arrive live
   const hash = new URLSearchParams(location.hash.slice(1));
-  if (hash.get('group')) { return openRoom({ group: hash.get('group') }); }
+  if (hash.get('group')) { const [gid, code] = hash.get('group').split('.'); if (code) keepGroup(gid, { code, title: (LS.get('stranger_group_' + gid) || {}).title || t('privateGroup') }); return openRoom({ group: gid }); }
   if (hash.get('add')) {
     const [to, code] = hash.get('add').split('.');
     history.replaceState(null, '', location.pathname);
