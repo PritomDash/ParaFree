@@ -21,6 +21,7 @@ import { matchShard } from '../../stranger-core/matching.js';
 import { abuseReason } from '../../stranger-core/filters.js';
 import { Window } from '../../stranger-core/limits.js';
 import { usageStage, RATE_AFTER_MS } from '../../stranger-core/moderation.js';
+import { parseMaskId } from '../../stranger-core/masks.js';
 import { json, safeEqual, whoHeaders, extraTerms, type Env, type Who } from './env';
 
 export { MatchmakerDO } from './matchmaker';
@@ -198,11 +199,17 @@ export default {
       const { who, deny, mask } = await identify(env, String(body.device || ''), ip, body.lang === 'bn' ? 'bn' : 'en');
       if (deny) return json({ ok: false, error: 'not_allowed' }, 403, h);
       if (path === '/api/mask') return json({ ok: true, mask }, 200, h);
+      if (path === '/api/mask/peek') {
+        const p = parseMaskId(String(body.mask || ''));
+        const card = p ? await (moderation(env) as any).maskPublic(p.name, p.num) : null;
+        return json(card ? { ok: true, card } : { ok: false, error: 'mask_not_found' }, card ? 200 : 404, h);
+      }
       if (path === '/api/mask/update') {
         const ch: any = {};
         if (typeof body.name === 'string') ch.name = body.name;
         if (typeof body.avatar === 'string') ch.avatar = body.avatar;
         if (body.color !== undefined) ch.color = Number(body.color);
+        if (typeof body.bio === 'string') ch.bio = body.bio;
         const r: any = await moderation(env).updateMask(who!.device, ch, extraTerms(env));
         forgetDevice(who!.device);
         return json(r, r.ok ? 200 : 400, h);

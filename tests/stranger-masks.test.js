@@ -24,6 +24,8 @@ const imp = (p) => import(pathToFileURL(path.join(__dirname, '..', p)).href);
   assert('random English and Bangla names', /^[A-Z][a-z]+[A-Z][a-z]+$/.test(m.name) && /[ঀ-৿]/.test(mb.name) && core.cleanMaskName(m.name).ok && core.cleanMaskName(mb.name).ok);
   assert('every word-list name passes the filters', (() => { for (let i = 0; i < 400; i++) { const r = core.randomMask(i % 2 ? 'bn' : 'en'); if (!core.cleanMaskName(r.name).ok) return false; } return true; })());
   assert('3 name changes a day', core.renamesLeft([Date.now() - 1000, Date.now() - 2000]) === 1 && core.renamesLeft([Date.now() - 25 * 3600 * 1000]) === 3);
+  assert('bio: up to 60 characters, trimmed, one line', core.cleanBio('  hi   there ' + String.fromCharCode(10) + ' friend ').bio === 'hi there friend' && core.cleanBio('x'.repeat(61)).code === 'bio_length' && core.cleanBio('').ok);
+  assert('bio: same filters as messages (no contacts, no slurs)', core.cleanBio('add me on insta @someone').code === 'mask_contact' && core.cleanBio('call 01712345678').code === 'mask_contact' && core.cleanBio('fuck you').code === 'mask_language' && core.cleanBio('I like tea and rain ☔').ok);
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);
 })();

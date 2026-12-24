@@ -411,6 +411,18 @@ describe('group chat history (24 h, stored in the group)', () => {
 
 describe('Mask IDs', () => {
   const api = (path: string, body: any, ip = '203.0.113.50') => SELF.fetch('https://stranger.test' + path, { method: 'POST', headers: { 'cf-connecting-ip': ip }, body: JSON.stringify({ age: 18, ...body }) });
+  it('a 60-character bio (filtered) and "member since"; others can look up only the Mask ID, avatar, colour and bio', async () => {
+    const m = ((await (await api('/api/mask', { device: dev('mask-bio') })).json()) as any).mask;
+    expect(m.bio).toBe('');
+    expect(Math.abs(m.since - Date.now())).toBeLessThan(60000);
+    expect(((await (await api('/api/mask/update', { device: dev('mask-bio'), bio: 'x'.repeat(61) })).json()) as any).error).toBe('bio_length');
+    expect(((await (await api('/api/mask/update', { device: dev('mask-bio'), bio: 'dm me on whatsapp 01712345678' })).json()) as any).error).toBe('mask_contact');
+    const r = (await (await api('/api/mask/update', { device: dev('mask-bio'), bio: '  tea, rain and   old songs ' })).json()) as any;
+    expect(r.mask.bio).toBe('tea, rain and old songs');
+    const peek = (await (await api('/api/mask/peek', { device: dev('mask-peek'), mask: m.id.toLowerCase() })).json()) as any;
+    expect(peek.card).toEqual({ id: m.id, avatar: m.avatar, color: m.color, bio: 'tea, rain and old songs' });
+    expect(((await (await api('/api/mask/peek', { device: dev('mask-peek'), mask: 'Nobody#0000' })).json()) as any).error).toBe('mask_not_found');
+  });
   it('made on first visit, stable, unique number assigned by the server; Bangla names on request', async () => {
     const m1 = ((await (await api('/api/mask', { device: dev('mask-a') })).json()) as any).mask;
     expect(m1.id).toMatch(/^[A-Za-z]+#\d{4}$/);

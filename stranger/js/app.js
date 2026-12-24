@@ -240,7 +240,7 @@ function shell() {
   root.hidden = false;
   root.className = 'app';
   const tabs = h('nav', { class: 'tabs', 'aria-label': 'Stranger' },
-    ...[['chat', '💬'], ['rooms', '👥'], ['friends', '🤝'], ['settings', '⚙️']].map(([v, icon]) =>
+    ...[['chat', '💬'], ['rooms', '👥'], ['friends', '🤝'], ['settings', '🙂']].map(([v, icon]) =>
       h('button', { type: 'button', 'data-tab': v, 'aria-current': view === v ? 'page' : null, onclick: () => go(v) }, h('span', { class: 'ti', text: icon }), t('tabs.' + v), h('span', { class: 'tab-badge', hidden: true }))));
   root.append(h('div', { class: 'view', id: 'view' }), tabs);
   document.body.style.overflow = 'hidden';
@@ -543,7 +543,7 @@ async function inbox() {
   drawTags();
   const rows = h('div', { class: 'list chat-list', 'aria-label': t('chats') });
   const live = rc && rc.active();
-  v.append(topBar(t('chats'), [h('a', { class: 'back-pf', href: 'https://parafree.app/', text: '← ParaFree', 'aria-label': 'Back to ParaFree' })]), h('div', { class: 'view-pad' },
+  v.append(topBar(t('chats')), h('div', { class: 'view-pad' },
     live ? null : h('button', { type: 'button', class: 'btn btn-primary btn-big find-btn', text: '🔎 ' + t('findStrangerBig'), onclick: () => startMatching() }),
     live ? null : h('details', { class: 'opts' }, h('summary', { text: t('whoToMeet') + ' · ' + (settings.get('region') === 'bd' ? t('onlyBd') : t('worldwide')) }),
       h('div', { class: 'row', style: 'display:flex;gap:8px;flex-wrap:wrap;margin:10px 0' }, regionBtn('world'), regionBtn('bd')),
@@ -1041,38 +1041,89 @@ function maybeInstallBanner() {
 window.addEventListener('appinstalled', () => { ga('stranger_install', { method: 'appinstalled' }); document.querySelectorAll('.install-banner, [data-install]').forEach((x) => x.remove()); });
 
 // ══════════ settings ══════════
+/** A friend invite link (made by the friend socket; good for 7 days). */
+function makeInviteLink() {
+  return new Promise((resolve) => {
+    const fs = ensureFriendSocket();
+    if (!fs) return resolve(null);
+    const done = setTimeout(() => resolve(null), 8000);
+    fs.on('invite', (f) => { clearTimeout(done); resolve(location.origin + location.pathname.replace(/\/(app|group-chat)\/?$/, '/') + '#add=' + f.friend + '.' + f.code); });
+    fs.send({ t: 'invite' });
+  });
+}
+async function copyText(text) { try { await navigator.clipboard.writeText(text); toast(t('copied')); } catch (_) { toast(text, 5000); } }
+
+// ══════════ Me: my Mask card + settings, grouped (CHAT / PRIVACY / YOUR DATA / APP) ══════════
 function settingsView() {
   const v = viewEl(), s = settings.all();
   const toggle = (key, label, after) => h('label', { class: 'switch' }, h('span', { text: label }),
     h('input', { type: 'checkbox', checked: s[key] ? true : null, onchange: (e) => { settings.set(key, e.target.checked); after && after(e.target.checked); } }));
+  const row = (icon, label, onclick, extra) => h('button', { type: 'button', class: 'me-row', onclick }, h('span', { class: 'ic', text: icon }), h('span', { class: 'grow', text: label }), extra || h('span', { class: 'chev', text: '›' }));
+  const group = (title, ...rows) => h('section', { class: 'me-group' }, h('h3', { class: 'me-group-title', text: title }), h('div', { class: 'card me-card-rows' }, ...rows.filter(Boolean)));
   const saved = h('div', { class: 'list' });
-  savedChats.list().then((l) => l.forEach((c) => saved.append(
+  savedChats.list().then((l) => { if (!l.length) saved.append(h('p', { class: 'muted small', text: t('none') })); l.forEach((c) => saved.append(
     h('button', { class: 'item', type: 'button', onclick: () => showSaved(c) }, avatar(c.peer),
-      h('span', { class: 'grow' }, h('b', { text: c.peer.nick }), h('small', { text: new Date(c.at).toLocaleString() }))))));
+      h('span', { class: 'grow' }, h('b', { text: c.peer.nick }), h('small', { text: new Date(c.at).toLocaleString() }))))); });
   const blocked = blocks.list();
   const ist = installState();
-  v.append(topBar(t('settings')), h('div', { class: 'view-pad' },
-    h('button', { type: 'button', class: 'card mask-card-btn', onclick: () => myMaskView() }, avatar(meCard(), 52),
-      h('span', { class: 'grow' }, h('small', { class: 'muted', text: t('myMask') }), h('b', { text: MASK ? MASK.id : '…' })), h('span', { class: 'chev', text: t('editMask') + ' ›' })),
-    ist === 'prompt' || ist === 'ios' ? h('button', { type: 'button', class: 'btn btn-primary install-btn', 'data-install': '', text: '⬇ ' + t('installApp'), onclick: () => installApp('settings') }) : null,
-    h('div', { class: 'card' },
-      h('div', { class: 'switch' }, h('span', { text: t('language') }), h('select', { 'aria-label': t('language'), onchange: (e) => { setLang(e.target.value); go('settings', { force: true }); } },
+  // ── the profile card ──
+  const bioIn = h('input', { type: 'text', maxlength: '60', value: (MASK && MASK.bio) || '', placeholder: t('bioPlaceholder'), 'aria-label': t('bio'), class: 'bio-in' });
+  const bioErr = h('p', { class: 'small err', role: 'alert' });
+  const bioCount = h('small', { class: 'muted bio-count', text: `${[...bioIn.value].length}/60` });
+  bioIn.addEventListener('input', () => { bioCount.textContent = `${[...bioIn.value].length}/60`; bioErr.textContent = ''; });
+  const saveBio = async () => {
+    if (!MASK || bioIn.value.trim() === (MASK.bio || '')) return;
+    const r = await updateMask({ bio: bioIn.value });
+    if (!r.ok) { bioErr.textContent = maskErr(r.error); return; }
+    bioIn.value = MASK.bio || ''; toast(t('maskSaved')); ga('stranger_mask_edit', { what: 'bio' });
+  };
+  bioIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); bioIn.blur(); } });
+  bioIn.addEventListener('change', saveBio);
+  const since = MASK && MASK.since ? new Date(MASK.since).toLocaleDateString(getLang() === 'bn' ? 'bn-BD' : 'en-GB', { month: 'long', year: 'numeric' }) : '';
+  const nf = state.friends.length;
+  const avBtn = h('button', { type: 'button', class: 'me-av', 'aria-label': t('editMask'), onclick: () => myMaskView() }, avatar(meCard(), 76), h('span', { class: 'pen', text: '✏️' }));
+  const profile = h('div', { class: 'card me-profile' }, avBtn,
+    h('button', { type: 'button', class: 'mask-chip', 'aria-label': t('copyId'), onclick: () => MASK && copyText(MASK.id) }, h('b', { text: MASK ? MASK.id : '…' }), h('span', { class: 'cp', text: '⧉' })),
+    h('p', { class: 'small muted me-stats', text: t('nFriends', nf) + (since ? ' · ' + t('memberSince', since) : '') }),
+    h('div', { class: 'bio-wrap' }, bioIn, bioCount), bioErr,
+    h('div', { class: 'row me-actions' },
+      h('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: '✏️ ' + t('editMask'), onclick: () => myMaskView() }),
+      h('button', { type: 'button', class: 'btn btn-primary btn-sm', text: '🔗 ' + t('inviteFriend'), onclick: async (e) => {
+        e.target.disabled = true; const link = await makeInviteLink(); e.target.disabled = false;
+        if (!link) return toast(t('connError'));
+        if (navigator.share) { try { await navigator.share({ title: 'Stranger', text: t('inviteShareText'), url: link }); return; } catch (_) { /* cancelled: copy instead */ } }
+        copyText(link);
+      } })));
+  const blockedBox = h('div', { class: 'me-sub', hidden: true },
+    blocked.length ? h('div', { class: 'list' }, ...blocked.map((b) => h('div', { class: 'item' }, h('span', { class: 'grow', text: b.nick || b.pub }), h('button', { class: 'btn btn-ghost btn-sm', text: t('unblock'), onclick: () => { blocks.remove(b.pub); go('settings', { force: true }); } }))))
+      : h('p', { class: 'muted small', text: t('none') }));
+  const savedBox = h('div', { class: 'me-sub', hidden: true }, saved);
+  const opener = (box) => (e) => { box.hidden = !box.hidden; const c = e.currentTarget.querySelector('.chev'); if (c) c.textContent = box.hidden ? '›' : '⌄'; };
+  v.append(topBar(t('tabs.settings')), h('div', { class: 'view-pad' },
+    profile,
+    group(t('meChat'),
+      h('div', { class: 'me-row static' }, h('span', { class: 'ic', text: '🌍' }), h('span', { class: 'grow' }, t('whoToMeet'), h('small', { class: 'muted', text: (s.region === 'bd' ? t('onlyBd') : t('worldwide')) + (s.interests.length ? ' · ' + s.interests.join(', ') : '') }))),
+      toggle('sounds', '🔔 ' + t('sounds')),
+      toggle('readReceipts', '✓✓ ' + t('readReceipts')),
+      toggle('saveRandom', '💾 ' + t('saveRandom'))),
+    group(t('mePrivacy'),
+      toggle('onlineStatus', '🟢 ' + t('onlineStatus'), (on) => state.friendSock && state.friendSock.send({ t: 'settings', online: on })),
+      row('⛔', t('blockList') + (blocked.length ? ` (${blocked.length})` : ''), opener(blockedBox)), blockedBox,
+      row('🛡️', t('safety'), () => { location.href = 'safety'; })),
+    group(t('meData'),
+      row('🗂️', t('savedChats'), opener(savedBox)), savedBox,
+      row('🗑️', t('deleteChats'), async () => {
+        if (!(await confirmBox(t('deleteChats'), '', t('deleteChats'), t('cancel')))) return; await deleteEverythingOnDevice(); toast(t('deleted')); go('settings', { force: true }); }),
+      row('🔒', t('privacy'), () => { location.href = 'privacy'; })),
+    group(t('meApp'),
+      ist === 'prompt' || ist === 'ios' ? row('⬇', t('installApp'), () => installApp('me')) : ist === 'installed' ? h('div', { class: 'me-row static' }, h('span', { class: 'ic', text: '⬇' }), h('span', { class: 'grow', text: t('installApp') }), h('small', { class: 'muted', text: '✓ ' + t('installed') })) : null,
+      h('div', { class: 'switch' }, h('span', { text: '🌐 ' + t('language') }), h('select', { 'aria-label': t('language'), onchange: (e) => { setLang(e.target.value); go('settings', { force: true }); } },
         h('option', { value: 'en', selected: getLang() === 'en' ? true : null, text: 'English' }), h('option', { value: 'bn', selected: getLang() === 'bn' ? true : null, text: 'বাংলা' }))),
-      h('div', { class: 'switch' }, h('span', { text: t('theme') }), h('select', { 'aria-label': t('theme'), onchange: (e) => { settings.set('theme', e.target.value); applyTheme(); } },
+      h('div', { class: 'switch' }, h('span', { text: '🎨 ' + t('theme') }), h('select', { 'aria-label': t('theme'), onchange: (e) => { settings.set('theme', e.target.value); applyTheme(); } },
         ...['dark', 'light', 'system'].map((x) => h('option', { value: x, selected: s.theme === x ? true : null, text: t(x) })))),
-      toggle('sounds', t('sounds')),
-      toggle('onlineStatus', t('onlineStatus'), (on) => state.friendSock && state.friendSock.send({ t: 'settings', online: on })),
-      toggle('readReceipts', t('readReceipts')),
-      toggle('saveRandom', t('saveRandom'))),
-    h('div', { class: 'card', style: 'margin-top:14px' },
-      h('h3', { text: t('whoToMeet') }), h('p', { class: 'small muted', text: (s.region === 'bd' ? t('onlyBd') : t('worldwide')) + (s.interests.length ? ' · ' + s.interests.join(', ') : '') })),
-    h('div', { class: 'card', style: 'margin-top:14px' }, h('h3', { text: t('blockList') }),
-      blocked.length ? h('div', { class: 'list' }, ...blocked.map((b) => h('div', { class: 'item' }, h('span', { class: 'grow', text: b.nick || b.pub }), h('button', { class: 'btn btn-ghost btn-sm', text: t('unblock'), onclick: () => { blocks.remove(b.pub); go('settings', { force: true }); } }))))
-        : h('p', { class: 'muted small', text: t('none') })),
-    h('div', { class: 'card', style: 'margin-top:14px' }, h('h3', { text: t('savedChats') }), saved),
-    h('div', { style: 'margin-top:14px' }, h('button', { class: 'btn btn-danger btn-wrap', text: t('deleteChats'), onclick: async () => {
-      if (!(await confirmBox(t('deleteChats'), '', t('deleteChats'), t('cancel')))) return; await deleteEverythingOnDevice(); toast(t('deleted')); go('settings', { force: true }); } })),
-    h('p', { class: 'small muted', style: 'margin-top:18px' }, h('a', { href: 'safety', text: t('safety') }), ' · ', h('a', { href: 'terms', text: t('terms') }), ' · ', h('a', { href: 'privacy', text: t('privacy') }))));
+      row('📜', t('terms'), () => { location.href = 'terms'; }),
+      row('✍️', t('aboutParaFree'), () => { location.href = 'https://parafree.app/'; }))));
+  if (!MASK || MASK.since === undefined) ensureMask().then(() => { if (view === 'settings' && !current && MASK && MASK.since !== undefined) go('settings', { force: true }); });
 }
 // ══════════ My Mask: name (3 changes a day, the number stays), avatar + colour — no photos, nothing personal ══════════
 function myMaskView() {

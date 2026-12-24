@@ -4,7 +4,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { shouldSuspend, banActive, shouldFlagRatings, REPORT_KEEP_MS, AUTO_SUSPEND_MS, AUTO_SUSPEND_WINDOW_MS, BAN_DURATIONS, RATING_WINDOW_MS } from '../../stranger-core/moderation.js';
 import { friendKey } from '../../stranger-core/identity.js';
-import { randomMask, randomMaskNumber, maskKey, maskId, cleanMaskName, renamesLeft, validAvatar, validColor } from '../../stranger-core/masks.js';
+import { randomMask, randomMaskNumber, maskKey, maskId, cleanMaskName, cleanBio, renamesLeft, validAvatar, validColor } from '../../stranger-core/masks.js';
 import type { Env } from './env';
 
 export interface ReportIn {
@@ -31,11 +31,14 @@ export class ModerationDO extends DurableObject<Env> {
       CREATE UNIQUE INDEX IF NOT EXISTS masks_id ON masks (name_key, num);`);
     try { this.sql.exec('ALTER TABLE reports ADD COLUMN target_mask TEXT'); } catch (_) { /* already there */ }
     try { this.sql.exec('ALTER TABLE reports ADD COLUMN room TEXT'); } catch (_) { /* already there */ }
+    try { this.sql.exec("ALTER TABLE masks ADD COLUMN bio TEXT NOT NULL DEFAULT ''"); } catch (_) { /* already there */ }
   }
 
   // ── Mask IDs: a name + a server-assigned 4-digit number, unique together; avatar + colour. Nothing personal. ──
-  maskRow(device: string) { return this.sql.exec('SELECT name, num, avatar, color, renames FROM masks WHERE device = ?', device).toArray()[0] as any; }
-  maskOut(r: any) { return { name: r.name, num: r.num, id: maskId(r.name, r.num), avatar: r.avatar, color: r.color, renamesLeft: renamesLeft(JSON.parse(r.renames || '[]')) }; }
+  maskRow(device: string) { return this.sql.exec('SELECT name, num, avatar, color, renames, bio, created FROM masks WHERE device = ?', device).toArray()[0] as any; }
+  maskOut(r: any) { return { name: r.name, num: r.num, id: maskId(r.name, r.num), avatar: r.avatar, color: r.color, bio: r.bio || '', since: r.created, renamesLeft: renamesLeft(JSON.parse(r.renames || '[]')) }; }
+  /** What others see when they tap a Mask: the Mask ID, avatar, colour and bio — nothing else. */
+  maskPublic(name: string, num: number) { const r = this.sql.exec('SELECT name, num, avatar, color, bio FROM masks WHERE name_key = ? AND num = ?', maskKey(name), num).toArray()[0] as any; return r ? { id: maskId(r.name, r.num), avatar: r.avatar, color: r.color, bio: r.bio || '' } : null; }
   maskOutOrNull(device: string) { const m = this.maskRow(device); return m ? maskId(m.name, m.num) : null; }
   /** This device's Mask — made now (random name, a free number, random avatar) if it has none yet. */
   mask(device: string, lang = 'en') {
@@ -50,7 +53,7 @@ export class ModerationDO extends DurableObject<Env> {
     return this.maskOut(r);
   }
   /** Change name and / or avatar + colour. The number stays; max 3 name changes a day; the new Mask ID must be free. */
-  updateMask(device: string, ch: { name?: string; avatar?: string; color?: number }, extraTerms: string[] = []) {
+  updateMask(device: string, ch: { name?: string; avatar?: string; color?: number; bio?: string }, extraTerms: string[] = []) {
     this.mask(device);
     const r = this.maskRow(device), now = Date.now();
     let renames = JSON.parse(r.renames || '[]') as number[];
@@ -67,6 +70,7 @@ export class ModerationDO extends DurableObject<Env> {
       }
     }
     if (ch.avatar !== undefined || ch.color !== undefined) this.sql.exec('UPDATE masks SET avatar = ?, color = ? WHERE device = ?', ch.avatar ?? r.avatar, ch.color ?? r.color, device);
+    if (ch.bio !== undefined) { const b = cleanBio(ch.bio, extraTerms); if (!b.ok) return { ok: false, error: b.code }; this.sql.exec('UPDATE masks SET bio = ? WHERE device = ?', b.bio, device); }
     return { ok: true, mask: this.maskOut(this.maskRow(device)) };
   }
   /** "SilentTiger#4821" → the device behind it (never leaves the server), or null. */

@@ -481,11 +481,17 @@ export class Hub {
       const { who, deny, mask } = await this.identify(String(body.device || ''), ip, body.lang === 'bn' ? 'bn' : 'en');
       if (deny) return { status: 403, body: { ok: false, error: 'not_allowed' } };
       if (path === '/api/mask') return { status: 200, body: { ok: true, mask } };
+      if (path === '/api/mask/peek') {
+        const p = parseMaskId(String(body.mask || ''));
+        const card = p ? this.store.maskPublic(p.name, p.num) : null;
+        return card ? { status: 200, body: { ok: true, card } } : { status: 404, body: { ok: false, error: 'mask_not_found' } };
+      }
       if (path === '/api/mask/update') {
         const ch = {};
         if (typeof body.name === 'string') ch.name = body.name;
         if (typeof body.avatar === 'string') ch.avatar = body.avatar;
         if (body.color !== undefined) ch.color = Number(body.color);
+        if (typeof body.bio === 'string') ch.bio = body.bio;
         const r = this.store.updateMask(who.device, ch, this.o.extraTerms);
         return { status: r.ok ? 200 : 400, body: r };
       }

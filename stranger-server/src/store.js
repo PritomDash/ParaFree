@@ -2,7 +2,7 @@
 // Stores: reports (with that transcript, 30 days), bans, device first-seen, friend lists / requests / invites / push
 // subscription / online setting. Never chat messages.
 import { DatabaseSync } from 'node:sqlite';
-import { randomMask, randomMaskNumber, maskKey, maskId, cleanMaskName, renamesLeft, validAvatar, validColor } from '../../stranger-core/masks.js';
+import { randomMask, randomMaskNumber, maskKey, maskId, cleanMaskName, cleanBio, renamesLeft, validAvatar, validColor } from '../../stranger-core/masks.js';
 import { shouldSuspend, banActive, shouldFlagRatings, REPORT_KEEP_MS, AUTO_SUSPEND_MS, AUTO_SUSPEND_WINDOW_MS, BAN_DURATIONS, RATING_WINDOW_MS } from '../../stranger-core/moderation.js';
 
 export function openStore(file = ':memory:') {
@@ -25,9 +25,10 @@ export function openStore(file = ':memory:') {
       avatar TEXT NOT NULL, color INTEGER NOT NULL, renames TEXT NOT NULL DEFAULT '[]', created INTEGER NOT NULL, seen INTEGER NOT NULL);
     CREATE UNIQUE INDEX IF NOT EXISTS masks_id ON masks (name_key, num);`);
   try { db.exec('ALTER TABLE reports ADD COLUMN target_mask TEXT'); } catch (_) { /* already there */ }
+  try { db.exec("ALTER TABLE masks ADD COLUMN bio TEXT NOT NULL DEFAULT ''"); } catch (_) { /* already there */ }
   const q = (sql) => db.prepare(sql);
-  const maskRow = (device) => q('SELECT name, num, avatar, color, renames FROM masks WHERE device = ?').get(device);
-  const maskOut = (r) => ({ name: r.name, num: r.num, id: maskId(r.name, r.num), avatar: r.avatar, color: r.color, renamesLeft: renamesLeft(JSON.parse(r.renames || '[]')) });
+  const maskRow = (device) => q('SELECT name, num, avatar, color, renames, bio, created FROM masks WHERE device = ?').get(device);
+  const maskOut = (r) => ({ name: r.name, num: r.num, id: maskId(r.name, r.num), avatar: r.avatar, color: r.color, bio: r.bio || '', since: r.created, renamesLeft: renamesLeft(JSON.parse(r.renames || '[]')) });
   const S = {
     db,
     // ── group chat history (24 h; same as the worker's group objects) ──
@@ -64,9 +65,11 @@ export function openStore(file = ':memory:') {
           q('UPDATE masks SET name = ?, name_key = ?, renames = ? WHERE device = ?').run(c.name, maskKey(c.name), JSON.stringify(renames), device);
         }
       }
+      if (ch.bio !== undefined) { const b = cleanBio(ch.bio, extraTerms); if (!b.ok) return { ok: false, error: b.code }; q('UPDATE masks SET bio = ? WHERE device = ?').run(b.bio, device); }
       if (ch.avatar !== undefined || ch.color !== undefined) q('UPDATE masks SET avatar = ?, color = ? WHERE device = ?').run(ch.avatar ?? r.avatar, ch.color ?? r.color, device);
       return { ok: true, mask: maskOut(maskRow(device)) };
     },
+    maskPublic(name, num) { const r = q('SELECT name, num, avatar, color, bio FROM masks WHERE name_key = ? AND num = ?').get(maskKey(name), num); return r ? { id: maskId(r.name, r.num), avatar: r.avatar, color: r.color, bio: r.bio || '' } : null; },
     resolveMask(name, num) { const r = q('SELECT device FROM masks WHERE name_key = ? AND num = ?').get(maskKey(name), num); return r ? r.device : null; },
     maskIdOf(device) { const r = maskRow(device); return r ? maskId(r.name, r.num) : null; },
     /** "How was this chat?" — same rules as the worker's ModerationDO.rate */
