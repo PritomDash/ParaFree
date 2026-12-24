@@ -12,7 +12,7 @@ const ORIGIN = 'http://localhost:7799';   // a loopback origin: Chrome only lets
 const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json', '.json': 'application/json' };
 const PORT = 19000 + Math.floor(Math.random() * 900);
 const DB = path.join(os.tmpdir(), `stranger-pw-${process.pid}.db`);
-const SEEDED = ['deviceplaywrightreactaaaaaaaaaaa', 'deviceplaywrightreactbbbbbbbbbbb', 'deviceplaywrighttypingaaaaaaaaaa', 'deviceplaywrighttypingbbbbbbbbbb', 'deviceplaywrightnavaaaaaaaaaaaaa', 'deviceplaywrightnavbbbbbbbbbbbbb', 'deviceplaywrightinstallaaaaaaaaa', 'deviceplaywrightinstallbbbbbbbbb', 'deviceplaywrightcardaaaaaaaaaaaa', 'deviceplaywrightcardbbbbbbbbbbbb', 'deviceplaywrightgroupaaaaaaaaaaa', 'deviceplaywrightgroupbbbbbbbbbbb', 'deviceplaywrightmetaaaaaaaaaaaaa', 'deviceplaywrightmetbbbbbbbbbbbbb', 'deviceplaywrightbootaaaaaaaaaaaa', 'deviceplaywrightbootbbbbbbbbbbbb', 'deviceplaywrightbootcccccccccccc', 'deviceplaywrightactiveaaaaaaaaaa', 'deviceplaywrightactivebbbbbbbbbb', 'deviceplaywrightaddbtnaaaaaaaaaa', 'deviceplaywrightaddbtnbbbbbbbbbb', 'deviceplaywrightbackaaaaaaaaaaaa', 'deviceplaywrightbackbbbbbbbbbbbb', 'deviceplaywrightfastbootaaaaaaaa', 'deviceplaywrightleftaaaaaaaaaaaa', 'deviceplaywrightleftbbbbbbbbbbbb', 'deviceplaywrightnexttapaaaaaaaaa', 'deviceplaywrightnexttapbbbbbbbbb', 'deviceplaywrightprivaaaaaaaaaaaa', 'deviceplaywrightprivbbbbbbbbbbbb', 'deviceplaywrightfriendsaaaaaaaax', 'deviceplaywrightfriendsbbbbbbbbx', 'deviceplaywrightfriendsaaaaaaaay', 'deviceplaywrightfriendsbbbbbbbby', 'deviceplaywrightpolishaaaaaaaaax', 'deviceplaywrightpolishbbbbbbbbbx', 'deviceplaywrightpolishaaaaaaaaay', 'deviceplaywrightpolishbbbbbbbbby', 'deviceplaywrightdesktopaaaaaaaaa', 'deviceplaywrightdesktopbbbbbbbbb'];   // more devices without the new-device wait
+const SEEDED = ['deviceplaywrightreactaaaaaaaaaaa', 'deviceplaywrightreactbbbbbbbbbbb', 'deviceplaywrighttypingaaaaaaaaaa', 'deviceplaywrighttypingbbbbbbbbbb', 'deviceplaywrightnavaaaaaaaaaaaaa', 'deviceplaywrightnavbbbbbbbbbbbbb', 'deviceplaywrightinstallaaaaaaaaa', 'deviceplaywrightinstallbbbbbbbbb', 'deviceplaywrightcardaaaaaaaaaaaa', 'deviceplaywrightcardbbbbbbbbbbbb', 'deviceplaywrightgroupaaaaaaaaaaa', 'deviceplaywrightgroupbbbbbbbbbbb', 'deviceplaywrightmetaaaaaaaaaaaaa', 'deviceplaywrightmetbbbbbbbbbbbbb', 'deviceplaywrightbootaaaaaaaaaaaa', 'deviceplaywrightbootbbbbbbbbbbbb', 'deviceplaywrightbootcccccccccccc', 'deviceplaywrightactiveaaaaaaaaaa', 'deviceplaywrightactivebbbbbbbbbb', 'deviceplaywrightaddbtnaaaaaaaaaa', 'deviceplaywrightaddbtnbbbbbbbbbb', 'deviceplaywrightbackaaaaaaaaaaaa', 'deviceplaywrightbackbbbbbbbbbbbb', 'deviceplaywrightfastbootaaaaaaaa', 'deviceplaywrightleftaaaaaaaaaaaa', 'deviceplaywrightleftbbbbbbbbbbbb', 'deviceplaywrightnexttapaaaaaaaaa', 'deviceplaywrightnexttapbbbbbbbbb', 'deviceplaywrightprivaaaaaaaaaaaa', 'deviceplaywrightprivbbbbbbbbbbbb', 'deviceplaywrightfriendsaaaaaaaax', 'deviceplaywrightfriendsbbbbbbbbx', 'deviceplaywrightfriendsaaaaaaaay', 'deviceplaywrightfriendsbbbbbbbby', 'deviceplaywrightpolishaaaaaaaaax', 'deviceplaywrightpolishbbbbbbbbbx', 'deviceplaywrightpolishaaaaaaaaay', 'deviceplaywrightpolishbbbbbbbbby', 'deviceplaywrightdesktopaaaaaaaaa', 'deviceplaywrightdesktopbbbbbbbbb', 'deviceplaywrightbubbleaaaaaaaaaa', 'deviceplaywrightbubblebbbbbbbbbb'];   // more devices without the new-device wait
 const DEV = { a: 'deviceplaywrightaaaaaaaaaaaaaaaa', b: 'deviceplaywrightbbbbbbbbbbbbbbbb', c: 'deviceplaywrightcccccccccccccccc' };
 let server: ChildProcess;
 test.setTimeout(120000);
@@ -111,7 +111,7 @@ test('two browsers: rules gate → matched → text, link blocked, sticker, reac
   await expect(A.locator('.chat-bar b')).toHaveText('Stranger');
   await expect(A.locator('.chat-bar .status')).toHaveText('● 3 online');
   expect(await A.locator('.chat-bar button').count()).toBe(4);   // the header: ← back, Add friend, Next (pill), ⋮ — nothing else (QA 3, QA 4)
-  expect(await A.evaluate(() => document.documentElement.getAttribute('data-theme'))).toBe('dark');
+  expect(await A.evaluate(() => document.documentElement.getAttribute('data-theme'))).toBe('light');   // desktop → light by default (phones → dark)
   // text; B reads it → "Seen" under A's message
   await A.fill('.composer textarea', 'Hello from browser A');
   await A.keyboard.press('Enter');
@@ -1271,6 +1271,8 @@ test('combined items 8 + 9 (320 + 390 px): 17 px Bangla-friendly bubbles (mine b
   for (const width of [320, 390]) {
     const ca = await browser.newContext({ viewport: { width, height: 760 } }), cb = await browser.newContext({ viewport: { width, height: 760 } });
     await setup(ca, 'deviceplaywrightpolishaaaaaaaaa' + (width === 320 ? 'x' : 'y'), { rulesAccepted: true }); await setup(cb, 'deviceplaywrightpolishbbbbbbbbb' + (width === 320 ? 'x' : 'y'), { rulesAccepted: true });
+    // these colours are the dark theme's (the default on phones; desktop defaults to light)
+    for (const c of [ca, cb]) await c.addInitScript(() => { try { if (!localStorage.getItem('stranger_settings')) localStorage.setItem('stranger_settings', JSON.stringify({ theme: 'dark' })); } catch (e) {} });
     const A = await ca.newPage(), B = await cb.newPage();
     await startBoth(A, B);
     await A.bringToFront();
@@ -1371,4 +1373,66 @@ test('SEO §10: "Share Stranger" in Me (WhatsApp, Messenger, Facebook, Copy link
   const src = await P.evaluate(async () => (await (await fetch('/js/app.js')).text()));
   expect(src).toContain("'?ref=invite#group='");
   await ctx.close();
+});
+
+const ANDROID_UA = 'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36';
+test('phone fixes (Android 320/360/390): bubbles size to content (1-char, 2-char, emoji, Bangla, long string); no ← on Android, the name + status fit; request line gone once friends; an ended chat hides Next + Add friend', async ({ browser }) => {
+  test.setTimeout(240000);
+  for (const width of [320, 360, 390]) {
+    const opt = { viewport: { width, height: 760 }, hasTouch: true, isMobile: true, userAgent: ANDROID_UA };
+    const ca = await browser.newContext(opt), cb = await browser.newContext(opt);
+    await setup(ca, 'deviceplaywrightbubbleaaaaaaaaaa', { rulesAccepted: true }); await setup(cb, 'deviceplaywrightbubblebbbbbbbbbb', { rulesAccepted: true });
+    const A = await ca.newPage(), B = await cb.newPage();
+    await startBoth(A, B);
+    await A.bringToFront();
+    // 2) header: Android → no ←; the name and the status are not cut off
+    await expect(A.locator('.chat-bar .back-btn')).toBeHidden();
+    for (const sel of ['.chat-bar .title b', '.chat-bar .title .status'])
+      expect(await A.locator(sel).evaluate((e) => e.scrollWidth <= e.clientWidth + 1), `${sel} fits at ${width}`).toBe(true);
+    // 1) bubbles
+    const msgs = ['H', 'Hi', '😀', 'হাই', 'x'.repeat(70)];
+    for (const m of msgs) { await A.fill('.composer textarea', m); await A.keyboard.press('Enter'); await A.waitForTimeout(1150); }
+    const boxes = await A.locator('.msg.mine .bubble').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(), lh = parseFloat(getComputedStyle(e).lineHeight) || 24; return { w: r.width, h: r.height, lh, text: e.textContent }; }));
+    expect(boxes.length).toBe(msgs.length);
+    for (const b of boxes.slice(0, 4)) expect(b.h, `"${b.text}" stays on one line at ${width}`).toBeLessThan(b.lh * 1.6 + 30);
+    for (const b of boxes.slice(0, 2)) expect(b.w, `"${b.text}" is at least 2.5em wide`).toBeGreaterThanOrEqual(30);
+    expect(boxes[4].w).toBeLessThanOrEqual(width * 0.8 + 1);
+    expect(await A.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await A.screenshot({ path: path.join(ROOT, 'tests', 'screenshots', `phone-fixes-${width}.png`) });
+    if (width === 360) {
+      // 3) both accept → only "You are now friends" (the request line and its button are gone)
+      await A.locator('.chat-bar .add-friend-ic').tap();
+      await B.bringToFront();
+      await expect(B.locator('.sys', { hasText: 'wants to be friends' })).toHaveCount(1, { timeout: 10000 });
+      await B.locator('.chat-bar .add-friend-ic').tap();
+      await expect(B.locator('.sys', { hasText: 'You are now friends' })).toHaveCount(1, { timeout: 10000 });
+      await expect(B.locator('.sys', { hasText: 'wants to be friends' })).toHaveCount(0);
+      await expect(B.locator('.msgs .banner button', { hasText: 'Add friend' })).toHaveCount(0);
+      // 4) B leaves → on A the end panel is the only action area
+      await B.click('.chat-bar button[aria-label="More"]'); await B.click('.pop button:has-text("Leave chat")');
+      await B.getByRole('dialog').getByRole('button', { name: 'End chat' }).click();
+      await A.bringToFront();
+      await expect(A.locator('.ended')).toBeVisible({ timeout: 10000 });
+      await expect(A.locator('.chat-bar .next-pill')).toBeHidden();
+      await expect(A.locator('.chat-bar .add-friend-ic')).toBeHidden();
+      await expect(B.locator('.chat-bar .next-pill')).toBeHidden();
+    }
+    await ca.close(); await cb.close();
+  }
+});
+
+test('theme default: desktop → light, phone → dark; the online count shows at once from the last config (no "Connecting…")', async ({ browser }) => {
+  const cd = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  await setup(cd, DEV.c, { rulesAccepted: true });
+  const D = await cd.newPage(); await D.goto(ORIGIN + '/app');
+  await expect(D.locator('html')).toHaveAttribute('data-theme', 'light');
+  await cd.close();
+  const cm = await browser.newContext({ viewport: { width: 360, height: 760 }, hasTouch: true, isMobile: true, userAgent: ANDROID_UA });
+  await setup(cm, DEV.c, { rulesAccepted: true });
+  await cm.addInitScript(() => { try { localStorage.setItem('stranger_config', JSON.stringify({ configured: true, online: 42, ws: 'ws://127.0.0.1:1' })); } catch (e) {} });
+  const M = await cm.newPage(); await M.goto(ORIGIN + '/app');
+  await expect(M.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(M.locator('.live-count .n').first()).toBeVisible();
+  await expect(M.locator('.live-count .n').first()).not.toHaveText(/Connecting/);
+  await cm.close();
 });

@@ -31,7 +31,7 @@
 <meta name="twitter:description" content="Free random text chat, group chats and anonymous friends. No sign-up. 18+.">
 <meta name="twitter:image" content="https://stranger.parafree.app/og-stranger.jpg">
 <link rel="stylesheet" href="assets/stranger.css">
-<script>(function(){try{var s=JSON.parse(localStorage.getItem('stranger_settings')||'{}');if(s.theme&&s.theme!=='system')document.documentElement.setAttribute('data-theme',s.theme);}catch(e){}
+<script>(function(){try{var s=JSON.parse(localStorage.getItem('stranger_settings')||'{}');var th=s.theme||((matchMedia('(pointer: coarse)').matches||/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent))?'dark':'light');if(th!=='system')document.documentElement.setAttribute('data-theme',th);if(/Android/i.test(navigator.userAgent))document.documentElement.classList.add('is-android');}catch(e){}
 // ?start=1 | rooms | friends (from parafree.app) and the /group-chat page: skip the landing content and preload the chat app, so the 18+ start screen
 // (or the chat, if the rules were accepted before) appears at once
 if(/[?&]start=(1|chat|rooms|group-chat|friends)\b/.test(location.search)||/\/(group-chat|app)\/?$/.test(location.pathname)){document.documentElement.className+=' pf-start';

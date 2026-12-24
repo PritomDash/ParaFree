@@ -363,10 +363,11 @@ const bellBtn = () => h('button', { type: 'button', class: 'icon-btn ghost bell'
 /** The bar of a top-level screen (Chats, Group Chats, Friends, Settings): title + 🔔 */
 // The bar of the main tabs: the Stranger logo + name + a live "● N online" (the tab's name is in the bottom nav), and 🔔
 const LOGO = '<svg width="30" height="30" viewBox="0 0 64 64" aria-hidden="true"><path d="M14 7h36a11 11 0 0 1 11 11v21a11 11 0 0 1-11 11H27l-12.5 9.5c-1 .8-2.5.1-2.5-1.2V50a11 11 0 0 1-9-10.8V18A11 11 0 0 1 14 7z" fill="#006A4E"/><circle cx="28.5" cy="28.5" r="11.5" fill="#F42A41"/></svg>';
-const liveCount = () => (config && config.online ? t('onlineShort', Number(config.online).toLocaleString(getLang() === 'bn' ? 'bn-BD' : 'en-US')) : t('connecting'));
+const knownConfig = () => { if (config) return config; try { const c = JSON.parse(localStorage.getItem('stranger_config') || 'null'); return c && c.configured ? c : null; } catch (_) { return null; } };
+const liveCount = () => { const c = knownConfig(); return c && c.online != null ? t('onlineShort', Number(Math.max(1, c.online)).toLocaleString(getLang() === 'bn' ? 'bn-BD' : 'en-US')) : t('connecting'); };
 function refreshLiveCounts() {
   document.querySelectorAll('.live-count .n').forEach((x) => { x.textContent = liveCount(); });
-  document.querySelectorAll('.who-line .online .n').forEach((x) => { x.textContent = config ? t('online', config.online || 0) : t('connecting'); });
+  document.querySelectorAll('.who-line .online .n').forEach((x) => { const c = knownConfig(); x.textContent = c ? t('online', c.online || 0) : t('connecting'); });
 }
 function topBar(title, extra = []) {
   const el = h('div', { class: 'app-bar top-bar' },
@@ -615,7 +616,7 @@ function messageList(opts) {
     chip.classList.toggle('me', me);
     chip.setAttribute('aria-label', emoji + ' ' + n + (me ? ' · ' + t('you') : ''));
   }
-  const sys = (text, extra) => { if (typingRow) typingRow.remove(); list.append(h('div', { class: 'sys', text }), extra || ''); lastRow = null; scroll(); };
+  const sys = (text, extra) => { if (typingRow) typingRow.remove(); const line = h('div', { class: 'sys', text }); list.append(line, extra || ''); lastRow = null; scroll(); return { remove: () => { line.remove(); if (extra && extra.remove) extra.remove(); } }; };
   const mark = (id, cls, status) => { const row = byId.get(id); if (!row) return; if (cls) row.classList.add(cls); if (status !== undefined) { const meta = row.querySelector('.meta'); let st = meta.querySelector('.st'); if (!st) { st = h('span', { class: 'st' }); meta.append(st); } st.textContent = status; if (cls === 'blocked') row.classList.add('show-time'); } };
   /** "Seen" under my message `id` (only the latest one shows it) */
   function seen(id) {
@@ -854,6 +855,7 @@ function createRandomChat(m) {
     ],
   });
   const endPanel = h('div', { class: 'ended', hidden: true });
+  let askedLine = null, pendingLine = null;
   list.sys(m.again ? t('againConnected') : t('connected'));
   if (m.common.length) list.sys(t('common', m.common.join(', ')));
   let typingTimer = null;
@@ -873,6 +875,7 @@ function createRandomChat(m) {
     comp.setDisabled(true); setTyping(false); clearTimeout(typingTimer);
     header.setStatus(statusText || t('statusLeft'), 'left');
     comp.el.hidden = true;
+    addBtn.hidden = true; if (comp.next) comp.next.hidden = true;
     endPanel.hidden = false;
     if (activeComposer === comp) activeComposer = null;
     const againBtn = noAgain ? null : h('button', { type: 'button', class: 'btn btn-ghost', text: '🔁 ' + t('talkAgain'), onclick: () => talkAgain(againBtn, againNote) });
@@ -926,9 +929,9 @@ function createRandomChat(m) {
   sock.on('peer_away', () => { if (!ended) { peerAway = true; setTyping(false); refreshStatus(); } });
   sock.on('peer_here', () => { peerAway = false; refreshStatus(); });
   sock.on('peer_left', (f) => { if (f && f.how && f.how !== 'leave') noAgain = true; if (ended) return; list.sys(t('strangerLeft')); showEnded(); gotLine(); });
-  sock.on('friend_pending', () => { friendState = 'pending'; setAdd('sent'); list.sys(t('friendPending')); });
-  sock.on('friend_asked', () => { if (friendState !== 'friends') setAdd('asked'); list.sys(t('friendAsked'), h('div', { class: 'banner' }, h('button', { class: 'btn btn-primary btn-sm', text: t('addFriend'), onclick: (e) => { sock.send({ t: 'friend_add' }); e.target.disabled = true; } }))); gotLine(); });
-  sock.on('friend_added', (f) => { friendState = 'friends'; setAdd('friends'); peer.mask = f.nick; header.setName(peerName()); list.sys(t('nowFriends')); knownFriends.add(f.friend); notices.add('friends_now', { nick: f.nick, friend: f.friend }, 'fn:' + f.friend); ga('stranger_friend_add', { where: 'chat' }); ensureFriendSocket(); });
+  sock.on('friend_pending', () => { friendState = 'pending'; setAdd('sent'); if (pendingLine) pendingLine.remove(); pendingLine = list.sys(t('friendPending')); });
+  sock.on('friend_asked', () => { if (friendState !== 'friends') setAdd('asked'); if (askedLine) askedLine.remove(); askedLine = list.sys(t('friendAsked'), h('div', { class: 'banner' }, h('button', { class: 'btn btn-primary btn-sm', text: t('addFriend'), onclick: (e) => { sock.send({ t: 'friend_add' }); e.target.disabled = true; } }))); gotLine(); });
+  sock.on('friend_added', (f) => { friendState = 'friends'; setAdd('friends'); if (askedLine) { askedLine.remove(); askedLine = null; } if (pendingLine) { pendingLine.remove(); pendingLine = null; } peer.mask = f.nick; header.setName(peerName()); list.sys(t('nowFriends')); knownFriends.add(f.friend); notices.add('friends_now', { nick: f.nick, friend: f.friend }, 'fn:' + f.friend); ga('stranger_friend_add', { where: 'chat' }); ensureFriendSocket(); });
   sock.on('reported', () => { toast(t('reported')); noAgain = true; showEnded(t('youEnded')); });
   sock.on('error', (f) => { if (f && (f.code === 'chat_ended' || f.code === 'not_member')) { if (!ended) { list.sys(t('strangerLeft')); showEnded(); } } });
   sock.on('*', (f) => { const r = refusal(f); if (r) { toast(r, 5000); noAgain = true; showEnded(t('youEnded')); } });
