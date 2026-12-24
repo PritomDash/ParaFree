@@ -86,7 +86,7 @@ export class FriendDO extends DurableObject<Env> {
     }
     if (m.t === 'react') {
       if (!m.to || !this.isFriend(m.to) || !lim.msg.take(0.5)) return;
-      await this.other(m.to).reaction({ from: me.friend, id: m.id, emoji: m.emoji });
+      await this.other(m.to).reaction({ from: me.friend, id: m.id, emoji: m.emoji, ...(m.off === true ? { off: true } : {}) });
       return;
     }
     if (m.t === 'read') { if (m.to && this.isFriend(m.to) && lim.msg.take(0.2)) await this.other(m.to).receipt({ from: me.friend, id: m.id }); return; }
@@ -147,7 +147,7 @@ export class FriendDO extends DurableObject<Env> {
     if (r === 'gone') this.setKv('push', null);
     return r === 'sent' ? 'pushed' : 'offline';
   }
-  reaction(r: { from: string; id: string; emoji: string }) { if (this.isFriend(r.from)) for (const o of this.sockets()) o.send(frame('react', r)); }
+  reaction(r: { from: string; id: string; emoji: string; off?: boolean }) { if (this.isFriend(r.from)) for (const o of this.sockets()) o.send(frame('react', r)); }
   receipt(r: { from: string; id: string }) { if (this.isFriend(r.from)) for (const o of this.sockets()) o.send(frame('read', r)); }
   request(c: FriendCard) {
     if (this.isFriend(c.friend)) return;

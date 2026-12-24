@@ -380,23 +380,40 @@ function messageList(opts) {
   const nameOf = (m) => (m.mine ? t('you') : opts.nameOf ? opts.nameOf(m) : (m.who && m.who.nick) || t('stranger'));
   const scroll = () => { list.scrollTop = list.scrollHeight; };
 
-  function picker(m, row) {
+  function picker(m, row, fromPress = false) {
     closePicker();
-    const p = h('div', { class: 'react-bar', role: 'toolbar', 'aria-label': t('react') }, ...REACTIONS.map((e) => h('button', { type: 'button', text: e, 'aria-label': 'React ' + e,
-      onclick: (ev) => { ev.stopPropagation(); react(m, e); closePicker(); } })),
-      opts.onReply ? h('button', { type: 'button', class: 'rp', 'aria-label': t('reply'), text: '↩', onclick: (ev) => { ev.stopPropagation(); closePicker(); opts.onReply(m); } }) : null,
+    const opened = fromPress ? Date.now() : 0;   // a long-press: its own finger-up must not close it
+    const choose = (fn) => (ev) => { ev.preventDefault(); ev.stopPropagation(); closePicker(); fn(); };
+    const bar = h('div', { class: 'react-bar', role: 'toolbar', 'aria-label': t('react') }, ...REACTIONS.map((e) => h('button', { type: 'button', text: e, 'aria-label': 'React ' + e,
+      'aria-pressed': String(!!(mine.get(m.id) || new Set()).has(e)), onclick: choose(() => toggleReact(m, e)) })),
+      opts.onReply ? h('button', { type: 'button', class: 'rp', 'aria-label': t('reply'), text: '↩', onclick: choose(() => opts.onReply(m)) }) : null,
       opts.extraActions ? opts.extraActions(m) : null);
-    row.append(p); row.classList.add('picking');
-    picker.open = { p, row };
+    // a full-screen layer: a tap anywhere outside the bar closes it (ignoring the tap that ends the long-press)
+    const layer = h('div', { class: 'react-layer' }, bar);
+    layer.addEventListener('click', (ev) => { if (ev.target === layer && Date.now() - opened > 400) closePicker(); });
+    layer.addEventListener('contextmenu', (ev) => ev.preventDefault());
+    document.body.append(layer);
+    const r = row.querySelector('.bubble, .sticker')?.getBoundingClientRect() || row.getBoundingClientRect();
+    const bw = bar.offsetWidth, bh = bar.offsetHeight, vw = document.documentElement.clientWidth;
+    let left = row.classList.contains('mine') ? r.right - bw : r.left;
+    left = Math.max(8, Math.min(left, vw - bw - 8));
+    let top = r.top - bh - 8; if (top < 8) top = r.bottom + 8;
+    Object.assign(bar.style, { left: left + 'px', top: top + 'px' });
+    row.classList.add('picking');
+    const onKey = (ev) => { if (ev.key === 'Escape') closePicker(); };
+    document.addEventListener('keydown', onKey);
+    picker.open = { layer, row, onKey };
+    bar.querySelector('button')?.focus({ preventScroll: true });
   }
-  function closePicker() { if (picker.open) { picker.open.p.remove(); picker.open.row.classList.remove('picking'); picker.open = null; } }
-  list.addEventListener('click', (e) => { if (!e.target.closest('.react-bar, .acts')) closePicker(); });
-  function react(m, e) {
+  function closePicker() { if (picker.open) { picker.open.layer.remove(); picker.open.row.classList.remove('picking'); document.removeEventListener('keydown', picker.open.onKey); picker.open = null; } }
+  /** my reaction: add it, or take it back if I already reacted with that emoji (one of each per person) */
+  function toggleReact(m, e) {
     const s = mine.get(m.id) || new Set();
-    if (s.has(e)) return;   // one of each per person
-    s.add(e); mine.set(m.id, s);
-    addReaction(m.id, e, true);
-    opts.onReact && opts.onReact(m, e);
+    const off = s.has(e);
+    if (off) s.delete(e); else s.add(e);
+    mine.set(m.id, s);
+    addReaction(m.id, e, true, off ? -1 : 1);
+    opts.onReact && opts.onReact(m, e, off);
   }
 
   function add(m, o = {}) {
@@ -444,27 +461,38 @@ function messageList(opts) {
   // phones: long-press → reactions, swipe right → reply
   function touchGestures(row, body, m) {
     let x0 = 0, y0 = 0, dx = 0, timer = null, moved = false;
+    body.addEventListener('contextmenu', (e) => { e.preventDefault(); clearTimeout(timer); timer = null; if (opts.onReact && !picker.open) picker(m, row); });
     body.addEventListener('touchstart', (e) => {
       const tt = e.touches[0]; x0 = tt.clientX; y0 = tt.clientY; dx = 0; moved = false;
-      timer = setTimeout(() => { timer = null; if (!moved && opts.onReact) { picker(m, row); if (navigator.vibrate) navigator.vibrate(8); } }, 450);
+      timer = setTimeout(() => { timer = null; if (!moved && opts.onReact && !picker.open) { picker(m, row, true); if (navigator.vibrate) navigator.vibrate(8); } }, 450);
     }, { passive: true });
     body.addEventListener('touchmove', (e) => {
       const tt = e.touches[0]; const ddx = tt.clientX - x0, ddy = tt.clientY - y0;
       if (Math.abs(ddx) > 8 || Math.abs(ddy) > 8) { moved = true; clearTimeout(timer); timer = null; }
       if (opts.onReply && ddx > 0 && Math.abs(ddx) > Math.abs(ddy)) { dx = Math.min(80, ddx); row.style.transform = `translateX(${dx}px)`; row.classList.toggle('swiping', dx > 56); }
     }, { passive: true });
+    body.addEventListener('touchcancel', () => { clearTimeout(timer); timer = null; row.style.transform = ''; dx = 0; });
     body.addEventListener('touchend', () => {
       clearTimeout(timer); timer = null;
       if (dx > 56 && opts.onReply) { row.classList.add('swiped'); opts.onReply(m); setTimeout(() => row.classList.remove('swiped'), 300); }
       row.style.transform = ''; row.classList.remove('swiping'); dx = 0;
     });
   }
-  function addReaction(id, emoji, isMine = false) {
+  function addReaction(id, emoji, isMine = false, d = 1) {
     const row = byId.get(id); if (!row) return;
     const box = row.querySelector('.reacts');
-    const ex = [...box.children].find((c) => c.dataset.e === emoji);
-    if (ex) { const n = Number(ex.dataset.n) + 1; ex.dataset.n = n; ex.textContent = emoji + ' ' + n; if (isMine) ex.classList.add('me'); }
-    else box.append(h('span', { 'data-e': emoji, 'data-n': '1', class: isMine ? 'me' : null, text: emoji }));
+    let chip = [...box.children].find((c) => c.dataset.e === emoji);
+    const n = Math.max(0, (chip ? Number(chip.dataset.n) : 0) + d);
+    if (!n) { if (chip) chip.remove(); return; }
+    if (!chip) {
+      chip = h('button', { type: 'button', class: 'chip', 'data-e': emoji, onclick: (ev) => { ev.stopPropagation(); const m = data.get(id); if (m && opts.onReact) toggleReact(m, emoji); } });
+      box.append(chip);
+    }
+    chip.dataset.n = String(n);
+    chip.textContent = n > 1 ? emoji + ' ' + n : emoji;
+    const me = (mine.get(id) || new Set()).has(emoji);
+    chip.classList.toggle('me', me);
+    chip.setAttribute('aria-label', emoji + ' ' + n + (me ? ' · ' + t('you') : ''));
   }
   const sys = (text, extra) => { if (typingRow) typingRow.remove(); list.append(h('div', { class: 'sys', text }), extra || ''); lastRow = null; scroll(); };
   const mark = (id, cls, status) => { const row = byId.get(id); if (!row) return; if (cls) row.classList.add(cls); if (status !== undefined) { const meta = row.querySelector('.meta'); let st = meta.querySelector('.st'); if (!st) { st = h('span', { class: 'st' }); meta.append(st); } st.textContent = status; if (cls === 'blocked') row.classList.add('show-time'); } };
@@ -635,7 +663,7 @@ function createRandomChat(m) {
   const unacked = new Map();   // my messages the server hasn't confirmed yet → sent again after a reconnect (ids make it safe)
   const S = { id: m.chat, peer, mounted: false, unread: 0, lastAt: Date.now(), ended: false, lastLine: null };
   const peerName = () => (friendState === 'friends' && peer.mask ? peer.mask : t('stranger'));
-  const list = messageList({ onReact: (msg, e) => sock.send({ t: 'react', id: msg.id, emoji: e }), onReply: (msg) => { if (!ended) comp.setReply(msg, msg.mine ? t('you') : peerName()); }, nameOf: () => peerName() });
+  const list = messageList({ onReact: (msg, e, off) => sock.send({ t: 'react', id: msg.id, emoji: e, ...(off ? { off: true } : {}) }), onReply: (msg) => { if (!ended) comp.setReply(msg, msg.mine ? t('you') : peerName()); }, nameOf: () => peerName() });
   // the chat socket resumes after drops (same chat token); the server keeps the chat for 60 s
   const sock = connect(wsUrl(config.ws, '/ws/chat/' + m.chat, { token: m.token }), { reconnect: true, giveUpMs: 90000 });
   const comp = composer({
@@ -731,7 +759,7 @@ function createRandomChat(m) {
   sock.on('read', (f) => list.seen(f.id));
   sock.on('blocked', (f) => { list.mark(f.id, 'blocked', t('blockedReason.' + f.reason)); if (f.reason !== 'peer_gone' && f.reason !== 'peer_away') toast(t('blockedReason.' + f.reason)); });
   sock.on('typing', (f) => setTyping(!!f.on));
-  sock.on('react', (f) => list.addReaction(f.id, f.emoji));
+  sock.on('react', (f) => list.addReaction(f.id, f.emoji, false, f.off ? -1 : 1));
   sock.on('drop', () => { if (!ended) { meDown = true; refreshStatus(); } });
   sock.on('open', () => { if (meDown) { meDown = false; refreshStatus(); } });
   sock.on('chat_ready', (f) => { peerAway = !f.peerHere && transcript.length > 0; refreshStatus(); });
@@ -814,7 +842,7 @@ function openRoom({ room, group }) {
     block: () => { blocks.add(who.pub, who.nick); blockedPubs.add(who.pub); list.el.querySelectorAll('.msg').forEach((r) => { if (r.dataset.sender === who.pub) r.remove(); }); toast(t('blockedToast')); },
     kick: isOwner && who.pub !== (me && me.pub) ? () => sock.send({ t: 'kick', target: who.pub }) : null,
   });
-  const list = messageList({ showNames: true, onAvatar: (who) => card(who), onReact: (m, e) => sock.send({ t: 'react', id: m.id, emoji: e }), onReply: (m) => comp.setReply(m),
+  const list = messageList({ showNames: true, onAvatar: (who) => card(who), onReact: (m, e, off) => sock.send({ t: 'react', id: m.id, emoji: e, ...(off ? { off: true } : {}) }), onReply: (m) => comp.setReply(m),
     extraActions: (m) => m.mine || !m.who ? null : h('span', { class: 'xa' },
       h('button', { type: 'button', title: t('report'), 'aria-label': t('report'), text: '⚑', onclick: () => reportFlow((reason) => { sock.send({ t: 'report', reason, target: m.who.pub }); ga('stranger_report', { where: group ? 'private_group' : 'group_chat' }); }) }),
       isOwner ? h('button', { type: 'button', title: t('kick'), 'aria-label': t('kick'), text: '🚪', onclick: () => sock.send({ t: 'kick', target: m.who.pub }) }) : null) });
@@ -881,7 +909,7 @@ function openRoom({ room, group }) {
   sock.on('sent', (f) => { list.mark(f.id); if (group) slowUntil = Date.now() + 3000; });
   sock.on('blocked', (f) => { list.mark(f.id, 'blocked', t('blockedReason.' + f.reason)); toast(t('blockedReason.' + f.reason)); });
   sock.on('room_state', (f) => { count = f.count; typingNames = f.typing.length ? t('typingNames', f.typing.join(', ') + (f.typingMore ? ` +${f.typingMore}` : '')) : ''; status(); });
-  sock.on('react', (f) => list.addReaction(f.id, f.emoji));
+  sock.on('react', (f) => list.addReaction(f.id, f.emoji, false, f.off ? -1 : 1));
   sock.on('reported', () => toast(t('reported')));
   const out = (msg) => { if (!live) return; live = false; sock.close(); current = null; toast(msg, 4000); go(group ? 'chat' : 'rooms', { force: true }); };
   sock.on('kicked', () => out(t('kicked')));
@@ -969,7 +997,7 @@ function openFriendChat(f) {
   const v = viewEl();
   const s = ensureFriendSocket();
   unread.clear(f.friend); notices.remove('fm:' + f.friend); refreshBadges();
-  const list = messageList({ onReact: (m, e) => s && s.send({ t: 'react', id: m.id, emoji: e, to: f.friend }), onReply: (m) => comp.setReply(m, m.mine ? t('you') : f.nick), nameOf: () => f.nick });
+  const list = messageList({ onReact: (m, e, off) => s && s.send({ t: 'react', id: m.id, emoji: e, to: f.friend, ...(off ? { off: true } : {}) }), onReply: (m) => comp.setReply(m, m.mine ? t('you') : f.nick), nameOf: () => f.nick });
   const comp = composer({
     onSend: async (body) => {
       const id = newId(), at = Date.now();
@@ -996,7 +1024,7 @@ function openFriendChat(f) {
   const statusText = { delivered: t('delivered'), pushed: t('alerted'), offline: t('offline') };
   s && s.on('friend_sent', (x) => { if (x.to === f.friend) { list.mark(x.id, null, statusText[x.status] || ''); friendChats.update(f.friend, x.id, { status: statusText[x.status] }); } });
   s && s.on('blocked', (x) => list.mark(x.id, 'blocked', t('blockedReason.' + x.reason)));
-  s && s.on('react', (x) => { if (x.from === f.friend) list.addReaction(x.id, x.emoji); });
+  s && s.on('react', (x) => { if (x.from === f.friend) list.addReaction(x.id, x.emoji, false, x.off ? -1 : 1); });
   state.onFriendMsg = (m) => { list.add({ id: m.id, mine: false, text: m.text, sticker: m.sticker, re: m.re, at: m.at }); if (settings.get('readReceipts') && document.visibilityState === 'visible') s.send({ t: 'read', id: m.id, to: f.friend }); };
   s && s.on('read', (x) => { if (x.from === f.friend) list.seen(x.id); });
 }

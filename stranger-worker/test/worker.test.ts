@@ -448,10 +448,10 @@ describe('Mask IDs', () => {
     const r4 = (await (await api('/api/mask/update', { device: d, name: 'LazyLotus' })).json()) as any;
     expect(r4.error).toBe('mask_renames');
     const other = dev('mask-t'), om = ((await (await api('/api/mask', { device: other })).json()) as any).mask;
-    await runInDurableObject(env.MODERATION.get(env.MODERATION.idFromName('global')) as any, async (inst: any) => { inst.sql.exec('UPDATE masks SET num = ? WHERE device = ?', mk.num, other); inst.sql.exec("UPDATE masks SET name = 'TakenName', name_key = 'takenname' WHERE device = ?", other); });
+    await (runInDurableObject as any)((env.MODERATION as any).get((env.MODERATION as any).idFromName("global")), async (inst: any) => { inst.sql.exec('UPDATE masks SET num = ? WHERE device = ?', mk.num, other); inst.sql.exec("UPDATE masks SET name = 'TakenName', name_key = 'takenname' WHERE device = ?", other); });
     const dd = dev('mask-u');
     await api('/api/mask', { device: dd });
-    await runInDurableObject(env.MODERATION.get(env.MODERATION.idFromName('global')) as any, async (inst: any) => { inst.sql.exec('UPDATE masks SET num = ? WHERE device = ?', mk.num, dd); });
+    await (runInDurableObject as any)((env.MODERATION as any).get((env.MODERATION as any).idFromName('global')) as any, async (inst: any) => { inst.sql.exec('UPDATE masks SET num = ? WHERE device = ?', mk.num, dd); });
     expect(((await (await api('/api/mask/update', { device: dd, name: 'takenname' })).json()) as any).error).toBe('mask_taken');
     const av = (await (await api('/api/mask/update', { device: dd, avatar: 'cat-dance', color: 3 })).json()) as any;
     expect(av.mask).toMatchObject({ avatar: 'cat-dance', color: 3 });
@@ -506,4 +506,15 @@ describe('repeat matches (QA 1)', () => {
     await my.next('matched', 5000);
     mx.ws.close(); my.ws.close(); await sleep(500);
   }, 30000);
+});
+
+describe('reactions can be taken back (QA 2)', () => {
+  it('react → the other side gets it; react again with off:true → the other side gets off', async () => {
+    const { ca, cb } = await pair(dev('react-on'), dev('react-off'));
+    ca.send({ t: 'react', id: 'm1', emoji: '😂' });
+    expect(await cb.next('react')).toMatchObject({ id: 'm1', emoji: '😂' });
+    ca.send({ t: 'react', id: 'm1', emoji: '😂', off: true });
+    expect(await cb.next('react')).toMatchObject({ id: 'm1', emoji: '😂', off: true });
+    ca.ws.close(); cb.ws.close(); await sleep(200);
+  });
 });

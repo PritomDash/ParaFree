@@ -311,3 +311,14 @@ button.you-are { border: 0; background: none; color: inherit; font: inherit; dis
 .me-row .ic { width: 24px; text-align: center; flex: none; }
 .me-row .chev { color: var(--text3); font-size: 18px; }
 .me-sub { padding: 6px 14px 12px; }
+
+/* QA 2: reactions — picker as an overlay layer (closes on choose / tap outside), chips overlap the bubble's bottom corner */
+.react-layer { position: fixed; inset: 0; z-index: 60; background: transparent; }
+.react-layer .react-bar { position: fixed; bottom: auto; right: auto; z-index: 61; }
+.msgs .bubble, .msgs .sticker { -webkit-touch-callout: none; }
+@media (hover: none) { .msgs .bubble, .msgs .sticker { -webkit-user-select: none; user-select: none; } }
+.msg.picking .bubble { filter: brightness(1.15); }
+.reacts { margin-top: -10px; padding: 0 8px; gap: 4px; }
+.msg.mine .reacts { justify-content: flex-end; }
+.reacts .chip { background: var(--surface2); border: 1px solid var(--border); color: var(--text); border-radius: 999px; font: inherit; font-size: 13px; padding: 0 8px; line-height: 22px; min-height: 24px; cursor: pointer; animation: pop .18s ease-out; box-shadow: 0 1px 3px rgba(0,0,0,.25); }
+.reacts .chip.me { border-color: var(--accent2); background: color-mix(in srgb, var(--accent2) 24%, var(--surface2)); }

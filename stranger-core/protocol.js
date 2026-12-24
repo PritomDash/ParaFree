@@ -35,7 +35,7 @@ export const REACTIONS = ['❤️', '😂', '😮', '😢', '👍', '🙏'];
 const CLIENT = {
   find: ['region', 'interests', 'blocked'],
   msg: ['text', 'sticker', 'id', 're'],          // re = the id of the message this one replies to
-  react: ['id', 'emoji', 'to'],
+  react: ['id', 'emoji', 'to', 'off'],          // off = take my reaction back
   typing: ['on'],
   read: ['id', 'to'],
   skip: [],
@@ -100,6 +100,7 @@ export function parseClient(raw) {
   if (msg.t === 'react') {
     if (!REACTIONS.includes(msg.emoji) || typeof msg.id !== 'string') return { ok: false, code: 'bad_reaction' };
     msg.id = msg.id.slice(0, 40);
+    if (msg.off === true) msg.off = true; else delete msg.off;
     return { ok: true, msg };
   }
   if (msg.t === 'msg' || msg.t === 'friend_msg') {
