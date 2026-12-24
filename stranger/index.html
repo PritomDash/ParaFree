@@ -139,6 +139,7 @@ if(/[?&]start=(1|chat|rooms|group-chat|friends)\b/.test(location.search)||/\/(gr
       <li data-bn="ফোন নম্বর, ঠিকানা, সোশ্যাল মিডিয়া বা পাসওয়ার্ড কখনো দেবেন না।">Never share your phone number, address, social media or passwords.</li>
       <li data-bn="নিয়ম ভাঙলে রিপোর্ট করুন। খারাপ লাগলে যেকোনো চ্যাট ছেড়ে দিন।">Report anyone who breaks the rules. Leave any chat that feels wrong.</li>
     </ol>
+    <p class="small region-now" id="regionNow"></p>
     <label class="check"><input type="checkbox" id="agree"> <span data-bn="আমার বয়স ১৮ বা তার বেশি এবং আমি নিয়মগুলো মানছি">I am 18 or older and agree to the rules</span></label>
     <div class="row">
       <a class="btn btn-ghost" href="safety" data-bn="নিরাপত্তা নির্দেশিকা">Safety guide</a>
@@ -199,8 +200,16 @@ if(/[?&]start=(1|chat|rooms|group-chat|friends)\b/.test(location.search)||/\/(gr
   document.querySelectorAll('[data-open]').forEach(function (b) { b.addEventListener('click', function (e) { e.preventDefault(); gate(b.dataset.open); }); });
   if (/^#(group|add)=/.test(location.hash)) gate(location.hash.indexOf('#group=') === 0 ? 'rooms' : 'friends');
   // links from the parafree.app home card: ?start=1 (chat) | rooms | friends, and the /group-chat page — straight to the start screen
-  var regionQ = new URLSearchParams(location.search).get('region');
-  if (regionQ === 'bd' || regionQ === 'world') { try { var st = JSON.parse(localStorage.getItem('stranger_settings') || '{}'); st.region = regionQ; localStorage.setItem('stranger_settings', JSON.stringify(st)); } catch (e) {} }
+  // Region by entry: from parafree.app (?from=parafree, region=world) → Worldwide; straight to stranger.parafree.app (search,
+  // typed URL, shared link, installed app) → Only Bangladesh. A choice made by hand stays for the rest of this visit
+  // (sessionStorage); the next fresh visit applies the entry rule again.
+  var sp0 = new URLSearchParams(location.search), regionQ = sp0.get('region'), regionS = null;
+  try { regionS = sessionStorage.getItem('stranger_region'); } catch (e) {}
+  var region = (regionS === 'bd' || regionS === 'world') ? regionS : (regionQ === 'bd' || regionQ === 'world') ? regionQ : sp0.get('from') === 'parafree' ? 'world' : 'bd';
+  try { var st = JSON.parse(localStorage.getItem('stranger_settings') || '{}'); st.region = region; localStorage.setItem('stranger_settings', JSON.stringify(st)); } catch (e) {}
+  if (sp0.get('from') === 'parafree' && window.gtag) gtag('event', 'stranger_entry', { source: 'parafree' });
+  var regionNow = document.getElementById('regionNow');
+  if (regionNow) regionNow.textContent = (document.documentElement.lang === 'bn' ? 'যাদের সাথে দেখা হবে: ' : 'Who you’ll meet: ') + (region === 'bd' ? (document.documentElement.lang === 'bn' ? '🇧🇩 শুধু বাংলাদেশ' : '🇧🇩 Only Bangladesh') : (document.documentElement.lang === 'bn' ? '🌍 সারা বিশ্ব' : '🌍 Worldwide')) + (document.documentElement.lang === 'bn' ? ' (পরে বদলানো যাবে)' : ' (you can change it)');
   var startQ = new URLSearchParams(location.search).get('start');
   if (startQ && /^(1|chat|rooms|group-chat|friends)$/.test(startQ)) { history.replaceState(null, '', location.pathname); gate(startQ === '1' ? 'chat' : startQ === 'group-chat' ? 'rooms' : startQ); }
   else if (/\/group-chat\/?$/.test(location.pathname)) gate('rooms');   // stranger.parafree.app/group-chat (old /rooms links redirect here)

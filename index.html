@@ -1526,7 +1526,7 @@ body.pf-cv-open #pf-scroll-top,body.pf-cv-open #pf-feedback-card{display:none!im
     <a href="/" style="color:#52b788;text-decoration:none;font-size:16px;padding:12px 8px;border-bottom:1px solid rgba(255,255,255,0.08);display:block;font-weight:600;">Home</a>
     <a href="/flashcard-quiz-maker.html" style="color:#ccc;text-decoration:none;font-size:16px;padding:12px 8px;border-bottom:1px solid rgba(255,255,255,0.08);display:block;">📚 Flashcards &amp; Quiz</a>
     <a href="/cv-builder.html" style="color:#ccc;text-decoration:none;font-size:16px;padding:12px 8px;border-bottom:1px solid rgba(255,255,255,0.08);display:block;">CV Builder</a>
-    <a href="https://stranger.parafree.app/" style="color:#ccc;text-decoration:none;font-size:16px;padding:12px 8px;border-bottom:1px solid rgba(255,255,255,0.08);display:block;">💬 Stranger — free chat <span class="tab-new">NEW</span></a>
+    <a href="https://stranger.parafree.app/?from=parafree&amp;region=world" style="color:#ccc;text-decoration:none;font-size:16px;padding:12px 8px;border-bottom:1px solid rgba(255,255,255,0.08);display:block;">💬 Stranger — free chat <span class="tab-new">NEW</span></a>
     <a href="/pdf-tools.html" style="color:#ccc;text-decoration:none;font-size:16px;padding:12px 8px;border-bottom:1px solid rgba(255,255,255,0.08);display:block;">📄 PDF Tools</a>
     <a href="/code.html" style="color:#ccc;text-decoration:none;font-size:16px;padding:12px 8px;border-bottom:1px solid rgba(255,255,255,0.08);display:block;">✨ ParaFree AI</a>
     <a href="/blog.html" style="color:#ccc;text-decoration:none;font-size:16px;padding:12px 8px;border-bottom:1px solid rgba(255,255,255,0.08);display:block;">Blog</a>
@@ -1545,7 +1545,7 @@ body.pf-cv-open #pf-scroll-top,body.pf-cv-open #pf-feedback-card{display:none!im
   <div id="homeNavLinks" style="display:flex;gap:8px;align-items:center;">
     <a href="/cv-builder.html" class="nav-link" style="color:rgba(255,255,255,0.85);font-size:14px;font-weight:500;text-decoration:none;padding:8px 12px;transition:color 0.2s;">CV Builder</a>
     <a href="/flashcard-quiz-maker.html" class="nav-link pf-nav-sp" style="color:rgba(255,255,255,0.85);font-size:14px;font-weight:500;text-decoration:none;padding:8px 12px;transition:color 0.2s;">Flashcards &amp; Quiz</a>
-    <a href="https://stranger.parafree.app/" class="nav-link" style="color:rgba(255,255,255,0.85);font-size:14px;font-weight:500;text-decoration:none;padding:8px 12px;transition:color 0.2s;">Stranger <span class="tab-new">NEW</span></a>
+    <a href="https://stranger.parafree.app/?from=parafree&amp;region=world" class="nav-link" style="color:rgba(255,255,255,0.85);font-size:14px;font-weight:500;text-decoration:none;padding:8px 12px;transition:color 0.2s;">Stranger <span class="tab-new">NEW</span></a>
     <a href="/pdf-tools.html" class="nav-link pf-nav-pdf" style="color:rgba(255,255,255,0.85);font-size:14px;font-weight:500;text-decoration:none;padding:8px 12px;transition:color 0.2s;">PDF Tools</a>
     <a href="/code.html" class="nav-link" style="color:rgba(255,255,255,0.85);font-size:14px;font-weight:500;text-decoration:none;padding:8px 12px;transition:color 0.2s;">ParaFree AI</a>
     <a href="/blog.html" class="nav-link" style="color:rgba(255,255,255,0.85);font-size:14px;font-weight:500;text-decoration:none;padding:8px 12px;transition:color 0.2s;">Blog</a>
@@ -1667,8 +1667,8 @@ body.pf-view-stranger > :not(#mainNav):not(#pfSwitchBar):not(#pfStrangerView):no
         <button type="button" data-region="world" aria-pressed="true">🌍 Worldwide</button>
         <button type="button" data-region="bd" aria-pressed="false">🇧🇩 Only Bangladesh</button>
       </div>
-      <a class="sv-go" id="pfSvGo" href="https://stranger.parafree.app/?start=1&amp;region=world" data-pfs="start">Start chatting</a>
-      <div class="sv-links"><a href="https://stranger.parafree.app/group-chat" data-pfs="group_chat">Join a group chat</a><a href="https://stranger.parafree.app/?start=friends" data-pfs="friends">Add friends</a></div>
+      <a class="sv-go" id="pfSvGo" href="https://stranger.parafree.app/?from=parafree&amp;start=1&amp;region=world" data-pfs="start">Start chatting</a>
+      <div class="sv-links"><a href="https://stranger.parafree.app/group-chat?from=parafree&amp;region=world" data-pfs="group_chat">Join a group chat</a><a href="https://stranger.parafree.app/?start=friends&amp;from=parafree&amp;region=world" data-pfs="friends">Add friends</a></div>
       <p class="sv-ticks">No account · Text only · 18+</p>
     </div>
     <div class="sv-map" aria-hidden="true">
@@ -1710,7 +1710,7 @@ body.pf-view-stranger > :not(#mainNav):not(#pfSwitchBar):not(#pfStrangerView):no
   var go = document.getElementById('pfSvGo');
   view.querySelectorAll('[data-region]').forEach(function (b) { b.addEventListener('click', function () {
     view.querySelectorAll('[data-region]').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
-    go.href = 'https://stranger.parafree.app/?start=1&region=' + b.getAttribute('data-region');
+    go.href = 'https://stranger.parafree.app/?from=parafree&start=1&region=' + b.getAttribute('data-region');
   }); });
   document.querySelectorAll('[data-pfs]').forEach(function (a) { a.addEventListener('click', function () { if (window.PFEvents) PFEvents.homeStrangerClick(a.getAttribute('data-pfs')); }); });
   // the live count in the switch itself, once the page is idle (cached 30 s at the edge)
@@ -3112,7 +3112,7 @@ document.addEventListener('DOMContentLoaded', function() {
     <a href="/blog.html" style="color:#ccc; text-decoration:none; font-size:14px;">Blog</a>
     <a href="/cv-builder.html" style="color:#ccc; text-decoration:none; font-size:14px;">CV Builder</a>
     <a href="/code.html" style="color:#ccc; text-decoration:none; font-size:14px;">ParaFree AI</a>
-    <a href="https://stranger.parafree.app/" style="color:#ccc; text-decoration:none; font-size:14px;">Stranger chat</a>
+    <a href="https://stranger.parafree.app/?from=parafree&amp;region=world" style="color:#ccc; text-decoration:none; font-size:14px;">Stranger chat</a>
     <a href="/cv-blog.html" style="color:#ccc; text-decoration:none; font-size:14px;">CV Blog</a>
     <a href="/faq.html" style="color:#ccc; text-decoration:none; font-size:14px;">FAQ</a>
     <a href="/contact.html" style="color:#ccc; text-decoration:none; font-size:14px;">Contact</a>

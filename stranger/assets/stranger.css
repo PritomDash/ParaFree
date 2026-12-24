@@ -382,3 +382,8 @@ button.you-are { border: 0; background: none; color: inherit; font: inherit; dis
 .who-line .you-are { margin: 0; display: flex; align-items: center; gap: 8px; max-width: 100%; min-width: 0; text-align: left; }
 .who-line .you-are .avatar { flex: none; }
 .who-line .ya-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* region by entry: shown clearly on the start screen */
+.region-now { font-weight: 700; color: var(--text); }
+#rules .region-now { margin: 10px 0 4px; padding: 8px 12px; border-radius: 12px; background: var(--surface2); }
+.region-opts summary.region-now { font-size: 15px; color: var(--text); text-transform: none; letter-spacing: 0; }
