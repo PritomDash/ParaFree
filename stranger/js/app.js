@@ -869,7 +869,7 @@ function openRoom({ room, group }) {
     },
     onTyping: (on) => sock.send({ t: 'typing', on }),
   });
-  const leaveRoom = async () => { if (!(await confirmBox(t('leaveTitle'), t('leaveBody'), t('yesLeave'), t('stay')))) return; end(); go(group ? 'chat' : 'rooms', { force: true }); };
+  const leaveRoom = async () => { if (!(await confirmBox(group ? t('leaveGroup') : t('leaveChat'), t('leaveGroupBody'), t('yesLeave'), t('stay')))) return; end(); go(group ? 'chat' : 'rooms', { force: true }); };
   const header = chatBar({
     av: h('span', { class: 'room-ic', 'aria-hidden': 'true', text: group ? '🔒' : (ROOM_ICON[room] || '👥') }),
     name: group ? (mine && mine.title) || '…' : t('roomNames.' + room), status: '', back: () => go(group ? 'chat' : 'rooms', { force: true }),
@@ -885,7 +885,8 @@ function openRoom({ room, group }) {
   v.style.display = 'flex'; v.style.flexDirection = 'column';
   activeComposer = comp;
   const end = () => { live = false; sock.send({ t: 'leave' }); sock.close(); };
-  current = { active: () => live, end };
+  // switching tabs never "leaves" a group: no question, the history stays (24 h) and you're back in one tap
+  current = { active: () => false, end: () => { live = false; sock.close(); } };
   if (mine) LS.set('stranger_group_' + group, { ...mine, at: Date.now() });
 
   sock.on('joined', (f) => {
