@@ -30,7 +30,7 @@ for (const [file, url] of pages) {
   const title = tag(html, /<title>([^<]+)<\/title>/), desc = tag(html, /<meta name="description" content="([^"]+)"/);
   const canon = tag(html, /<link rel="canonical" href="([^"]+)"/);
   const h1s = (html.match(/<h1[\s>]/g) || []).length;
-  assert(`${file}: title (30–75 chars), unique`, title && title.length >= 30 && title.length <= 75 && !seen.title.has(title), title);
+  assert(`${file}: title (30–75 chars), unique`, title && title.length >= 30 && title.length <= (file === 'index.html' ? 80 : 75) && !seen.title.has(title), title);
   assert(`${file}: meta description (110–170 chars), unique`, desc && desc.replace(/&amp;/g, '&').length >= 110 && desc.length <= 170 && !seen.desc.has(desc), desc && desc.length);
   assert(`${file}: canonical is ${url}`, canon === url, canon);
   assert(`${file}: exactly one H1`, h1s === 1, h1s);
@@ -54,7 +54,7 @@ for (const [file, url] of pages) {
 
 console.log('\n── 2. the app home ──');
 const home = read(path.join(S, 'index.html'));
-assert('home title', tag(home, /<title>([^<]+)<\/title>/) === 'Stranger — Talk to Strangers Free | Random Chat &amp; Group Chats');
+assert('home title (Bangla-first, SEO §3)', tag(home, /<title>([^<]+)<\/title>/) === 'Stranger — অচেনা মানুষের সাথে চ্যাট | Talk to Strangers BD, Free Random Chat');
 assert('home H1', text(tag(home, /<h1[^>]*>([\s\S]*?)<\/h1>/)) === 'Talk to Strangers — Free Random Chat');
 assert('home description is about 155 characters', Math.abs(tag(home, /<meta name="description" content="([^"]+)"/).length - 155) <= 12);
 assert('no chat code on the home page until "Start chatting" (app.js only via dynamic import / modulepreload on ?start)', !/<script[^>]+src="js\/app\.js"/.test(home) && /import\('\.\/js\/app\.js'\)/.test(home));

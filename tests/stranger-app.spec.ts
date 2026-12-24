@@ -74,7 +74,7 @@ test('home: H1, start button, live online count, Bangla toggle, no chat code bef
   page.on('request', (r) => scripts.push(r.url()));
   await page.goto(ORIGIN + '/');
   await expect(page.locator('h1')).toHaveText('Talk to Strangers — Free Random Chat');
-  await expect(page).toHaveTitle('Stranger — Talk to Strangers Free | Random Chat & Group Chats');
+  await expect(page).toHaveTitle('Stranger — অচেনা মানুষের সাথে চ্যাট | Talk to Strangers BD, Free Random Chat');
   await expect(page.locator('#onlineText')).toHaveText('3 people online now', { timeout: 8000 });
   expect(scripts.some((u) => /\/js\/app\.js/.test(u)), 'app.js is not loaded on the home page').toBe(false);
   await page.click('#langBtn');
@@ -1336,4 +1336,22 @@ test('desktop (1440 × 900): a centred app window with a left rail — not an ed
   await expect(A.locator('.tabs')).toBeVisible();                                  // the rail stays in a chat on desktop
   await A.screenshot({ path: path.join(ROOT, 'tests', 'screenshots', 'stranger-desktop-chat.png') });
   await ca.close(); await cb.close();
+});
+
+test('SEO §3: the landing is Bangla-first — a visitor in Bangladesh (Dhaka time zone) gets the Bangla UI; the Bangla + Banglish lines are in the HTML; hreflang bn-BD, og:locale bn_BD', async ({ browser }) => {
+  const bd = await browser.newContext({ timezoneId: 'Asia/Dhaka', locale: 'en-US' }); await setup(bd, 'deviceplaywrightbnfirstaaaaaaaaa');
+  const P = await bd.newPage(); await P.goto(ORIGIN + '/');
+  await expect(P.locator('html')).toHaveAttribute('lang', 'bn');
+  await expect(P.locator('h1')).toContainText('অচেনা');
+  const en = await browser.newContext({ timezoneId: 'Europe/London', locale: 'en-GB' }); await setup(en, 'deviceplaywrightbnfirstbbbbbbbbb');
+  const E = await en.newPage(); await E.goto(ORIGIN + '/');
+  await expect(E.locator('h1')).toHaveText('Talk to Strangers — Free Random Chat');
+  await expect(E.locator('.bn-lead')).toHaveText('অচেনা মানুষের সাথে ফ্রি চ্যাট করুন — কোনো সাইন-আপ লাগবে না, বাংলাদেশ বা সারা বিশ্বের মানুষের সাথে।');
+  await expect(E.locator('.banglish')).toHaveText('Ochena manusher sathe free chat — no sign-up.');
+  await expect(E).toHaveTitle('Stranger — অচেনা মানুষের সাথে চ্যাট | Talk to Strangers BD, Free Random Chat');
+  await expect(E.locator('link[hreflang="bn-BD"]')).toHaveCount(1);
+  await expect(E.locator('meta[property="og:locale"]')).toHaveAttribute('content', 'bn_BD');
+  const desc = (await E.locator('meta[name="description"]').getAttribute('content')) || '';
+  expect(desc.length).toBeGreaterThan(120); expect(desc.length).toBeLessThan(170);
+  await bd.close(); await en.close();
 });
