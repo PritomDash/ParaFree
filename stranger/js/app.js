@@ -57,7 +57,7 @@ const confirmBox = (title, body, yes, no) => modal((box, close) => box.append(h(
 function popMenu(anchor, items) {
   document.querySelectorAll('.pop').forEach((p) => p.remove());
   const menu = h('div', { class: 'pop', role: 'menu' }, ...items.filter(Boolean).map((it) => h('button', { type: 'button', role: 'menuitem', class: it.danger ? 'danger' : null,
-    onclick: () => { close(); it.onclick(); } }, h('span', { class: 'ic', text: it.icon || '' }), it.label)));
+    onclick: () => { close(); it.onclick(); } }, it.svg ? h('span', { class: 'ic ic-svg', svg: it.svg }) : h('span', { class: 'ic', text: it.icon || '' }), it.label)));
   const r = anchor.getBoundingClientRect();
   menu.style.top = Math.round(r.bottom + 6) + 'px';
   menu.style.right = Math.max(8, Math.round(window.innerWidth - r.right)) + 'px';
@@ -69,6 +69,8 @@ function popMenu(anchor, items) {
   const first = menu.querySelector('button'); if (first) first.focus();
   return close;
 }
+const ICON_PERSON_PLUS = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v1"/><path d="M19 8v6M16 11h6"/></svg>';
+const ICON_PERSON_CHECK = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v1"/><path d="M16 11l2 2 4-4"/></svg>';
 const moreBtn = (items) => { const b = h('button', { type: 'button', class: 'icon-btn ghost', 'aria-label': t('more'), 'aria-haspopup': 'menu', text: '⋮' }); b.addEventListener('click', () => popMenu(b, items())); return b; };
 
 /** A Mask avatar: one of our own SVG avatars (its id travels as "emoji") on its colour (index travels as "hue").
@@ -749,12 +751,23 @@ function createRandomChat(m) {
   });
   const findNew = () => { if (againSock) againSock.close(); rc = null; startMatching(peer.pub); };
   const leave = async () => { if (ended) return; if (!(await confirmBox(t('endTitle'), t('leaveBody'), t('endChat'), t('stay')))) return; finish('leave'); list.sys(t('youEndedChat')); showEnded(t('youEnded')); };
-  const addBtn = h('button', { type: 'button', class: 'icon-btn ghost add-friend-ic', 'aria-label': t('addFriend'), title: t('addFriend'), text: '🤝',
-    onclick: () => { if (friendState === 'friends' || ended) return; sock.send({ t: 'friend_add' }); } });
+  const addBtn = h('button', { type: 'button', class: 'add-friend-ic', 'aria-label': t('addFriend'), title: t('addFriend') }, h('span', { class: 'af-ic', svg: ICON_PERSON_PLUS }), h('span', { class: 'af-label' }));
+  const setAdd = (st) => {   // none | sent | asked | friends
+    addBtn.dataset.state = st;
+    addBtn.querySelector('.af-ic').innerHTML = st === 'friends' ? ICON_PERSON_CHECK : ICON_PERSON_PLUS;
+    addBtn.querySelector('.af-label').textContent = st === 'asked' ? t('accept') : '';
+    addBtn.setAttribute('aria-label', st === 'friends' ? t('nowFriends') : st === 'asked' ? t('accept') : st === 'sent' ? t('requestSentShort') : t('addFriend'));
+  };
+  setAdd('none');
+  addBtn.addEventListener('click', () => {
+    if (friendState === 'friends' || ended || addBtn.dataset.state === 'sent') return;
+    sock.send({ t: 'friend_add' });
+    if (addBtn.dataset.state !== 'asked') { setAdd('sent'); toast(t('requestSentShort')); }
+  });
   const header = chatBar({
     av: avatar(peer, 38), name: t('stranger'), status: onlineText(), extra: [addBtn, comp.next], back: () => go('chat', { force: true }),
     menu: () => [
-      friendState !== 'friends' && !ended ? { icon: '🤝', label: t('addFriend'), onclick: () => { sock.send({ t: 'friend_add' }); } } : null,
+      friendState !== 'friends' && !ended ? { svg: ICON_PERSON_PLUS, label: t('addFriend'), onclick: () => addBtn.click() } : null,
       !ended ? { icon: '➕', label: t('inviteToGroup'), onclick: () => pickGroupThen((g) => sendGroupInvite(g, { chat: m.chat, token: m.token })) } : null,
       { icon: '⚑', label: t('report'), onclick: () => reportFlow((reason) => { sock.send({ t: 'report', reason }); noAgain = true; ga('stranger_report', { where: 'chat' }); }) },
       { icon: '⛔', label: t('block'), danger: true, onclick: () => { blocks.add(peer.pub, peer.nick); sock.send({ t: 'block' }); toast(t('blockedToast')); noAgain = true; ended = true; showEnded(t('youEnded')); } },
@@ -832,9 +845,9 @@ function createRandomChat(m) {
   sock.on('peer_away', () => { if (!ended) { peerAway = true; setTyping(false); refreshStatus(); } });
   sock.on('peer_here', () => { peerAway = false; refreshStatus(); });
   sock.on('peer_left', (f) => { if (f && f.how && f.how !== 'leave') noAgain = true; if (ended) return; list.sys(t('strangerLeft')); showEnded(); gotLine(); });
-  sock.on('friend_pending', () => { friendState = 'pending'; addBtn.classList.add('on'); list.sys(t('friendPending')); });
-  sock.on('friend_asked', () => { list.sys(t('friendAsked'), h('div', { class: 'banner' }, h('button', { class: 'btn btn-primary btn-sm', text: '🤝 ' + t('addFriend'), onclick: (e) => { sock.send({ t: 'friend_add' }); e.target.disabled = true; } }))); gotLine(); });
-  sock.on('friend_added', (f) => { friendState = 'friends'; addBtn.classList.add('on', 'done'); peer.mask = f.nick; header.setName(peerName()); list.sys(t('nowFriends')); knownFriends.add(f.friend); notices.add('friends_now', { nick: f.nick, friend: f.friend }, 'fn:' + f.friend); ga('stranger_friend_add', { where: 'chat' }); ensureFriendSocket(); });
+  sock.on('friend_pending', () => { friendState = 'pending'; setAdd('sent'); list.sys(t('friendPending')); });
+  sock.on('friend_asked', () => { if (friendState !== 'friends') setAdd('asked'); list.sys(t('friendAsked'), h('div', { class: 'banner' }, h('button', { class: 'btn btn-primary btn-sm', text: t('addFriend'), onclick: (e) => { sock.send({ t: 'friend_add' }); e.target.disabled = true; } }))); gotLine(); });
+  sock.on('friend_added', (f) => { friendState = 'friends'; setAdd('friends'); peer.mask = f.nick; header.setName(peerName()); list.sys(t('nowFriends')); knownFriends.add(f.friend); notices.add('friends_now', { nick: f.nick, friend: f.friend }, 'fn:' + f.friend); ga('stranger_friend_add', { where: 'chat' }); ensureFriendSocket(); });
   sock.on('reported', () => { toast(t('reported')); noAgain = true; showEnded(t('youEnded')); });
   sock.on('error', (f) => { if (f && (f.code === 'chat_ended' || f.code === 'not_member')) { if (!ended) { list.sys(t('strangerLeft')); showEnded(); } } });
   sock.on('*', (f) => { const r = refusal(f); if (r) { toast(r, 5000); noAgain = true; showEnded(t('youEnded')); } });
@@ -1389,7 +1402,7 @@ function maskCard(who, actions = {}) {
   return modal((box, close) => box.append(h('div', { class: 'mask-card' }, avatar(who, 72), h('div', { class: 'mask-id', text: who.nick }), fr ? h('span', { class: 'badge-friend', text: t('friendBadge') }) : null, bio),
     h('div', { class: 'list' },
       fr ? h('button', { class: 'item', type: 'button', onclick: () => { close(); openFriendChat(fr); } }, '💬 ', t('message'))
-        : h('button', { class: 'item', type: 'button', onclick: () => { const fs = ensureFriendSocket(); if (fs) fs.send({ t: 'friend_req', mask: who.nick }); close(); } }, '🤝 ', t('addFriend')),
+        : h('button', { class: 'item', type: 'button', onclick: () => { const fs = ensureFriendSocket(); if (fs) fs.send({ t: 'friend_req', mask: who.nick }); close(); } }, h('span', { class: 'ic-svg', svg: ICON_PERSON_PLUS }), ' ', t('addFriend')),
       h('button', { class: 'item', type: 'button', onclick: () => { close(); (actions.invite || (() => pickGroupThen((g) => sendGroupInvite(g, { mask: who.nick }))))(); } }, '➕ ', t('inviteToGroup')),
       actions.makeOwner ? h('button', { class: 'item', type: 'button', onclick: () => { close(); actions.makeOwner(); } }, '👑 ', t('makeOwner')) : null,
       actions.report ? h('button', { class: 'item', type: 'button', onclick: () => { close(); actions.report(); } }, '⚑ ', t('report')) : null,

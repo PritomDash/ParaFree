@@ -12,7 +12,7 @@ const ORIGIN = 'http://localhost:7799';   // a loopback origin: Chrome only lets
 const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json', '.json': 'application/json' };
 const PORT = 19000 + Math.floor(Math.random() * 900);
 const DB = path.join(os.tmpdir(), `stranger-pw-${process.pid}.db`);
-const SEEDED = ['deviceplaywrightreactaaaaaaaaaaa', 'deviceplaywrightreactbbbbbbbbbbb', 'deviceplaywrighttypingaaaaaaaaaa', 'deviceplaywrighttypingbbbbbbbbbb', 'deviceplaywrightnavaaaaaaaaaaaaa', 'deviceplaywrightnavbbbbbbbbbbbbb', 'deviceplaywrightinstallaaaaaaaaa', 'deviceplaywrightinstallbbbbbbbbb', 'deviceplaywrightcardaaaaaaaaaaaa', 'deviceplaywrightcardbbbbbbbbbbbb', 'deviceplaywrightgroupaaaaaaaaaaa', 'deviceplaywrightgroupbbbbbbbbbbb', 'deviceplaywrightmetaaaaaaaaaaaaa', 'deviceplaywrightmetbbbbbbbbbbbbb', 'deviceplaywrightbootaaaaaaaaaaaa', 'deviceplaywrightbootbbbbbbbbbbbb', 'deviceplaywrightbootcccccccccccc', 'deviceplaywrightactiveaaaaaaaaaa', 'deviceplaywrightactivebbbbbbbbbb'];   // more devices without the new-device wait
+const SEEDED = ['deviceplaywrightreactaaaaaaaaaaa', 'deviceplaywrightreactbbbbbbbbbbb', 'deviceplaywrighttypingaaaaaaaaaa', 'deviceplaywrighttypingbbbbbbbbbb', 'deviceplaywrightnavaaaaaaaaaaaaa', 'deviceplaywrightnavbbbbbbbbbbbbb', 'deviceplaywrightinstallaaaaaaaaa', 'deviceplaywrightinstallbbbbbbbbb', 'deviceplaywrightcardaaaaaaaaaaaa', 'deviceplaywrightcardbbbbbbbbbbbb', 'deviceplaywrightgroupaaaaaaaaaaa', 'deviceplaywrightgroupbbbbbbbbbbb', 'deviceplaywrightmetaaaaaaaaaaaaa', 'deviceplaywrightmetbbbbbbbbbbbbb', 'deviceplaywrightbootaaaaaaaaaaaa', 'deviceplaywrightbootbbbbbbbbbbbb', 'deviceplaywrightbootcccccccccccc', 'deviceplaywrightactiveaaaaaaaaaa', 'deviceplaywrightactivebbbbbbbbbb', 'deviceplaywrightaddbtnaaaaaaaaaa', 'deviceplaywrightaddbtnbbbbbbbbbb'];   // more devices without the new-device wait
 const DEV = { a: 'deviceplaywrightaaaaaaaaaaaaaaaa', b: 'deviceplaywrightbbbbbbbbbbbbbbbb', c: 'deviceplaywrightcccccccccccccccc' };
 let server: ChildProcess;
 test.setTimeout(120000);
@@ -169,7 +169,7 @@ test('end chat → both see "How was this chat?" + "Talk again"; both tap → a 
   await expect(B.locator('.sys').first()).toContainText('You are chatting with a stranger', { timeout: 15000 });
   // ⋮ → Save chat
   await A.click('.chat-bar button[aria-label="More"]');
-  await expect(A.locator('.pop button')).toHaveText(['🤝Add friend', '➕Invite to my group', '⚑Report', '⛔Block', '💾Save chat (72 h, this device)', '🚪Leave chat']);
+  await expect(A.locator('.pop button')).toHaveText(['Add friend', '➕Invite to my group', '⚑Report', '⛔Block', '💾Save chat (72 h, this device)', '🚪Leave chat']);
   await A.click('.pop button:has-text("Save chat")');
   await expect(A.locator('.toast').last()).toHaveText('Saved on this device for 72 hours.');
   await A.fill('.composer textarea', 'bye for now'); await A.keyboard.press('Enter');
@@ -652,7 +652,7 @@ test('QA 3 (320 + 390 px): one full-width rounded input (single-line placeholder
     await expect(A.locator('.chat-bar .next-pill')).toBeVisible();
     const pill = await A.locator('.chat-bar .next-pill').boundingBox(), more = await A.locator('.chat-bar button[aria-label="More"]').boundingBox();
     expect(pill!.x + pill!.width).toBeLessThanOrEqual(more!.x + 1);                      // right of the name, before ⋮
-    if (width <= 340) await expect(A.locator('.chat-bar .add-friend-ic')).toBeHidden(); else await expect(A.locator('.chat-bar .add-friend-ic')).toBeVisible();
+    await expect(A.locator('.chat-bar .add-friend-ic')).toBeVisible();   // always visible (M1): the name shrinks instead
     // grows up to 4 lines, then scrolls inside — never taller
     await A.screenshot({ path: path.join(ROOT, 'tests', 'screenshots', `stranger-typing-${width}.png`) });
     await ta.fill(Array.from({ length: 9 }, (_, i) => 'line ' + i).join('\n'));
@@ -1070,4 +1070,35 @@ test('item 24 (390px): active status — green dot + "Active now" for an online 
   await expect(A.locator('.my-status')).toContainText('You’re hidden');
   await expect(A.locator('.tabs [data-tab="settings"] .me-dot')).toHaveCount(0);
   await ca.close(); await cb.close();
+});
+
+test('M1 (360 + 390 px): the Add-friend button is an SVG person+ (no emoji), 44 px tap area, always visible; tap → green dot + "Friend request sent"; other side sees Accept (pulsing); both → person ✓', async ({ browser }) => {
+  for (const width of [360, 390]) {
+    const ca = await browser.newContext({ viewport: { width, height: 800 }, hasTouch: true, isMobile: true }), cb = await browser.newContext({ viewport: { width, height: 800 }, hasTouch: true, isMobile: true });
+    await setup(ca, 'deviceplaywrightaddbtnaaaaaaaaaa', { rulesAccepted: true }); await setup(cb, 'deviceplaywrightaddbtnbbbbbbbbbb', { rulesAccepted: true });
+    const A = await ca.newPage(), B = await cb.newPage();
+    await startBoth(A, B);
+    await A.bringToFront();
+    const btn = A.locator('.chat-bar .add-friend-ic');
+    await expect(btn).toBeVisible();
+    await expect(btn).toHaveAttribute('aria-label', 'Add friend');
+    await expect(btn.locator('svg')).toHaveCount(1);
+    expect(await btn.innerText()).not.toMatch(/🤝/);
+    const box = (await btn.boundingBox())!;
+    expect(box.width).toBeGreaterThanOrEqual(44); expect(box.height).toBeGreaterThanOrEqual(44);
+    expect(box.x + box.width).toBeLessThanOrEqual(width);
+    await btn.tap();
+    await expect(btn).toHaveAttribute('data-state', 'sent');
+    await expect(A.locator('.toast').last()).toContainText('Friend request sent');
+    await B.bringToFront();
+    const bb = B.locator('.chat-bar .add-friend-ic');
+    await expect(bb).toHaveAttribute('data-state', 'asked', { timeout: 10000 });
+    await expect(bb).toContainText('Accept');
+    await bb.tap();
+    await expect(bb).toHaveAttribute('data-state', 'friends', { timeout: 10000 });
+    await A.bringToFront();
+    await expect(btn).toHaveAttribute('data-state', 'friends', { timeout: 10000 });
+    expect(await A.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await ca.close(); await cb.close();
+  }
 });
