@@ -363,6 +363,7 @@ describe('nothing is lost when a drop is noticed late', () => {
     const { fa, ca, cb } = await pair(D[6], D[7]);
     cb.send({ t: 'msg', text: 'went to a socket that was already dead', id: 'late1' });
     await ca.next('msg');                                   // it reached A's (soon to be dead) socket
+    await (runInDurableObject as any)(env.CHATROOM.get(env.CHATROOM.idFromName('p:' + fa.chat)), async (inst: any) => { inst.history = []; });   // hibernation wiped the memory
     const back = await connect('/ws/chat/' + fa.chat, { device: D[6], token: fa.token });   // A rejoins before the old close is seen
     await back.next('chat_ready');
     expect(await back.next('msg')).toMatchObject({ id: 'late1', text: 'went to a socket that was already dead' });

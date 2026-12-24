@@ -118,11 +118,13 @@ const wsUrl = (base, path, params = {}) => {
 // are queued and go out on reconnect. Events: open (every connect), reopen, drop, close (final), plus each frame type.
 const live = new Set();
 const FINAL = new Set([1000, 1008, 4000, 4001, 4002, 4003, 4004]);
-window.addEventListener('online', () => live.forEach((s) => s.retryNow()));
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') live.forEach((s) => s.retryNow()); });
+// Back online or back on screen (a phone unlocked, the app reopened): check every socket now — a dead one is replaced
+// at once instead of waiting for the browser to notice (that can take 10 s or more).
+window.addEventListener('online', () => live.forEach((s) => s.check(true)));
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') live.forEach((s) => s.check(false)); });
 function connect(url, opts = {}) {
   const handlers = {};
-  let ws = null, ping = null, byUs = false, tries = 0, timer = null, queue = [], downSince = 0, slowDown = false;
+  let ws = null, ping = null, byUs = false, tries = 0, timer = null, queue = [], downSince = 0, slowDown = false, lastSeen = 0, probe = null;
   const emit = (t, f) => (handlers[t] || []).forEach((fn) => { try { fn(f); } catch (e) { console.error(e); } });
   const api = {
     get ws() { return ws; },
@@ -131,18 +133,43 @@ function connect(url, opts = {}) {
     send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); else if (opts.reconnect && !byUs && o.t !== 'typing' && o.t !== 'ping') queue.push(o); },
     close() { byUs = true; clearTimeout(timer); live.delete(api); try { if (ws) ws.close(1000); } catch (_) {} },
     retryNow() { if (timer && !byUs) { clearTimeout(timer); timer = null; open(); } },
+    /** is it still alive? waiting to retry → retry now; silent too long (or `hard`) → replace it; else ping and replace it if nothing comes back in 4 s */
+    check(hard) {
+      if (byUs || !opts.reconnect) return;
+      if (timer) return api.retryNow();
+      if (!ws || ws.readyState !== 1 || hard || Date.now() - lastSeen > 30000) return kill();
+      try { ws.send('{"t":"ping"}'); } catch (_) { return kill(); }
+      const t0 = Date.now(); clearTimeout(probe);
+      probe = setTimeout(() => { if (lastSeen < t0 && !byUs) kill(); }, 4000);
+    },
+    /** give up on this socket now (dead or half-open) and connect again; the server resumes the session */
+    kill() { kill(); },
   };
+  function kill() {
+    if (byUs || !opts.reconnect || !ws) return;
+    const old = ws; clearInterval(ping); clearTimeout(probe);
+    old.onopen = old.onmessage = old.onclose = old.onerror = null;
+    try { old.close(4999, 'replaced'); } catch (_) {}
+    if (!downSince) downSince = Date.now();
+    emit('drop', { code: 4999 });
+    clearTimeout(timer); timer = null;
+    tries = Math.max(tries, 1);   // so the next open counts as a reconnect ("reopen": unconfirmed messages go out again)
+    open();
+  }
   function open() {
     timer = null;
+    lastSeen = Date.now();
     ws = new WebSocket(url);
     ws.onopen = () => {
       const again = tries > 0; tries = 0; downSince = 0;
-      ping = setInterval(() => { if (ws.readyState === 1) ws.send('{"t":"ping"}'); }, 25000);
+      // heartbeat: the server answers every ping; nothing heard for 35 s = a dead socket → replace it
+      ping = setInterval(() => { if (ws.readyState !== 1) return; if (opts.reconnect && Date.now() - lastSeen > 35000) return kill(); ws.send('{"t":"ping"}'); }, 15000);
       emit('open');
       if (again) emit('reopen');
       const q = queue; queue = []; q.forEach((o) => ws.send(JSON.stringify(o)));
     };
     ws.onmessage = (e) => {
+      lastSeen = Date.now();
       let f; try { f = JSON.parse(e.data); } catch (_) { return; }
       if (f.v && f.v !== PROTO) return;
       if (opts.reconnect && f.t === 'error' && f.code === 'slow_down') { slowDown = true; return; }   // too many new sockets from this network: wait, then retry
@@ -981,7 +1008,8 @@ function settingsView() {
 export function applyTheme() { const th = settings.get('theme'); if (th === 'system') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', th); }
 
 // test hook (Playwright): drop the current chat's socket as a phone would when it locks — the chat must resume
-window.__strangerTest = { dropChat() { const s = rc && rc.active() && [...live].find((x) => x.ws && /\/ws\/chat\//.test(x.ws.url)); if (s) s.ws.close(4999); return !!s; }, dropAll() { let n = 0; live.forEach((x) => { if (x.ws && x.ws.readyState === 1) { x.ws.close(4999); n++; } }); return n; } };
+// (the socket dies like on a locked phone; the page notices — as it does on unlock / back online — and reconnects)
+window.__strangerTest = { dropChat() { const s = rc && rc.active() && [...live].find((x) => x.ws && /\/ws\/chat\//.test(x.ws.url)); if (s) s.kill(); return !!s; }, dropAll() { let n = 0; live.forEach((x) => { if (x.ws && x.ws.readyState === 1) { x.kill(); n++; } }); return n; } };
 
 // ══════════ entry (called by the home page after the 18+ rules were accepted) ══════════
 export async function start(opts = {}) {

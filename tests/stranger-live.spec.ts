@@ -26,6 +26,12 @@ async function liveContext(browser: any, opts: any = {}): Promise<BrowserContext
   await ctx.route(/googletagmanager|google-analytics|doubleclick|googlesyndication/, (r) => r.abort());
   // the bypass header goes to the preview host only (not to the worker or anything else)
   if (secret) await ctx.route((u) => u.origin === origin, (r) => r.continue({ headers: { ...r.request().headers(), 'x-vercel-protection-bypass': secret } }));
+  if (process.env.STRANGER_LIVE_DEBUG) {   // print every chat frame (no secrets in frames)
+    const tag = opts.isMobile ? 'B' : 'A';
+    ctx.on('page', (pg) => pg.on('websocket', (ws) => { const path = new URL(ws.url()).pathname.split('/').slice(0, 3).join('/'); if (!path.includes('/ws/chat')) return;
+      console.log(tag, 'open', path); ws.on('framereceived', (f) => { const d = String(f.payload); if (!/pong|typing/.test(d)) console.log(tag, '<-', d.slice(0, 100)); });
+      ws.on('framesent', (f) => { const d = String(f.payload); if (!/ping|typing/.test(d)) console.log(tag, '->', d.slice(0, 100)); }); ws.on('close', () => console.log(tag, 'close', path)); }));
+  }
   return ctx;
 }
 const errorsOf = (page: Page) => { const e: string[] = []; page.on('pageerror', (x) => e.push(String(x))); return e; };
@@ -65,11 +71,12 @@ test('live: two devices match → message → link & phone blocked → friends b
   expect(await B.evaluate(() => (window as any).__strangerTest.dropChat())).toBe(true);
   await expect(B.locator('.chat-bar .status')).toHaveText(/online/, { timeout: 15000 });
   await expect(A.locator('.chat-bar .status')).toHaveText(/online/, { timeout: 15000 });
+  await A.waitForTimeout(4000);   // brand-new devices get the strict anti-spam bucket (3 messages, then one per 2 s): pace like a person
   for (let i = 0; i < 10; i++) {   // and 10 more messages, both ways
     const [from, to] = i % 2 ? [B, A] : [A, B];
     await from.fill('.composer textarea', `live message ${i}`); await from.keyboard.press('Enter');
     await expect(to.locator('.msg:not(.mine) .bubble').last()).toHaveText(`live message ${i}`, { timeout: 15000 });
-    await from.waitForTimeout(1000);
+    await from.waitForTimeout(2200);
   }
   expect(await A.locator('.sys').allTextContents()).not.toContain('Stranger left the chat.');
 

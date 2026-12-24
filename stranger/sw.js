@@ -1,7 +1,7 @@
 // Stranger service worker: the app shell works offline-first (fast on 3G), and friend-message pushes show only
 // "New message" — the push carries no content at all, so the notification can't say who or what.
 // The app shell only — never API answers or WebSockets (sockets don't go through fetch at all).
-const VERSION = 'stranger-v2';
+const VERSION = 'stranger-v3';
 const SHELL = ['./', 'app', 'assets/stranger.css', 'js/app.js', 'js/i18n.js', 'js/store.js', 'js/stickers.js', 'js/icebreakers.js', 'icons/icon.svg', 'icons/icon-192.png', 'manifest.webmanifest'];
 
 self.addEventListener('install', (e) => {
@@ -17,10 +17,12 @@ self.addEventListener('fetch', (e) => {
     e.respondWith(fetch(e.request).then((r) => { const copy = r.clone(); caches.open(VERSION).then((c) => c.put(e.request, copy)); return r; }).catch(() => caches.match(e.request).then((r) => r || caches.match(new URL('./', self.registration.scope).toString()))));
     return;
   }
-  e.respondWith(caches.match(e.request).then((hit) => hit || fetch(e.request).then((r) => {   // assets: cache first, refresh behind
-    if (r.ok && /\.(css|js|svg|png|webmanifest)$/.test(u.pathname)) { const copy = r.clone(); caches.open(VERSION).then((c) => c.put(e.request, copy)); }
-    return r;
-  })));
+  // code and styles: network first (a new version is used at once after a deploy), the cached copy only when offline;
+  // images: cache first
+  const fresh = /\.(js|css|webmanifest)$/.test(u.pathname);
+  const save = (r) => { if (r.ok && /\.(css|js|svg|png|jpg|webmanifest)$/.test(u.pathname)) { const copy = r.clone(); caches.open(VERSION).then((c) => c.put(e.request, copy)); } return r; };
+  e.respondWith(fresh ? fetch(e.request).then(save).catch(() => caches.match(e.request))
+    : caches.match(e.request).then((hit) => hit || fetch(e.request).then(save)));
 });
 self.addEventListener('push', (e) => {
   e.waitUntil(self.registration.showNotification('Stranger', { body: 'Something new for you · আপনার জন্য নতুন কিছু', icon: new URL('icons/icon-192.png', self.registration.scope).toString(), tag: 'stranger-new', renotify: true }));
