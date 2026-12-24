@@ -192,6 +192,8 @@ export class Hub {
       icon: ['🔒', '💬', '🎮', '📚', '🎵', '🎬', '⚽', '☕', '🌙', '🔥', '🌸', '🏏'].includes(icon) ? icon : '🔒', lastActivity: this.now() };
     return { id, ownerToken, title, code };
   }
+  /** one friend request per person, then 7 days (same as the worker) */
+  sentOk(from, to) { const k = 'sent:' + to, at = Number(this.store.kv(from, k) || 0); if (at && Date.now() - at < 7 * 86400000) return false; this.store.setKv(from, k, String(Date.now())); return true; }
   memberOf(w) { return { device: w.device, pub: w.pub, friend: w.friend, iph: w.iph, nick: w.nick, emoji: w.emoji, hue: w.hue }; }
   openGroup(sock, who, id, ownerToken, code = '') {
     const r = this.rooms.get('g:' + id);
@@ -493,17 +495,17 @@ export class Hub {
       const to = await friendKey(this.o.secret, device);
       if (to === me.friend) return sock.send(frame('error', { code: 'mask_is_you' }));
       if (this.store.isFriend(me.friend, to)) return sock.send(frame('error', { code: 'already_friends' }));
+      if (!this.sentOk(me.friend, to)) return sock.send(frame('error', { code: 'request_wait' }));
       const card = { friend: me.friend, nick: me.nick, emoji: me.emoji, hue: me.hue };
-      this.store.addRequest(to, card);
-      this.toFriend(to, 'friend_request', card);
+      if (this.store.kv(to, 'metReq') !== '0') { this.store.addRequest(to, card); this.toFriend(to, 'friend_request', card); }
       return sock.send(frame('friend_req_sent', { mask: m.mask }));
     }
     if (m.t === 'friend_req') {
       if (!m.to || m.to === me.friend || this.store.isFriend(me.friend, m.to)) return;
+      if (!this.sentOk(me.friend, m.to)) return sock.send(frame('error', { code: 'request_wait' }));
       if (!s.req.take()) return sock.send(frame('error', { code: 'slow_down' }));
       const card = { friend: me.friend, nick: me.nick, emoji: me.emoji, hue: me.hue };
-      this.store.addRequest(m.to, card);
-      this.toFriend(m.to, 'friend_request', card);
+      if (this.store.kv(m.to, 'metReq') !== '0') { this.store.addRequest(m.to, card); this.toFriend(m.to, 'friend_request', card); }
       return sock.send(frame('friend_req_sent', { to: m.to }));
     }
     if (m.t === 'friend_accept') {
@@ -526,7 +528,7 @@ export class Hub {
       }
       return sock.send(frame('presence', { online, last }));
     }
-    if (m.t === 'settings') { if (typeof m.online === 'boolean') this.store.setKv(me.friend, 'visible', m.online ? '1' : '0'); if (typeof m.invites === 'boolean') this.store.setKv(me.friend, 'invites', m.invites ? '1' : '0'); return; }
+    if (m.t === 'settings') { if (typeof m.online === 'boolean') this.store.setKv(me.friend, 'visible', m.online ? '1' : '0'); if (typeof m.invites === 'boolean') this.store.setKv(me.friend, 'invites', m.invites ? '1' : '0'); if (typeof m.metReq === 'boolean') this.store.setKv(me.friend, 'metReq', m.metReq ? '1' : '0'); return; }
     if (m.t === 'group_respond') { if (typeof m.group !== 'string' || typeof m.id !== 'string') return; return sock.send(frame('group_answer', { group: m.group, id: m.id, ...this.groupRespond(me, m.group, m.id, m.join === true) })); }
     if (m.t === 'invite') { const code = randomId(8); this.store.addInvite(me.friend, code); return sock.send(frame('invite', { friend: me.friend, code })); }
   }

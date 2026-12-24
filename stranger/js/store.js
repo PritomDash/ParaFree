@@ -22,7 +22,7 @@ export function deviceId() {
 }
 
 export const settings = {
-  defaults: { theme: 'dark', sounds: true, region: 'world', interests: [], onlineStatus: true, groupInvites: true, readReceipts: true, saveRandom: false, nick: '' },
+  defaults: { theme: 'dark', sounds: true, region: 'world', interests: [], onlineStatus: true, groupInvites: true, metRequests: true, readReceipts: true, saveRandom: false, nick: '' },
   all() { return { ...this.defaults, ...LS.get('stranger_settings', {}) }; },
   get(k) { return this.all()[k]; },
   set(k, v) { LS.set('stranger_settings', { ...this.all(), [k]: v }); },

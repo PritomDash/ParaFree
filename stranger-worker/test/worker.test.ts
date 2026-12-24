@@ -657,3 +657,20 @@ describe('stranger left detection (combined item 2)', () => {
     ca.ws.close(); cb.ws.close(); await sleep(200);
   });
 });
+
+describe('strangers stay strangers (combined item 6)', () => {
+  it('one friend request per person, then a 7-day wait; "Allow friend requests from people I met" off → no request arrives', async () => {
+    const A = await connect('/ws/friend', { device: dev('req-a') }); const fa = await A.next('friends');
+    const B = await connect('/ws/friend', { device: dev('req-b') }); const fb = await B.next('friends');
+    A.send({ t: 'friend_req', to: fb.you.friend });
+    await A.next('friend_req_sent'); await B.next('friend_request');
+    A.send({ t: 'friend_req', to: fb.you.friend });
+    expect((await A.next('error')).code).toBe('request_wait');
+    const C = await connect('/ws/friend', { device: dev('req-c') }); await C.next('friends');
+    B.send({ t: 'settings', metReq: false }); await sleep(100);
+    C.send({ t: 'friend_req', to: fb.you.friend }); await C.next('friend_req_sent');
+    await sleep(300);
+    expect(B.frames.filter((f) => f.t === 'friend_request').length).toBe(1);   // only A's
+    for (const x of [A, B, C]) x.ws.close(); await sleep(200);
+  });
+});

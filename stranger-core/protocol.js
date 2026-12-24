@@ -54,7 +54,7 @@ const CLIENT = {
   friend_req: ['to', 'nick', 'mask'],            // mask = "SilentTiger#4821" (Add by Mask ID)
   presence: ['friends'],
   unfriend: ['target'],
-  settings: ['online', 'invites'],             // invites = "Allow group invites"
+  settings: ['online', 'invites', 'metReq'],   // metReq = "Allow friend requests from people I met"             // invites = "Allow group invites"
   invite: [],
   kick: ['target'],
   close_group: [],

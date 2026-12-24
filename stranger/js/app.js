@@ -701,7 +701,8 @@ async function inbox() {
     rows));
   // the rows: the current random chat, friend chats, my private group chats, saved random chats (72 h)
   const items = [];
-  if (rc) items.push({ at: rc.lastAt, el: chatRow({ av: avatar(rc.peer, 46), name: rc.title(), preview: rc.ended ? t('youEnded') + ' · ' + rc.preview() : rc.preview(), at: rc.lastAt, badge: rc.unread, live: rc.active(), onclick: () => mountRandom() }) });
+  if (rc && !rc.active() && !rc.mounted) { try { rc.dispose && rc.dispose(); } catch (_) {} rc = null; }   // an ended random chat is gone from the list at once
+  if (rc && rc.active()) items.push({ at: rc.lastAt, el: chatRow({ av: avatar(rc.peer, 46), name: rc.title(), preview: rc.ended ? t('youEnded') + ' · ' + rc.preview() : rc.preview(), at: rc.lastAt, badge: rc.unread, live: rc.active(), onclick: () => mountRandom() }) });
   const u = unread.get();
   const lasts = await Promise.all(state.friends.map((f) => friendChats.list(f.friend).then((l) => l[l.length - 1]).catch(() => null)));
   state.friends.forEach((f, i) => { const last = lasts[i]; items.push({ at: last ? last.at : f.since || 0, el: chatRow({ av: avWithDot(f, 46), name: f.nick, preview: last ? (last.mine ? t('you') + ': ' : '') + snippet(last) : t('sayHi'), at: last && last.at, badge: u[f.friend] || 0, online: !!state.presence[f.friend], onclick: () => openFriendChat(f) }) }); });
@@ -709,8 +710,8 @@ async function inbox() {
     const g = LS.get(k); const id = k.slice('stranger_group_'.length);
     if (g) items.push({ at: g.at || 0, el: chatRow({ av: h('span', { class: 'room-ic big', 'aria-hidden': 'true', text: g.icon || '🔒' }), name: g.title || t('privateGroup'), preview: t('privateGroup'), at: g.at, badge: 0, onclick: () => openRoom({ group: id }) }) });
   }
-  const saved = await savedChats.list().catch(() => []);
-  saved.filter((c) => !rc || c.id !== rc.id).forEach((c) => { const last = c.lines[c.lines.length - 1]; items.push({ at: c.at, el: chatRow({ av: avatar(c.peer, 46), name: c.peer.nick, preview: t('savedChat') + (last ? ' · ' + snippet(last) : ''), at: c.at, badge: 0, onclick: () => showSaved(c) }) }); });
+  const saved = [];   // saved random chats (72 h, this device) are read-only, under Me → Saved chats — never a way to contact anyone
+  saved.forEach((c) => { const last = c.lines[c.lines.length - 1]; items.push({ at: c.at, el: chatRow({ av: avatar(c.peer, 46), name: c.peer.nick, preview: t('savedChat') + (last ? ' · ' + snippet(last) : ''), at: c.at, badge: 0, onclick: () => showSaved(c) }) }); });
   items.sort((a, b) => (b.at || 0) - (a.at || 0));
   if (!rows.isConnected) return;
   if (!items.length) rows.append(h('p', { class: 'muted small empty', text: t('noChats') }));
@@ -1178,7 +1179,7 @@ function ensureFriendSocket() {
   if (!config) return null;
   const s = connect(wsUrl(config.friendWs || config.ws, '/ws/friend'), { reconnect: true });
   state.friendSock = s;
-  s.on('open', () => s.send({ t: 'settings', online: !!settings.get('onlineStatus'), invites: settings.get('groupInvites') !== false }));
+  s.on('open', () => s.send({ t: 'settings', online: !!settings.get('onlineStatus'), invites: settings.get('groupInvites') !== false, metReq: settings.get('metRequests') !== false }));
   s.on('friends', (f) => {
     const first = LS.get('stranger_known_friends') === null;
     const known = knownFriends.get();
@@ -1203,7 +1204,7 @@ function ensureFriendSocket() {
   s.on('presence', (f) => { state.presence = f.online || {}; state.lastSeen = f.last || {}; state.hiddenMe = !!f.hidden; refreshPresence(); });
   s.on('friend_card', (f) => { const x = state.friends.find((y) => y.friend === f.friend); if (x) Object.assign(x, { nick: f.nick, emoji: f.emoji, hue: f.hue }); if (view === 'friends' && !current) go('friends', { force: true }); });
   s.on('friend_req_sent', (f) => { if (f.mask) toast(t('requestSentTo', f.mask)); });
-  s.on('error', (f) => { if (f && ['mask_not_found', 'mask_is_you', 'already_friends', 'slow_down'].includes(f.code)) toast(maskErr(f.code), 3500); });
+  s.on('error', (f) => { if (f && f.code === 'request_wait') return toast(t('requestWait'), 4000); if (f && ['mask_not_found', 'mask_is_you', 'already_friends', 'slow_down'].includes(f.code)) toast(maskErr(f.code), 3500); });
   s.on('friend_msg', async (f) => { await friendChats.add(f.from, { id: f.id, mine: false, text: f.text, sticker: f.sticker, re: f.re, at: f.at }); const muted = !!LS.get('stranger_mute_f_' + f.from); if (!muted) beep();
     if (state.openFriend === f.from && state.onFriendMsg) state.onFriendMsg(f);
     else { const nick = state.friends.find((x) => x.friend === f.from)?.nick || t('friends'); unread.add(f.from); if (!muted) { notices.add('friend_msg', { nick, friend: f.from }, 'fm:' + f.from); toast('💬 ' + nick); } refreshBadges(); } });
@@ -1406,6 +1407,7 @@ function settingsView() {
     group(t('mePrivacy'),
       toggle('onlineStatus', '🟢 ' + t('onlineStatus'), (on) => { if (state.friendSock) { state.friendSock.send({ t: 'settings', online: on }); state.friendSock.send({ t: 'presence', friends: state.friends.map((x) => x.friend) }); } refreshMeTab(); const ms = document.querySelector('.my-status'); if (ms) { ms.classList.toggle('on', on); ms.lastChild.textContent = on ? t('youActive') : t('youHidden'); } }),
       toggle('groupInvites', '👥 ' + t('allowGroupInvites'), (on) => state.friendSock && state.friendSock.send({ t: 'settings', invites: on })),
+      toggle('metRequests', '🤝 ' + t('allowMetRequests'), (on) => state.friendSock && state.friendSock.send({ t: 'settings', metReq: on })),
       row('⛔', t('blockList') + (blocked.length ? ` (${blocked.length})` : ''), opener(blockedBox)), blockedBox,
       row('🛡️', t('safety'), () => { location.href = 'safety'; })),
     group(t('meData'),
