@@ -17,9 +17,11 @@ function sock() {
   s.last = (t) => [...s.frames].reverse().find((f) => f.t === t);
   return s;
 }
+// one fixed IP per test device: an IP ban in one test never hits another test's device by chance
+function ipFor(device) { let h = 2166136261; for (const c of device) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; return `10.${(h >>> 16) & 255}.${(h >>> 8) & 255}.${h & 255}`; }
 async function open(path, params) {
   const s = sock();
-  await hub.open(path, new URLSearchParams({ age: '18', ...params }), '198.51.100.' + Math.floor(Math.random() * 250), s);
+  await hub.open(path, new URLSearchParams({ age: '18', ...params }), ipFor(params.device || ''), s);
   return s;
 }
 const msg = (s, o) => hub.message(s, JSON.stringify(o));
@@ -167,4 +169,24 @@ test('group chat history is stored for 24 h: B joins after everyone left and see
   const h = b.last('joined').history.filter((l) => /^song/.test(l.text)).map((l) => l.text);
   assert.deepEqual(h, ['song 1', 'song 2', 'song 3', 'song 4', 'song 5']);
   assert.equal(b.last('joined').keepHours, 24);
+});
+
+test('Mask IDs: made on first visit, renamed under the rules, shown after friends, Add by Mask ID', async () => {
+  const api = (path, body) => hub.http('POST', path, new URLSearchParams(), { age: 18, ...body }, {}, '7.7.7.7', 'h');
+  const m = (await api('/api/mask', { device: dev(30) })).body.mask;
+  assert.match(m.id, /^[A-Za-z]+#\d{4}$/);
+  assert.equal((await api('/api/mask', { device: dev(30) })).body.mask.id, m.id);
+  assert.equal((await api('/api/mask/update', { device: dev(30), name: 'BigFuckFan' })).body.error, 'mask_language');
+  const r = (await api('/api/mask/update', { device: dev(30), name: 'BlueMango', avatar: 'owl', color: 2 })).body;
+  assert.deepEqual([r.mask.id, r.mask.avatar, r.mask.color], ['BlueMango#' + m.num, 'owl', 2]);
+  const { fa, ca, cb } = await pair(dev(30), dev(31));
+  assert.equal(fa.peer.nick, undefined);
+  await msg(ca, { t: 'friend_add' }); await msg(cb, { t: 'friend_add' });
+  assert.equal(cb.last('friend_added').nick, 'BlueMango#' + m.num);
+  old(dev(32));
+  const C = await open('/ws/friend', { device: dev(32) });
+  await msg(C, { t: 'friend_req', mask: 'bluemango#' + m.num });
+  assert.equal(C.last('friend_req_sent').mask, 'bluemango#' + m.num);
+  await msg(C, { t: 'friend_req', mask: 'Nobody#1111' });
+  assert.equal(C.last('error').code, 'mask_not_found');
 });

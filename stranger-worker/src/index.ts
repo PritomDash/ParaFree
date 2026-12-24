@@ -10,11 +10,13 @@
 //   GET  /ws/friend?device&nick                        → FriendDO (your friend address)
 //   POST /api/friend/redeem {device,to,code,nick}      → friend invite link
 //   POST /api/push/subscribe {device,subscription}     → web push ("New message" only)
+//   POST /api/mask {device,lang}                       → this device's Mask ID (made on first visit)
+//   POST /api/mask/update {device,name?,avatar?,color?} → change name (3/day, number kept) / avatar + colour
 //   POST /api/rate {device,chat,token,up}              → 👍/👎 after a 1-to-1 chat (3 👎 from different people in 24 h → review)
 //   /admin/*  (Authorization: Bearer ADMIN_TOKEN)      → reports, bans, usage, online (admin.html)
 // Every new socket: valid device id, per-IP connection limit, ban check, new-device first-seen, quota stage.
 import { PROTO, TOPIC_ROOMS, REGIONS, frame, cleanNick, cleanInterests } from '../../stranger-core/protocol.js';
-import { publicKey, friendKey, ipHash, chatToken, validDevice, persona, randomId } from '../../stranger-core/identity.js';
+import { publicKey, friendKey, ipHash, chatToken, validDevice, randomId } from '../../stranger-core/identity.js';
 import { matchShard } from '../../stranger-core/matching.js';
 import { abuseReason } from '../../stranger-core/filters.js';
 import { Window } from '../../stranger-core/limits.js';
@@ -84,23 +86,24 @@ function wsSay(t: string, data: Record<string, unknown> = {}, code = 4000) {
 
 const sha256 = async (s: string) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s))), (b) => b.toString(16).padStart(2, '0')).join('');
 
-/** Who is this device (keys derived with the server secret) — or why it may not connect. */
-async function identify(env: Env, device: string, ip: string, nickRaw: string | null): Promise<{ who?: Who; deny?: Response }> {
+/** Who is this device (keys derived with the server secret, plus its Mask) — or why it may not connect.
+ *  On the wire the Mask travels in the existing fields: nick = Mask ID ("SilentTiger#4821"), emoji = avatar id,
+ *  hue = colour index. */
+async function identify(env: Env, device: string, ip: string, lang = 'en'): Promise<{ who?: Who; deny?: Response; mask?: any }> {
   if (!validDevice(device)) return { deny: wsSay('error', { code: 'bad_device' }) };
   const [pub, friend, iph] = await Promise.all([publicKey(env.HMAC_SECRET, device), friendKey(env.HMAC_SECRET, device), ipHash(env.HMAC_SECRET, ip)]);
   const key = device + '|' + iph;
   let c = modCache.get(key);
   if (!c || Date.now() - c.at > 60000) {
-    c = { at: Date.now(), v: await moderation(env).check(device, iph) };
+    c = { at: Date.now(), v: await moderation(env).check(device, iph, lang === 'bn' ? 'bn' : 'en') };
     modCache.set(key, c);
     if (modCache.size > 5000) modCache.delete(modCache.keys().next().value!);
   }
   if (c.v.banned) return { deny: wsSay('banned', { until: c.v.until }, 4003) };
-  const p = persona(pub);
-  let nick = cleanNick(nickRaw);
-  if (nick && abuseReason(nick, extraTerms(env))) nick = null;
-  return { who: { device, pub, friend, iph, firstSeen: c.v.firstSeen, nick: nick || p.nick, emoji: p.emoji, hue: p.hue } };
+  const m = c.v.mask;
+  return { who: { device, pub, friend, iph, firstSeen: c.v.firstSeen, nick: m.id, emoji: m.avatar, hue: m.color }, mask: m };
 }
+const forgetDevice = (device: string) => { for (const k of modCache.keys()) if (k.startsWith(device + '|')) modCache.delete(k); };
 
 async function readJson(req: Request) { try { return await req.json() as any; } catch (_) { return {}; } }
 
@@ -144,7 +147,7 @@ export default {
         return wsSay('full', { overflow: !!env.ORACLE_WS_URL });
       }
       if (isRoom && !st.roomsOpen) return wsSay('rooms_full');
-      const { who, deny } = await identify(env, url.searchParams.get('device') || '', ip, url.searchParams.get('nick'));
+      const { who, deny } = await identify(env, url.searchParams.get('device') || '', ip, url.searchParams.get('lang') || 'en');
       if (deny) return deny;
       const fwd = (stub: { fetch: (r: Request) => Promise<Response> }, params: Record<string, string>) => {
         const u = new URL('https://do/' + path);
@@ -192,8 +195,18 @@ export default {
       if (!ipApi.hit(ip)) return json({ ok: false, error: 'slow_down' }, 429, h);
       const body = await readJson(req);
       if (String(body.age) !== '18') return json({ ok: false, error: 'rules_required' }, 403, h);
-      const { who, deny } = await identify(env, String(body.device || ''), ip, body.nick || null);
+      const { who, deny, mask } = await identify(env, String(body.device || ''), ip, body.lang === 'bn' ? 'bn' : 'en');
       if (deny) return json({ ok: false, error: 'not_allowed' }, 403, h);
+      if (path === '/api/mask') return json({ ok: true, mask }, 200, h);
+      if (path === '/api/mask/update') {
+        const ch: any = {};
+        if (typeof body.name === 'string') ch.name = body.name;
+        if (typeof body.avatar === 'string') ch.avatar = body.avatar;
+        if (body.color !== undefined) ch.color = Number(body.color);
+        const r: any = await moderation(env).updateMask(who!.device, ch, extraTerms(env));
+        forgetDevice(who!.device);
+        return json(r, r.ok ? 200 : 400, h);
+      }
       if (path === '/api/group') {
         const st = await currentStage(env, ctx);
         if (!st.roomsOpen) return json({ ok: false, error: 'rooms_full' }, 503, h);
@@ -216,7 +229,7 @@ export default {
       if (path === '/api/rate') {
         const chat = String(body.chat || '');
         if (!/^[a-z0-9]{8,32}$/.test(chat) || !safeEqual(await chatToken(env.HMAC_SECRET, chat, who!.device), String(body.token || ''))) return json({ ok: false, error: 'bad_token' }, 403, h);
-        const peer: any = await env.CHATROOM.get(env.CHATROOM.idFromName('p:' + chat)).peerOf(who!.device, RATE_AFTER_MS);
+        const peer: any = await (env.CHATROOM.get(env.CHATROOM.idFromName('p:' + chat)) as any).peerOf(who!.device, RATE_AFTER_MS);
         if (!peer) return json({ ok: false, error: 'too_late' }, 410, h);
         const r: any = await moderation(env).rate({ rater: who!.device, chat, target: peer.device, targetPub: peer.pub, targetIph: peer.iph || '', up: !!body.up });
         return json({ ok: !!r.ok, error: r.error }, r.ok ? 200 : 409, h);
