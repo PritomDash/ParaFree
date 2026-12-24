@@ -276,9 +276,9 @@ function bar(title, sub, left, right = []) {
     h('div', { class: 'title' }, ...(Array.isArray(title) ? title : [h('div', {}, h('b', { text: title }), sub ? h('div', { class: 'sub', text: sub }) : null)])), ...right);
 }
 /** The header of a chat — minimal: [avatar] name / status line on the left, one ⋮ menu on the right. Nothing else. */
-function chatBar({ av, name, status, menu }) {
+function chatBar({ av, name, status, menu, extra = [] }) {
   const nameEl = h('b', { text: name }), statusEl = h('div', { class: 'sub status', 'aria-live': 'polite', text: status || '' });
-  const el = h('div', { class: 'app-bar chat-bar' }, av, h('div', { class: 'title' }, h('div', { class: 'tt' }, nameEl, statusEl)), moreBtn(menu));
+  const el = h('div', { class: 'app-bar chat-bar' }, av, h('div', { class: 'title' }, h('div', { class: 'tt' }, nameEl, statusEl)), ...extra.filter(Boolean), moreBtn(menu));
   return { el, setName: (n) => { nameEl.textContent = n; }, setStatus: (s, cls) => { statusEl.textContent = s; statusEl.className = 'sub status' + (cls ? ' ' + cls : ''); } };
 }
 // "● N online": the site-wide count (cached up to a minute), never fewer than the two people in this chat
@@ -528,29 +528,36 @@ function composer({ onSend, onTyping, onNext, extraButtons = [] }) {
     const body = extra.sticker ? { sticker: extra.sticker } : { text };
     if (replyTo) body.re = replyTo.id;
     onSend(body);
-    if (!extra.sticker) { ta.value = ''; ta.style.height = ''; }
+    if (!extra.sticker) { ta.value = ''; ta.style.height = ''; ta.classList.remove('full'); }
     setReply(null);
     if (typingOn) { typingOn = false; onTyping && onTyping(false); }
   };
   ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } else if (e.key === 'Escape' && replyTo) setReply(null); });
+  const grow = () => {   // one line → up to 4 lines, then it scrolls (no visible scrollbar)
+    ta.style.height = 'auto';
+    const max = 4 * 22 + 20, hh = Math.min(max, ta.scrollHeight);
+    ta.style.height = hh + 'px'; ta.classList.toggle('full', ta.scrollHeight > max);
+  };
   ta.addEventListener('input', () => {
-    ta.style.height = 'auto'; ta.style.height = Math.min(120, ta.scrollHeight) + 'px';
+    grow();
     if (!onTyping) return;
     if (!typingOn && ta.value) { typingOn = true; onTyping(true); }
     clearTimeout(typingTimer);
     typingTimer = setTimeout(() => { if (typingOn) { typingOn = false; onTyping(false); } }, 3000);
   });
-  const stickerBtn = h('button', { type: 'button', class: 'icon-btn ghost', 'aria-label': t('stickers'), title: t('stickers'), text: '🐱', onclick: () => {
+  const stickerBtn = h('button', { type: 'button', class: 'in-btn', 'aria-label': t('stickers'), title: t('stickers'), text: '🐱', onclick: () => {
     if (!panel.hidden) { panel.hidden = true; return; }
     panel.innerHTML = '';
     panel.append(h('div', { class: 'stickers' }, ...Object.entries(STICKERS).map(([id, s]) =>
       h('button', { type: 'button', 'aria-label': s.label, title: s.label, svg: s.svg, onclick: () => { send({ sticker: id }); panel.hidden = true; } }))));
     panel.hidden = false;
   } });
-  const ice = h('button', { type: 'button', class: 'icon-btn ghost', 'aria-label': t('icebreaker'), title: t('icebreaker'), text: '💡', onclick: () => { ta.value = icebreaker(getLang()); ta.focus(); ta.dispatchEvent(new Event('input')); } });
-  const next = onNext ? h('button', { type: 'button', class: 'next', text: t('next'), onclick: () => onNext() }) : null;
+  const ice = h('button', { type: 'button', class: 'in-btn', 'aria-label': t('icebreaker'), title: t('icebreaker'), text: '💡', onclick: () => { ta.value = icebreaker(getLang()); ta.focus(); ta.dispatchEvent(new Event('input')); } });
+  // "Next" lives in the chat header now (a compact pill next to ⋮); the composer only builds it
+  const next = onNext ? h('button', { type: 'button', class: 'next next-pill', text: t('next'), onclick: () => onNext() }) : null;
   const sendBtn = h('button', { type: 'button', class: 'send', 'aria-label': t('send'), text: '➤', onclick: () => send() });
-  const row = h('div', { class: 'composer' }, next, stickerBtn, ice, ...extraButtons, ta, sendBtn);
+  const field = h('div', { class: 'field' }, h('div', { class: 'in-left' }, stickerBtn, ice, ...extraButtons), ta, sendBtn);
+  const row = h('div', { class: 'composer' }, field);
   const el = h('div', { class: 'composer-wrap' }, panel, replyBar, row);
   const api = { el, ta, next, setReply, setDisabled(d) { ta.disabled = d; sendBtn.disabled = d; stickerBtn.disabled = d; ice.disabled = d; if (d) setReply(null); } };
   return api;
@@ -686,8 +693,10 @@ function createRandomChat(m) {
   });
   const findNew = () => { if (againSock) againSock.close(); rc = null; startMatching(peer.pub); };
   const leave = async () => { if (ended) return; if (!(await confirmBox(t('endTitle'), t('leaveBody'), t('endChat'), t('stay')))) return; finish('leave'); list.sys(t('youEndedChat')); showEnded(t('youEnded')); };
+  const addBtn = h('button', { type: 'button', class: 'icon-btn ghost add-friend-ic', 'aria-label': t('addFriend'), title: t('addFriend'), text: '🤝',
+    onclick: () => { if (friendState === 'friends' || ended) return; sock.send({ t: 'friend_add' }); } });
   const header = chatBar({
-    av: avatar(peer, 38), name: t('stranger'), status: onlineText(),
+    av: avatar(peer, 38), name: t('stranger'), status: onlineText(), extra: [addBtn, comp.next],
     menu: () => [
       friendState !== 'friends' && !ended ? { icon: '🤝', label: t('addFriend'), onclick: () => { sock.send({ t: 'friend_add' }); } } : null,
       { icon: '⚑', label: t('report'), onclick: () => reportFlow((reason) => { sock.send({ t: 'report', reason }); noAgain = true; ga('stranger_report', { where: 'chat' }); }) },
@@ -766,9 +775,9 @@ function createRandomChat(m) {
   sock.on('peer_away', () => { if (!ended) { peerAway = true; setTyping(false); refreshStatus(); } });
   sock.on('peer_here', () => { peerAway = false; refreshStatus(); });
   sock.on('peer_left', (f) => { if (f && f.how && f.how !== 'leave') noAgain = true; if (ended) return; list.sys(t('strangerLeft')); showEnded(); gotLine(); });
-  sock.on('friend_pending', () => { friendState = 'pending'; list.sys(t('friendPending')); });
+  sock.on('friend_pending', () => { friendState = 'pending'; addBtn.classList.add('on'); list.sys(t('friendPending')); });
   sock.on('friend_asked', () => { list.sys(t('friendAsked'), h('div', { class: 'banner' }, h('button', { class: 'btn btn-primary btn-sm', text: '🤝 ' + t('addFriend'), onclick: (e) => { sock.send({ t: 'friend_add' }); e.target.disabled = true; } }))); gotLine(); });
-  sock.on('friend_added', (f) => { friendState = 'friends'; peer.mask = f.nick; header.setName(peerName()); list.sys(t('nowFriends')); knownFriends.add(f.friend); notices.add('friends_now', { nick: f.nick, friend: f.friend }, 'fn:' + f.friend); ga('stranger_friend_add', { where: 'chat' }); ensureFriendSocket(); });
+  sock.on('friend_added', (f) => { friendState = 'friends'; addBtn.classList.add('on', 'done'); peer.mask = f.nick; header.setName(peerName()); list.sys(t('nowFriends')); knownFriends.add(f.friend); notices.add('friends_now', { nick: f.nick, friend: f.friend }, 'fn:' + f.friend); ga('stranger_friend_add', { where: 'chat' }); ensureFriendSocket(); });
   sock.on('reported', () => { toast(t('reported')); noAgain = true; showEnded(t('youEnded')); });
   sock.on('error', (f) => { if (f && (f.code === 'chat_ended' || f.code === 'not_member')) { if (!ended) { list.sys(t('strangerLeft')); showEnded(); } } });
   sock.on('*', (f) => { const r = refusal(f); if (r) { toast(r, 5000); noAgain = true; showEnded(t('youEnded')); } });

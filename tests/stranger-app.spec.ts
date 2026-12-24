@@ -12,7 +12,7 @@ const ORIGIN = 'http://localhost:7799';   // a loopback origin: Chrome only lets
 const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json', '.json': 'application/json' };
 const PORT = 19000 + Math.floor(Math.random() * 900);
 const DB = path.join(os.tmpdir(), `stranger-pw-${process.pid}.db`);
-const SEEDED = ['deviceplaywrightreactaaaaaaaaaaa', 'deviceplaywrightreactbbbbbbbbbbb'];   // more devices without the new-device wait
+const SEEDED = ['deviceplaywrightreactaaaaaaaaaaa', 'deviceplaywrightreactbbbbbbbbbbb', 'deviceplaywrighttypingaaaaaaaaaa', 'deviceplaywrighttypingbbbbbbbbbb'];   // more devices without the new-device wait
 const DEV = { a: 'deviceplaywrightaaaaaaaaaaaaaaaa', b: 'deviceplaywrightbbbbbbbbbbbbbbbb', c: 'deviceplaywrightcccccccccccccccc' };
 let server: ChildProcess;
 test.setTimeout(120000);
@@ -103,7 +103,7 @@ test('two browsers: rules gate → matched → text, link blocked, sticker, reac
   // the messenger header: name, status line, ⋮ menu; dark theme by default
   await expect(A.locator('.chat-bar b')).toHaveText('Stranger');
   await expect(A.locator('.chat-bar .status')).toHaveText('● 3 online');
-  expect(await A.locator('.chat-bar button').count()).toBe(1);   // the header holds one ⋮ menu, nothing else
+  expect(await A.locator('.chat-bar button').count()).toBe(3);   // the header: Add friend, Next (pill), ⋮ — nothing else (QA 3)
   expect(await A.evaluate(() => document.documentElement.getAttribute('data-theme'))).toBe('dark');
   // text; B reads it → "Seen" under A's message
   await A.fill('.composer textarea', 'Hello from browser A');
@@ -144,7 +144,7 @@ test('two browsers: rules gate → matched → text, link blocked, sticker, reac
   await expect(A.locator('.typing-row .dots')).toBeVisible();
   await expect(A.locator('.chat-bar .status')).toHaveText('Typing…');
   // Next pill: asks the first time only, then the other side hears "Stranger left" (no "Talk again" after a skip)
-  await A.click('.composer .next');
+  await A.click('.chat-bar .next-pill');
   await A.getByRole('dialog').getByRole('button', { name: 'Next' }).click();
   await expect(B.locator('.sys').last()).toContainText('Stranger left the chat.');
   await expect(B.locator('.chat-bar .status')).toHaveText('Stranger left');
@@ -631,4 +631,33 @@ test('QA 2 (390px phone): long-press opens reactions; choosing closes the picker
   await A.bringToFront();
   await expect(A.locator('.msg.mine').last().locator('.reacts .chip')).toHaveCount(0, { timeout: 10000 });
   await ca.close(); await cb.close();
+});
+
+test('QA 3 (320 + 390 px): one full-width rounded input (single-line placeholder, grows to 4 lines, no scrollbar), 🐱 💡 inside it, send inside the right edge; Next is a pill in the chat header', async ({ browser }) => {
+  for (const width of [320, 390]) {
+    const ca = await browser.newContext({ viewport: { width, height: 760 } }), cb = await browser.newContext({ viewport: { width, height: 760 } });
+    await setup(ca, 'deviceplaywrighttypingaaaaaaaaaa', { rulesAccepted: true }); await setup(cb, 'deviceplaywrighttypingbbbbbbbbbb', { rulesAccepted: true });
+    const A = await ca.newPage(), B = await cb.newPage();
+    await startBoth(A, B);
+    await A.bringToFront();
+    const ta = A.locator('.composer textarea');
+    const field = await A.locator('.composer .field').boundingBox();
+    expect(field!.width).toBeGreaterThan(width - 24);                                   // full width
+    expect((await ta.boundingBox())!.height).toBeLessThanOrEqual(44);                  // one line: the placeholder never wraps
+    expect((await ta.boundingBox())!.width).toBeGreaterThan(width * 0.45);
+    for (const sel of ['.field .in-btn[aria-label]', '.field .send']) await expect(A.locator('.composer ' + sel).first()).toBeVisible();
+    await expect(A.locator('.composer .next')).toHaveCount(0);
+    await expect(A.locator('.chat-bar .next-pill')).toBeVisible();
+    const pill = await A.locator('.chat-bar .next-pill').boundingBox(), more = await A.locator('.chat-bar button[aria-label="More"]').boundingBox();
+    expect(pill!.x + pill!.width).toBeLessThanOrEqual(more!.x + 1);                      // right of the name, before ⋮
+    if (width <= 340) await expect(A.locator('.chat-bar .add-friend-ic')).toBeHidden(); else await expect(A.locator('.chat-bar .add-friend-ic')).toBeVisible();
+    // grows up to 4 lines, then scrolls inside — never taller
+    await A.screenshot({ path: path.join(ROOT, 'tests', 'screenshots', `stranger-typing-${width}.png`) });
+    await ta.fill(Array.from({ length: 9 }, (_, i) => 'line ' + i).join('\n'));
+    const hh = (await ta.boundingBox())!.height;
+    expect(hh).toBeGreaterThan(80); expect(hh).toBeLessThanOrEqual(110);
+    expect(await ta.evaluate((el) => getComputedStyle(el).scrollbarWidth)).toBe('none');
+    expect(await A.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await ca.close(); await cb.close();
+  }
 });

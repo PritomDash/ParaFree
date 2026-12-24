@@ -322,3 +322,25 @@ button.you-are { border: 0; background: none; color: inherit; font: inherit; dis
 .msg.mine .reacts { justify-content: flex-end; }
 .reacts .chip { background: var(--surface2); border: 1px solid var(--border); color: var(--text); border-radius: 999px; font: inherit; font-size: 13px; padding: 0 8px; line-height: 22px; min-height: 24px; cursor: pointer; animation: pop .18s ease-out; box-shadow: 0 1px 3px rgba(0,0,0,.25); }
 .reacts .chip.me { border-color: var(--accent2); background: color-mix(in srgb, var(--accent2) 24%, var(--surface2)); }
+
+/* QA 3: the typing bar — one full-width rounded field: [🐱 💡] message… [➤]; Next sits in the chat header */
+.composer { display: block; padding: 8px; padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+.composer .field { display: flex; align-items: flex-end; gap: 2px; background: var(--surface2); border: 1px solid var(--border); border-radius: 24px; padding: 4px; min-width: 0; }
+.composer .field:focus-within { border-color: var(--accent2); }
+.composer .in-left { display: flex; align-items: center; flex: none; height: 40px; }
+.composer .in-btn { border: 0; background: none; width: 34px; height: 36px; border-radius: 50%; font-size: 19px; display: grid; place-items: center; padding: 0; color: var(--text2); cursor: pointer; }
+.composer .in-btn:hover { background: var(--surface); }
+.composer .in-btn:disabled { opacity: .45; }
+.composer textarea { flex: 1; min-width: 0; width: auto; min-height: 40px; max-height: 108px; border: 0; background: none; border-radius: 0; padding: 9px 6px; line-height: 22px; font-size: max(16px, 1em);
+  resize: none; overflow-y: hidden; scrollbar-width: none; -ms-overflow-style: none; box-shadow: none; outline: none; }
+.composer textarea.full { overflow-y: auto; }
+.composer textarea::-webkit-scrollbar { display: none; width: 0; height: 0; }
+.composer textarea::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text3); }
+.composer textarea:focus { box-shadow: none; outline: none; }
+.composer .send { width: 40px; height: 40px; flex: none; }
+.chat-bar .next-pill { flex: none; height: 32px; padding: 0 14px; border-radius: 999px; border: 0; background: var(--amber); color: #3b2205; font-weight: 800; font-size: 14px; cursor: pointer; }
+.chat-bar .next-pill:active { transform: scale(.95); }
+.chat-bar .add-friend-ic { position: relative; flex: none; }
+.chat-bar .add-friend-ic.on::after { content: ''; position: absolute; top: 6px; right: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent2, #52b788); box-shadow: 0 0 0 2px var(--surface); }
+.chat-bar .add-friend-ic.done { opacity: .6; }
+@media (max-width: 340px) { .chat-bar .add-friend-ic { display: none; } .chat-bar .next-pill { padding: 0 10px; } }
