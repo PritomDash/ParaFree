@@ -12,7 +12,7 @@ const ORIGIN = 'http://localhost:7799';   // a loopback origin: Chrome only lets
 const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json', '.json': 'application/json' };
 const PORT = 19000 + Math.floor(Math.random() * 900);
 const DB = path.join(os.tmpdir(), `stranger-pw-${process.pid}.db`);
-const SEEDED = ['deviceplaywrightreactaaaaaaaaaaa', 'deviceplaywrightreactbbbbbbbbbbb', 'deviceplaywrighttypingaaaaaaaaaa', 'deviceplaywrighttypingbbbbbbbbbb', 'deviceplaywrightnavaaaaaaaaaaaaa', 'deviceplaywrightnavbbbbbbbbbbbbb', 'deviceplaywrightinstallaaaaaaaaa', 'deviceplaywrightinstallbbbbbbbbb', 'deviceplaywrightcardaaaaaaaaaaaa', 'deviceplaywrightcardbbbbbbbbbbbb', 'deviceplaywrightgroupaaaaaaaaaaa', 'deviceplaywrightgroupbbbbbbbbbbb', 'deviceplaywrightmetaaaaaaaaaaaaa', 'deviceplaywrightmetbbbbbbbbbbbbb', 'deviceplaywrightbootaaaaaaaaaaaa', 'deviceplaywrightbootbbbbbbbbbbbb', 'deviceplaywrightbootcccccccccccc', 'deviceplaywrightactiveaaaaaaaaaa', 'deviceplaywrightactivebbbbbbbbbb', 'deviceplaywrightaddbtnaaaaaaaaaa', 'deviceplaywrightaddbtnbbbbbbbbbb', 'deviceplaywrightbackaaaaaaaaaaaa', 'deviceplaywrightbackbbbbbbbbbbbb'];   // more devices without the new-device wait
+const SEEDED = ['deviceplaywrightreactaaaaaaaaaaa', 'deviceplaywrightreactbbbbbbbbbbb', 'deviceplaywrighttypingaaaaaaaaaa', 'deviceplaywrighttypingbbbbbbbbbb', 'deviceplaywrightnavaaaaaaaaaaaaa', 'deviceplaywrightnavbbbbbbbbbbbbb', 'deviceplaywrightinstallaaaaaaaaa', 'deviceplaywrightinstallbbbbbbbbb', 'deviceplaywrightcardaaaaaaaaaaaa', 'deviceplaywrightcardbbbbbbbbbbbb', 'deviceplaywrightgroupaaaaaaaaaaa', 'deviceplaywrightgroupbbbbbbbbbbb', 'deviceplaywrightmetaaaaaaaaaaaaa', 'deviceplaywrightmetbbbbbbbbbbbbb', 'deviceplaywrightbootaaaaaaaaaaaa', 'deviceplaywrightbootbbbbbbbbbbbb', 'deviceplaywrightbootcccccccccccc', 'deviceplaywrightactiveaaaaaaaaaa', 'deviceplaywrightactivebbbbbbbbbb', 'deviceplaywrightaddbtnaaaaaaaaaa', 'deviceplaywrightaddbtnbbbbbbbbbb', 'deviceplaywrightbackaaaaaaaaaaaa', 'deviceplaywrightbackbbbbbbbbbbbb', 'deviceplaywrightfastbootaaaaaaaa', 'deviceplaywrightleftaaaaaaaaaaaa', 'deviceplaywrightleftbbbbbbbbbbbb'];   // more devices without the new-device wait
 const DEV = { a: 'deviceplaywrightaaaaaaaaaaaaaaaa', b: 'deviceplaywrightbbbbbbbbbbbbbbbb', c: 'deviceplaywrightcccccccccccccccc' };
 let server: ChildProcess;
 test.setTimeout(120000);
@@ -1144,4 +1144,41 @@ test('M2 (390px): Back stays inside the app — sheet closes; group → Group Ch
   await expect(A.locator('.toast').last()).toContainText('Press back again to exit');
   await expect(A.locator('.tabs')).toBeVisible();
   await ca.close(); await cb.close();
+});
+
+test('combined item 1: boot < 2 s — the chat list renders at once from local data, the online count updates when the config arrives (config and Mask slow)', async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await setup(ctx, 'deviceplaywrightfastbootaaaaaaaa', { rulesAccepted: true });
+  const P = await ctx.newPage();
+  await P.goto(ORIGIN + '/app'); await expect(P.locator('.tabs')).toBeVisible();   // a first visit stores the config and the Mask
+  await P.waitForTimeout(800);
+  // now the network is slow: the config takes 3 s (and says 7 online), the Mask 5 s
+  await ctx.route(/\/api\/stranger-config/, async (r) => { await new Promise((x) => setTimeout(x, 3000)); r.fulfill({ contentType: 'application/json', body: JSON.stringify({ proto: 1, configured: true, backend: 'cf', ws: `ws://127.0.0.1:${PORT}`, friendWs: `ws://127.0.0.1:${PORT}`, api: `http://127.0.0.1:${PORT}`, friendApi: `http://127.0.0.1:${PORT}`, online: 7, rooms: [], roomsOpen: true, full: false, vapid: null }) }); });
+  await ctx.route(/\/api\/mask$/, async (r) => { await new Promise((x) => setTimeout(x, 5000)); r.continue(); });
+  const t0 = Date.now();
+  await P.reload();
+  await expect(P.locator('.tabs')).toBeVisible({ timeout: 2000 });
+  await expect(P.locator('.waiting .spinner')).toHaveCount(0, { timeout: 2000 });
+  expect(Date.now() - t0).toBeLessThan(2500);
+  await expect(P.locator('.who-line .online')).toContainText('3 people online now');   // the last known count at once…
+  await expect(P.locator('.top-bar .live-count')).toContainText('7 online', { timeout: 6000 });   // …the fresh one when it lands
+  await expect(P.locator('.who-line .online')).toContainText('7 people online now');
+  await ctx.close();
+});
+
+test('combined item 2 (390px): the other side closes the app mid-chat → "Stranger is reconnecting…" → "Stranger left the chat" + Find new stranger within ~35 s', async ({ browser }) => {
+  test.setTimeout(90000);
+  const ca = await browser.newContext({ viewport: { width: 390, height: 844 } }), cb = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await setup(ca, 'deviceplaywrightleftaaaaaaaaaaaa', { rulesAccepted: true }); await setup(cb, 'deviceplaywrightleftbbbbbbbbbbbb', { rulesAccepted: true });
+  const A = await ca.newPage(), B = await cb.newPage();
+  await startBoth(A, B);
+  await cb.close();                                            // the app is closed (no Next / Leave)
+  await A.bringToFront();
+  await expect(A.locator('.chat-bar .status')).toHaveText('Stranger is reconnecting…', { timeout: 8000 });
+  const t0 = Date.now();
+  await expect(A.locator('.sys').last()).toHaveText('Stranger left the chat.', { timeout: 40000 });
+  expect(Date.now() - t0).toBeLessThan(36000);
+  await expect(A.locator('button:has-text("Find new stranger")')).toBeVisible();
+  await expect(A.locator('button:has-text("Talk again")')).toBeVisible();
+  await ca.close();
 });
