@@ -613,3 +613,31 @@ describe('one identity everywhere (QA 13)', () => {
     A2.ws.close(); await sleep(100);
   });
 });
+
+describe('active status (item 24)', () => {
+  it('friends see "online" or last active (minutes); someone hidden shows nothing and sees nothing', async () => {
+    const a = dev('act-a'), b = dev('act-b');
+    const { ca, cb } = await pair(a, b);
+    ca.send({ t: 'friend_add' }); cb.send({ t: 'friend_add' });
+    await ca.next('friend_added'); ca.ws.close(); cb.ws.close();
+    const A = await connect('/ws/friend', { device: a }); const fa = await A.next('friends');
+    const B = await connect('/ws/friend', { device: b }); const fb = await B.next('friends');
+    A.send({ t: 'presence', friends: [fb.you.friend] });
+    const p1 = await A.next('presence');
+    expect(p1.online[fb.you.friend]).toBe(true);
+    B.ws.close(); await sleep(200);
+    A.send({ t: 'presence', friends: [fb.you.friend] });
+    const p2 = await A.next('presence');
+    expect(p2.online[fb.you.friend]).toBe(false);
+    expect(Date.now() - p2.last[fb.you.friend]).toBeLessThan(120000);
+    expect(p2.last[fb.you.friend] % 60000).toBe(0);                     // rounded to minutes
+    A.send({ t: 'settings', online: false }); await sleep(100);
+    A.send({ t: 'presence', friends: [fb.you.friend] });
+    expect(await A.next('presence')).toMatchObject({ hidden: true, online: {}, last: {} });   // hidden: sees nothing either
+    const B2 = await connect('/ws/friend', { device: b }); await B2.next('friends');
+    B2.send({ t: 'presence', friends: [fa.you.friend] });
+    const p3 = await B2.next('presence');
+    expect(p3.online[fa.you.friend]).toBe(false); expect(p3.last[fa.you.friend]).toBe(null);   // and shows nothing
+    A.ws.close(); B2.ws.close(); await sleep(200);
+  });
+});

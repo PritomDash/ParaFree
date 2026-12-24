@@ -56,6 +56,7 @@ export class FriendDO extends DurableObject<Env> {
     const pair = new WebSocketPair();
     this.ctx.acceptWebSocket(pair[1]);
     pair[1].serializeAttachment(who);
+    this.touchSeen();
     await this.refreshCards();
     const friends = this.sql.exec('SELECT friend, nick, emoji, hue, since FROM friends ORDER BY since').toArray();
     const requests = this.sql.exec('SELECT sender AS friend, nick, emoji, hue, at FROM requests WHERE at > ?', Date.now() - 7 * 86400000).toArray();
@@ -71,6 +72,7 @@ export class FriendDO extends DurableObject<Env> {
     const p = parseClient(raw);
     if (!p.ok) return ws.send(frame('error', { code: p.code }));
     const m = p.msg, me = ws.deserializeAttachment() as Who, lim = this.b(ws);
+    this.touchSeen();
     if (m.t === 'friend_msg') {
       if (!this.isFriend(m.to)) return ws.send(frame('blocked', { id: m.id, reason: 'not_friend' }));
       if (!lim.msg.take()) return ws.send(frame('blocked', { id: m.id, reason: 'slow_down' }));
@@ -123,9 +125,10 @@ export class FriendDO extends DurableObject<Env> {
       return ws.send(frame('unfriended', { friend: m.target }));
     }
     if (m.t === 'presence') {
+      if (this.kv('visible') === '0') return ws.send(frame('presence', { online: {}, last: {}, hidden: true }));   // hidden: you don't see others either
       const mine = m.friends.filter((f: string) => this.isFriend(f)).slice(0, 50);
-      const on = await Promise.all(mine.map((f: string) => this.other(f).isOnline().catch(() => false)));
-      return ws.send(frame('presence', { online: Object.fromEntries(mine.map((f: string, i: number) => [f, on[i]])) }));
+      const st: any[] = await Promise.all(mine.map((f: string) => (this.other(f) as any).status().catch(() => ({ online: false, last: null }))));
+      return ws.send(frame('presence', { online: Object.fromEntries(mine.map((f: string, i: number) => [f, !!st[i].online])), last: Object.fromEntries(mine.map((f: string, i: number) => [f, st[i].last || null])) }));
     }
     if (m.t === 'settings') {
       if (typeof m.online === 'boolean') this.setKv('visible', m.online ? '1' : '0');
@@ -206,6 +209,9 @@ export class FriendDO extends DurableObject<Env> {
   }
   dropFriend(f: string) { this.sql.exec('DELETE FROM friends WHERE friend = ?', f); }
   isOnline() { return this.sockets().length > 0 && this.kv('visible') !== '0'; }
+  /** For friends: online now, or when last active (minutes) — nothing at all for someone who hides it. */
+  status() { if (this.kv('visible') === '0') return { online: false, last: null }; return { online: this.sockets().length > 0, last: Number(this.kv('seen')) || null }; }
+  touchSeen() { const m = Math.floor(Date.now() / 60000) * 60000; if (String(m) !== this.kv('seen')) this.setKv('seen', String(m)); }
   setPush(sub: unknown) { this.setKv('push', sub ? JSON.stringify(sub) : null); return true; }
   /** An invite link was opened by someone else: both sides agreed (one made the link, the other used it). */
   async redeem(code: string, c: FriendCard) {
@@ -216,6 +222,6 @@ export class FriendDO extends DurableObject<Env> {
     return { ok: true, card: this.card() };
   }
 
-  async webSocketClose(ws: WebSocket) { this.buckets.delete(ws); }
+  async webSocketClose(ws: WebSocket) { this.buckets.delete(ws); this.touchSeen(); }
   async webSocketError(ws: WebSocket) { this.buckets.delete(ws); }
 }

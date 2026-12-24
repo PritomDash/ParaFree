@@ -387,3 +387,15 @@ button.you-are { border: 0; background: none; color: inherit; font: inherit; dis
 .region-now { font-weight: 700; color: var(--text); }
 #rules .region-now { margin: 10px 0 4px; padding: 8px 12px; border-radius: 12px; background: var(--surface2); }
 .region-opts summary.region-now { font-size: 15px; color: var(--text); text-transform: none; letter-spacing: 0; }
+
+/* item 24: active status */
+.av-wrap { position: relative; display: inline-grid; flex: none; }
+.av-wrap .on-dot, .ti-av .on-dot, .me-av .on-dot { position: absolute; right: 0; bottom: 0; width: 11px; height: 11px; border-radius: 50%; background: #2ecc71; box-shadow: 0 0 0 2px var(--surface, #111); }
+.ti-av { position: relative; }
+.ti-av .me-dot { width: 9px; height: 9px; right: -2px; bottom: -1px; }
+.me-av .big-dot { width: 16px; height: 16px; right: 4px; bottom: 4px; }
+.act { color: var(--text3); font-size: 12.5px; }
+.act.on { color: #2ecc71; }
+.my-status { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--border); background: none; color: var(--text2); border-radius: 999px; padding: 4px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+.my-status .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text3); }
+.my-status.on { color: var(--text); } .my-status.on .dot { background: #2ecc71; }
