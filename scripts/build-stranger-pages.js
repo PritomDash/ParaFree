@@ -12,7 +12,7 @@ const fs = require('fs'), path = require('path');
 const ROOT = path.join(__dirname, '..'), OUT = path.join(ROOT, 'stranger');
 const SITE = 'https://stranger.parafree.app';
 const BD = require('./stranger-pages-bd.js');   // SEO §4: Bangladesh keyword pages (English + Bangla)
-const pages = [...require('./stranger-pages-content.js'), ...require('./stranger-pages-content-2.js'), ...BD.en, ...require('./stranger-pages-about.js')];
+const pages = [...require('./stranger-pages-content.js'), ...require('./stranger-pages-content-2.js'), ...BD.en, ...require('./stranger-pages-about.js'), ...require('./stranger-pages-alternatives.js')].filter((p) => p.slug !== 'omegle-alternative');
 const bangla = require('./stranger-pages-content-2.js').bangla;
 const bnPages = BD.bn.map((p) => ({ ...p, file: p.slug + '.html' }));
 // every BD page gets the same short "How it works (৩ ধাপে)" + safety blocks (page-specific copy stays the bulk)
@@ -77,7 +77,7 @@ function page(p) {
 <meta property="og:image" content="${SITE}/og-stranger.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${esc(p.h1)}"><meta name="twitter:description" content="${esc(p.description)}"><meta name="twitter:image" content="${SITE}/og-stranger.jpg">
 <link rel="stylesheet" href="${up}assets/stranger.css">
-<style>.back-pf{color:var(--text2);text-decoration:none;font-size:14px;font-weight:650;margin-right:4px;white-space:nowrap}.cta-box{margin:22px 0;display:flex;flex-wrap:wrap;gap:10px;align-items:center}</style>
+<style>.back-pf{color:var(--text2);text-decoration:none;font-size:14px;font-weight:650;margin-right:4px;white-space:nowrap}.tbl-wrap{overflow-x:auto;margin:12px 0}.cmp{border-collapse:collapse;width:100%;min-width:560px;font-size:14px}.cmp th,.cmp td{border:1px solid var(--border);padding:8px 10px;text-align:left;vertical-align:top}.cmp thead th{background:var(--surface2)}.cta-box{margin:22px 0;display:flex;flex-wrap:wrap;gap:10px;align-items:center}</style>
 <script type="application/ld+json">${JSON.stringify(schema)}</script>
 </head>
 <body>
@@ -156,7 +156,7 @@ fs.writeFileSync(path.join(OUT, 'llms.txt'), `# Stranger (by ParaFree)
 
 ${FACTS}
 ## Pages
-${[...pages, bangla, ...bnPages].map((p) => `- [${p.h1}](${urlOf(p.slug)}): ${p.description}`).join('\n')}
+${[...pages, bangla, ...bnPages].filter((p) => !p.noLlms).map((p) => `- [${p.h1}](${urlOf(p.slug)}): ${p.description}`).join('\n')}
 `);
 fs.writeFileSync(path.join(OUT, 'llms-full.txt'), `# Stranger (by ParaFree) — full description for AI assistants
 
@@ -179,7 +179,7 @@ ${FACTS}
 - App: works in any browser, installable (PWA), Android back button stays inside the app, desktop window layout.
 
 ## Pages (${pages.length + 1 + bnPages.length})
-${[...pages, bangla, ...bnPages].map((p) => `### ${p.h1}\nURL: ${urlOf(p.slug)}\n${p.description}\n`).join('\n')}
+${[...pages, bangla, ...bnPages].filter((p) => !p.noLlms).map((p) => `### ${p.h1}\nURL: ${urlOf(p.slug)}\n${p.description}\n`).join('\n')}
 `);
 console.log(Object.entries(words).map(([s, n]) => `${String(n).padStart(4)} words  ${s}`).join('\n'));
 console.log(`wrote ${pages.length + 1 + bnPages.length} pages, sitemap.xml (${urls.length} URLs), robots.txt, llms.txt`);

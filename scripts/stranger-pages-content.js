@@ -90,7 +90,7 @@ module.exports = [
       ['Does the stranger chat work in Bangla?', 'Yes. The whole interface switches to Bangla, the Icebreaker questions come in Bangla, and you can type in Bangla, English or Banglish.'],
       ['Do I need to be 18?', 'Yes. Stranger is for adults only, and everyone confirms they are 18 or older before their first chat.'],
     ],
-    related: ['talk-to-strangers', 'random-chat', 'anonymous-chat', 'omegle-alternative'],
+    related: ['talk-to-strangers', 'random-chat', 'anonymous-chat', 'alternatives'],
   },
   {
     slug: 'random-chat',

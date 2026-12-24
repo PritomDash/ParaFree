@@ -59,6 +59,19 @@
       "dest": "/stranger/index.html"
     },
     {
+      "src": "/omegle-alternative/?",
+      "has": [
+        {
+          "type": "host",
+          "value": "stranger.parafree.app"
+        }
+      ],
+      "headers": {
+        "Location": "/alternatives"
+      },
+      "status": 301
+    },
+    {
       "src": "/rooms/?",
       "has": [
         {
@@ -162,6 +175,19 @@
       "headers": {
         "X-Robots-Tag": "noindex"
       }
+    },
+    {
+      "src": "/stranger/omegle-alternative/?",
+      "missing": [
+        {
+          "type": "host",
+          "value": "stranger.parafree.app"
+        }
+      ],
+      "headers": {
+        "Location": "/stranger/alternatives"
+      },
+      "status": 301
     },
     {
       "src": "/stranger/rooms/?",
