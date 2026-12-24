@@ -1745,8 +1745,11 @@ body.pf-view-stranger > :not(#mainNav):not(#pfSwitchBar):not(#pfStrangerView):no
     <button class="tool-tab" id="tab-pdf" onclick="pfOpenPdfTools()" aria-label="Free PDF Tools - PDF to Word, Word to PDF, JPG to PDF, Compress and Merge" title="Free PDF Tools — PDF to Word, Word to PDF, JPG to PDF, compress and merge PDFs in your browser">📄 PDF Tools <span class="tab-new">NEW</span></button>
     <button class="tool-tab" id="tab-fq" onclick="pfOpenFqTab()" aria-label="Free AI Flashcard, Quiz and Notes Maker" title="Flashcards &amp; Quiz — turn notes, PDFs, slides or a YouTube lecture into flashcards, a quiz and key-point notes, free"><span class="tab-fq-l">🎴 Flashcards &amp; Quiz</span><span class="tab-fq-s">🎴 Flashcards</span><span class="tab-new">NEW</span></button>
     <button class="tool-tab" id="tab-cv" onclick="pfOpenCvTab()" aria-label="Free CV Builder - 54 templates, no signup" title="Free CV Builder — 54 templates, AI writing, cover letter, free PDF download">📄 CV Builder</button>
+    <button class="tool-tab" id="tab-stranger" type="button" onclick="pfOpenStrangerTab()" aria-label="Talk to Strangers — free anonymous text chat (Stranger)" title="Talk to Strangers — free anonymous text chat, no sign-up">💬 Talk to Strangers <span style="background:#f4a261;color:#3b2205;font-size:10px;font-weight:800;letter-spacing:.06em;padding:2px 6px;border-radius:999px;margin-left:4px;vertical-align:1px">NEW</span></button>
   </div>
 </div>
+<style>@media (max-width:640px){#tab-stranger{display:none}}/* phones: the switch at the top and the menu already lead to Stranger; keeps the tool on the first screen */</style>
+<script>/* the tools-row tab opens the same "Talk to Strangers" view as the switch at the top */function pfOpenStrangerTab(){var b=document.getElementById('swStranger');if(b){b.click();window.scrollTo({top:0,behavior:'smooth'});}else{location.href='https://stranger.parafree.app/?from=parafree&region=world';}if(window.PFEvents)PFEvents.homeStrangerClick('tools_tab');}</script>
 
 <div id="pfHomePdf" class="pf-home-pdf" hidden></div>
 <div id="pfHomeFq" hidden>

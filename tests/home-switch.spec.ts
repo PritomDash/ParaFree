@@ -108,3 +108,16 @@ test('mobile: two large pills, each view full-screen, no horizontal scroll', asy
     await page.click('#swTools');
   }
 });
+
+test('SEO §2: the tools row has "💬 Talk to Strangers" (NEW) after CV Builder; it opens the same Talk-to-Strangers view as the top switch', async ({ page }) => {
+  await setup(page);
+  await page.goto('/');
+  const tabs = page.locator('#tools .tool-tab');
+  const names = await tabs.allTextContents();
+  const cv = names.findIndex((x) => /CV Builder/.test(x)), st = names.findIndex((x) => /Talk to Strangers/.test(x));
+  expect(st).toBe(cv + 1);
+  await expect(page.locator('#tab-stranger')).toContainText('NEW');
+  await page.click('#tab-stranger');
+  await expect(page.locator('body')).toHaveClass(/pf-view-stranger/);
+  await expect(page.locator('#pfStrangerView')).toBeVisible();
+});
