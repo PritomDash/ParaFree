@@ -348,3 +348,7 @@ button.you-are { border: 0; background: none; color: inherit; font: inherit; dis
 /* QA 4: inside any conversation — no bottom nav, a ← back arrow in the header */
 .app.in-convo .tabs { display: none; }
 .chat-bar .back-btn { flex: none; margin-right: -4px; font-size: 20px; }
+
+/* QA 5: the install banner is a card on the chat list (after a chat ended) — never over a conversation, never wider than the screen */
+.install-banner { position: static; transform: none; left: auto; bottom: auto; width: auto; max-width: calc(100vw - 16px); box-sizing: border-box; margin: 0 0 12px; z-index: auto; flex-wrap: wrap; }
+.install-banner .btn { flex: none; }

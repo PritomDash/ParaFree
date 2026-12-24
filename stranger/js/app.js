@@ -581,6 +581,7 @@ async function inbox() {
   const rows = h('div', { class: 'list chat-list', 'aria-label': t('chats') });
   const live = rc && rc.active();
   v.append(topBar(t('chats')), h('div', { class: 'view-pad' },
+    installBanner(),
     live ? null : h('button', { type: 'button', class: 'btn btn-primary btn-big find-btn', text: '🔎 ' + t('findStrangerBig'), onclick: () => startMatching() }),
     live ? null : h('details', { class: 'opts' }, h('summary', { text: t('whoToMeet') + ' · ' + (settings.get('region') === 'bd' ? t('onlyBd') : t('worldwide')) }),
       h('div', { class: 'row', style: 'display:flex;gap:8px;flex-wrap:wrap;margin:10px 0' }, regionBtn('world'), regionBtn('bd')),
@@ -1067,17 +1068,21 @@ export async function installApp(where = 'menu') {
   if (st === 'ios') { ga('stranger_install', { method: 'ios_instructions', where }); return modal((box, close) => box.append(h('h3', { text: t('installApp') }), h('p', { text: t('installIos') }), h('div', { class: 'row' }, h('button', { class: 'btn btn-primary', text: 'OK', onclick: () => close() })))); }
   return null;
 }
-/** one time only, after the first good chat (6+ messages, or a 👍) — and never in the installed app */
-function maybeInstallBanner() {
+/** A good chat (6+ messages, or a 👍) earns the install banner; it is shown later, on the chat list after the chat
+ *  has ENDED — never during a conversation, never in the installed app, and once per 7 days if dismissed. */
+function maybeInstallBanner() { LS.set('stranger_install_earned', Date.now()); }
+const INSTALL_SNOOZE_MS = 7 * 86400000;
+function installBanner() {
   const st = installState();
-  if (st === 'installed' || st === 'none' || LS.get('stranger_install_banner')) return;
-  LS.set('stranger_install_banner', Date.now());
-  const b = h('div', { class: 'install-banner', role: 'dialog', 'aria-label': t('installApp') },
+  if (st === 'installed' || st === 'none' || !LS.get('stranger_install_earned')) return null;
+  if (rc && rc.active()) return null;
+  if (Date.now() - (Number(LS.get('stranger_install_dismissed')) || 0) < INSTALL_SNOOZE_MS) return null;
+  const b = h('div', { class: 'install-banner', role: 'region', 'aria-label': t('installApp') },
     h('img', { src: 'icons/icon.svg', alt: '', width: '40', height: '40' }),
     h('div', { class: 'grow' }, h('b', { text: t('installBannerTitle') }), h('div', { class: 'small muted', text: st === 'ios' ? t('installIos') : t('installBannerBody') })),
     st === 'prompt' ? h('button', { class: 'btn btn-primary btn-sm', text: t('installApp'), onclick: () => { b.remove(); installApp('banner'); } }) : null,
-    h('button', { class: 'icon-btn ghost', 'aria-label': t('notNow'), text: '×', onclick: () => b.remove() }));
-  document.body.append(b);
+    h('button', { class: 'icon-btn ghost', 'aria-label': t('notNow'), text: '×', onclick: () => { LS.set('stranger_install_dismissed', Date.now()); b.remove(); } }));
+  return b;
 }
 window.addEventListener('appinstalled', () => { ga('stranger_install', { method: 'appinstalled' }); document.querySelectorAll('.install-banner, [data-install]').forEach((x) => x.remove()); });
 
