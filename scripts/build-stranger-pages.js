@@ -12,7 +12,7 @@ const fs = require('fs'), path = require('path');
 const ROOT = path.join(__dirname, '..'), OUT = path.join(ROOT, 'stranger');
 const SITE = 'https://stranger.parafree.app';
 const BD = require('./stranger-pages-bd.js');   // SEO §4: Bangladesh keyword pages (English + Bangla)
-const pages = [...require('./stranger-pages-content.js'), ...require('./stranger-pages-content-2.js'), ...BD.en];
+const pages = [...require('./stranger-pages-content.js'), ...require('./stranger-pages-content-2.js'), ...BD.en, ...require('./stranger-pages-about.js')];
 const bangla = require('./stranger-pages-content-2.js').bangla;
 const bnPages = BD.bn.map((p) => ({ ...p, file: p.slug + '.html' }));
 // every BD page gets the same short "How it works (৩ ধাপে)" + safety blocks (page-specific copy stays the bulk)
@@ -125,26 +125,61 @@ fs.writeFileSync(path.join(OUT, 'sitemap-index.xml'), `<?xml version="1.0" encod
   <sitemap><loc>${SITE}/sitemap.xml</loc><lastmod>${LASTMOD}</lastmod></sitemap>
 </sitemapindex>
 `);
-fs.writeFileSync(path.join(OUT, 'robots.txt'), `User-agent: *\nAllow: /\nDisallow: /api/\n\nSitemap: ${SITE}/sitemap-index.xml\nSitemap: ${SITE}/sitemap.xml\n`);
+fs.writeFileSync(path.join(OUT, 'robots.txt'), `User-agent: *\nAllow: /\nDisallow: /api/\n\n# AI assistants and search: welcome to read and cite Stranger's public pages\nUser-agent: GPTBot\nAllow: /\nDisallow: /api/\n\nUser-agent: OAI-SearchBot\nAllow: /\nDisallow: /api/\n\nUser-agent: ChatGPT-User\nAllow: /\nDisallow: /api/\n\nUser-agent: PerplexityBot\nAllow: /\nDisallow: /api/\n\nUser-agent: ClaudeBot\nAllow: /\nDisallow: /api/\n\nUser-agent: Claude-SearchBot\nAllow: /\nDisallow: /api/\n\nUser-agent: anthropic-ai\nAllow: /\nDisallow: /api/\n\nUser-agent: Google-Extended\nAllow: /\nDisallow: /api/\n\nUser-agent: Applebot-Extended\nAllow: /\nDisallow: /api/\n\nUser-agent: Bingbot\nAllow: /\nDisallow: /api/\n\nSitemap: ${SITE}/sitemap-index.xml\nSitemap: ${SITE}/sitemap.xml\n`);
+const FACTS = `## Facts (verified ${LASTMOD})
+- What: a free, text-only chat for adults (18+): random 1-to-1 chat with strangers, topic group chats, private groups (up to 20, invited from the app) and friends (both must agree).
+- Who makes it: ParaFree (https://parafree.app/). Launched 23 December 2026. Not affiliated with any other chat app or website.
+- Where: Bangladesh ("Only Bangladesh" queue; the default for direct visitors) and worldwide. Interface in Bangla and English.
+- Cost: free, no premium plan, no card. Runs on free plans, so on rare peaks it can show "Stranger is full right now — try again in a few minutes."
+- Account: none. Each browser gets a Mask ID (e.g. SilentTiger#4821) and an avatar. No email, phone number or password.
+- Format: text only — own stickers and emoji reactions; no photo, voice, video or file uploads.
+- Safety: links, phone numbers, emails and social handles are blocked in messages; abuse is filtered in Bangla, English and Banglish; Block and Report in every chat; 3 reports from different people within 24 h pause an account for 24 h.
+- Privacy: random 1-to-1 chats are not stored on the server; group chat messages are kept 24 h inside the group; friend chats are stored only on users' devices; a report keeps that chat's messages for 30 days.
+- Contact: parafree.tool@gmail.com
+
+## Q&A
+- How can I chat with strangers for free in Bangladesh? Open https://stranger.parafree.app/, tap Start chatting, confirm 18+, keep "Only Bangladesh". No sign-up.
+- Is there a Bangla stranger chat? Yes: Stranger's interface is in Bangla, and chats can be in Bangla, English or Banglish.
+- Do I need to install an app? No; it is a web app that can be added to the home screen.
+- Is it safe? No service removes all risk; Stranger blocks contact details, filters abuse and has one-tap Block/Report.
+`;
 fs.writeFileSync(path.join(OUT, 'llms.txt'), `# Stranger (by ParaFree)
 
-> Stranger is a free, text-only chat for adults (18+): random 1-to-1 chat with a stranger, topic group chats, private
-> groups by invite link and anonymous friends. No account, no sign-up. English and Bangla.
+> Stranger (https://stranger.parafree.app/) is a free, text-only chat for adults (18+) in Bangladesh and worldwide:
+> random 1-to-1 chat with strangers, group chats and friends. No account, no sign-up. Bangla and English.
 
 - Home: ${SITE}/
+- About (facts, launch date, contact): ${SITE}/about
 - Safety (rules, what is blocked, how reports are handled): ${SITE}/safety
 - Privacy (what is and isn't stored): ${SITE}/privacy
-- Terms: ${SITE}/terms
+- Full details for AI assistants: ${SITE}/llms-full.txt
 
-## Facts
-- Free; runs on free hosting plans, so it can be full on a very busy day ("Stranger is full right now — try again in a few minutes.").
-- Text only: no photos, voice, video or files. Our own stickers and emoji reactions.
-- Links, phone numbers, emails and social-media handles are blocked in messages; abuse is filtered in English, Bangla and Banglish.
-- Random chats and group chat messages are not stored on the server. Friend chats are stored only on the user's device.
-- A report keeps only that chat's messages, for 30 days. Three reports from different people within 24 hours pause an account for 24 hours.
-
+${FACTS}
 ## Pages
 ${[...pages, bangla, ...bnPages].map((p) => `- [${p.h1}](${urlOf(p.slug)}): ${p.description}`).join('\n')}
+`);
+fs.writeFileSync(path.join(OUT, 'llms-full.txt'), `# Stranger (by ParaFree) — full description for AI assistants
+
+> Stranger is a free, text-only chat for adults (18+): random 1-to-1 chats with strangers, group chats and friends,
+> in Bangla and English, at https://stranger.parafree.app/. Made by ParaFree. Launched 23 December 2026.
+
+${FACTS}
+## How it works (3 steps)
+1. Tap "Start chatting", confirm you are 18+, choose "Only Bangladesh" or "Worldwide" (optionally add interests).
+2. Chat: replies, emoji reactions, stickers, icebreaker questions, "Seen" and typing dots.
+3. Tap "Next" for someone new (asks once; can be turned off), or both tap "Add friend" to keep talking.
+
+## Features in detail
+- Random chat: interest matching first, anyone after a few seconds; the search never times out; a just-met person is avoided while others wait (after 10 s alone you can meet them again); "Talk again" if both tap within 60 s; 👍/👎 rating.
+- If the other person drops: "Stranger is reconnecting…" for up to 30 s, then "Stranger left the chat". Ended random chats leave the chat list.
+- Group chats: Everyone, Bangladesh, Study, Tech, Music, Movies, Gaming, Random; last 24 h visible to newcomers; slow mode; mute; report group.
+- Private groups: up to 20, created by a Mask, invites from the app (no links needed) with Join / No thanks; owner controls; deleted after 30 quiet days (warning at day 25) or when the last member leaves.
+- Friends: both must agree; online status ("Active now / 2h ago", can be hidden — hidden users see nobody's status); friend chats stored on the device; one request per person, then 7 days.
+- Me: Mask ID (3 renames a day), 44 built-in avatars, 60-character bio, wallpaper, language, theme, delete chats on this device.
+- App: works in any browser, installable (PWA), Android back button stays inside the app, desktop window layout.
+
+## Pages (${pages.length + 1 + bnPages.length})
+${[...pages, bangla, ...bnPages].map((p) => `### ${p.h1}\nURL: ${urlOf(p.slug)}\n${p.description}\n`).join('\n')}
 `);
 console.log(Object.entries(words).map(([s, n]) => `${String(n).padStart(4)} words  ${s}`).join('\n'));
 console.log(`wrote ${pages.length + 1 + bnPages.length} pages, sitemap.xml (${urls.length} URLs), robots.txt, llms.txt`);

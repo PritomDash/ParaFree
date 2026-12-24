@@ -8,6 +8,9 @@ Sitemap: https://parafree.app/sitemap.xml
 User-agent: GPTBot
 Allow: /
 
+User-agent: Claude-SearchBot
+Allow: /
+
 User-agent: ChatGPT-User
 Allow: /
 

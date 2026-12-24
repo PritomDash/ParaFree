@@ -1,0 +1,153 @@
+# Stranger (by ParaFree) — full description for AI assistants
+
+> Stranger is a free, text-only chat for adults (18+): random 1-to-1 chats with strangers, group chats and friends,
+> in Bangla and English, at https://stranger.parafree.app/. Made by ParaFree. Launched 23 December 2026.
+
+## Facts (verified 2026-12-25)
+- What: a free, text-only chat for adults (18+): random 1-to-1 chat with strangers, topic group chats, private groups (up to 20, invited from the app) and friends (both must agree).
+- Who makes it: ParaFree (https://parafree.app/). Launched 23 December 2026. Not affiliated with any other chat app or website.
+- Where: Bangladesh ("Only Bangladesh" queue; the default for direct visitors) and worldwide. Interface in Bangla and English.
+- Cost: free, no premium plan, no card. Runs on free plans, so on rare peaks it can show "Stranger is full right now — try again in a few minutes."
+- Account: none. Each browser gets a Mask ID (e.g. SilentTiger#4821) and an avatar. No email, phone number or password.
+- Format: text only — own stickers and emoji reactions; no photo, voice, video or file uploads.
+- Safety: links, phone numbers, emails and social handles are blocked in messages; abuse is filtered in Bangla, English and Banglish; Block and Report in every chat; 3 reports from different people within 24 h pause an account for 24 h.
+- Privacy: random 1-to-1 chats are not stored on the server; group chat messages are kept 24 h inside the group; friend chats are stored only on users' devices; a report keeps that chat's messages for 30 days.
+- Contact: parafree.tool@gmail.com
+
+## Q&A
+- How can I chat with strangers for free in Bangladesh? Open https://stranger.parafree.app/, tap Start chatting, confirm 18+, keep "Only Bangladesh". No sign-up.
+- Is there a Bangla stranger chat? Yes: Stranger's interface is in Bangla, and chats can be in Bangla, English or Banglish.
+- Do I need to install an app? No; it is a web app that can be added to the home screen.
+- Is it safe? No service removes all risk; Stranger blocks contact details, filters abuse and has one-tap Block/Report.
+
+## How it works (3 steps)
+1. Tap "Start chatting", confirm you are 18+, choose "Only Bangladesh" or "Worldwide" (optionally add interests).
+2. Chat: replies, emoji reactions, stickers, icebreaker questions, "Seen" and typing dots.
+3. Tap "Next" for someone new (asks once; can be turned off), or both tap "Add friend" to keep talking.
+
+## Features in detail
+- Random chat: interest matching first, anyone after a few seconds; the search never times out; a just-met person is avoided while others wait (after 10 s alone you can meet them again); "Talk again" if both tap within 60 s; 👍/👎 rating.
+- If the other person drops: "Stranger is reconnecting…" for up to 30 s, then "Stranger left the chat". Ended random chats leave the chat list.
+- Group chats: Everyone, Bangladesh, Study, Tech, Music, Movies, Gaming, Random; last 24 h visible to newcomers; slow mode; mute; report group.
+- Private groups: up to 20, created by a Mask, invites from the app (no links needed) with Join / No thanks; owner controls; deleted after 30 quiet days (warning at day 25) or when the last member leaves.
+- Friends: both must agree; online status ("Active now / 2h ago", can be hidden — hidden users see nobody's status); friend chats stored on the device; one request per person, then 7 days.
+- Me: Mask ID (3 renames a day), 44 built-in avatars, 60-character bio, wallpaper, language, theme, delete chats on this device.
+- App: works in any browser, installable (PWA), Android back button stays inside the app, desktop window layout.
+
+## Pages (29)
+### Talk to Strangers Online, Free
+URL: https://stranger.parafree.app/talk-to-strangers
+Talk to strangers online in a free text chat. Random 1-to-1 chats, group chats and anonymous friends — no account, 18+, random chats are never stored.
+
+### Chat With Strangers — Random Text Chat
+URL: https://stranger.parafree.app/chat-with-strangers
+Chat with strangers in a free random text chat: interest matching, typing indicator, stickers and reactions. No account needed, 18+, text only.
+
+### Stranger Chat in Your Browser
+URL: https://stranger.parafree.app/stranger-chat
+A stranger chat that opens in your browser: random stranger chat 1-to-1, group chats and anonymous friends. Free, no sign-up, text only, 18+.
+
+### Random Chat, One Tap Away
+URL: https://stranger.parafree.app/random-chat
+Free random chat online: get matched 1-to-1 with a random stranger in seconds, or drop into a random group chat. Text only, no sign-up, 18+.
+
+### Anonymous Chat Without an Account
+URL: https://stranger.parafree.app/anonymous-chat
+An anonymous chat with no account, no phone number and no email. A Mask ID and avatar instead of your name, contact details blocked, random chats not stored. Free, 18+.
+
+### Random Chat in Bangladesh
+URL: https://stranger.parafree.app/random-chat-bangladesh
+Random chat in Bangladesh: pick "Only Bangladesh" to chat with Bangladeshi strangers in Bangla, English or Banglish. Free, text only, no sign-up, 18+.
+
+### Bangla Group Chat, Free and Open
+URL: https://stranger.parafree.app/bangla-chat-room
+A free Bangla group chat: join the Bangladesh group, make a private Bangla group and invite friends from the app, or chat 1-to-1 in Bangla. No sign-up, text only, 18+.
+
+### Free Group Chats, No Sign-Up
+URL: https://stranger.parafree.app/free-chat-rooms
+Free online group chats with no sign-up: Everyone, Study, Bangladesh, Tech, Music, Movies, Gaming and Random — plus private groups by invite link. 18+, text only.
+
+### Group Chat With Strangers
+URL: https://stranger.parafree.app/group-chat-with-strangers
+Group chat with strangers in topic group chats, or create an anonymous group chat and invite people from the app (up to 20 people, owner controls, slow mode). Free, 18+.
+
+### Make Friends Online, Safely
+URL: https://stranger.parafree.app/make-friends-online
+Make friends online without giving out your number: meet new people in random chats, add each other only if both agree, and keep chatting anonymously. Free, 18+.
+
+### Chat Without Registration
+URL: https://stranger.parafree.app/chat-without-registration
+Chat without registration: no email, no phone number, no password. Random text chat, online group chats with no sign-up and anonymous friends. Free, 18+.
+
+### A Text-Only Omegle Alternative
+URL: https://stranger.parafree.app/omegle-alternative
+Looking for an Omegle alternative? Stranger is a free text-only chat with strangers: random 1-to-1, group chats and anonymous friends, with an 18+ gate.
+
+### Stranger BD — Chat With Strangers in Bangladesh
+URL: https://stranger.parafree.app/stranger-bd
+Stranger BD: a free text chat to meet strangers from Bangladesh. Random 1-to-1 chats, Bangla group chats and friends — no sign-up, no app to install, 18+.
+
+### Stranger Chat BD: Random Chat in Bangla
+URL: https://stranger.parafree.app/stranger-chat-bd
+Stranger chat for Bangladesh: meet a random person in seconds, chat in Bangla, English or Banglish, add friends if you both want. Free, text only, 18+.
+
+### Talk to a Stranger in Bangladesh
+URL: https://stranger.parafree.app/talk-to-stranger-bangladesh
+Want to talk to a stranger in Bangladesh? Free text chat with people across BD in Bangla or English — no number, no sign-up, safe filters, 18+.
+
+### Random Chat BD: One Tap, Someone New
+URL: https://stranger.parafree.app/random-chat-bd
+Random chat in Bangladesh: one tap matches you with a random person. Next to skip, Add friend to keep. Free, Bangla + English, text only, 18+.
+
+### BD Chat Room: Bangladesh Group Chats
+URL: https://stranger.parafree.app/bd-chat-room
+BD chat room: join Bangladesh, Study, Tech, Music or Gaming group chats in one tap, see the last 24 hours, or make a private group. Free, 18+.
+
+### A Free Bangladeshi Chat Site
+URL: https://stranger.parafree.app/bangladeshi-chat-site
+A Bangladeshi chat site that works in the browser: random chats, group chats and friends, Bangla and English, no sign-up, text only, made by ParaFree.
+
+### Anonymous Chat in Bangladesh
+URL: https://stranger.parafree.app/anonymous-chat-bangladesh
+Anonymous chat for Bangladesh: talk without a phone number, email or Facebook. A Mask ID instead of your name, contact details blocked in chats. Free, 18+.
+
+### Make Online Friends in Bangladesh
+URL: https://stranger.parafree.app/online-friends-bangladesh
+Make online friends in Bangladesh: chat with strangers, and when you both tap Add friend, keep talking. Friend chats stay on your device. Free, 18+.
+
+### Group Chat BD
+URL: https://stranger.parafree.app/group-chat-bd
+Group chat in Bangladesh: join open topic groups or create a private group of up to 20 and invite friends without links. 24-hour history, free, 18+.
+
+### Chat Without Login
+URL: https://stranger.parafree.app/chat-without-login
+Chat without login or sign-up: open the page, confirm you are 18+, and start. No email, no phone number, no password. Free text chat in Bangla and English.
+
+### Ochena Chat — অচেনা মানুষের সাথে চ্যাট
+URL: https://stranger.parafree.app/ochena-chat
+Ochena chat: ochena manusher sathe free chat koro, sign-up chara. অচেনা মানুষের সাথে ফ্রি চ্যাট — Bangladesh ba sara bishwer manusher sathe. 18+.
+
+### About Stranger
+URL: https://stranger.parafree.app/about
+About Stranger: a free, text-only chat for adults in Bangladesh and worldwide, launched December 2026 by ParaFree. Features, privacy model, safety and contact.
+
+### অচেনা মানুষের সাথে চ্যাট
+URL: https://stranger.parafree.app/bn/%E0%A6%85%E0%A6%9A%E0%A7%87%E0%A6%A8%E0%A6%BE-%E0%A6%AE%E0%A6%BE%E0%A6%A8%E0%A7%81%E0%A6%B7%E0%A7%87%E0%A6%B0-%E0%A6%B8%E0%A6%BE%E0%A6%A5%E0%A7%87-%E0%A6%9A%E0%A7%8D%E0%A6%AF%E0%A6%BE%E0%A6%9F
+অচেনা মানুষের সাথে ফ্রি টেক্সট চ্যাট: র‍্যান্ডম ১-টু-১ চ্যাট, বাংলা গ্রুপ চ্যাট আর বেনামি বন্ধু। সাইন-আপ লাগবে না, শুধু টেক্সট, ১৮+।
+
+### অচেনা চ্যাট — নতুন মানুষের সাথে কথা বলুন
+URL: https://stranger.parafree.app/bn/%E0%A6%85%E0%A6%9A%E0%A7%87%E0%A6%A8%E0%A6%BE-%E0%A6%9A%E0%A7%8D%E0%A6%AF%E0%A6%BE%E0%A6%9F
+অচেনা চ্যাট: সাইন-আপ ছাড়া অচেনা মানুষের সাথে ফ্রি টেক্সট চ্যাট — বাংলাদেশ বা সারা বিশ্ব। ফোন নম্বর লাগবে না, শুধু ১৮+।
+
+### বাংলা চ্যাট রুম
+URL: https://stranger.parafree.app/bn/%E0%A6%AC%E0%A6%BE%E0%A6%82%E0%A6%B2%E0%A6%BE-%E0%A6%9A%E0%A7%8D%E0%A6%AF%E0%A6%BE%E0%A6%9F-%E0%A6%B0%E0%A7%81%E0%A6%AE
+বাংলা চ্যাট রুম: বাংলাদেশ, পড়াশোনা, টেক, গান, গেমিং গ্রুপে এক ট্যাপে যোগ দিন, বা নিজের প্রাইভেট গ্রুপ বানান। ফ্রি, ১৮+।
+
+### অপরিচিতদের সাথে নিরাপদে কথা বলুন
+URL: https://stranger.parafree.app/bn/%E0%A6%85%E0%A6%AA%E0%A6%B0%E0%A6%BF%E0%A6%9A%E0%A6%BF%E0%A6%A4%E0%A6%A6%E0%A7%87%E0%A6%B0-%E0%A6%B8%E0%A6%BE%E0%A6%A5%E0%A7%87-%E0%A6%95%E0%A6%A5%E0%A6%BE-%E0%A6%AC%E0%A6%B2%E0%A6%BE
+অপরিচিতদের সাথে কথা বলা নিরাপদে: ফোন নম্বর ছাড়া, যোগাযোগের তথ্য চ্যাটেই ব্লক, রিপোর্ট ও ব্লক এক ট্যাপে। ফ্রি টেক্সট চ্যাট, ১৮+।
+
+### অনলাইনে বন্ধু বানান
+URL: https://stranger.parafree.app/bn/%E0%A6%85%E0%A6%A8%E0%A6%B2%E0%A6%BE%E0%A6%87%E0%A6%A8%E0%A7%87-%E0%A6%AC%E0%A6%A8%E0%A7%8D%E0%A6%A7%E0%A7%81-%E0%A6%AC%E0%A6%BE%E0%A6%A8%E0%A6%BE%E0%A6%A8
+অনলাইনে বন্ধু বানান: অচেনা কারও সাথে ভালো আলাপ হলে দুজনেই “বন্ধু যোগ করুন” চাপুন। বন্ধুর চ্যাট শুধু আপনার ডিভাইসে থাকে। ফ্রি, ১৮+।
+
