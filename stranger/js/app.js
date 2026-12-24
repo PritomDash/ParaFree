@@ -361,7 +361,10 @@ const bellBtn = () => h('button', { type: 'button', class: 'icon-btn ghost bell'
 // The bar of the main tabs: the Stranger logo + name + a live "● N online" (the tab's name is in the bottom nav), and 🔔
 const LOGO = '<svg width="30" height="30" viewBox="0 0 64 64" aria-hidden="true"><path d="M14 7h36a11 11 0 0 1 11 11v21a11 11 0 0 1-11 11H27l-12.5 9.5c-1 .8-2.5.1-2.5-1.2V50a11 11 0 0 1-9-10.8V18A11 11 0 0 1 14 7z" fill="#006A4E"/><circle cx="28.5" cy="28.5" r="11.5" fill="#F42A41"/></svg>';
 const liveCount = () => (config && config.online ? t('onlineShort', Number(config.online).toLocaleString(getLang() === 'bn' ? 'bn-BD' : 'en-US')) : t('connecting'));
-function refreshLiveCounts() { document.querySelectorAll('.live-count .n').forEach((x) => { x.textContent = liveCount(); }); }
+function refreshLiveCounts() {
+  document.querySelectorAll('.live-count .n').forEach((x) => { x.textContent = liveCount(); });
+  document.querySelectorAll('.who-line .online .n').forEach((x) => { x.textContent = config ? t('online', config.online || 0) : t('connecting'); });
+}
 function topBar(title, extra = []) {
   const el = h('div', { class: 'app-bar top-bar' },
     h('div', { class: 'brand-bar', role: 'heading', 'aria-level': '1', 'aria-label': 'Stranger · ' + title },
@@ -693,7 +696,7 @@ async function inbox() {
       h('div', { class: 'row', style: 'display:flex;gap:8px;flex-wrap:wrap;margin:10px 0' }, regionBtn('world'), regionBtn('bd')),
       h('label', { class: 'small muted', text: t('interests') }), input, tagBox),
     h('div', { class: 'who-line' },   // two lines: the live count, then my avatar + "You are …" (never overlapping, even at 320 px)
-      h('p', { class: 'online small' }, h('span', { class: 'dot' }), config ? t('online', config.online || 0) : t('connecting')),
+      h('p', { class: 'online small' }, h('span', { class: 'dot' }), h('span', { class: 'n', text: config ? t('online', config.online || 0) : t('connecting') })),
       MASK ? h('button', { type: 'button', class: 'you-are small', onclick: () => myMaskView() }, avatar(meCard(), 22), h('span', { class: 'ya-t' }, t('youAre') + ' ', h('b', { text: MASK.id }))) : null),
     rows));
   // the rows: the current random chat, friend chats, my private group chats, saved random chats (72 h)
@@ -1498,14 +1501,20 @@ export async function start(opts = {}) {
       h('button', { class: 'btn btn-primary', text: t('retry'), onclick: () => location.reload() })));
   }, 8000);
   const limit = (p, ms) => Promise.race([Promise.resolve(p).catch(() => null), new Promise((r) => setTimeout(r, ms))]);
-  await loadConfig();
+  // Fast boot (< 2 s): the chat list renders at once from what this device already knows (the last config, the Mask);
+  // the fresh config, the Mask and the friend socket arrive in the background and update the screen when they land.
+  const cached = LS.get('stranger_config');
+  if (cached && cached.configured && cached.ws) config = config || cached;
+  const fresh = loadConfig().then((c) => { if (c && c.configured) { LS.set('stranger_config', c); refreshLiveCounts(); } return c; });
+  if (!config) await limit(fresh, 6000);   // the very first visit: the config is needed once
   if (!config || !config.configured) { booted = true; clearTimeout(dog); go(view, { force: true }); return toast(t('connError'), 4000); }
   step = 'storage';
-  await limit(claimStorage(DEVICE), 2500);   // chats kept here belong to this identity only (never blocks the app)
-  step = 'mask';
-  await limit(ensureMask(), 6500);           // the Mask ID (made on the first visit); the app works without it meanwhile
+  await limit(claimStorage(DEVICE), 400);    // chats kept here belong to this identity only (never blocks the app)
   step = 'friends';
   booted = true; clearTimeout(dog);
+  // the Mask (made on the first visit) — in the background; the header / Me / "You are …" update when it arrives
+  const hadMask = !!MASK;
+  ensureMask().then(() => { refreshMeTab(); if (!hadMask && MASK && view === 'chat' && !current && !(rc && rc.mounted) && !state.openFriend) go('chat', { force: true }); });
   ensureFriendSocket();   // friend requests, messages and notices arrive live
   const hash = new URLSearchParams(location.hash.slice(1));
   if (hash.get('group')) { const [gid, code] = hash.get('group').split('.'); if (code) keepGroup(gid, { code, title: (LS.get('stranger_group_' + gid) || {}).title || t('privateGroup') }); return openRoom({ group: gid }); }
