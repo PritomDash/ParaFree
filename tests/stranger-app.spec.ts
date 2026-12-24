@@ -1018,3 +1018,31 @@ test('extra 21 (320 + 390 px): the chat list shows the online count, then "You a
     await ctx.close();
   }
 });
+
+test('growth §1 region rules (390px): direct visit → Only Bangladesh; from parafree.app → Worldwide; a manual change stays for the visit; the next fresh visit applies the entry rule again', async ({ browser }) => {
+  const reg = (p: Page) => p.evaluate(() => JSON.parse(localStorage.getItem('stranger_settings') || '{}').region);
+  // direct (search, typed URL, shared link)
+  const c1 = await browser.newContext({ viewport: { width: 390, height: 844 } }); await setup(c1, 'deviceplaywrightregionaaaaaaaaaa');
+  const D = await c1.newPage(); await D.goto(ORIGIN + '/?start=1');
+  await expect(D.locator('#regionNow')).toContainText('Only Bangladesh');
+  expect(await reg(D)).toBe('bd');
+  // from parafree.app
+  const c2 = await browser.newContext({ viewport: { width: 390, height: 844 } }); await setup(c2, 'deviceplaywrightregionbbbbbbbbbb');
+  const F = await c2.newPage(); await F.goto(ORIGIN + '/?from=parafree&start=1&region=world');
+  await expect(F.locator('#regionNow')).toContainText('Worldwide');
+  expect(await reg(F)).toBe('world');
+  // a manual change in the app stays for this visit
+  const c3 = await browser.newContext({ viewport: { width: 390, height: 844 } }); await setup(c3, 'deviceplaywrightregionaaaaaaaaaa', { rulesAccepted: true });
+  const M = await c3.newPage(); await M.goto(ORIGIN + '/app');
+  await expect(M.locator('.region-opts summary')).toContainText('Only Bangladesh', { timeout: 10000 });
+  await M.click('.region-opts summary'); await M.click('.chip[data-region="world"]');
+  await expect(M.locator('.region-opts summary')).toContainText('Worldwide');
+  await M.reload();
+  await expect(M.locator('.region-opts summary')).toContainText('Worldwide', { timeout: 10000 });   // same visit
+  await c3.close();
+  // a fresh visit (new session) → the entry rule again
+  const c4 = await browser.newContext({ viewport: { width: 390, height: 844 } }); await setup(c4, 'deviceplaywrightregionaaaaaaaaaa', { rulesAccepted: true });
+  const N = await c4.newPage(); await N.goto(ORIGIN + '/app');
+  await expect(N.locator('.region-opts summary')).toContainText('Only Bangladesh', { timeout: 10000 });
+  await c1.close(); await c2.close(); await c4.close();
+});

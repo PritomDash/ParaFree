@@ -112,6 +112,7 @@ async function updateMask(change) {
   } catch (_) { return { ok: false, error: 'connError' }; }
 }
 function refreshMeTab() { const ti = document.querySelector('.tabs [data-tab="settings"] .ti'); if (!ti || !MASK) return; ti.className = 'ti ti-av'; ti.textContent = ''; ti.append(avatar(meCard(), 24)); }
+const regionLabel = (r) => t('whoToMeet') + ': ' + (r === 'bd' ? '🇧🇩 ' + t('onlyBd') : '🌍 ' + t('worldwide')) + ' ▾';
 const maskErr = (code) => (t('maskErr.' + code) === 'maskErr.' + code ? t('connError') : t('maskErr.' + code));
 const meCard = () => (MASK ? { nick: MASK.id, emoji: MASK.avatar, hue: MASK.color } : { nick: '', emoji: 'smile', hue: 0 });
 
@@ -606,14 +607,14 @@ async function inbox() {
   const input = h('input', { type: 'text', maxlength: '24', placeholder: t('interestsHint'), 'aria-label': t('interests'),
     onkeydown: (e) => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); const val = input.value.trim().toLowerCase(); if (val && interests.length < 5 && !interests.includes(val)) { interests.push(val); settings.set('interests', interests); drawTags(); } input.value = ''; } } });
   const regionBtn = (r) => { const b = h('button', { type: 'button', class: 'chip', 'data-region': r, 'aria-pressed': String(settings.get('region') === r), text: r === 'bd' ? t('onlyBd') : t('worldwide') });
-    b.addEventListener('click', () => { settings.set('region', r); b.parentElement.querySelectorAll('.chip').forEach((c) => c.setAttribute('aria-pressed', String(c === b))); }); return b; };
+    b.addEventListener('click', () => { settings.set('region', r); try { sessionStorage.setItem('stranger_region', r); } catch (_) {} ga('stranger_region_change', { region: r }); b.parentElement.querySelectorAll('.chip').forEach((c) => c.setAttribute('aria-pressed', String(c === b))); const sm = b.closest('details')?.querySelector('summary'); if (sm) sm.textContent = regionLabel(r); }); return b; };
   drawTags();
   const rows = h('div', { class: 'list chat-list', 'aria-label': t('chats') });
   const live = rc && rc.active();
   v.append(topBar(t('chats')), h('div', { class: 'view-pad' },
     installBanner(),
     live ? null : h('button', { type: 'button', class: 'btn btn-primary btn-big find-btn', text: '🔎 ' + t('findStrangerBig'), onclick: () => startMatching() }),
-    live ? null : h('details', { class: 'opts' }, h('summary', { text: t('whoToMeet') + ' · ' + (settings.get('region') === 'bd' ? t('onlyBd') : t('worldwide')) }),
+    live ? null : h('details', { class: 'opts region-opts' }, h('summary', { class: 'region-now', text: regionLabel(settings.get('region')) }),
       h('div', { class: 'row', style: 'display:flex;gap:8px;flex-wrap:wrap;margin:10px 0' }, regionBtn('world'), regionBtn('bd')),
       h('label', { class: 'small muted', text: t('interests') }), input, tagBox),
     h('div', { class: 'who-line' },   // two lines: the live count, then my avatar + "You are …" (never overlapping, even at 320 px)
