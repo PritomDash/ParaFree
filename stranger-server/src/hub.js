@@ -292,6 +292,11 @@ export class Hub {
     }
     if (!this.friendSocks.has(who.friend)) this.friendSocks.set(who.friend, new Set());
     this.friendSocks.get(who.friend).add(sock);
+    // one identity everywhere: friends' names/avatars re-read from their own current card (once a day), like the worker
+    if (Date.now() - Number(this.store.kv(who.friend, 'cards_at') || 0) > 86400000) {
+      this.store.setKv(who.friend, 'cards_at', String(Date.now()));
+      for (const f of this.store.friends(who.friend)) { const c = JSON.parse(this.store.kv(f.friend, 'card') || 'null'); if (c && c.nick && (c.nick !== f.nick || c.emoji !== f.emoji || c.hue !== f.hue)) this.store.updateCard(who.friend, { friend: f.friend, ...c }); }
+    }
     const notices = JSON.parse(this.store.kv(who.friend, 'notices') || '[]');
     this.store.setKv(who.friend, 'notices', null);
     sock.send(frame('friends', { you: { friend: who.friend, nick: who.nick, emoji: who.emoji, hue: who.hue }, friends: this.store.friends(who.friend),

@@ -54,8 +54,9 @@ export async function pair(a: string, b: string, extra: Record<string, string> =
   const ca = await connect('/ws/chat/' + fa.chat, { device: a, token: fa.token });
   await ca.next('chat_ready');
   const cb = await connect('/ws/chat/' + fb.chat, { device: b, token: fb.token });
-  await cb.next('chat_ready');
-  await ca.next('peer_here', 12000);   // a busy test machine can be slow here
+  const rb = await cb.next('chat_ready');
+  // both are in: B's chat_ready says so (A also gets peer_here, which a busy test machine can deliver late)
+  if (!rb.peerHere) await ca.next('peer_here', 12000);
   return { fa, fb, ca, cb };
 }
 

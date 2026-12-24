@@ -595,3 +595,21 @@ describe('private groups owned by a Mask: invites without links, members, lifeti
     expect(await (runInDurableObject as any)(stub, (inst: any) => inst.ctx.storage.get('closed'))).toBe(true);
   });
 });
+
+describe('one identity everywhere (QA 13)', () => {
+  it('a friend saved under an old nickname ("Prit") shows their current Mask ID + avatar on the next visit', async () => {
+    const a = dev('id-a'), b = dev('id-b');
+    const B = await connect('/ws/friend', { device: b }); const fb = await B.next('friends'); B.ws.close();   // B's own card = its Mask
+    const A = await connect('/ws/friend', { device: a }); const fa = await A.next('friends'); A.ws.close(); await sleep(100);
+    const stubA: any = env.FRIEND.get(env.FRIEND.idFromName(fa.you.friend));
+    await (runInDurableObject as any)(stubA, async (inst: any) => {
+      inst.sql.exec('INSERT OR REPLACE INTO friends (friend, nick, emoji, hue, since) VALUES (?, ?, ?, ?, ?)', fb.you.friend, 'Prit', '🦊', 200, Date.now());
+      inst.setKv('cards_at', null);
+    });
+    const A2 = await connect('/ws/friend', { device: a });
+    const f2 = await A2.next('friends');
+    const row = f2.friends.find((x: any) => x.friend === fb.you.friend);
+    expect(row.nick).toBe(fb.you.nick); expect(row.nick).toMatch(/#\d{4}$/); expect(row.emoji).toBe(fb.you.emoji);
+    A2.ws.close(); await sleep(100);
+  });
+});
