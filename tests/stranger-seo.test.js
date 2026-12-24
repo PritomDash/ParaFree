@@ -145,5 +145,20 @@ console.log('\n── SEO §4: Bangladesh keyword pages ──');
     assert(`${p.slug}: How it works (৩ ধাপে), safety, breadcrumbs, FAQ + FAQPage schema`, /৩ ধাপে/.test(html) && /(Safety in short|সংক্ষেপে নিরাপত্তা)/.test(html) && /class="crumbs"/.test(html) && /"FAQPage"/.test(html) && /<details>/.test(html));
   }
 }
+
+console.log('\n── SEO §6: structured data on every page ──');
+{
+  const files = ['index.html', ...fs.readdirSync(S).filter((x) => x.endsWith('.html') && !/^(index|404|privacy|terms|safety)\.html$/.test(x)), ...fs.readdirSync(path.join(S, 'bn')).map((x) => 'bn/' + x)];
+  for (const f of files) {
+    const m = read(path.join(S, f)).match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
+    let g = null; try { g = JSON.parse(m[1]); } catch (_) {}
+    const by = (t) => (g && g['@graph'] || []).find((x) => x['@type'] === t);
+    const app = by('WebApplication'), org = by('Organization'), web = by('WebSite'), faq = by('FAQPage'), crumbs = by('BreadcrumbList'), how = by('HowTo');
+    assert(`${f}: JSON-LD parses`, !!g);
+    assert(`${f}: WebApplication (SocialNetworkingApplication, free, bn+en, Bangladesh)`, !!app && app.applicationCategory === 'SocialNetworkingApplication' && app.offers && app.offers.price === '0' && JSON.stringify(app.inLanguage) === '["bn","en"]' && app.areaServed && app.areaServed.name === 'Bangladesh');
+    assert(`${f}: Organization ParaFree with logo + sameAs, WebSite, BreadcrumbList`, !!org && !!org.logo && Array.isArray(org.sameAs) && org.sameAs.length >= 3 && !!web && !!crumbs);
+    assert(`${f}: FAQPage (≥ 3) and HowTo (3 steps)`, !!faq && faq.mainEntity.length >= 3 && !!how && how.step.length === 3);
+  }
+}
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

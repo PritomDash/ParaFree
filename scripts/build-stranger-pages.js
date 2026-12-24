@@ -29,6 +29,14 @@ for (const p of [...pages, bangla, ...bnPages]) { const x = EXTRA[p.slug]; if (x
 const BN_URL = SITE + '/' + encodeURI(bangla.slug);
 const LASTMOD = '2026-12-25';
 
+// structured data shared by every page (SEO §6)
+const ORG = { '@type': 'Organization', '@id': 'https://parafree.app/#org', name: 'ParaFree', url: 'https://parafree.app/', logo: 'https://parafree.app/logo.svg',
+  sameAs: ["https://threads.net/@parafree", "https://www.facebook.com/profile.php?id=61591705310162", "https://www.instagram.com/parafree.ai", "https://x.com/parafree"] };
+const APP = { '@type': 'WebApplication', '@id': SITE + '/#app', name: 'Stranger', alternateName: ['Stranger BD', 'Stranger chat', 'অচেনা চ্যাট'], url: SITE + '/',
+  applicationCategory: 'SocialNetworkingApplication', applicationSubCategory: 'Anonymous text chat', operatingSystem: 'Any (web browser)', browserRequirements: 'Requires JavaScript',
+  inLanguage: ['bn', 'en'], areaServed: { '@type': 'Country', name: 'Bangladesh' }, isAccessibleForFree: true,
+  offers: { '@type': 'Offer', price: '0', priceCurrency: 'BDT' }, publisher: { '@id': 'https://parafree.app/#org' } };
+const WEBSITE = { '@type': 'WebSite', '@id': SITE + '/#website', url: SITE + '/', name: 'Stranger', inLanguage: ['bn', 'en'], publisher: { '@id': 'https://parafree.app/#org' } };
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const strip = (h) => h.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
 const urlOf = (slug) => slug === bangla.slug ? BN_URL : /^bn\//.test(slug) ? SITE + '/' + encodeURI(slug) : `${SITE}/${slug}`;
@@ -42,9 +50,11 @@ function page(p) {
   const url = urlOf(p.slug);
   const schema = { '@context': 'https://schema.org', '@graph': [
     { '@type': 'WebPage', '@id': url, url, name: p.title, description: p.description, inLanguage: bn ? 'bn' : 'en', isPartOf: { '@id': SITE + '/#app' } },
-    { '@type': 'WebApplication', '@id': SITE + '/#app', name: 'Stranger', url: SITE + '/', applicationCategory: 'CommunicationApplication', operatingSystem: 'Any (web browser)',
-      isAccessibleForFree: true, offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' }, publisher: { '@id': 'https://parafree.app/#org' } },
-    { '@type': 'Organization', '@id': 'https://parafree.app/#org', name: 'ParaFree', url: 'https://parafree.app/', logo: 'https://parafree.app/logo.svg' },
+    APP, ORG, WEBSITE,
+    { '@type': 'HowTo', name: bn ? 'অচেনা মানুষের সাথে কীভাবে চ্যাট করবেন (৩ ধাপে)' : 'How to chat with a stranger on Stranger (3 steps)', inLanguage: bn ? 'bn' : 'en', totalTime: 'PT1M',
+      step: (bn ? ['“চ্যাট শুরু করুন” চাপুন, ১৮+ নিশ্চিত করুন, শুধু বাংলাদেশ বা সারা বিশ্ব বেছে নিন।', 'বাংলা, ইংরেজি বা বাংলিশে চ্যাট করুন।', 'নতুন কাউকে চাইলে পরেরজন, ভালো লাগলে দুজনেই বন্ধু যোগ করুন।']
+        : ['Tap Start chatting, confirm you are 18+ and choose Only Bangladesh or Worldwide.', 'Chat in Bangla, English or Banglish.', 'Tap Next for someone new, or both tap Add friend to keep talking.'])
+        .map((text, i) => ({ '@type': 'HowToStep', position: i + 1, name: text.split(/[,،।.]/)[0], text, url: url + '#how' })) },
     { '@type': 'BreadcrumbList', itemListElement: [
       { '@type': 'ListItem', position: 1, name: 'Stranger', item: SITE + '/' },
       { '@type': 'ListItem', position: 2, name: p.h1, item: url }] },
@@ -79,7 +89,7 @@ function page(p) {
 ${p.intro}
 <div class="cta-box"><a class="btn btn-primary btn-big" href="${up}?start=1">${L.start}</a><a class="btn btn-ghost" href="${up}group-chat">${L.rooms}</a></div>
 <p class="small muted">${L.ticks}</p>
-${p.sections.map(([h, body]) => `<h2>${esc(h)}</h2>\n${body}`).join('\n')}
+${p.sections.map(([h, body]) => `<h2${/৩ ধাপে/.test(h) ? ' id="how"' : ''}>${esc(h)}</h2>\n${body}`).join('\n')}
 <section class="faq"><h2>${L.faq}</h2>
 ${p.faq.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('\n')}
 </section>
