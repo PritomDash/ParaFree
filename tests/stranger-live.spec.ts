@@ -115,3 +115,29 @@ test('live, 10 minutes: 32 messages, phone viewport, two dropped connections —
   expect(errors).toEqual([]);
   await cA.close(); await cB.close();
 });
+
+// Step 2: waiting in the queue survives 10+ minutes (sockets dropped on purpose on the way), then a stranger arrives.
+test('live, 10-minute wait: the queue never times out and keeps its region', async ({ browser }) => {
+  test.skip(!process.env.STRANGER_LIVE_LONG, 'set STRANGER_LIVE_LONG=1');
+  test.setTimeout(15 * 60000);
+  const cA = await liveContext(browser, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const A = await cA.newPage();
+  const errors = errorsOf(A), urls: string[] = [];
+  A.on('websocket', (ws) => urls.push(ws.url()));
+  await A.goto(new URL('?start=1&region=bd', LIVE).toString()); await A.check('#agree'); await A.click('#agreeBtn');
+  await expect(A.locator('.waiting')).toBeVisible({ timeout: 15000 });
+  const t0 = Date.now();
+  while (Date.now() - t0 < 10 * 60000) {
+    await A.waitForTimeout(60000);
+    if (await A.locator('.sys').count()) break;   // a real visitor matched us first — the queue still didn't time out
+    await expect(A.locator('.waiting')).toBeVisible();
+    if ((Date.now() - t0) % 180000 < 60000) await A.evaluate(() => (window as any).__strangerTest.dropAll());
+  }
+  expect(urls.filter((u) => u.includes('/ws/match')).every((u) => u.includes('region=bd'))).toBe(true);
+  const cB = await liveContext(browser);
+  const B = await cB.newPage();
+  await B.goto(new URL('?start=1&region=bd', LIVE).toString()); await B.check('#agree'); await B.click('#agreeBtn');
+  await expect(A.locator('.sys').first()).toContainText('You are chatting with a stranger', { timeout: 30000 });
+  expect(errors).toEqual([]);
+  await cA.close(); await cB.close();
+});
