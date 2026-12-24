@@ -266,8 +266,16 @@ async function go(v, opts = {}) {
 const viewEl = () => $('#view');
 const bellBtn = () => h('button', { type: 'button', class: 'icon-btn ghost bell', 'aria-label': t('notifications'), onclick: () => openNotices() }, h('span', { text: '🔔', 'aria-hidden': 'true' }), h('span', { class: 'badge', hidden: true }));
 /** The bar of a top-level screen (Chats, Group Chats, Friends, Settings): title + 🔔 */
+// The bar of the main tabs: the Stranger logo + name + a live "● N online" (the tab's name is in the bottom nav), and 🔔
+const LOGO = '<svg width="30" height="30" viewBox="0 0 64 64" aria-hidden="true"><path d="M14 7h36a11 11 0 0 1 11 11v21a11 11 0 0 1-11 11H27l-12.5 9.5c-1 .8-2.5.1-2.5-1.2V50a11 11 0 0 1-9-10.8V18A11 11 0 0 1 14 7z" fill="#006A4E"/><circle cx="28.5" cy="28.5" r="11.5" fill="#F42A41"/></svg>';
+const liveCount = () => (config && config.online ? t('onlineShort', Number(config.online).toLocaleString(getLang() === 'bn' ? 'bn-BD' : 'en-US')) : t('connecting'));
+function refreshLiveCounts() { document.querySelectorAll('.live-count .n').forEach((x) => { x.textContent = liveCount(); }); }
 function topBar(title, extra = []) {
-  const el = h('div', { class: 'app-bar' }, h('div', { class: 'title' }, h('b', { text: title })), ...extra, bellBtn());
+  const el = h('div', { class: 'app-bar top-bar' },
+    h('div', { class: 'brand-bar', role: 'heading', 'aria-level': '1', 'aria-label': 'Stranger · ' + title },
+      h('span', { class: 'logo', svg: LOGO }),
+      h('div', { class: 'bt' }, h('b', { text: 'Stranger' }), h('small', { class: 'live-count' }, h('span', { class: 'pulse', 'aria-hidden': 'true' }), h('span', { class: 'n', text: liveCount() })))),
+    ...extra, bellBtn());
   setTimeout(refreshBadges);
   return el;
 }
@@ -1252,5 +1260,5 @@ export async function start(opts = {}) {
   if (opts.view === 'rooms' && opts.room) return openRoom({ room: opts.room });
   if (opts.autostart) return startMatching();
   go(view, { force: true });
-  setInterval(() => { if (!current && !(rc && rc.active())) loadConfig(); }, 60000);
+  setInterval(async () => { if (document.visibilityState === 'visible' && !root.classList.contains('in-convo')) { await loadConfig(); refreshLiveCounts(); } }, 30000);   // the live count in the header
 }
