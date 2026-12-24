@@ -185,6 +185,7 @@ export class ChatRoomDO extends DurableObject<Env> {
       case 'friend_add': return this.onFriendAdd(ws, me);
       case 'kick': return this.onKick(ws, me, m.target);
       case 'close_group': return this.onCloseGroup(ws, me);
+      case 'members': if (this.kind !== 'p') ws.send(frame('members', { list: await this.memberList() })); return;
       case 'history': if (this.kind !== 'p') ws.send(frame('history', { lines: this.lines(LIMITS.groupHistoryMax, Number(m.before) || Date.now()) })); return;
     }
   }
@@ -260,7 +261,24 @@ export class ChatRoomDO extends DurableObject<Env> {
     this.reportCount(true);
   }
 
+  /** A group's members: everyone here now (online) and, for a private group, the members who are away. Never device ids. */
+  async memberList() {
+    const out = new Map<string, any>();
+    for (const o of this.sockets()) { const a = this.att(o); if (a && a.pub && !out.has(a.pub)) out.set(a.pub, { pub: a.pub, nick: a.nick, emoji: a.emoji, hue: a.hue, online: true }); }
+    if (this.kind === 'g') for (const m of ((await this.ctx.storage.get<any[]>('members')) || [])) if (m.pub && !out.has(m.pub)) out.set(m.pub, { pub: m.pub, nick: m.nick, emoji: m.emoji, hue: m.hue, online: false });
+    return [...out.values()].slice(0, 100);
+  }
+  /** "Report group": the whole group goes to the review queue with its last 50 messages (no one is suspended by it). */
+  async reportGroup(ws: WebSocket, me: Who, m: any) {
+    const transcript = this.lines(50).map((l) => ({ from: l.from === me.pub ? 'reporter' : (l.nick || 'member'), text: l.text ?? `[sticker: ${l.sticker}]`, at: l.at }));
+    const mod = this.env.MODERATION.get(this.env.MODERATION.idFromName('global'));
+    const res: any = await (mod as any).report({ reporter: me.device, reporterIph: me.iph, target: 'group:' + this.name, targetPub: '', targetIph: '', room: this.name, targetMask: 'group',
+      context: (this.name.startsWith('g:') ? 'private group chat' : 'group chat: ' + this.name.slice(2)) + ' (the whole group)', reason: m.reason, transcript });
+    ws.send(frame('reported', { saved: res.saved, group: true }));
+  }
+
   async onReport(ws: WebSocket, me: Who, m: any) {
+    if (this.kind !== 'p' && m.target === 'group') return this.reportGroup(ws, me, m);
     let target: (Who & { device: string }) | undefined;
     if (this.kind === 'p') {
       const members = (await this.ctx.storage.get<any[]>('members')) || [];

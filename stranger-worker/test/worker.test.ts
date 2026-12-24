@@ -518,3 +518,17 @@ describe('reactions can be taken back (QA 2)', () => {
     ca.ws.close(); cb.ws.close(); await sleep(200);
   });
 });
+
+describe('group ⋮ menu (QA 9)', () => {
+  it('members: everyone in the group with avatar + Mask ID (no device ids); "Report group" goes to the review queue', async () => {
+    const a = await connect('/ws/room/gaming', { device: dev('menu-a') }); await a.next('joined');
+    const b = await connect('/ws/room/gaming', { device: dev('menu-b') }); await b.next('joined');
+    a.send({ t: 'members' });
+    const m = await a.next('members');
+    expect(m.list.length).toBeGreaterThanOrEqual(2);
+    expect(m.list.every((x: any) => x.pub && /#\d{4}$/.test(x.nick) && x.online === true && !('device' in x))).toBe(true);
+    b.send({ t: 'report', target: 'group', reason: 'spam' });
+    expect(await b.next('reported')).toMatchObject({ group: true });
+    a.ws.close(); b.ws.close(); await sleep(200);
+  });
+});

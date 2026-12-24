@@ -53,7 +53,8 @@ const CLIENT = {
   invite: [],
   kick: ['target'],
   close_group: [],
-  history: ['before'],                            // group chats: older messages (scrolling up), before = a time
+  history: ['before'],
+  members: [],                                    // group chats: who is here (avatar + Mask ID; online first)                            // group chats: older messages (scrolling up), before = a time
   ping: [],
 };
 
