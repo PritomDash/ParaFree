@@ -28,7 +28,7 @@ test.beforeAll(async () => {
     db.close();`;
   execFileSync(process.execPath, ['--disable-warning=ExperimentalWarning', '-e', seed, DB, ...Object.values(DEV)]);
   server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', path.join(ROOT, 'stranger-server', 'src', 'server.js')], {
-    env: { ...process.env, PORT: String(PORT), HMAC_SECRET: 'pw-secret', ADMIN_TOKEN: 'pw-admin', DB_FILE: DB, ALLOWED_ORIGINS: ORIGIN },
+    env: { ...process.env, PORT: String(PORT), HMAC_SECRET: 'pw-secret', ADMIN_TOKEN: 'pw-admin', DB_FILE: DB, ALLOWED_ORIGINS: ORIGIN, IP_CONNECTS_PER_MIN: '2000' },   // every test browser shares 127.0.0.1
     stdio: ['ignore', 'pipe', 'inherit'],
   });
   await new Promise<void>((resolve, reject) => {
@@ -48,7 +48,7 @@ async function setup(ctx: BrowserContext, device: string, opts: { rulesAccepted?
         api: `http://127.0.0.1:${PORT}`, friendApi: `http://127.0.0.1:${PORT}`, online: 3, rooms: [{ room: 'everyone', online: 2 }], roomsOpen: true, full: false, vapid: null }) });
     }
     let p = u.pathname.replace(/^\/stranger\//, '/');
-    if (p === '/' || p === '' || p === '/group-chat') p = '/index.html';   // /group-chat: a route to the home page (vercel.json)
+    if (p === '/' || p === '' || p === '/group-chat' || p === '/app') p = '/index.html';   // routes to the home page (vercel.json)   // /group-chat: a route to the home page (vercel.json)
     if (!path.extname(p)) p += '.html';
     const file = path.join(ROOT, 'stranger', decodeURIComponent(p));
     if (!file.startsWith(path.join(ROOT, 'stranger')) || !fs.existsSync(file)) return route.fulfill({ status: 404, body: 'not found' });
@@ -101,7 +101,8 @@ test('two browsers: rules gate → matched → text, link blocked, sticker, reac
   await expect(B.locator('.sys').first()).toContainText('You are chatting with a stranger');
   // the messenger header: name, status line, ⋮ menu; dark theme by default
   await expect(A.locator('.chat-bar b')).toHaveText('Stranger');
-  await expect(A.locator('.chat-bar .status')).toHaveText('Connected');
+  await expect(A.locator('.chat-bar .status')).toHaveText('● 3 online');
+  expect(await A.locator('.chat-bar button').count()).toBe(1);   // the header holds one ⋮ menu, nothing else
   expect(await A.evaluate(() => document.documentElement.getAttribute('data-theme'))).toBe('dark');
   // text; B reads it → "Seen" under A's message
   await A.fill('.composer textarea', 'Hello from browser A');
@@ -165,13 +166,14 @@ test('end chat → both see "How was this chat?" + "Talk again"; both tap → a 
   await expect(B.locator('.sys').first()).toContainText('You are chatting with a stranger', { timeout: 15000 });
   // ⋮ → Save chat
   await A.click('.chat-bar button[aria-label="More"]');
-  await expect(A.locator('.pop button')).toHaveText(['🤝Add friend', '⚑Report', '⛔Block', '💾Save chat (72 h, this device)']);
+  await expect(A.locator('.pop button')).toHaveText(['🤝Add friend', '⚑Report', '⛔Block', '💾Save chat (72 h, this device)', '🚪Leave chat']);
   await A.click('.pop button:has-text("Save chat")');
   await expect(A.locator('.toast').last()).toHaveText('Saved on this device for 72 hours.');
   await A.fill('.composer textarea', 'bye for now'); await A.keyboard.press('Enter');
   await expect(B.locator('.msg:not(.mine) .bubble')).toHaveText('bye for now');
   // ← ends the chat (confirm) but stays on it
-  await A.click('.chat-bar button[aria-label="Leave"]');
+  await A.click('.chat-bar button[aria-label="More"]');
+  await A.click('.pop button:has-text("Leave chat")');
   await A.getByRole('dialog').getByRole('button', { name: 'End chat' }).click();
   await expect(A.locator('.ended .rate')).toContainText('How was this chat?');
   await expect(B.locator('.ended .rate')).toContainText('How was this chat?', { timeout: 8000 });
@@ -208,11 +210,11 @@ test('both tap "Add friend" (⋮ menu) → friends; friend chat relayed and kept
   // to Friends (confirm leaving the live chat)
   // (each page is brought to the front before it is used: a page in the background doesn't paint)
   await A.bringToFront();
-  await A.click('.tabs button:has-text("Friends")');
-  await A.getByRole('dialog').getByRole('button', { name: 'Leave' }).click();
+  await A.click('.tabs button:has-text("Friends")');                                  // the random chat keeps running behind
+  await expect(A.locator('.modal:visible')).toHaveCount(0);
   await B.bringToFront();
-  await expect(B.locator('.sys').last()).toContainText('Stranger left the chat.');   // A left, so B's chat has ended…
-  await B.click('.tabs button:has-text("Friends")');                                  // …and B leaves without a confirm
+  await expect(B.locator('.sys').last()).not.toContainText('Stranger left');
+  await B.click('.tabs button:has-text("Friends")');
   await expect(B.locator('.modal:visible')).toHaveCount(0);
   await A.bringToFront();
   await A.locator('.list .item').first().click();
@@ -277,7 +279,7 @@ test('?start=1 from parafree.app: landing skipped, 18+ start screen at once, app
   await c2.close();
 });
 
-test('room via ?start=rooms: box focused and typing anywhere goes into it; another tab writing storage keeps the room; leaving shows the landing page', async ({ browser }) => {
+test('room via ?start=rooms: box focused and typing anywhere goes into it; another tab writing storage keeps the room; leaving shows the list', async ({ browser }) => {
   const ctx = await browser.newContext();
   await setup(ctx, DEV.a, { rulesAccepted: true });
   const A = await ctx.newPage();
@@ -308,13 +310,12 @@ test('room via ?start=rooms: box focused and typing anywhere goes into it; anoth
   await A.keyboard.press('Enter');
   await expect(A.locator('.msg.mine .bubble').last()).toHaveText('still here');
   await expect(A).toHaveURL(ORIGIN + '/');
-  // leave the room, then the app: the landing page is back (not an empty page)
-  await A.locator('.app-bar .icon-btn').first().click();
+  // leave the group chat (⋮ → Leave chat): back on the Group Chats list — never an empty page
+  await A.click('.chat-bar button[aria-label="More"]');
+  await A.click('.pop button:has-text("Leave chat")');
   await A.getByRole('dialog').getByRole('button', { name: 'Leave' }).click();
-  await A.locator('.app-bar a.icon-btn').first().click();
-  await expect(A.locator('#app')).toBeHidden();
-  await expect(A.locator('h1')).toBeVisible();
-  await expect(A.locator('main')).toBeVisible();
+  await expect(A.locator('.app-bar b').first()).toHaveText('Group Chats');
+  await expect(A.locator('#app')).toBeVisible();
   expect(errors).toEqual([]);
   await ctx.close();
 });
@@ -337,4 +338,169 @@ test('Group Chat: /group-chat opens it straight away; tab, title and topics say 
   expect(await page.locator('#app').innerText()).not.toContain('রুম');
   expect(errors).toEqual([]);
   await ctx.close();
+});
+
+// ──────────── urgent fixes: resume after drops, endless queue, inbox, notifications, installed app, layout ────────────
+const startBoth = async (A: Page, B: Page) => {
+  for (const p of [A, B]) { await p.goto(ORIGIN + '/'); await p.click('#startBtn'); }
+  await expect(A.locator('.sys').first()).toContainText('You are chatting with a stranger', { timeout: 15000 });
+  await expect(B.locator('.sys').first()).toContainText('You are chatting with a stranger', { timeout: 15000 });
+};
+
+test('a dropped connection (phone locked / app switched) RESUMES the same chat — never "Stranger left"; 30+ messages keep flowing', async ({ browser }) => {
+  const { ca, cb, A, B } = await matchPair(browser);
+  const errors = [...errorsOf(A), ...errorsOf(B)];
+  await startBoth(A, B);
+  await A.fill('.composer textarea', 'before the drop'); await A.keyboard.press('Enter');
+  await expect(B.locator('.msg:not(.mine) .bubble').last()).toHaveText('before the drop');
+  for (let round = 0; round < 3; round++) {
+    const victim = round % 2 ? A : B, other = round % 2 ? B : A;
+    expect(await victim.evaluate(() => (window as any).__strangerTest.dropChat())).toBe(true);
+    await expect(other.locator('.chat-bar .status')).toHaveText(/waiting for the stranger|online/, { timeout: 8000 });
+    await expect(victim.locator('.chat-bar .status')).toHaveText('● 3 online', { timeout: 10000 });   // reconnected
+    await expect(other.locator('.chat-bar .status')).toHaveText('● 3 online', { timeout: 10000 });
+  }
+  for (let i = 0; i < 32; i++) {
+    const [from, to] = i % 2 ? [B, A] : [A, B];
+    await from.fill('.composer textarea', 'message ' + i + ' after drops');
+    await from.keyboard.press('Enter');
+    await expect(to.locator('.msg:not(.mine) .bubble').last()).toHaveText('message ' + i + ' after drops', { timeout: 8000 });
+    await from.waitForTimeout(900);   // people typing: each side sends about one message every 2 s (well under the flood limit)
+  }
+  for (const p of [A, B]) { await expect(p.locator('.ended:not([hidden])')).toHaveCount(0); expect(await p.locator('.sys').allTextContents()).not.toContain('Stranger left the chat.'); }
+  expect(errors).toEqual([]);
+  await ca.close(); await cb.close();
+});
+
+test('waiting for a stranger never times out: dropped queue sockets reconnect silently, the region stays, then it matches', async ({ browser }) => {
+  const ca = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await setup(ca, DEV.a, { rulesAccepted: true });
+  const A = await ca.newPage();
+  const errors = errorsOf(A), sockets: string[] = [];
+  A.on('websocket', (ws) => sockets.push(ws.url()));
+  await A.goto(ORIGIN + '/?start=1&region=bd');
+  await expect(A.locator('.waiting')).toBeVisible({ timeout: 8000 });
+  for (let i = 0; i < 4; i++) {
+    await A.evaluate(() => (window as any).__strangerTest.dropAll());
+    await A.waitForTimeout(1500);
+    await expect(A.locator('.waiting')).toBeVisible();
+    await expect(A.locator('.toast')).toHaveCount(0);
+  }
+  const matchSockets = sockets.filter((u) => u.includes('/ws/match'));
+  expect(matchSockets.length).toBeGreaterThanOrEqual(4);
+  expect(matchSockets.every((u) => u.includes('region=bd'))).toBe(true);
+  expect(await A.evaluate(() => JSON.parse(localStorage.getItem('stranger_settings') || '{}').region)).toBe('bd');
+  const cb = await browser.newContext();
+  await setup(cb, DEV.b, { rulesAccepted: true });
+  const B = await cb.newPage();
+  await B.goto(ORIGIN + '/?start=1&region=bd');
+  await expect(A.locator('.sys').first()).toContainText('You are chatting with a stranger', { timeout: 15000 });
+  expect(errors).toEqual([]);
+  await ca.close(); await cb.close();
+});
+
+test('the Chat tab is an inbox: the random chat keeps running behind other tabs, unread badge, Find a stranger at the top', async ({ browser }) => {
+  const { ca, cb, A, B } = await matchPair(browser);
+  await startBoth(A, B);
+  await A.click('.tabs button:has-text("Friends")');
+  await B.fill('.composer textarea', 'are you still there?'); await B.keyboard.press('Enter');
+  await expect(A.locator('.tabs [data-tab="chat"] .tab-badge')).toHaveText('1', { timeout: 8000 });
+  await A.click('.tabs button:has-text("Chat")');
+  await expect(A.locator('.chat-row').first()).toContainText('Stranger');
+  await expect(A.locator('.chat-row').first().locator('.pv')).toHaveText('are you still there?');
+  await expect(A.locator('.chat-row .unread-badge').first()).toHaveText('1');
+  await A.locator('.chat-row').first().click();
+  await expect(A.locator('.msg:not(.mine) .bubble').last()).toHaveText('are you still there?');
+  await expect(A.locator('.tabs [data-tab="chat"] .tab-badge')).toBeHidden();
+  await A.fill('.composer textarea', 'yes!'); await A.keyboard.press('Enter');
+  await expect(B.locator('.msg:not(.mine) .bubble').last()).toHaveText('yes!');
+  await ca.close(); await cb.close();
+  // with no chat running, the inbox starts with a big "Find a stranger"
+  const c2 = await browser.newContext(); await setup(c2, DEV.c, { rulesAccepted: true });
+  const P = await c2.newPage(); await P.goto(ORIGIN + '/app');
+  await expect(P.locator('.find-btn')).toHaveText('🔎 Find a stranger', { timeout: 8000 });
+  await expect(P.locator('.bell')).toBeVisible();
+  await c2.close();
+});
+
+test('🔔 notifications: a friend request shows in the bell with Accept inline; accepting makes you friends', async ({ browser }) => {
+  // two fresh devices (the shared test devices are already friends from an earlier test)
+  const ca = await browser.newContext(), cb = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await setup(ca, 'deviceplaywrightbellaaaaaaaaaaaa', { rulesAccepted: true }); await setup(cb, 'deviceplaywrightbellbbbbbbbbbbbb', { rulesAccepted: true });
+  const A = await ca.newPage(), B = await cb.newPage();
+  await startBoth(A, B);
+  await B.click('.chat-bar button[aria-label="More"]'); await B.click('.pop button:has-text("Leave chat")');
+  await B.getByRole('dialog').getByRole('button', { name: 'End chat' }).click();
+  await B.click('.tabs button:has-text("Friends")');
+  await B.click('.item button:has-text("Send friend request")');
+  await A.bringToFront();
+  await A.click('.tabs button:has-text("Chat")');
+  await expect(A.locator('.bell .badge')).toHaveText('1', { timeout: 10000 });
+  await A.click('.bell');
+  await expect(A.locator('.notice-list .notice').first()).toContainText('wants to be your friend');
+  await A.click('.notice-list .notice button:has-text("Accept")');
+  await expect(A.locator('.notice-list .notice')).toHaveCount(0);
+  await A.keyboard.press('Escape');
+  await A.click('.tabs button:has-text("Friends")');
+  await expect(A.locator('.item:has-text("●"), .list .item').first()).toBeVisible();
+  await expect(A.locator('.bell .badge')).toHaveText('1', { timeout: 10000 });   // "You and … are now friends"
+  await ca.close(); await cb.close();
+});
+
+test('installed app: /app opens straight to Chats (no landing page) once the rules were accepted; manifest + new logo', async ({ browser }) => {
+  const ctx = await browser.newContext(); await setup(ctx, DEV.c, { rulesAccepted: true });
+  const P = await ctx.newPage(); await P.goto(ORIGIN + '/app?source=pwa');
+  await expect(P.locator('.app-bar b').first()).toHaveText('Chats', { timeout: 8000 });
+  expect(await P.locator('main').isVisible()).toBe(false);
+  await ctx.close();
+  const c2 = await browser.newContext(); await setup(c2, DEV.c);
+  const Q = await c2.newPage(); await Q.goto(ORIGIN + '/app');
+  await expect(Q.locator('#rules')).toBeVisible();   // not accepted yet: the 18+ rules first
+  expect(await Q.locator('main').isVisible()).toBe(false);
+  await c2.close();
+  const man = JSON.parse(fs.readFileSync(path.join(ROOT, 'stranger', 'manifest.webmanifest'), 'utf8'));
+  expect(man).toMatchObject({ name: 'Stranger', short_name: 'Stranger', theme_color: '#006A4E', display: 'standalone', start_url: '/app?source=pwa', scope: '/' });
+  expect(man.icons.map((i: any) => i.sizes + ':' + i.purpose)).toEqual(expect.arrayContaining(['192x192:any', '512x512:any', '512x512:maskable']));
+  const logo = fs.readFileSync(path.join(ROOT, 'stranger', 'icons', 'icon.svg'), 'utf8');
+  expect(logo).toContain('#006A4E'); expect(logo).toContain('#F42A41');
+  const sw = fs.readFileSync(path.join(ROOT, 'stranger', 'sw.js'), 'utf8');
+  expect(sw).toMatch(/startsWith\('\/api\/'\)/); expect(sw).toMatch(/startsWith\('\/ws\/'\)/);
+});
+
+test('no sideways scrolling at 320 / 360 / 390 / 414 px (landing, start screen, chat, group chat, friends, settings); inputs ≥ 16 px', async ({ browser }) => {
+  const W = [320, 360, 390, 414];
+  const check = async (p: Page, where: string) => {
+    for (const w of W) {
+      await p.setViewportSize({ width: w, height: 760 });
+      await p.waitForTimeout(150);
+      const r = await p.evaluate(() => {
+        const de = document.documentElement;
+        const wide = [...document.querySelectorAll('body *')].filter((el) => { const b = (el as HTMLElement).getBoundingClientRect(); const cs = getComputedStyle(el as HTMLElement); return b.width > 0 && cs.visibility !== 'hidden' && cs.position !== 'fixed' && b.right > de.clientWidth + 1 && !(el as HTMLElement).closest('.msgs, .stickers, .panel'); })
+          .slice(0, 3).map((el) => (el as HTMLElement).tagName + '.' + (el as HTMLElement).className);
+        const small = [...document.querySelectorAll('input:not([type=checkbox]):not([type=radio]), textarea, select')].filter((el) => (el as HTMLElement).offsetParent && parseFloat(getComputedStyle(el as HTMLElement).fontSize) < 16).map((el) => (el as HTMLElement).tagName);
+        return { sw: de.scrollWidth, cw: de.clientWidth, wide, small };
+      });
+      expect(r.sw, `${where} @${w}px scrollWidth ${r.sw} > ${r.cw}: ${r.wide.join(', ')}`).toBeLessThanOrEqual(r.cw);
+      expect(r.wide, `${where} @${w}px`).toEqual([]);
+      expect(r.small, `${where} @${w}px inputs under 16px`).toEqual([]);
+    }
+  };
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 760 } }); await setup(ctx, DEV.c);
+  const P = await ctx.newPage();
+  await P.goto(ORIGIN + '/'); await check(P, 'landing');
+  await P.setViewportSize({ width: 390, height: 760 });
+  await P.click('#menuBtn'); await expect(P.locator('#topNav')).toBeVisible(); await check(P, 'landing ☰ menu'); await P.click('#menuBtn');
+  await P.click('#startBtn'); await expect(P.locator('#rules')).toBeVisible(); await check(P, 'start screen');
+  await P.check('#agree'); await P.click('#agreeBtn'); await expect(P.locator('.waiting')).toBeVisible({ timeout: 8000 });
+  await P.click('.waiting button:has-text("Cancel")');
+  await check(P, 'chats');
+  await P.click('.tabs button:has-text("Group Chat")'); await check(P, 'group chat list');
+  await P.click('.list .item:has-text("Music group")'); await expect(P.locator('.chat-bar b')).toHaveText('Music group'); await check(P, 'group chat');
+  await P.click('.tabs button:has-text("Friends")'); await P.getByRole('dialog').getByRole('button', { name: 'Leave' }).click(); await check(P, 'friends');
+  await P.click('.tabs button:has-text("Settings")'); await check(P, 'settings');
+  await ctx.close();
+  const { ca, cb, A, B } = await matchPair(browser);
+  await startBoth(A, B);
+  await check(B, 'chat');
+  await ca.close(); await cb.close();
 });

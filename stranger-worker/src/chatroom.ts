@@ -88,7 +88,7 @@ export class ChatRoomDO extends DurableObject<Env> {
     const u = new URL(req.url);
     await this.setName(u.searchParams.get('name') || '');
     const pair = new WebSocketPair(), ws = pair[1];
-    const refuse = (code: string, extra = {}) => { this.ctx.acceptWebSocket(ws); ws.send(frame('error', { code, ...extra })); ws.close(4000, code); return new Response(null, { status: 101, webSocket: pair[0] }); };
+    const refuse = (code: string, extra = {}) => { console.log(JSON.stringify({ ev: 'refuse', kind: this.kind, code })); this.ctx.acceptWebSocket(ws); ws.send(frame('error', { code, ...extra })); ws.close(4000, code); return new Response(null, { status: 101, webSocket: pair[0] }); };
     const others = this.sockets();
 
     if (this.kind === 'p') {
@@ -113,7 +113,15 @@ export class ChatRoomDO extends DurableObject<Env> {
       const peer = members.find((m) => m.device !== who.device);
       const peerHere = others.some((o) => this.att(o).device === peer?.device);
       ws.send(frame('chat_ready', { peerHere, common: (await this.ctx.storage.get('common')) || [] }));
-      for (const o of others) o.send(frame('peer_here'));
+      // what the other side sent while this one was away: held messages + the last 90 s of the chat (a dropped socket is
+      // not always noticed at once, so something may have gone to the dead one). The app ignores ids it already has.
+      const pending = (await this.ctx.storage.get<any[]>('pending')) || [];
+      const seen = new Set(pending.map((p) => p.id));
+      const recent = this.history.filter((l) => l.from !== who.pub && l.id && !seen.has(l.id) && Date.now() - l.at < 90000)
+        .map((l) => ({ id: l.id, ...(l.sticker ? { sticker: l.sticker } : { text: l.text }), ...(l.re ? { re: l.re } : {}), at: l.at }));
+      for (const p of [...recent, ...pending].sort((a, b) => a.at - b.at)) ws.send(frame('msg', p));
+      if (pending.length) await this.ctx.storage.delete('pending');
+      for (const o of others) if (this.att(o).device !== who.device) try { o.send(frame('peer_here')); } catch (_) {}   // never the replaced socket
       if (peerHere) await this.ctx.storage.deleteAlarm();
     } else {
       const shard = Number(this.name.split('#')[1]) || 1;
@@ -151,7 +159,8 @@ export class ChatRoomDO extends DurableObject<Env> {
 
   async onMsg(ws: WebSocket, me: Who & { owner?: boolean }, m: any) {
     const s = this.st(ws), now = Date.now();
-    if (this.kind === 'p' && !this.sockets().some((o) => o !== ws)) return ws.send(frame('blocked', { id: m.id, reason: 'peer_gone' }));
+    const peerAway = this.kind === 'p' && !this.sockets().some((o) => o !== ws);
+    if (peerAway && (await this.ctx.storage.get('ended'))) return ws.send(frame('blocked', { id: m.id, reason: 'peer_gone' }));
     if (this.kind === 'g' && now - s.lastSent < LIMITS.groupSlowModeMs) return ws.send(frame('blocked', { id: m.id, reason: 'slow_mode', waitMs: LIMITS.groupSlowModeMs - (now - s.lastSent) }));
     const limited = allowMessage(s, now);
     if (limited) return ws.send(frame('blocked', { id: m.id, reason: limited }));
@@ -167,6 +176,12 @@ export class ChatRoomDO extends DurableObject<Env> {
     this.history.push(line);
     if (this.history.length > (this.kind === 'p' ? LIMITS.reportTranscriptMax : LIMITS.historyMax)) this.history.shift();
     if (this.typing.delete(me.pub)) this.markDirty();
+    if (peerAway) {   // the other side is reconnecting: keep it (max 30) and hand it over when they are back
+      const pending = ((await this.ctx.storage.get<any[]>('pending')) || []).slice(-29);
+      pending.push({ id: m.id, ...body, at: now });
+      await this.ctx.storage.put('pending', pending);
+      return ws.send(frame('sent', { id: m.id, at: now, queued: true }));
+    }
     ws.send(frame('sent', { id: m.id, at: now }));
     const out = this.kind === 'p' ? frame('msg', { id: m.id, ...body, at: now }) : frame('msg', { id: m.id, ...body, at: now, from: me.pub, nick: me.nick, emoji: me.emoji, hue: me.hue });
     this.toOthers(ws, out);
@@ -277,6 +292,7 @@ export class ChatRoomDO extends DurableObject<Env> {
       // the second stranger never arrived
       const socks = this.sockets();
       if (socks.length < 2 && !(await this.ctx.storage.get('ended'))) {
+        console.log(JSON.stringify({ ev: 'chat_end_alarm', present: socks.length }));
         await this.markEnded();
         for (const o of socks) o.send(frame('peer_left'));
       }
@@ -291,15 +307,24 @@ export class ChatRoomDO extends DurableObject<Env> {
     if (!this.sockets().length) this.history = [];
   }
 
-  async webSocketClose(ws: WebSocket) { this.closed(ws); }
-  async webSocketError(ws: WebSocket) { this.closed(ws); }
-  async closed(ws: WebSocket) {
+  async webSocketClose(ws: WebSocket, code: number) { this.closed(ws, code); }
+  async webSocketError(ws: WebSocket) { this.closed(ws, 1006); }
+  async closed(ws: WebSocket, code = 1000) {
     this.state.delete(ws);
     const a = this.att(ws);
+    // diagnostics for `wrangler tail` (no device ids, keys or text): which kind of socket closed, how, and after how long
+    console.log(JSON.stringify({ ev: 'ws_close', kind: this.kind, code, secs: a && a.joined ? Math.round((Date.now() - a.joined) / 100) / 10 : null, left: this.sockets().filter((o) => o !== ws).length }));
     if (a && this.typing.delete(a.pub)) this.markDirty();
-    if (this.kind === 'p' && !(await this.ctx.storage.get('ended'))) {   // a dropped socket (no "leave"): tell the other side
+    if (this.kind === 'p' && code !== 4001 && !(await this.ctx.storage.get('ended'))) {
+      // A dropped socket without "leave" (phone locked, app switched, network blip) does NOT end the chat: the other
+      // side sees "reconnecting…", and the same device may come back with its chat token within 60 s. Only then (the
+      // alarm) is it "Stranger left". (A 4001 close is the same device's newer socket replacing this one.)
       const others = this.sockets().filter((o) => o !== ws);
-      if (others.length) { await this.markEnded(); for (const o of others) o.send(frame('peer_left')); }
+      const sameDeviceBack = others.some((o) => this.att(o).device === (a && a.device));
+      if (!sameDeviceBack) {
+        for (const o of others) o.send(frame('peer_away', { graceMs: LIMITS.resumeGraceMs }));
+        await this.ctx.storage.setAlarm(Date.now() + LIMITS.resumeGraceMs);
+      }
     }
     if (this.kind !== 'p') this.markDirty();
     if (!this.sockets().filter((o) => o !== ws).length) { this.history = []; this.flushUsage(); }

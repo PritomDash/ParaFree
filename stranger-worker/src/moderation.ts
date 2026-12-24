@@ -3,6 +3,7 @@
 // first time each device was seen (new-device limits). Admin reads it through /admin/* (admin.html "Stranger" tab).
 import { DurableObject } from 'cloudflare:workers';
 import { shouldSuspend, banActive, shouldFlagRatings, REPORT_KEEP_MS, AUTO_SUSPEND_MS, AUTO_SUSPEND_WINDOW_MS, BAN_DURATIONS, RATING_WINDOW_MS } from '../../stranger-core/moderation.js';
+import { friendKey } from '../../stranger-core/identity.js';
 import type { Env } from './env';
 
 export interface ReportIn {
@@ -96,7 +97,12 @@ export class ModerationDO extends DurableObject<Env> {
     const ms = BAN_DURATIONS[duration];
     const until = ms === null || ms === undefined ? null : Date.now() + ms;
     this.sql.exec('INSERT INTO bans (device, iph, until, reason, at, kind) VALUES (?, ?, ?, ?, ?, ?)', r.target, r.target_iph || '', until, reason, Date.now(), duration);
+    // tell the people who reported them that action was taken (who / what is never said)
+    const reporters = (this.sql.exec("SELECT DISTINCT reporter FROM reports WHERE target = ? AND status = 'open' AND reporter != 'ratings'", r.target).toArray() as any[]).map((x) => x.reporter as string);
     this.sql.exec("UPDATE reports SET status = 'actioned' WHERE target = ? AND status = 'open'", r.target);
+    this.ctx.waitUntil((async () => {
+      for (const dev of reporters) { const f = await friendKey(this.env.HMAC_SECRET, dev); await this.env.FRIEND.get(this.env.FRIEND.idFromName(f)).notice({ kind: 'report_action' }).catch(() => {}); }
+    })());
     return { ok: true, until };
   }
   unban(banId: number) { this.sql.exec('DELETE FROM bans WHERE id = ?', banId); return { ok: true }; }

@@ -10,10 +10,10 @@
 <link rel="alternate" hreflang="en" href="https://stranger.parafree.app/">
 <link rel="alternate" hreflang="bn" href="https://stranger.parafree.app/bn/%E0%A6%85%E0%A6%9A%E0%A7%87%E0%A6%A8%E0%A6%BE-%E0%A6%AE%E0%A6%BE%E0%A6%A8%E0%A7%81%E0%A6%B7%E0%A7%87%E0%A6%B0-%E0%A6%B8%E0%A6%BE%E0%A6%A5%E0%A7%87-%E0%A6%9A%E0%A7%8D%E0%A6%AF%E0%A6%BE%E0%A6%9F">
 <link rel="alternate" hreflang="x-default" href="https://stranger.parafree.app/">
-<meta name="theme-color" content="#2d6a4f">
+<meta name="theme-color" content="#006A4E">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Stranger by ParaFree">
 <meta property="og:title" content="Stranger — Talk to Strangers Free">
@@ -21,7 +21,7 @@
 <meta property="og:url" content="https://stranger.parafree.app/">
 <meta property="og:image" content="https://stranger.parafree.app/og-stranger.jpg">
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Stranger: two chat bubbles over a world map with connection lines">
+<meta property="og:image:alt" content="The Stranger logo, a green chat bubble with a red circle, and the words: Talk to strangers, free text chat">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Stranger — Talk to Strangers Free">
 <meta name="twitter:description" content="Free random text chat, group chats and anonymous friends. No sign-up. 18+.">
@@ -30,8 +30,9 @@
 <script>(function(){try{var s=JSON.parse(localStorage.getItem('stranger_settings')||'{}');if(s.theme&&s.theme!=='system')document.documentElement.setAttribute('data-theme',s.theme);}catch(e){}
 // ?start=1 | rooms | friends (from parafree.app) and the /group-chat page: skip the landing content and preload the chat app, so the 18+ start screen
 // (or the chat, if the rules were accepted before) appears at once
-if(/[?&]start=(1|chat|rooms|group-chat|friends)\b/.test(location.search)||/\/group-chat\/?$/.test(location.pathname)){document.documentElement.className+=' pf-start';
+if(/[?&]start=(1|chat|rooms|group-chat|friends)\b/.test(location.search)||/\/(group-chat|app)\/?$/.test(location.pathname)){document.documentElement.className+=' pf-start';
 ['js/app.js','js/i18n.js','js/store.js','js/stickers.js','js/icebreakers.js'].forEach(function(f){var l=document.createElement('link');l.rel='modulepreload';l.href=f;document.head.appendChild(l);});}})();</script>
+<script>/* install prompt (Android / desktop Chrome): kept for our own "Install app" button */window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__strangerInstall=e;var b=document.getElementById('installBtn');if(b)b.hidden=false;});</script>
 <style>.pf-start body > main, .pf-start body > footer, .pf-start .top nav a { display: none; } .pf-start body { min-height: 100vh; } .back-pf { color: var(--text2); text-decoration: none; font-size: 14px; font-weight: 650; margin-right: 4px; white-space: nowrap; } .back-pf:hover { color: var(--text); }</style>
 <script type="application/ld+json">
 {"@context":"https://schema.org","@graph":[
@@ -51,13 +52,15 @@ if(/[?&]start=(1|chat|rooms|group-chat|friends)\b/.test(location.search)||/\/gro
 <body>
 <header class="top"><div class="wrap">
   <a class="back-pf" href="https://parafree.app/" aria-label="Back to ParaFree">← ParaFree</a>
-  <a class="brand" href="./"><svg width="28" height="28" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#2d6a4f"/><path d="M11 13h14a4 4 0 0 1 4 4v6a4 4 0 0 1-4 4h-7l-5 4v-4h-2a4 4 0 0 1-4-4v-6a4 4 0 0 1 4-4z" fill="#d8f3dc"/><circle cx="15" cy="20" r="1.8" fill="#2d6a4f"/><circle cx="20" cy="20" r="1.8" fill="#2d6a4f"/><circle cx="25" cy="20" r="1.8" fill="#2d6a4f"/></svg>Stranger <small>by ParaFree</small></a>
-  <nav aria-label="Main">
-    <a href="#rooms" class="hide-sm" data-open="rooms" data-bn="গ্রুপ চ্যাট">Group Chat</a>
-    <a href="#friends" class="hide-sm" data-open="friends" data-bn="বন্ধু">Friends</a>
+  <a class="brand" href="./"><svg width="30" height="30" viewBox="0 0 64 64" aria-hidden="true"><path d="M14 7h36a11 11 0 0 1 11 11v21a11 11 0 0 1-11 11H27l-12.5 9.5c-1 .8-2.5.1-2.5-1.2V50a11 11 0 0 1-9-10.8V18A11 11 0 0 1 14 7z" fill="#006A4E"/><circle cx="28.5" cy="28.5" r="11.5" fill="#F42A41"/></svg>Stranger <small>by ParaFree</small></a>
+  <nav aria-label="Main" id="topNav">
+    <a href="#rooms" data-open="rooms" data-bn="গ্রুপ চ্যাট">Group Chat</a>
+    <a href="#friends" data-open="friends" data-bn="বন্ধু">Friends</a>
     <a href="safety" data-bn="নিরাপত্তা">Safety</a>
     <button type="button" class="btn btn-ghost btn-sm" id="langBtn" aria-label="বাংলা / English">বাংলা</button>
+    <button type="button" class="btn btn-primary btn-sm" id="installBtn" hidden data-bn="অ্যাপ ইনস্টল করুন">Install app</button>
   </nav>
+  <button type="button" class="icon-btn ghost menu-btn" id="menuBtn" aria-label="Menu" aria-expanded="false" aria-controls="topNav">☰</button>
 </div></header>
 
 <main>
@@ -179,7 +182,7 @@ if(/[?&]start=(1|chat|rooms|group-chat|friends)\b/.test(location.search)||/\/gro
   var rules = document.getElementById('rules'), agree = document.getElementById('agree'), agreeBtn = document.getElementById('agreeBtn');
   agree.addEventListener('change', function () { agreeBtn.disabled = !agree.checked; });
   function openApp(viewName) {
-    var started = viewName === 'chat';
+    var started = viewName === 'chat';   // 'home' = the app's Chats screen (the installed app, /app): no search yet
     if (window.gtag) window.gtag('event', 'stranger_start', { from: viewName });
     import('./js/app.js').then(function (m) { m.start({ view: viewName, autostart: started && !location.hash }); });
   }
@@ -200,6 +203,23 @@ if(/[?&]start=(1|chat|rooms|group-chat|friends)\b/.test(location.search)||/\/gro
   var startQ = new URLSearchParams(location.search).get('start');
   if (startQ && /^(1|chat|rooms|group-chat|friends)$/.test(startQ)) { history.replaceState(null, '', location.pathname); gate(startQ === '1' ? 'chat' : startQ === 'group-chat' ? 'rooms' : startQ); }
   else if (/\/group-chat\/?$/.test(location.pathname)) gate('rooms');   // stranger.parafree.app/group-chat (old /rooms links redirect here)
+  else if (/\/app\/?$/.test(location.pathname)) gate('home');   // the installed app (start_url /app): straight to Chats, no landing page once the rules were accepted
+
+  // ── ☰ menu on phones; "Install app" when the browser offers it (or iPhone instructions) ──
+  var menuBtn = document.getElementById('menuBtn'), nav = document.getElementById('topNav'), installBtn = document.getElementById('installBtn');
+  var standaloneNow = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+  if ((/iphone|ipad|ipod/i.test(navigator.userAgent) || window.__strangerInstall) && !standaloneNow) installBtn.hidden = false;
+  menuBtn.addEventListener('click', function () { var open = nav.classList.toggle('open'); menuBtn.setAttribute('aria-expanded', String(open)); });
+  nav.addEventListener('click', function (e) { if (e.target.closest('a,button') && e.target.id !== 'langBtn') { nav.classList.remove('open'); menuBtn.setAttribute('aria-expanded', 'false'); } });
+  document.addEventListener('click', function (e) { if (nav.classList.contains('open') && !nav.contains(e.target) && e.target !== menuBtn) { nav.classList.remove('open'); menuBtn.setAttribute('aria-expanded', 'false'); } });
+  installBtn.addEventListener('click', function () {
+    var ev = window.__strangerInstall;
+    if (ev) { window.__strangerInstall = null; ev.prompt(); ev.userChoice.then(function (r) { if (window.gtag) gtag('event', 'stranger_install', { method: 'prompt', where: 'landing', outcome: r.outcome }); if (r.outcome === 'accepted') installBtn.hidden = true; }).catch(function () {}); return; }
+    if (window.gtag) gtag('event', 'stranger_install', { method: 'ios_instructions', where: 'landing' });
+    var t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); t.textContent = lang === 'bn' ? 'আইফোনে: Share চাপুন, তারপর "Add to Home Screen"।' : 'On iPhone: tap Share, then "Add to Home Screen".';
+    document.body.appendChild(t); setTimeout(function () { t.remove(); }, 6000);
+  });
+  window.addEventListener('appinstalled', function () { installBtn.hidden = true; });
 
   // ── PWA + analytics after load (never blocking the first paint) ──
   window.addEventListener('load', function () {

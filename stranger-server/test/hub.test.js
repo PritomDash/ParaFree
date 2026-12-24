@@ -141,3 +141,18 @@ test('replies, Seen, "Talk again" and ratings (same as the worker)', async () =>
   assert.notEqual(a.last('matched').chat, fa.chat);
   assert.equal(a.last('matched').again, true);
 });
+
+test('a dropped 1-to-1 socket resumes (peer_away → peer_here), no "Stranger left"', async () => {
+  const { fa, ca, cb } = await pair(dev(40), dev(41));
+  ca.close(1000);
+  assert.ok(cb.last('peer_away'));
+  assert.equal(cb.last('peer_left'), undefined);
+  await msg(cb, { t: 'msg', text: 'hello?', id: 'h1' });
+  assert.equal(cb.last('sent').queued, true);
+  const back = await open('/ws/chat/' + fa.chat, { device: dev(40), token: fa.token });
+  assert.equal(back.last('chat_ready').peerHere, true);
+  assert.equal(back.last('msg').text, 'hello?');   // handed over on resume
+  assert.ok(cb.last('peer_here'));
+  await msg(back, { t: 'msg', text: 'back again', id: 'h2' });
+  assert.equal(cb.last('msg').text, 'back again');
+});

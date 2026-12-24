@@ -16,6 +16,7 @@ export const LIMITS = {
   randomAfterMs: 8000,   // interest match first, any stranger after this
   typingEveryMs: 1500,   // typing events are batched / throttled to this
   reportTranscriptMax: 60,
+  resumeGraceMs: 60000,  // a dropped 1-to-1 socket (phone locked, app switched, network blip) can come back within 60 s
 };
 
 export const REGIONS = ['world', 'bd'];

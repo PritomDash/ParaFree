@@ -73,6 +73,8 @@ export function openStore(file = ':memory:') {
       q("UPDATE reports SET status = 'actioned' WHERE target = ? AND status = 'open'").run(r.target);
       return { ok: true, until };
     },
+    /** the people with an open report against the person behind report `id` (to tell them action was taken) */
+    reportersOf(id) { const r = q('SELECT target FROM reports WHERE id = ?').get(id); return r ? q("SELECT DISTINCT reporter FROM reports WHERE target = ? AND status = 'open' AND reporter != 'ratings'").all(r.target).map((x) => x.reporter) : []; },
     unban(id) { q('DELETE FROM bans WHERE id = ?').run(id); return { ok: true }; },
     dismiss(id) { q("UPDATE reports SET status = 'dismissed' WHERE id = ?").run(id); return { ok: true }; },
     counts() {

@@ -19,6 +19,19 @@
       "dest": "/stranger/index.html"
     },
     {
+      "src": "/app/?",
+      "has": [
+        {
+          "type": "host",
+          "value": "stranger.parafree.app"
+        }
+      ],
+      "dest": "/stranger/index.html",
+      "headers": {
+        "X-Robots-Tag": "noindex"
+      }
+    },
+    {
       "src": "/group-chat/?",
       "has": [
         {
@@ -86,6 +99,19 @@
     },
     {
       "src": "/stranger/?",
+      "missing": [
+        {
+          "type": "host",
+          "value": "stranger.parafree.app"
+        }
+      ],
+      "dest": "/stranger/index.html",
+      "headers": {
+        "X-Robots-Tag": "noindex"
+      }
+    },
+    {
+      "src": "/stranger/app/?",
       "missing": [
         {
           "type": "host",

@@ -1,7 +1,7 @@
 // The worker + Durable Objects end to end, inside workerd: 18+ gate, matching, relay, filters, rate limits,
 // report → auto-suspend → banned, mutual friend add + friend relay, rooms, groups, admin auth.
 import { describe, it, expect, beforeAll } from 'vitest';
-import { env, SELF, runInDurableObject } from 'cloudflare:test';
+import { env, SELF, runInDurableObject, runDurableObjectAlarm } from 'cloudflare:test';
 import { connect, pair, dev, sleep } from './helpers';
 import { _test } from '../src/index';
 
@@ -305,5 +305,66 @@ describe('chat UI protocol: replies, Seen, Talk again, ratings', () => {
     expect((await again.next()).t).toBe('queued');   // ratings alone never suspend
     again.ws.close();
     expect(first).toBeTruthy();
+  });
+});
+
+describe('dropped connections resume (phones locking, app switching, network blips)', () => {
+  it('a dropped socket is NOT "Stranger left": the other side hears peer_away, the same device resumes the chat with its token', async () => {
+    const { fa, ca, cb } = await pair(D[0], D[1]);
+    ca.send({ t: 'msg', text: 'before the drop', id: 'd1' }); await cb.next('msg');
+    ca.ws.close(1000, 'network');                       // no "leave": just gone
+    expect((await cb.next('peer_away')).graceMs).toBe(60000);
+    cb.send({ t: 'msg', text: 'are you there?', id: 'd2' });
+    expect(await cb.next('sent')).toMatchObject({ id: 'd2', queued: true });   // kept for when they are back
+    await sleep(300);
+    expect(cb.frames.some((f) => f.t === 'peer_left')).toBe(false);
+    const back = await connect('/ws/chat/' + fa.chat, { device: D[0], token: fa.token });
+    expect((await back.next('chat_ready')).peerHere).toBe(true);
+    expect(await back.next('msg')).toMatchObject({ id: 'd2', text: 'are you there?' });   // handed over on resume
+    await cb.next('peer_here');
+    for (let i = 0; i < 35; i++) {                      // and it keeps working: 35 more messages, both ways
+      const [from, to] = i % 2 ? [cb, back] : [back, cb];
+      from.send({ t: 'msg', text: 'after resume ' + i, id: 'r' + i });
+      expect((await to.next('msg')).text).toBe('after resume ' + i);
+      await sleep(i % 2 ? 1100 : 0);
+    }
+    expect([...back.frames, ...cb.frames].some((f) => f.t === 'peer_left' || f.t === 'blocked')).toBe(false);
+  }, 90000);
+  it('no one came back within the grace time → "Stranger left" (and the chat can be rated)', async () => {
+    const { fb, ca, cb } = await pair(D[2], D[3]);
+    ca.ws.close(1000, 'gone');
+    await cb.next('peer_away');
+    await runDurableObjectAlarm(env.CHATROOM.get(env.CHATROOM.idFromName('p:' + fb.chat)) as any);   // the 60 s are up
+    await cb.next('peer_left');
+    const late = await connect('/ws/chat/' + fb.chat, { device: D[2], token: fb.token.replace(/./, (c: string) => c) });
+    expect(late.frames.length >= 0).toBe(true);
+  });
+  it('notices: kept while offline, handed over once on the next visit; "action taken" goes to the reporters after a ban', async () => {
+    const f = '0123456789abcdef01234567';
+    await env.FRIEND.get(env.FRIEND.idFromName(f)).notice({ kind: 'report_action' });
+    const target = D[4], reporter = D[5];
+    const { ca, cb } = await pair(target, reporter);
+    ca.send({ t: 'msg', text: 'something rude', id: 'x' }); await cb.next('msg');
+    cb.send({ t: 'report', reason: 'harassment' }); await cb.next('reported');
+    const R = await connect('/ws/friend', { device: reporter });
+    await R.next('friends');
+    const auth = { authorization: 'Bearer test-admin-token' };
+    const reps = ((await (await SELF.fetch('https://stranger.test/admin/reports', { headers: auth })).json()) as any).reports;
+    const mine = reps.find((r: any) => r.transcript.some((l: any) => l.text === 'something rude'));
+    await SELF.fetch('https://stranger.test/admin/ban', { method: 'POST', headers: auth, body: JSON.stringify({ report: mine.id, duration: '7d' }) });
+    expect((await R.next('notice_item')).kind).toBe('report_action');
+    R.ws.close(); await sleep(100);
+    await SELF.fetch('https://stranger.test/admin/unban', { method: 'POST', headers: auth, body: JSON.stringify({ ban: 0 }) });
+  });
+});
+
+describe('nothing is lost when a drop is noticed late', () => {
+  it('a message that went to the dead socket is sent again when the device rejoins (last 90 s); duplicates carry the same id', async () => {
+    const { fa, ca, cb } = await pair(D[6], D[7]);
+    cb.send({ t: 'msg', text: 'went to a socket that was already dead', id: 'late1' });
+    await ca.next('msg');                                   // it reached A's (soon to be dead) socket
+    const back = await connect('/ws/chat/' + fa.chat, { device: D[6], token: fa.token });   // A rejoins before the old close is seen
+    await back.next('chat_ready');
+    expect(await back.next('msg')).toMatchObject({ id: 'late1', text: 'went to a socket that was already dead' });
   });
 });

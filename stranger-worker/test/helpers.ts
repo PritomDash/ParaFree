@@ -5,12 +5,20 @@ export const dev = (n: string | number) => ('device-test-' + String(n).padStart(
 
 export interface Sock { ws: WebSocket; frames: any[]; next: (t?: string, ms?: number) => Promise<any>; send: (o: any) => void; closed: Promise<number> }
 
+/** One fixed IP per test device (10.x.y.z from a hash of the device): IP bans in one test never hit another test's
+ *  devices by chance (a random pick from 200 addresses used to collide now and then → a flaky "banned"). */
+export function ipFor(device: string) {
+  let h = 2166136261;
+  for (let i = 0; i < device.length; i++) h = Math.imul(h ^ device.charCodeAt(i), 16777619) >>> 0;
+  return `10.${(h >>> 16) & 255}.${(h >>> 8) & 255}.${h & 255}`;
+}
+
 /** Connect to a /ws/… path (age=18 added unless noAge). The socket records every frame. */
 export async function connect(path: string, params: Record<string, string> = {}, opts: { noAge?: boolean; ip?: string; origin?: string | null } = {}): Promise<Sock> {
   const u = new URL('https://stranger.test' + path);
   if (!opts.noAge) u.searchParams.set('age', '18');
   for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v);
-  const res = await SELF.fetch(u.toString(), { headers: { upgrade: 'websocket', ...(opts.origin === null ? {} : { origin: opts.origin || 'https://stranger.parafree.app' }), 'cf-connecting-ip': opts.ip || '203.0.113.' + (Math.floor(Math.random() * 200) + 1) } });
+  const res = await SELF.fetch(u.toString(), { headers: { upgrade: 'websocket', ...(opts.origin === null ? {} : { origin: opts.origin || 'https://stranger.parafree.app' }), 'cf-connecting-ip': opts.ip || ipFor(params.device || '') } });
   const ws = res.webSocket;
   if (!ws) throw new Error('no websocket: ' + res.status + ' ' + (await res.text()));
   ws.accept();

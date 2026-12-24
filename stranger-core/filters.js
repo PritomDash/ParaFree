@@ -107,16 +107,20 @@ export function checkMessage(text, ctx = {}) {
   const a = abuseReason(text, ctx.extraTerms);
   if (a) return a;
   if (ctx.recent) {
-    const now = ctx.now || Date.now(), key = squash(text) || base(text);
+    const now = ctx.now || Date.now(), key = repeatKey(text);
     const same = ctx.recent.filter((r) => now - r.at < 60000 && r.key === key).length;
     if (same >= 2) return 'repeat';   // the third identical message within a minute
   }
   return null;
 }
 
+/** What counts as "the same message": the whole text, case and punctuation ignored — numbers and words kept
+ *  ("message 7" and "message 9" are different; an earlier version dropped digits and blocked them as repeats). */
+export const repeatKey = (text) => base(text).replace(/[\s\p{P}\p{S}]+/gu, ' ').trim() || base(text);
+
 /** Remember a sent message for the repeat check (keeps the last 10, one minute). */
 export function remember(recent, text, now = Date.now()) {
-  recent.push({ key: squash(text) || base(text), at: now });
+  recent.push({ key: repeatKey(text), at: now });
   while (recent.length > 10 || (recent.length && now - recent[0].at > 60000)) recent.shift();
   return recent;
 }

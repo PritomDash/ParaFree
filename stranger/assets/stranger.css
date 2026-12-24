@@ -35,7 +35,6 @@ p { margin: 0 0 1em; }
 .top nav { margin-left: auto; display: flex; gap: 6px; align-items: center; }
 .top nav a { color: var(--text2); text-decoration: none; font-size: 14px; padding: 6px 8px; border-radius: 8px; }
 .top nav a:hover { background: var(--surface2); color: var(--text); }
-@media (max-width: 640px) { .top nav a.hide-sm { display: none; } }
 
 /* buttons, chips, inputs */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 1px solid transparent; border-radius: 999px; padding: 12px 22px; font-weight: 700; font-size: 16px; text-decoration: none; transition: transform .15s ease, box-shadow .15s ease, background .15s; min-height: 46px; }
@@ -51,7 +50,7 @@ p { margin: 0 0 1em; }
 .chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); font-size: 14px; color: var(--text2); }
 .chip.on, .chip[aria-pressed="true"] { background: var(--accent-light); border-color: var(--accent2); color: var(--accent); font-weight: 650; }
 :root[data-theme="dark"] .chip.on, :root[data-theme="dark"] .chip[aria-pressed="true"] { color: #b7e4c7; }
-input[type="text"], textarea, select { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 11px 14px; width: 100%; }
+input[type="text"], textarea, select { font: inherit; font-size: 16px; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 11px 14px; width: 100%; }
 input:focus-visible, textarea:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent2) 60%, transparent); outline-offset: 2px; }
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; box-shadow: var(--shadow); }
 .muted { color: var(--text2); }
@@ -208,4 +207,56 @@ input:focus-visible, textarea:focus-visible, select:focus-visible, button:focus-
 .switch:last-child { border-bottom: 0; }
 .dance-cat { animation: catbob 0.9s ease-in-out infinite; transform-origin: 50% 90%; }
 @keyframes catbob { 0%,100% { transform: rotate(-6deg); } 50% { transform: rotate(6deg) translateY(-3px); } }
+/* urgent release: inbox, notifications, install, overflow */
+input, textarea, select { font-size: max(16px, 1em); }   /* iOS zooms into anything smaller */
+.btn { max-width: 100%; }
+.btn-wrap { white-space: normal; text-align: center; line-height: 1.3; height: auto; }
+.view-pad { overflow-wrap: anywhere; }
+.app-bar .title { min-width: 0; }
+.app-bar .back-pf { flex: none; }
+.tabs button { position: relative; }
+.tab-badge, .bell .badge, .unread-badge { background: var(--red); color: #fff; font-size: 11px; font-weight: 800; min-width: 18px; height: 18px; line-height: 18px; padding: 0 5px; border-radius: 999px; text-align: center; }
+.tab-badge { position: absolute; top: 4px; left: calc(50% + 6px); }
+.bell { position: relative; }
+.bell .badge { position: absolute; top: -2px; right: -2px; }
+.find-btn { width: 100%; margin: 4px 0 10px; }
+.opts { margin: 0 0 8px; }
+.opts summary { cursor: pointer; color: var(--text2); font-size: 14px; font-weight: 650; padding: 6px 0; }
+.chat-list { margin-top: 10px; }
+.chat-row { padding: 10px 12px; gap: 12px; }
+.chat-row .av-wrap { position: relative; flex: none; display: grid; }
+.chat-row .on-dot { position: absolute; right: 0; bottom: 0; width: 12px; height: 12px; border-radius: 50%; background: #2bb673; border: 2px solid var(--surface); }
+.chat-row .grow { display: grid; gap: 2px; min-width: 0; }
+.chat-row .r1, .chat-row .r2 { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.chat-row .r1 b { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chat-row .when { color: var(--text3); font-size: 12px; flex: none; }
+.chat-row .pv { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text2); font-size: 14px; }
+.chat-row.has-unread .pv { color: var(--text); font-weight: 650; }
+.room-ic.big { width: 46px; height: 46px; font-size: 22px; }
+.empty { text-align: center; padding: 18px 8px; }
+.chat-bar .status.warn { color: var(--amber); }
+.modal.sheet { align-self: start; margin-top: 8vh; }
+.sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.sheet-head h3 { margin: 0; }
+.notice-list .notice { align-items: flex-start; cursor: pointer; }
+.notice.unread { border-color: var(--accent2); background: color-mix(in srgb, var(--accent2) 10%, var(--surface)); }
+.notice .n-ic { font-size: 22px; line-height: 1.2; }
+.notice .grow { display: grid; gap: 2px; }
+.notice small { color: var(--text3); }
+.row-actions { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+.install-banner { position: fixed; left: 50%; bottom: calc(72px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 75; width: min(520px, calc(100vw - 24px)); display: flex; gap: 10px; align-items: center; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 10px 12px; box-shadow: 0 16px 40px rgba(0,0,0,.35); animation: pop .2s ease-out; }
+.install-banner .grow { flex: 1; min-width: 0; }
+.install-btn { width: 100%; margin-bottom: 14px; }
+/* landing header: ☰ menu on phones (the Stranger home); other pages keep a short nav */
+@media (max-width: 640px) { .top nav a.hide-sm { display: none; } }
+.menu-btn { display: none; }
+@media (max-width: 720px) {
+  .top .wrap { position: relative; gap: 8px; }
+  .menu-btn { display: inline-flex; margin-left: auto; }
+  #topNav { display: none; position: absolute; top: 54px; right: 10px; flex-direction: column; align-items: stretch; gap: 2px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 8px; box-shadow: 0 16px 40px rgba(0,0,0,.25); min-width: 210px; max-width: calc(100vw - 20px); z-index: 40; }
+  #topNav.open { display: flex; animation: pop .15s ease-out; }
+  #topNav a { padding: 10px 12px; font-size: 16px; }
+  #topNav .btn { justify-content: flex-start; }
+}
+@media (max-width: 360px) { .brand small { display: none; } .top .back-pf { font-size: 13px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
