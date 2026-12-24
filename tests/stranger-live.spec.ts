@@ -182,3 +182,16 @@ test('live, 10-minute wait: the queue never times out and keeps its region', asy
   expect(errors).toEqual([]);
   await cA.close(); await cB.close();
 });
+
+test('live: one side closes the app mid-chat → the other sees "Stranger is reconnecting…" then "Stranger left the chat" (~30 s)', async ({ browser }) => {
+  const cA = await liveContext(browser), cB = await liveContext(browser, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const A = await cA.newPage(), B = await cB.newPage();
+  for (const p of [A, B]) { await p.goto(new URL('?start=1', LIVE).toString()); await p.check('#agree'); await p.click('#agreeBtn'); }
+  await expect(A.locator('.sys').first()).toContainText('You are chatting with a stranger', { timeout: 30000 });
+  await expect(B.locator('.sys').first()).toContainText('You are chatting with a stranger', { timeout: 30000 });
+  await cB.close();
+  await expect(A.locator('.chat-bar .status')).toHaveText('Stranger is reconnecting…', { timeout: 15000 });
+  await expect(A.locator('.sys').last()).toHaveText('Stranger left the chat.', { timeout: 45000 });
+  await expect(A.locator('button:has-text("Find new stranger")')).toBeVisible();
+  await cA.close();
+});
