@@ -8,12 +8,15 @@ const LS = {
 };
 export { LS };
 
+let FRESH = false;   // this visit made a new identity (no device id was kept)
+export const isFreshDevice = () => FRESH;
 export function deviceId() {
   let d = null;
   try { d = localStorage.getItem('stranger_device'); } catch (_) {}
   if (!d || !/^[A-Za-z0-9_-]{16,64}$/.test(d)) {
     d = (crypto.randomUUID ? crypto.randomUUID() : Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('')).replace(/-/g, '');
     try { localStorage.setItem('stranger_device', d); } catch (_) {}
+    FRESH = true;
   }
   return d;
 }
@@ -44,13 +47,16 @@ export const met = {
 let dbp = null;
 function db() {
   if (!dbp) dbp = new Promise((resolve, reject) => {
-    const r = indexedDB.open('stranger', 1);
-    r.onupgradeneeded = () => {
+    const r = indexedDB.open('stranger', 2);
+    r.onupgradeneeded = (e) => {
       const d = r.result;
-      const fm = d.createObjectStore('friendmsgs', { keyPath: 'key' });
-      fm.createIndex('friend', 'friend');
-      const sv = d.createObjectStore('saved', { keyPath: 'id' });
-      sv.createIndex('expires', 'expires');
+      if (e.oldVersion < 1) {
+        const fm = d.createObjectStore('friendmsgs', { keyPath: 'key' });
+        fm.createIndex('friend', 'friend');
+        const sv = d.createObjectStore('saved', { keyPath: 'id' });
+        sv.createIndex('expires', 'expires');
+      }
+      if (e.oldVersion < 2) d.createObjectStore('meta');   // whose chats these are (the device id)
     };
     r.onsuccess = () => resolve(r.result);
     r.onerror = () => reject(r.error);
@@ -67,13 +73,25 @@ const tx = async (store, mode, fn) => {
   });
 };
 
+/** The chats kept on this device belong to ONE identity. A new identity in the same browser (site data partly cleared,
+ *  another device id) never sees — or shows as "mine" — the messages of the previous one: they are deleted. */
+let OWNER = '';
+export async function claimStorage(device) {
+  OWNER = device;
+  try {
+    const d = await db();
+    const prev = await new Promise((resolve) => { const g = d.transaction('meta').objectStore('meta').get('owner'); g.onsuccess = () => resolve(g.result || null); g.onerror = () => resolve(null); });
+    if ((prev && prev !== device) || (!prev && FRESH)) await Promise.all([friendChats.clear(), savedChats.clear()]);
+    await tx('meta', 'readwrite', (s) => s.put(device, 'owner'));
+  } catch (_) { /* no IndexedDB (private mode): nothing kept anyway */ }
+}
 export const friendChats = {
-  async add(friend, m) { return tx('friendmsgs', 'readwrite', (s) => s.put({ key: friend + '|' + m.id, friend, ...m })); },
+  async add(friend, m) { return tx('friendmsgs', 'readwrite', (s) => s.put({ key: friend + '|' + m.id, friend, ...m, owner: OWNER })); },
   async list(friend) {
     const d = await db();
     return new Promise((resolve) => {
       const out = [], r = d.transaction('friendmsgs').objectStore('friendmsgs').index('friend').openCursor(IDBKeyRange.only(friend));
-      r.onsuccess = () => { const c = r.result; if (c) { out.push(c.value); c.continue(); } else resolve(out.sort((a, b) => a.at - b.at)); };
+      r.onsuccess = () => { const c = r.result; if (c) { if (!c.value.owner || !OWNER || c.value.owner === OWNER) out.push(c.value); c.continue(); } else resolve(out.sort((a, b) => a.at - b.at)); };
       r.onerror = () => resolve(out);
     });
   },
@@ -101,7 +119,10 @@ export const savedChats = {
   async clear() { return tx('saved', 'readwrite', (s) => s.clear()); },
 };
 
+/** "Delete my chats on this device": friend chats, saved chats, people met today, unread counts and notifications.
+ *  (Friend messages are never stored on our servers: they are relayed live or not at all.) */
 export async function deleteEverythingOnDevice() {
   await Promise.all([friendChats.clear().catch(() => {}), savedChats.clear().catch(() => {})]);
   met.clear();
+  for (const k of ['stranger_unread', 'stranger_notices', 'stranger_last_preview']) LS.del(k);
 }
