@@ -2,7 +2,7 @@
   "name": "Stranger",
   "short_name": "Stranger",
   "description": "Talk to strangers free: random text chat, group chats and anonymous friends. No sign-up. 18+.",
-  "id": "/app",
+  "id": "/app?v=2",
   "start_url": "/app?source=pwa",
   "scope": "/",
   "display": "standalone",
