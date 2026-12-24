@@ -148,9 +148,10 @@ test('a dropped 1-to-1 socket resumes (peer_away → peer_here), no "Stranger le
   assert.ok(cb.last('peer_away'));
   assert.equal(cb.last('peer_left'), undefined);
   await msg(cb, { t: 'msg', text: 'hello?', id: 'h1' });
-  assert.equal(cb.last('blocked').reason, 'peer_away');
+  assert.equal(cb.last('sent').queued, true);
   const back = await open('/ws/chat/' + fa.chat, { device: dev(40), token: fa.token });
   assert.equal(back.last('chat_ready').peerHere, true);
+  assert.equal(back.last('msg').text, 'hello?');   // handed over on resume
   assert.ok(cb.last('peer_here'));
   await msg(back, { t: 'msg', text: 'back again', id: 'h2' });
   assert.equal(cb.last('msg').text, 'back again');

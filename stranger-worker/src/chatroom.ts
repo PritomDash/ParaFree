@@ -113,6 +113,8 @@ export class ChatRoomDO extends DurableObject<Env> {
       const peer = members.find((m) => m.device !== who.device);
       const peerHere = others.some((o) => this.att(o).device === peer?.device);
       ws.send(frame('chat_ready', { peerHere, common: (await this.ctx.storage.get('common')) || [] }));
+      const pending = (await this.ctx.storage.get<any[]>('pending')) || [];   // what the other side sent while this one was away
+      if (pending.length) { for (const p of pending) ws.send(frame('msg', p)); await this.ctx.storage.delete('pending'); }
       for (const o of others) o.send(frame('peer_here'));
       if (peerHere) await this.ctx.storage.deleteAlarm();
     } else {
@@ -151,7 +153,8 @@ export class ChatRoomDO extends DurableObject<Env> {
 
   async onMsg(ws: WebSocket, me: Who & { owner?: boolean }, m: any) {
     const s = this.st(ws), now = Date.now();
-    if (this.kind === 'p' && !this.sockets().some((o) => o !== ws)) return ws.send(frame('blocked', { id: m.id, reason: (await this.ctx.storage.get('ended')) ? 'peer_gone' : 'peer_away' }));
+    const peerAway = this.kind === 'p' && !this.sockets().some((o) => o !== ws);
+    if (peerAway && (await this.ctx.storage.get('ended'))) return ws.send(frame('blocked', { id: m.id, reason: 'peer_gone' }));
     if (this.kind === 'g' && now - s.lastSent < LIMITS.groupSlowModeMs) return ws.send(frame('blocked', { id: m.id, reason: 'slow_mode', waitMs: LIMITS.groupSlowModeMs - (now - s.lastSent) }));
     const limited = allowMessage(s, now);
     if (limited) return ws.send(frame('blocked', { id: m.id, reason: limited }));
@@ -167,6 +170,12 @@ export class ChatRoomDO extends DurableObject<Env> {
     this.history.push(line);
     if (this.history.length > (this.kind === 'p' ? LIMITS.reportTranscriptMax : LIMITS.historyMax)) this.history.shift();
     if (this.typing.delete(me.pub)) this.markDirty();
+    if (peerAway) {   // the other side is reconnecting: keep it (max 30) and hand it over when they are back
+      const pending = ((await this.ctx.storage.get<any[]>('pending')) || []).slice(-29);
+      pending.push({ id: m.id, ...body, at: now });
+      await this.ctx.storage.put('pending', pending);
+      return ws.send(frame('sent', { id: m.id, at: now, queued: true }));
+    }
     ws.send(frame('sent', { id: m.id, at: now }));
     const out = this.kind === 'p' ? frame('msg', { id: m.id, ...body, at: now }) : frame('msg', { id: m.id, ...body, at: now, from: me.pub, nick: me.nick, emoji: me.emoji, hue: me.hue });
     this.toOthers(ws, out);

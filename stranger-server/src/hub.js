@@ -148,6 +148,7 @@ export class Hub {
     const peerHere = chat.socks.has(peer.device);
     chat.socks.set(who.device, sock);
     sock.send(frame('chat_ready', { peerHere, common: chat.common }));
+    if (chat.pending && chat.pending.length) { for (const p of chat.pending) sock.send(frame('msg', p)); chat.pending = []; }
     for (const [d, s] of chat.socks) if (d !== who.device) s.send(frame('peer_here'));
     if (peerHere) clearTimeout(chat.timer);
   }
@@ -279,13 +280,17 @@ export class Hub {
     if (!chat) return;
     const peer = chat.members.find((x) => x.device !== me.device), peerSock = chat.socks.get(peer.device);
     if (m.t === 'msg') {
-      if (!peerSock) return sock.send(frame('blocked', { id: m.id, reason: chat.ended ? 'peer_gone' : 'peer_away' }));
+      if (!peerSock && chat.ended) return sock.send(frame('blocked', { id: m.id, reason: 'peer_gone' }));
       const bad = this.checkSend(sock, m);
       if (bad) return sock.send(frame('blocked', { id: m.id, reason: bad }));
       const at = this.now(), body = m.sticker ? { sticker: m.sticker } : { text: m.text };
       if (m.re) body.re = m.re;
       chat.history.push({ from: me.pub, ...body, at });
       if (chat.history.length > LIMITS.reportTranscriptMax) chat.history.shift();
+      if (!peerSock) {   // reconnecting: keep it (max 30) for when they are back (like the worker)
+        chat.pending = [...(chat.pending || []).slice(-29), { id: m.id, ...body, at }];
+        return sock.send(frame('sent', { id: m.id, at, queued: true }));
+      }
       sock.send(frame('sent', { id: m.id, at }));
       return peerSock.send(frame('msg', { id: m.id, ...body, at }));
     }

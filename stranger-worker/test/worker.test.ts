@@ -315,11 +315,12 @@ describe('dropped connections resume (phones locking, app switching, network bli
     ca.ws.close(1000, 'network');                       // no "leave": just gone
     expect((await cb.next('peer_away')).graceMs).toBe(60000);
     cb.send({ t: 'msg', text: 'are you there?', id: 'd2' });
-    expect(await cb.next('blocked')).toMatchObject({ id: 'd2', reason: 'peer_away' });
+    expect(await cb.next('sent')).toMatchObject({ id: 'd2', queued: true });   // kept for when they are back
     await sleep(300);
     expect(cb.frames.some((f) => f.t === 'peer_left')).toBe(false);
     const back = await connect('/ws/chat/' + fa.chat, { device: D[0], token: fa.token });
     expect((await back.next('chat_ready')).peerHere).toBe(true);
+    expect(await back.next('msg')).toMatchObject({ id: 'd2', text: 'are you there?' });   // handed over on resume
     await cb.next('peer_here');
     for (let i = 0; i < 35; i++) {                      // and it keeps working: 35 more messages, both ways
       const [from, to] = i % 2 ? [cb, back] : [back, cb];
@@ -327,7 +328,7 @@ describe('dropped connections resume (phones locking, app switching, network bli
       expect((await to.next('msg')).text).toBe('after resume ' + i);
       await sleep(i % 2 ? 1100 : 0);
     }
-    expect([...back.frames, ...cb.frames].some((f) => f.t === 'peer_left' || (f.t === 'blocked' && f.reason !== 'peer_away'))).toBe(false);
+    expect([...back.frames, ...cb.frames].some((f) => f.t === 'peer_left' || f.t === 'blocked')).toBe(false);
   }, 90000);
   it('no one came back within the grace time → "Stranger left" (and the chat can be rated)', async () => {
     const { fb, ca, cb } = await pair(D[2], D[3]);
