@@ -5,9 +5,26 @@
   "functions": {
     "api/process.js": {
       "maxDuration": 120
+    },
+    "api/stranger-sw.js": {
+      "includeFiles": "stranger/sw.js"
     }
   },
   "routes": [
+    {
+      "src": "/sw\\.js",
+      "has": [
+        {
+          "type": "host",
+          "value": "stranger.parafree.app"
+        }
+      ],
+      "dest": "/api/stranger-sw"
+    },
+    {
+      "src": "/stranger/sw\\.js",
+      "dest": "/api/stranger-sw"
+    },
     {
       "src": "/",
       "has": [

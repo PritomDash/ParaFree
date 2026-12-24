@@ -56,6 +56,7 @@ export class FriendDO extends DurableObject<Env> {
     const pair = new WebSocketPair();
     this.ctx.acceptWebSocket(pair[1]);
     pair[1].serializeAttachment(who);
+    await this.refreshCards();
     const friends = this.sql.exec('SELECT friend, nick, emoji, hue, since FROM friends ORDER BY since').toArray();
     const requests = this.sql.exec('SELECT sender AS friend, nick, emoji, hue, at FROM requests WHERE at > ?', Date.now() - 7 * 86400000).toArray();
     // notices that waited while no tab was open (e.g. "action taken on your report") — handed over once, then deleted
@@ -178,6 +179,20 @@ export class FriendDO extends DurableObject<Env> {
     const sub = this.kv('push');
     if (sub) { const r = await pushEmpty(JSON.parse(sub), this.env); if (r === 'gone') this.setKv('push', null); }
     return 'stored';
+  }
+  /** One identity everywhere: friends added before Mask IDs (or whose rename never reached us) are re-read from their own
+   *  current card — the Mask ID + avatar — at most once a day. */
+  async refreshCards() {
+    const now = Date.now();
+    if (now - Number(this.kv('cards_at') || 0) < 86400000) return;
+    this.setKv('cards_at', String(now));
+    const rows = this.sql.exec('SELECT friend, nick, emoji, hue FROM friends').toArray() as any[];
+    await Promise.all(rows.slice(0, 200).map(async (r) => {
+      try {
+        const c: any = await (this.other(r.friend) as any).card();
+        if (c && c.nick && (c.nick !== r.nick || c.emoji !== r.emoji || Number(c.hue) !== Number(r.hue))) this.sql.exec('UPDATE friends SET nick = ?, emoji = ?, hue = ? WHERE friend = ?', c.nick, c.emoji, c.hue, r.friend);
+      } catch (_) { /* that friend's object is busy: next time */ }
+    }));
   }
   updateCard(c: FriendCard) {
     if (!this.isFriend(c.friend)) return;

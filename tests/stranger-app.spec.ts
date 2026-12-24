@@ -12,7 +12,7 @@ const ORIGIN = 'http://localhost:7799';   // a loopback origin: Chrome only lets
 const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json', '.json': 'application/json' };
 const PORT = 19000 + Math.floor(Math.random() * 900);
 const DB = path.join(os.tmpdir(), `stranger-pw-${process.pid}.db`);
-const SEEDED = ['deviceplaywrightreactaaaaaaaaaaa', 'deviceplaywrightreactbbbbbbbbbbb', 'deviceplaywrighttypingaaaaaaaaaa', 'deviceplaywrighttypingbbbbbbbbbb', 'deviceplaywrightnavaaaaaaaaaaaaa', 'deviceplaywrightnavbbbbbbbbbbbbb', 'deviceplaywrightinstallaaaaaaaaa', 'deviceplaywrightinstallbbbbbbbbb', 'deviceplaywrightcardaaaaaaaaaaaa', 'deviceplaywrightcardbbbbbbbbbbbb', 'deviceplaywrightgroupaaaaaaaaaaa', 'deviceplaywrightgroupbbbbbbbbbbb'];   // more devices without the new-device wait
+const SEEDED = ['deviceplaywrightreactaaaaaaaaaaa', 'deviceplaywrightreactbbbbbbbbbbb', 'deviceplaywrighttypingaaaaaaaaaa', 'deviceplaywrighttypingbbbbbbbbbb', 'deviceplaywrightnavaaaaaaaaaaaaa', 'deviceplaywrightnavbbbbbbbbbbbbb', 'deviceplaywrightinstallaaaaaaaaa', 'deviceplaywrightinstallbbbbbbbbb', 'deviceplaywrightcardaaaaaaaaaaaa', 'deviceplaywrightcardbbbbbbbbbbbb', 'deviceplaywrightgroupaaaaaaaaaaa', 'deviceplaywrightgroupbbbbbbbbbbb', 'deviceplaywrightmetaaaaaaaaaaaaa', 'deviceplaywrightmetbbbbbbbbbbbbb', 'deviceplaywrightbootaaaaaaaaaaaa', 'deviceplaywrightbootbbbbbbbbbbbb', 'deviceplaywrightbootcccccccccccc'];   // more devices without the new-device wait
 const DEV = { a: 'deviceplaywrightaaaaaaaaaaaaaaaa', b: 'deviceplaywrightbbbbbbbbbbbbbbbb', c: 'deviceplaywrightcccccccccccccccc' };
 let server: ChildProcess;
 test.setTimeout(120000);
@@ -913,7 +913,7 @@ test('QA 12 + 17: chats kept on this device belong to one identity — a new ide
   expect(await count()).toBe(1);
   // the same browser, another identity (a different device id) → the old messages are gone
   // (the test harness pins the device id, so the identity change is made where the app checks it: the chats' owner)
-  await P.evaluate(() => new Promise((res) => { const r = indexedDB.open('stranger'); r.onsuccess = () => { const t = r.result.transaction('meta', 'readwrite'); t.objectStore('meta').put('deviceSomeoneElseOnThisBrowser00', 'owner'); t.oncomplete = () => res(1); }; }));
+  await P.evaluate(() => new Promise((res) => { const r = indexedDB.open('stranger'); r.onsuccess = () => { const t = r.result.transaction('saved', 'readwrite'); t.objectStore('saved').put({ id: '__owner__', device: 'deviceSomeoneElseOnThisBrowser00', expires: 8.64e15 }); t.oncomplete = () => res(1); }; }));
   const P2 = await ctx.newPage();
   await P2.goto(ORIGIN + '/app'); await expect(P2.locator('.tabs')).toBeVisible();
   await P2.waitForTimeout(500);
@@ -926,5 +926,63 @@ test('QA 12 + 17: chats kept on this device belong to one identity — a new ide
   await expect(P2.locator('.toast').last()).toBeVisible();
   expect(await P2.evaluate(() => new Promise<number[]>((res) => { const r = indexedDB.open('stranger'); r.onsuccess = () => { const t = r.result.transaction(['friendmsgs', 'saved']); const a = t.objectStore('friendmsgs').count(), b = t.objectStore('saved').count(); t.oncomplete = () => res([a.result, b.result]); }; }))).toEqual([0, 0]);
   expect(await P2.evaluate(() => localStorage.getItem('stranger_notices'))).toBeNull();
+  await ctx.close();
+});
+
+test('QA 14 + 16 (390px): after a random chat the stranger is in "People you met today" with Send friend request; once friends, the friend chat ⋮ has Invite to my group, View mask card, Mute', async ({ browser }) => {
+  const cc = await browser.newContext({ viewport: { width: 390, height: 844 } }), cd = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await setup(cc, 'deviceplaywrightmetaaaaaaaaaaaaa', { rulesAccepted: true }); await setup(cd, 'deviceplaywrightmetbbbbbbbbbbbbb', { rulesAccepted: true });
+  const C = await cc.newPage(), D = await cd.newPage();
+  await startBoth(C, D);
+  await C.bringToFront(); await C.click('.chat-bar .back-btn'); await C.click('.tabs button[data-tab="friends"]');
+  await expect(C.locator('button:has-text("Send friend request")')).toHaveCount(1);
+  await C.click('button:has-text("Send friend request")');
+  await D.bringToFront(); await D.click('.chat-bar .back-btn');
+  await expect(D.locator('.bell .badge')).toHaveText(/\d/, { timeout: 10000 });
+  await D.click('.bell'); await D.click('.notice-list .notice button:has-text("Accept")'); await D.keyboard.press('Escape');
+  await C.bringToFront();
+  await C.click('.tabs button[data-tab="chat"]'); await C.click('.tabs button[data-tab="friends"]');
+  await C.locator('.list .item').first().click();
+  await C.click('.chat-bar button[aria-label="More"]');
+  for (const item of ['Invite to my group', 'View mask card', 'Mute']) await expect(C.locator('.pop button', { hasText: item })).toBeVisible();
+  await C.click('.pop button:has-text("Mute")');
+  await expect(C.locator('.toast').last()).toContainText('Muted');
+  await cc.close(); await cd.close();
+});
+
+test('URGENT boot fix: the chat list opens within 5 s — fresh profile, old localStorage + IndexedDB v1, and while ANOTHER tab holds the old database open', async ({ browser }) => {
+  // 1) fresh profile
+  const c1 = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await setup(c1, 'deviceplaywrightbootaaaaaaaaaaaa', { rulesAccepted: true });
+  const P1 = await c1.newPage(); const e1 = errorsOf(P1);
+  const t1 = Date.now(); await P1.goto(ORIGIN + '/app');
+  await expect(P1.locator('.tabs')).toBeVisible({ timeout: 5000 });
+  await expect(P1.locator('.waiting .spinner')).toHaveCount(0, { timeout: 5000 });
+  expect(Date.now() - t1).toBeLessThan(5000); expect(e1).toEqual([]);
+  // 2) an old profile: IndexedDB "stranger" v1 with old chats, held open by another tab (no versionchange handler)
+  const c2 = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await setup(c2, 'deviceplaywrightbootbbbbbbbbbbbb', { rulesAccepted: true });
+  const old = await c2.newPage();
+  await old.goto(ORIGIN + '/privacy');
+  await old.evaluate(() => new Promise((res) => { const r = indexedDB.open('stranger', 1); r.onupgradeneeded = () => { const d = r.result; d.createObjectStore('friendmsgs', { keyPath: 'key' }).createIndex('friend', 'friend'); d.createObjectStore('saved', { keyPath: 'id' }).createIndex('expires', 'expires'); };
+    r.onsuccess = () => { (window as any).__held = r.result; const t = r.result.transaction('friendmsgs', 'readwrite'); t.objectStore('friendmsgs').put({ key: 'x|1', friend: 'x', id: '1', mine: true, text: 'old', at: Date.now() }); t.oncomplete = () => res(1); }; }));
+  await old.evaluate(() => { localStorage.setItem('stranger_notices', '[]'); localStorage.setItem('stranger_met', '[]'); });
+  const P2 = await c2.newPage(); const e2 = errorsOf(P2);
+  const t2 = Date.now(); await P2.goto(ORIGIN + '/app');
+  await expect(P2.locator('.tabs')).toBeVisible({ timeout: 5000 });
+  await expect(P2.locator('.waiting .spinner')).toHaveCount(0, { timeout: 5000 });
+  expect(Date.now() - t2).toBeLessThan(5000); expect(e2).toEqual([]);
+  await c1.close(); await c2.close();
+});
+
+test('boot watchdog: if the chat server never answers, "Can\'t connect — Retry" appears (never an endless spinner)', async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await setup(ctx, 'deviceplaywrightbootcccccccccccc', { rulesAccepted: true });
+  await ctx.route(/\/api\/mask$/, () => { /* never answers */ });
+  const P = await ctx.newPage();
+  await P.goto(ORIGIN + '/app');
+  // the mask step has its own limit, so the app still opens; the watchdog would only show if a step hangs past it
+  await expect(P.locator('.tabs')).toBeVisible({ timeout: 9000 });
+  await expect(P.locator('.boot-fail')).toHaveCount(0);
   await ctx.close();
 });

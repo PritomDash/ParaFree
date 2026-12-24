@@ -87,6 +87,37 @@ test('live: two devices match → message → link & phone blocked → friends b
   await expect(A.locator('.sys').last()).toContainText('now friends', { timeout: 15000 });
   await expect(B.locator('.sys').last()).toContainText('now friends', { timeout: 15000 });
 
+  // QA 2: a reaction — the picker closes on choose, the chip shows on both sides
+  const last = B.locator('.msg:not(.mine) .bubble').last();
+  await last.dispatchEvent('contextmenu');
+  await B.locator('.react-bar button[aria-label="React 😂"]').tap();
+  await expect(B.locator('.react-layer')).toHaveCount(0);
+  await expect(A.locator('.msg.mine .reacts .chip').last()).toHaveText('😂', { timeout: 15000 });
+
+  // QA 10 / 11 / 8 / 6: A makes a group and adds B from the friends list (no link); B joins from the bell; mask card; tabs
+  await A.click('.chat-bar .back-btn'); await A.click('.tabs button[data-tab="rooms"]');
+  await A.click('.create-group-btn');
+  await A.getByRole('dialog').locator('input').first().fill('Live test group');
+  await A.getByRole('dialog').getByRole('button', { name: /Next/ }).click();
+  await A.getByRole('dialog').locator('.pick-row input[type=checkbox]').first().check();
+  await A.getByRole('dialog').getByRole('button', { name: /Send invites/ }).click();
+  await expect(A.locator('.chat-bar b')).toHaveText('Live test group', { timeout: 15000 });
+  await B.click('.chat-bar .back-btn');
+  await expect(B.locator('.bell .badge')).toHaveText(/\d/, { timeout: 15000 });
+  await B.click('.bell'); await B.click('.notice-list .notice button:has-text("Join")');
+  await expect(B.locator('.chat-bar b')).toHaveText('Live test group', { timeout: 15000 });
+  await B.fill('.composer textarea', 'joined without a link'); await B.keyboard.press('Enter');
+  const line = A.locator('.msg:not(.mine)', { hasText: 'joined without a link' }).last();
+  await expect(line).toBeVisible({ timeout: 15000 });
+  await line.locator('.avatar').click();
+  await expect(A.getByRole('dialog').locator('.mask-id')).toHaveText(/#\d{4}$/);
+  await A.getByRole('dialog').getByRole('button', { name: /Back/ }).click();
+  await A.click('.chat-bar .back-btn'); await expect(A.getByRole('dialog')).toHaveCount(0);   // no "Leave this chat?"
+  await A.click('.tabs button[data-tab="rooms"]'); await A.locator('.my-groups .item').first().click();
+  await expect(A.locator('.msg .bubble', { hasText: 'joined without a link' })).toHaveCount(1, { timeout: 15000 });   // still a member, history kept
+  // back to the random chat for the report
+  await B.click('.chat-bar .back-btn'); await B.locator('.chat-row', { hasText: 'Stranger' }).first().click();
+
   await B.click('.chat-bar button[aria-label="More"]');
   await B.click('.pop button:has-text("Report")');
   await B.getByRole('dialog').locator('.list .item').first().click();
