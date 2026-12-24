@@ -487,3 +487,23 @@ describe('Mask IDs', () => {
     expect((await B.next('friend_card')).nick).toBe('RenamedFox#' + ma.num);
   });
 });
+
+describe('repeat matches (QA 1)', () => {
+  it('two people who just met are the only ones waiting: matched again after ~10 s instead of waiting forever', async () => {
+    const x = dev('repeat-x'), y = dev('repeat-y');
+    const first = await pair(x, y, { region: 'bd' });
+    const px = first.fb.peer.pub, py = first.fa.peer.pub;   // each side's previous stranger
+    first.ca.ws.close(); first.cb.ws.close(); await sleep(200);
+    const mx = await connect('/ws/match', { device: x, region: 'bd', last: py });
+    const my = await connect('/ws/match', { device: y, region: 'bd', last: px });
+    mx.send({ t: 'find', blocked: [] }); my.send({ t: 'find', blocked: [] });
+    await sleep(3000);
+    expect(mx.frames.some((f) => f.t === 'matched')).toBe(false);   // avoided at first
+    const t0 = Date.now();
+    const f = await mx.next('matched', 15000);
+    expect(Date.now() - t0).toBeLessThan(12000);
+    expect(f.chat).toBeTruthy();
+    await my.next('matched', 5000);
+    mx.ws.close(); my.ws.close(); await sleep(500);
+  }, 30000);
+});

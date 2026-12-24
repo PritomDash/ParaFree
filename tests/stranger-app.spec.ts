@@ -581,3 +581,19 @@ test('Me tab (replaces Settings): profile card, Mask ID chip copies, 60-char bio
   expect(errs).toEqual([]);
   await ctx.close();
 });
+
+test('QA 1 (390px): the only two people online who just met are matched again after ~10 s — never an endless "Looking for a stranger…"', async ({ browser }) => {
+  const ca = await browser.newContext({ viewport: { width: 390, height: 844 } }), cb = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await setup(ca, 'deviceplaywrightrepeataaaaaaaaaa', { rulesAccepted: true }); await setup(cb, 'deviceplaywrightrepeatbbbbbbbbbb', { rulesAccepted: true });
+  const A = await ca.newPage(), B = await cb.newPage();
+  await startBoth(A, B);
+  await A.bringToFront();
+  await A.click('button.next');
+  const dlg = A.getByRole('dialog'); if (await dlg.count()) await dlg.getByRole('button', { name: 'Next' }).click();
+  await B.bringToFront();
+  await expect(B.locator('.sys').last()).toContainText(/left|ended/i, { timeout: 10000 });
+  await B.click('button:has-text("Find new stranger")');
+  await expect(A.locator('.sys').first()).toContainText('You are chatting with a stranger', { timeout: 20000 });
+  await expect(B.locator('.sys').first()).toContainText('You are chatting with a stranger', { timeout: 20000 });
+  await ca.close(); await cb.close();
+});

@@ -46,6 +46,15 @@ describe('matching', () => {
     expect(pickPartner(w('a', [], 0, { last: 'kb' }), [w('b')], 0)).toBeNull();
     expect(pickPartner(w('a'), [{ ...w('x'), key: 'ka' }], 0)).toBeNull();
   });
+  it('the stranger you just met: avoided while anyone else is there; after 10 s alone, you can meet them again (never a blocked person)', () => {
+    expect(pickPartner(w('a', [], 0, { last: 'kb' }), [w('b'), w('c')], 0)!.partner.id).toBe('c');
+    expect(pickPartner(w('a', [], 0, { last: 'kb' }), [w('b', [], 0, { last: 'ka' }), w('c')], LIMITS.repeatAfterMs + 5)!.partner.id).toBe('c');
+    expect(pickPartner(w('a', [], 0, { last: 'kb' }), [w('b', [], 0, { last: 'ka' })], 5000)).toBeNull();
+    expect(pickPartner(w('a', [], 0, { last: 'kb' }), [w('b', [], 0, { last: 'ka' })], LIMITS.repeatAfterMs)!.partner.id).toBe('b');
+    expect(pickPartner(w('a', [], 0, { last: 'kb', blocked: ['kb'] }), [w('b')], LIMITS.repeatAfterMs + 5)).toBeNull();
+    const two = sweep([w('a', [], 0, { last: 'kb' }), w('b', [], 0, { last: 'ka' })], LIMITS.repeatAfterMs + 1);
+    expect(two.map(([x, y]) => x.id + y.id)).toEqual(['ab']);
+  });
   it('sweep pairs everyone it can, oldest first', () => {
     const pairs = sweep([w('a', [], 1), w('b', [], 2), w('c', [], 3), w('d', [], 4)], 10);
     expect(pairs.map(([x, y]) => x.id + y.id)).toEqual(['ab', 'cd']);
