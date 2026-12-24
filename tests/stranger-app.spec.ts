@@ -12,7 +12,7 @@ const ORIGIN = 'http://localhost:7799';   // a loopback origin: Chrome only lets
 const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json', '.json': 'application/json' };
 const PORT = 19000 + Math.floor(Math.random() * 900);
 const DB = path.join(os.tmpdir(), `stranger-pw-${process.pid}.db`);
-const SEEDED = ['deviceplaywrightreactaaaaaaaaaaa', 'deviceplaywrightreactbbbbbbbbbbb', 'deviceplaywrighttypingaaaaaaaaaa', 'deviceplaywrighttypingbbbbbbbbbb', 'deviceplaywrightnavaaaaaaaaaaaaa', 'deviceplaywrightnavbbbbbbbbbbbbb'];   // more devices without the new-device wait
+const SEEDED = ['deviceplaywrightreactaaaaaaaaaaa', 'deviceplaywrightreactbbbbbbbbbbb', 'deviceplaywrighttypingaaaaaaaaaa', 'deviceplaywrighttypingbbbbbbbbbb', 'deviceplaywrightnavaaaaaaaaaaaaa', 'deviceplaywrightnavbbbbbbbbbbbbb', 'deviceplaywrightinstallaaaaaaaaa', 'deviceplaywrightinstallbbbbbbbbb'];   // more devices without the new-device wait
 const DEV = { a: 'deviceplaywrightaaaaaaaaaaaaaaaa', b: 'deviceplaywrightbbbbbbbbbbbbbbbb', c: 'deviceplaywrightcccccccccccccccc' };
 let server: ChildProcess;
 test.setTimeout(120000);
@@ -681,5 +681,36 @@ test('QA 4 (390px): inside a random, group or friend chat the bottom nav is hidd
   await expect(A.locator('.tabs')).toBeHidden();
   await A.click('.chat-bar .back-btn');
   await expect(A.locator('.tabs')).toBeVisible();
+  await ca.close(); await cb.close();
+});
+
+test('QA 5 (390px): the install banner never shows during a chat; after a good chat ENDS it shows on the chat list, fits the screen, and stays away 7 days once dismissed', async ({ browser }) => {
+  const opt = { viewport: { width: 390, height: 844 } };
+  const ca = await browser.newContext(opt), cb = await browser.newContext(opt);
+  await setup(ca, 'deviceplaywrightinstallaaaaaaaaa', { rulesAccepted: true }); await setup(cb, 'deviceplaywrightinstallbbbbbbbbb', { rulesAccepted: true });
+  await ca.addInitScript(() => { (window as any).__strangerInstall = { prompt() {}, userChoice: Promise.resolve({ outcome: 'dismissed' }) }; });
+  const A = await ca.newPage(), B = await cb.newPage();
+  await startBoth(A, B);
+  for (let i = 0; i < 7; i++) {
+    const [from, to] = i % 2 ? [B, A] : [A, B];
+    await from.bringToFront(); await from.fill('.composer textarea', 'msg ' + i); await from.keyboard.press('Enter');
+    await expect(to.locator('.msg:not(.mine) .bubble').last()).toHaveText('msg ' + i, { timeout: 10000 });
+    await from.waitForTimeout(700);
+  }
+  await A.bringToFront();
+  await expect(A.locator('.install-banner')).toHaveCount(0);                          // never mid-chat
+  await A.click('.chat-bar button[aria-label="More"]'); await A.click('.pop button:has-text("Leave chat")');
+  await A.getByRole('dialog').getByRole('button', { name: 'End chat' }).click();
+  await expect(A.locator('.install-banner')).toHaveCount(0);                          // the ended chat screen: still not
+  await A.click('.chat-bar .back-btn');
+  const banner = A.locator('.install-banner');
+  await expect(banner).toBeVisible();                                                // on the chat list, after the chat ended
+  const bb = await banner.boundingBox();
+  expect(bb!.x).toBeGreaterThanOrEqual(0); expect(bb!.x + bb!.width).toBeLessThanOrEqual(390);
+  expect(bb!.width).toBeLessThanOrEqual(390 - 16);
+  await banner.locator('button[aria-label="Not now"]').click();
+  await expect(banner).toHaveCount(0);
+  await A.reload();
+  await expect(A.locator('.install-banner')).toHaveCount(0);                          // snoozed for 7 days
   await ca.close(); await cb.close();
 });
