@@ -45,24 +45,26 @@ export const met = {
 
 // ── IndexedDB ──
 let dbp = null;
+// Opened WITHOUT a version number: whatever version exists (1, or 2 from a short-lived release) is used as it is, so
+// opening never waits for another tab to let go of an older version (that wait has no end and no error).
+// A brand-new database gets the two stores. Everything here gives up after 3 s instead of hanging the app.
 function db() {
   if (!dbp) dbp = new Promise((resolve, reject) => {
-    const r = indexedDB.open('stranger', 2);
-    r.onupgradeneeded = (e) => {
+    let r;
+    try { r = indexedDB.open('stranger'); } catch (e) { return reject(e); }
+    const give = setTimeout(() => reject(new Error('indexeddb_timeout')), 3000);
+    r.onupgradeneeded = () => {
       const d = r.result;
-      if (e.oldVersion < 1) {
-        const fm = d.createObjectStore('friendmsgs', { keyPath: 'key' });
-        fm.createIndex('friend', 'friend');
-        const sv = d.createObjectStore('saved', { keyPath: 'id' });
-        sv.createIndex('expires', 'expires');
-      }
-      if (e.oldVersion < 2) d.createObjectStore('meta');   // whose chats these are (the device id)
+      if (!d.objectStoreNames.contains('friendmsgs')) { const fm = d.createObjectStore('friendmsgs', { keyPath: 'key' }); fm.createIndex('friend', 'friend'); }
+      if (!d.objectStoreNames.contains('saved')) { const sv = d.createObjectStore('saved', { keyPath: 'id' }); sv.createIndex('expires', 'expires'); }
     };
-    r.onsuccess = () => resolve(r.result);
-    r.onerror = () => reject(r.error);
-  });
+    r.onsuccess = () => { clearTimeout(give); const d = r.result; d.onversionchange = () => { d.close(); dbp = null; }; resolve(d); };
+    r.onerror = () => { clearTimeout(give); reject(r.error); };
+    r.onblocked = () => { clearTimeout(give); reject(new Error('indexeddb_blocked')); };
+  }).catch((e) => { dbp = null; throw e; });
   return dbp;
 }
+const OWNER_KEY = '__owner__';   // kept in the "saved" store: whose chats these are (no extra store, no upgrade)
 const tx = async (store, mode, fn) => {
   const d = await db();
   return new Promise((resolve, reject) => {
@@ -80,9 +82,9 @@ export async function claimStorage(device) {
   OWNER = device;
   try {
     const d = await db();
-    const prev = await new Promise((resolve) => { const g = d.transaction('meta').objectStore('meta').get('owner'); g.onsuccess = () => resolve(g.result || null); g.onerror = () => resolve(null); });
+    const prev = await new Promise((resolve) => { const g = d.transaction('saved').objectStore('saved').get(OWNER_KEY); g.onsuccess = () => resolve((g.result && g.result.device) || null); g.onerror = () => resolve(null); });
     if ((prev && prev !== device) || (!prev && FRESH)) await Promise.all([friendChats.clear(), savedChats.clear()]);
-    await tx('meta', 'readwrite', (s) => s.put(device, 'owner'));
+    await tx('saved', 'readwrite', (s) => s.put({ id: OWNER_KEY, device, expires: 8.64e15 }));
   } catch (_) { /* no IndexedDB (private mode): nothing kept anyway */ }
 }
 export const friendChats = {
@@ -112,7 +114,7 @@ export const savedChats = {
     const d = await db(), now = Date.now();
     return new Promise((resolve) => {
       const out = [], s = d.transaction('saved', 'readwrite').objectStore('saved'), r = s.openCursor();
-      r.onsuccess = () => { const c = r.result; if (c) { if (c.value.expires < now) c.delete(); else out.push(c.value); c.continue(); } else resolve(out.sort((a, b) => b.at - a.at)); };
+      r.onsuccess = () => { const c = r.result; if (c) { if (c.value.id === OWNER_KEY) { /* not a chat */ } else if (c.value.expires < now) c.delete(); else out.push(c.value); c.continue(); } else resolve(out.sort((a, b) => b.at - a.at)); };
       r.onerror = () => resolve(out);
     });
   },

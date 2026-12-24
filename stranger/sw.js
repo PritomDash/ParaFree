@@ -1,7 +1,7 @@
 // Stranger service worker: the app shell works offline-first (fast on 3G), and friend-message pushes show only
 // "New message" — the push carries no content at all, so the notification can't say who or what.
 // The app shell only — never API answers or WebSockets (sockets don't go through fetch at all).
-const VERSION = 'stranger-v3';
+const VERSION = 'stranger-v4';   // replaced per deploy with the commit (api/stranger-sw.js)
 const SHELL = ['./', 'app', 'assets/stranger.css', 'js/app.js', 'js/i18n.js', 'js/store.js', 'js/stickers.js', 'js/icebreakers.js', 'icons/icon.svg', 'icons/icon-192.png', 'manifest.webmanifest'];
 
 self.addEventListener('install', (e) => {

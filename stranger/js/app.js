@@ -99,7 +99,7 @@ const escHtml = (x) => String(x).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<'
 let MASK = LS.get('stranger_mask');
 async function ensureMask() {
   try {
-    const r = await (await fetch((config.api || '') + '/api/mask', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device: DEVICE, age: 18, lang: getLang() }) })).json();
+    const r = await (await fetch((config.api || '') + '/api/mask', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device: DEVICE, age: 18, lang: getLang() }), signal: AbortSignal.timeout ? AbortSignal.timeout(6000) : undefined })).json();
     if (r && r.ok && r.mask) { MASK = r.mask; LS.set('stranger_mask', MASK); }
   } catch (_) {}
   return MASK;
@@ -132,7 +132,7 @@ function beep(kind = 'msg') {
 let config = null;
 async function loadConfig() {
   try {
-    const r = await fetch('/api/stranger-config', { cache: 'no-store' });
+    const r = await fetch('/api/stranger-config', { cache: 'no-store', signal: AbortSignal.timeout ? AbortSignal.timeout(6000) : undefined });
     config = await r.json();
   } catch (_) { /* keep the last good config */ }
   if (config && config.backend) {
@@ -1381,10 +1381,26 @@ export async function start(opts = {}) {
   view = opts.view === 'home' ? 'chat' : opts.view || 'chat';
   shell();
   viewEl().append(h('div', { class: 'waiting' }, h('div', { class: 'spinner' }), h('p', { class: 'muted', text: t('connecting') })));
+  // Boot watchdog: never an endless spinner. Each step has its own time limit; if the app isn't up in 8 s, say so and offer Retry.
+  let step = 'config', booted = false;
+  const dog = setTimeout(() => {
+    if (booted) return;
+    console.warn('[stranger] boot stuck at step:', step);
+    ga('stranger_boot_fail', { step });
+    const v = viewEl(); if (!v) return;
+    v.innerHTML = '';
+    v.append(h('div', { class: 'waiting boot-fail', role: 'alert' }, h('p', { class: 'big', text: '⚠️' }), h('p', { text: t('cantConnect') }), h('p', { class: 'small muted', text: t('bootStep', step) }),
+      h('button', { class: 'btn btn-primary', text: t('retry'), onclick: () => location.reload() })));
+  }, 8000);
+  const limit = (p, ms) => Promise.race([Promise.resolve(p).catch(() => null), new Promise((r) => setTimeout(r, ms))]);
   await loadConfig();
-  if (!config || !config.configured) { go(view, { force: true }); return toast(t('connError'), 4000); }
-  await claimStorage(DEVICE);   // chats kept here belong to this identity only
-  await ensureMask();      // the Mask ID (made on the first visit)
+  if (!config || !config.configured) { booted = true; clearTimeout(dog); go(view, { force: true }); return toast(t('connError'), 4000); }
+  step = 'storage';
+  await limit(claimStorage(DEVICE), 2500);   // chats kept here belong to this identity only (never blocks the app)
+  step = 'mask';
+  await limit(ensureMask(), 6500);           // the Mask ID (made on the first visit); the app works without it meanwhile
+  step = 'friends';
+  booted = true; clearTimeout(dog);
   ensureFriendSocket();   // friend requests, messages and notices arrive live
   const hash = new URLSearchParams(location.hash.slice(1));
   if (hash.get('group')) { const [gid, code] = hash.get('group').split('.'); if (code) keepGroup(gid, { code, title: (LS.get('stranger_group_' + gid) || {}).title || t('privateGroup') }); return openRoom({ group: gid }); }
