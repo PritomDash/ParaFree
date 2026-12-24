@@ -130,7 +130,8 @@ test.describe('1. tool first', () => {
     const count = (s: string, re: RegExp) => (s.match(re) || []).length;
     expect(count(now, /class="faq-item"/g)).toBeGreaterThanOrEqual(count(before, /class="faq-item"/g));   // kept (feat/seo-expansion made 6 more visible)
     expect(count(now, /<details class="seo-section/g)).toBe(count(before, /<details class="seo-section/g));
-    const types = (s: string) => jsonLd(s).map((j) => JSON.parse(j)['@type'] || JSON.parse(j)['@graph']?.length);
+    // (SEO §9 added one block on purpose: Stranger's WebApplication, published by ParaFree)
+    const types = (s: string) => jsonLd(s).filter((j) => JSON.parse(j)['@id'] !== 'https://stranger.parafree.app/#app').map((j) => JSON.parse(j)['@type'] || JSON.parse(j)['@graph']?.length);
     expect(types(now)).toEqual(types(before));
     // the visible text is almost all still there (only the duplicated promo / repeated "free" lines went)
     expect(textOf(now).length).toBeGreaterThan(textOf(before).length * 0.97);
