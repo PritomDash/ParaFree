@@ -88,7 +88,7 @@ export class ChatRoomDO extends DurableObject<Env> {
     const u = new URL(req.url);
     await this.setName(u.searchParams.get('name') || '');
     const pair = new WebSocketPair(), ws = pair[1];
-    const refuse = (code: string, extra = {}) => { this.ctx.acceptWebSocket(ws); ws.send(frame('error', { code, ...extra })); ws.close(4000, code); return new Response(null, { status: 101, webSocket: pair[0] }); };
+    const refuse = (code: string, extra = {}) => { console.log(JSON.stringify({ ev: 'refuse', kind: this.kind, code })); this.ctx.acceptWebSocket(ws); ws.send(frame('error', { code, ...extra })); ws.close(4000, code); return new Response(null, { status: 101, webSocket: pair[0] }); };
     const others = this.sockets();
 
     if (this.kind === 'p') {
@@ -151,7 +151,7 @@ export class ChatRoomDO extends DurableObject<Env> {
 
   async onMsg(ws: WebSocket, me: Who & { owner?: boolean }, m: any) {
     const s = this.st(ws), now = Date.now();
-    if (this.kind === 'p' && !this.sockets().some((o) => o !== ws)) return ws.send(frame('blocked', { id: m.id, reason: 'peer_gone' }));
+    if (this.kind === 'p' && !this.sockets().some((o) => o !== ws)) return ws.send(frame('blocked', { id: m.id, reason: (await this.ctx.storage.get('ended')) ? 'peer_gone' : 'peer_away' }));
     if (this.kind === 'g' && now - s.lastSent < LIMITS.groupSlowModeMs) return ws.send(frame('blocked', { id: m.id, reason: 'slow_mode', waitMs: LIMITS.groupSlowModeMs - (now - s.lastSent) }));
     const limited = allowMessage(s, now);
     if (limited) return ws.send(frame('blocked', { id: m.id, reason: limited }));
@@ -277,6 +277,7 @@ export class ChatRoomDO extends DurableObject<Env> {
       // the second stranger never arrived
       const socks = this.sockets();
       if (socks.length < 2 && !(await this.ctx.storage.get('ended'))) {
+        console.log(JSON.stringify({ ev: 'chat_end_alarm', present: socks.length }));
         await this.markEnded();
         for (const o of socks) o.send(frame('peer_left'));
       }
@@ -291,15 +292,24 @@ export class ChatRoomDO extends DurableObject<Env> {
     if (!this.sockets().length) this.history = [];
   }
 
-  async webSocketClose(ws: WebSocket) { this.closed(ws); }
-  async webSocketError(ws: WebSocket) { this.closed(ws); }
-  async closed(ws: WebSocket) {
+  async webSocketClose(ws: WebSocket, code: number) { this.closed(ws, code); }
+  async webSocketError(ws: WebSocket) { this.closed(ws, 1006); }
+  async closed(ws: WebSocket, code = 1000) {
     this.state.delete(ws);
     const a = this.att(ws);
+    // diagnostics for `wrangler tail` (no device ids, keys or text): which kind of socket closed, how, and after how long
+    console.log(JSON.stringify({ ev: 'ws_close', kind: this.kind, code, secs: a && a.joined ? Math.round((Date.now() - a.joined) / 100) / 10 : null, left: this.sockets().filter((o) => o !== ws).length }));
     if (a && this.typing.delete(a.pub)) this.markDirty();
-    if (this.kind === 'p' && !(await this.ctx.storage.get('ended'))) {   // a dropped socket (no "leave"): tell the other side
+    if (this.kind === 'p' && code !== 4001 && !(await this.ctx.storage.get('ended'))) {
+      // A dropped socket without "leave" (phone locked, app switched, network blip) does NOT end the chat: the other
+      // side sees "reconnecting…", and the same device may come back with its chat token within 60 s. Only then (the
+      // alarm) is it "Stranger left". (A 4001 close is the same device's newer socket replacing this one.)
       const others = this.sockets().filter((o) => o !== ws);
-      if (others.length) { await this.markEnded(); for (const o of others) o.send(frame('peer_left')); }
+      const sameDeviceBack = others.some((o) => this.att(o).device === (a && a.device));
+      if (!sameDeviceBack) {
+        for (const o of others) o.send(frame('peer_away', { graceMs: LIMITS.resumeGraceMs }));
+        await this.ctx.storage.setAlarm(Date.now() + LIMITS.resumeGraceMs);
+      }
     }
     if (this.kind !== 'p') this.markDirty();
     if (!this.sockets().filter((o) => o !== ws).length) { this.history = []; this.flushUsage(); }

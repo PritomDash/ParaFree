@@ -1,7 +1,8 @@
 // Stranger — the chat app. Loaded only after "Start chatting" (the home page itself ships no chat code).
 // Text only: no images, voice, video or files anywhere — stickers are our own inline SVGs sent as ids.
-// A messenger-style UI: grouped bubbles, tap for the time, reactions (hover on desktop, long-press on phones), reply
-// (hover "Reply" on desktop, swipe right on phones), "Seen", typing dots, a ⋮ menu, Next pill, Talk again and ratings.
+// Messenger-style: the Chat tab is an inbox (current random chat, friend chats, private group chats, saved chats);
+// chats keep running while you look at other tabs; every socket reconnects by itself (phones lock, apps switch,
+// networks blink) and a 1-to-1 chat resumes instead of ending; a 🔔 panel collects notifications.
 import { t, getLang, setLang } from './i18n.js';
 import { STICKERS, stickerSvg } from './stickers.js';
 import { icebreaker } from './icebreakers.js';
@@ -10,11 +11,12 @@ import { LS, deviceId, settings, blocks, met, friendChats, savedChats, deleteEve
 const PROTO = 1;
 const REACTIONS = ['❤️', '😂', '😮', '😢', '👍', '🙏'];
 const ROOMS = ['everyone', 'study', 'bangladesh', 'tech', 'music', 'movies', 'gaming', 'random'];
+const ROOM_ICON = { everyone: '🌍', study: '📚', bangladesh: '🇧🇩', tech: '💻', music: '🎵', movies: '🎬', gaming: '🎮', random: '🎲' };
 const DEVICE = deviceId();
 // GA event names as shown in reports; old names still work (aliases → the new name)
 const GA_ALIAS = { stranger_room_join: 'stranger_group_chat_join' };
 const ga = (name, params = {}) => { try { if (window.gtag) window.gtag('event', GA_ALIAS[name] || name, params); } catch (_) {} };
-const fine = () => window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+const standalone = () => (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
 
 // ── tiny DOM helpers (user text only ever goes in as textContent) ──
 function h(tag, attrs = {}, ...kids) {
@@ -35,11 +37,11 @@ function toast(msg, ms = 2600) {
   document.body.append(el);
   setTimeout(() => el.remove(), ms);
 }
-function modal(build) {
+function modal(build, cls = '') {
   return new Promise((resolve) => {
     const close = (v) => { bg.remove(); document.removeEventListener('keydown', esc); resolve(v); };
     const esc = (e) => { if (e.key === 'Escape') close(null); };
-    const box = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true' });
+    const box = h('div', { class: 'modal ' + cls, role: 'dialog', 'aria-modal': 'true' });
     const bg = h('div', { class: 'modal-bg', onclick: (e) => { if (e.target === bg) close(null); } }, box);
     build(box, close);
     document.body.append(bg);
@@ -71,7 +73,7 @@ const moreBtn = (items) => { const b = h('button', { type: 'button', class: 'ico
 /** Generated avatar: a coloured circle with the person's animal (from their public key — stable, anonymous) */
 export function avatar(p, size = 36) {
   const hue = Number(p && p.hue) || 150, emoji = (p && p.emoji) || '🙂';
-  return h('span', { class: 'avatar', 'aria-hidden': 'true', svg: `<svg width="${size}" height="${size}" viewBox="0 0 40 40"><defs><linearGradient id="g${hue}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(${hue} 70% 72%)"/><stop offset="1" stop-color="hsl(${(hue + 40) % 360} 65% 55%)"/></linearGradient></defs><circle cx="20" cy="20" r="20" fill="url(#g${hue})"/><text x="20" y="27" text-anchor="middle" font-size="20">${emoji}</text></svg>` });
+  return h('span', { class: 'avatar', 'aria-hidden': 'true', svg: `<svg width="${size}" height="${size}" viewBox="0 0 40 40"><circle cx="20" cy="20" r="20" fill="hsl(${hue} 60% 60%)"/><text x="20" y="27" text-anchor="middle" font-size="20">${emoji}</text></svg>` });
 }
 
 // ── sounds (tiny WebAudio blips; off in Settings) ──
@@ -94,7 +96,7 @@ async function loadConfig() {
   try {
     const r = await fetch('/api/stranger-config', { cache: 'no-store' });
     config = await r.json();
-  } catch (_) { config = null; }
+  } catch (_) { /* keep the last good config */ }
   if (config && config.backend) {
     const lastB = LS.get('stranger_backend');
     if (lastB && lastB !== config.backend) ga('stranger_backend_switch', { backend: config.backend });
@@ -109,24 +111,59 @@ const wsUrl = (base, path, params = {}) => {
   for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null && v !== '') u.searchParams.set(k, v);
   return u.toString();
 };
-/** A socket with heartbeats; on(frameType, fn); every frame also goes to on('*') */
-function connect(url) {
-  const ws = new WebSocket(url), handlers = {};
-  let ping = null;
+
+// Sockets that heal themselves. A close the server meant (refused, banned, kicked, "matched", a newer tab of the same
+// device, a normal 1000) is final; anything else (1001 going away, 1006 dropped, 1011/1012 restarts) reconnects with
+// backoff — at once when the phone comes back online or the tab becomes visible again. Frames sent while it is down
+// are queued and go out on reconnect. Events: open (every connect), reopen, drop, close (final), plus each frame type.
+const live = new Set();
+const FINAL = new Set([1000, 1008, 4000, 4001, 4002, 4003, 4004]);
+window.addEventListener('online', () => live.forEach((s) => s.retryNow()));
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') live.forEach((s) => s.retryNow()); });
+function connect(url, opts = {}) {
+  const handlers = {};
+  let ws = null, ping = null, byUs = false, tries = 0, timer = null, queue = [], downSince = 0, slowDown = false;
+  const emit = (t, f) => (handlers[t] || []).forEach((fn) => { try { fn(f); } catch (e) { console.error(e); } });
   const api = {
-    ws, on(t, fn) { (handlers[t] = handlers[t] || []).push(fn); return api; },
-    send(o) { if (ws.readyState === 1) ws.send(JSON.stringify(o)); },
-    close() { try { ws.close(1000); } catch (_) {} },
+    get ws() { return ws; },
+    get up() { return !!ws && ws.readyState === 1; },
+    on(t, fn) { (handlers[t] = handlers[t] || []).push(fn); return api; },
+    send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); else if (opts.reconnect && !byUs && o.t !== 'typing' && o.t !== 'ping') queue.push(o); },
+    close() { byUs = true; clearTimeout(timer); live.delete(api); try { if (ws) ws.close(1000); } catch (_) {} },
+    retryNow() { if (timer && !byUs) { clearTimeout(timer); timer = null; open(); } },
   };
-  ws.onopen = () => { ping = setInterval(() => { if (ws.readyState === 1) ws.send('{"t":"ping"}'); }, 25000); (handlers.open || []).forEach((f) => f()); };
-  ws.onmessage = (e) => {
-    let f; try { f = JSON.parse(e.data); } catch (_) { return; }
-    if (f.v && f.v !== PROTO) return;
-    (handlers[f.t] || []).forEach((fn) => fn(f));
-    (handlers['*'] || []).forEach((fn) => fn(f));
-  };
-  ws.onclose = (e) => { clearInterval(ping); (handlers.close || []).forEach((f) => f(e)); };
-  ws.onerror = () => (handlers.error || []).forEach((f) => f());
+  function open() {
+    timer = null;
+    ws = new WebSocket(url);
+    ws.onopen = () => {
+      const again = tries > 0; tries = 0; downSince = 0;
+      ping = setInterval(() => { if (ws.readyState === 1) ws.send('{"t":"ping"}'); }, 25000);
+      emit('open');
+      if (again) emit('reopen');
+      const q = queue; queue = []; q.forEach((o) => ws.send(JSON.stringify(o)));
+    };
+    ws.onmessage = (e) => {
+      let f; try { f = JSON.parse(e.data); } catch (_) { return; }
+      if (f.v && f.v !== PROTO) return;
+      if (opts.reconnect && f.t === 'error' && f.code === 'slow_down') { slowDown = true; return; }   // too many new sockets from this network: wait, then retry
+      emit(f.t, f); emit('*', f);
+    };
+    ws.onclose = (e) => {
+      clearInterval(ping);
+      if (slowDown && !byUs) { slowDown = false; if (!downSince) downSince = Date.now(); emit('drop', e); timer = setTimeout(open, 4000 + Math.random() * 4000); return; }
+      const giveUp = opts.giveUpMs && downSince && Date.now() - downSince > opts.giveUpMs;
+      if (!byUs && opts.reconnect && !FINAL.has(e.code) && !giveUp) {
+        if (!downSince) downSince = Date.now();
+        emit('drop', e);
+        timer = setTimeout(open, Math.min(10000, 400 * 2 ** tries++) + Math.random() * 300);
+        return;
+      }
+      live.delete(api);
+      emit('close', e);
+    };
+  }
+  if (opts.reconnect) live.add(api);
+  open();
   return api;
 }
 function refusal(f) {
@@ -140,8 +177,12 @@ function refusal(f) {
 
 // ── app shell ──
 const root = $('#app');
-let view = 'chat', current = null;   // current = the active session (random chat, room, group, friend chat)
-const state = { matching: null, chat: null, friendSock: null, friends: [], requests: [], you: null, presence: {}, roomCounts: {} };
+let view = 'chat', current = null;   // current = a session that ends when you leave the screen (queue, group chat)
+let rc = null;                        // the random 1-to-1 chat: keeps running while you look at other tabs
+const state = { friendSock: null, friends: [], requests: [], you: null, presence: {}, openFriend: null };
+
+const unread = { get: () => LS.get('stranger_unread', {}), add(k) { const u = this.get(); u[k] = (u[k] || 0) + 1; LS.set('stranger_unread', u); }, clear(k) { const u = this.get(); if (u[k]) { delete u[k]; LS.set('stranger_unread', u); } }, total() { return Object.values(this.get()).reduce((a, b) => a + b, 0); } };
+const chatBadge = () => unread.total() + (rc && !rc.mounted ? rc.unread : 0);
 
 function shell() {
   activeComposer = null;
@@ -150,32 +191,49 @@ function shell() {
   root.className = 'app';
   const tabs = h('nav', { class: 'tabs', 'aria-label': 'Stranger' },
     ...[['chat', '💬'], ['rooms', '👥'], ['friends', '🤝'], ['settings', '⚙️']].map(([v, icon]) =>
-      h('button', { type: 'button', 'aria-current': view === v ? 'page' : null, onclick: () => go(v) }, h('span', { text: icon }), t('tabs.' + v))));
+      h('button', { type: 'button', 'data-tab': v, 'aria-current': view === v ? 'page' : null, onclick: () => go(v) }, h('span', { class: 'ti', text: icon }), t('tabs.' + v), h('span', { class: 'tab-badge', hidden: true }))));
   root.append(h('div', { class: 'view', id: 'view' }), tabs);
   document.body.style.overflow = 'hidden';
+  refreshBadges();
+}
+function refreshBadges() {
+  const n = chatBadge(), b = root.querySelector('.tabs [data-tab="chat"] .tab-badge');
+  if (b) { b.hidden = !n; b.textContent = n > 99 ? '99+' : String(n); }
+  const k = notices.unread();
+  document.querySelectorAll('.bell .badge').forEach((x) => { x.hidden = !k; x.textContent = k > 99 ? '99+' : String(k); });
 }
 async function go(v, opts = {}) {
-  if (current) {   // a live chat asks first; anything else (e.g. still searching) just ends
+  if (current) {   // a group chat or a search ends when you leave it (a group chat asks first)
     if (current.active && current.active() && !opts.force && !(await confirmBox(t('leaveTitle'), t('leaveBody'), t('yesLeave'), t('stay')))) return;
     try { current.end(); } catch (_) {}
   }
+  if (rc) rc.unmount();
+  state.openFriend = null;
   view = v; current = null;
   shell();
-  ({ chat: chatHome, rooms: roomsView, friends: friendsView, settings: settingsView }[v] || chatHome)(opts);
+  ({ chat: inbox, rooms: roomsView, friends: friendsView, settings: settingsView }[v] || inbox)(opts);
 }
 const viewEl = () => $('#view');
+const bellBtn = () => h('button', { type: 'button', class: 'icon-btn ghost bell', 'aria-label': t('notifications'), onclick: () => openNotices() }, h('span', { text: '🔔', 'aria-hidden': 'true' }), h('span', { class: 'badge', hidden: true }));
+/** The bar of a top-level screen (Chats, Group Chats, Friends, Settings): title + 🔔 */
+function topBar(title, extra = []) {
+  const el = h('div', { class: 'app-bar' }, h('div', { class: 'title' }, h('b', { text: title })), ...extra, bellBtn());
+  setTimeout(refreshBadges);
+  return el;
+}
 function bar(title, sub, left, right = []) {
-  return h('div', { class: 'app-bar' }, left || h('a', { class: 'icon-btn ghost', href: './', 'aria-label': t('home'), text: '←', onclick: (e) => { e.preventDefault(); exitApp(); } }),
+  return h('div', { class: 'app-bar' }, left || null,
     h('div', { class: 'title' }, ...(Array.isArray(title) ? title : [h('div', {}, h('b', { text: title }), sub ? h('div', { class: 'sub', text: sub }) : null)])), ...right);
 }
-/** The header of a chat: back, avatar, name + status line, "● N online", ⋮ */
-function chatBar({ back, av, name, status, right = [] }) {
+/** The header of a chat — minimal: [avatar] name / status line on the left, one ⋮ menu on the right. Nothing else. */
+function chatBar({ av, name, status, menu }) {
   const nameEl = h('b', { text: name }), statusEl = h('div', { class: 'sub status', 'aria-live': 'polite', text: status || '' });
-  const el = h('div', { class: 'app-bar chat-bar' }, back, av, h('div', { class: 'title' }, h('div', { class: 'tt' }, nameEl, statusEl)), ...right);
+  const el = h('div', { class: 'app-bar chat-bar' }, av, h('div', { class: 'title' }, h('div', { class: 'tt' }, nameEl, statusEl)), moreBtn(menu));
   return { el, setName: (n) => { nameEl.textContent = n; }, setStatus: (s, cls) => { statusEl.textContent = s; statusEl.className = 'sub status' + (cls ? ' ' + cls : ''); } };
 }
-const onlinePill = () => config && config.online ? h('span', { class: 'online-pill', 'aria-label': t('online', config.online) }, h('span', { class: 'dot' }), t('onlineShort', config.online)) : null;
+const onlineText = () => (config && config.online ? '● ' + t('onlineShort', config.online) : '● ' + t('statusConnected'));
 async function exitApp() {
+  if (standalone() || /\/app\/?$/.test(location.pathname)) return go('chat', { force: true });   // the installed app never shows the landing page
   if (current && current.active && current.active()) {
     if (!(await confirmBox(t('leaveTitle'), t('leaveBody'), t('yesLeave'), t('stay')))) return;
     current.end();
@@ -200,14 +258,71 @@ document.addEventListener('keydown', (e) => {
 // Another tab writing localStorage (settings, language, its own chats) never resets this tab: the open chat, room and
 // identity live in memory. Only the colour theme follows along.
 window.addEventListener('storage', (e) => { if (e.key === null || e.key === 'stranger_settings') { try { applyTheme(); } catch (_) {} } });
-window.addEventListener('beforeunload', (e) => { if (current && current.active && current.active()) { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('beforeunload', (e) => { if ((rc && rc.active()) || (current && current.active && current.active())) { e.preventDefault(); e.returnValue = ''; } });
 
 const timeOf = (at) => { try { return new Date(at).toLocaleTimeString(getLang() === 'bn' ? 'bn-BD' : [], { hour: 'numeric', minute: '2-digit' }); } catch (_) { return ''; } };
+const whenOf = (at) => { const d = new Date(at), now = new Date(); return d.toDateString() === now.toDateString() ? timeOf(at) : d.toLocaleDateString(getLang() === 'bn' ? 'bn-BD' : [], { day: 'numeric', month: 'short' }); };
 const snippet = (m) => (m.sticker ? '[' + t('sticker') + ']' : String(m.text || '').slice(0, 80));
 
-// ── message list (shared by random chat, rooms, groups, friend chats) ──
+// ── notifications (kept on this device; delivered live by the friend socket, web push when the app is closed) ──
+const notices = {
+  list: () => LS.get('stranger_notices', []),
+  save(l) { LS.set('stranger_notices', l.slice(0, 100)); refreshBadges(); },
+  unread() { return this.list().filter((n) => !n.read).length; },
+  /** add or refresh one notification; `key` folds repeats (e.g. several messages from one friend) into one row */
+  add(kind, data = {}, key = '') {
+    const l = this.list(), k = key || kind + ':' + Date.now() + Math.random();
+    const old = l.find((n) => n.key === k);
+    if (old) { if (kind !== 'friend_msg' && old.kind === kind) return; old.at = Date.now(); old.read = false; old.count = (old.count || 1) + 1; Object.assign(old.data, data); l.sort((a, b) => b.at - a.at); }
+    else l.unshift({ key: k, kind, data, at: Date.now(), read: false, count: 1 });
+    this.save(l);
+  },
+  remove(key) { this.save(this.list().filter((n) => n.key !== key)); },
+  read(key) { const l = this.list(); const n = l.find((x) => x.key === key); if (n) n.read = true; this.save(l); },
+  readAll() { this.save(this.list().map((n) => ({ ...n, read: true }))); },
+};
+function noticeText(n) {
+  const d = n.data || {};
+  if (n.kind === 'friend_request') return t('nFriendRequest', d.nick || t('stranger'));
+  if (n.kind === 'friend_msg') return t('nFriendMsg', { nick: d.nick || t('friends'), n: n.count || 1 });
+  if (n.kind === 'friends_now') return t('nFriendsNow', d.nick || t('stranger'));
+  if (n.kind === 'report_action') return t('nReportAction');
+  return t('nGeneric');
+}
+function openNotices() {
+  ga('stranger_notifications_open');
+  return modal((box, close) => {
+    const draw = () => {
+      box.innerHTML = '';
+      const l = notices.list();
+      box.append(h('div', { class: 'sheet-head' }, h('h3', { text: t('notifications') }),
+        l.some((n) => !n.read) ? h('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: t('markAllRead'), onclick: () => { notices.readAll(); draw(); } }) : null));
+      if (!l.length) box.append(h('p', { class: 'muted', text: t('noNotifications') }));
+      box.append(h('div', { class: 'list notice-list' }, ...l.map((n) => {
+        const d = n.data || {};
+        const actions = n.kind === 'friend_request' ? h('div', { class: 'row-actions' },
+          h('button', { type: 'button', class: 'btn btn-primary btn-sm', text: t('accept'), onclick: (e) => { e.stopPropagation(); friendSock()?.send({ t: 'friend_accept', from: d.friend }); notices.remove(n.key); ga('stranger_friend_add', { where: 'notification' }); draw(); } }),
+          h('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: t('decline'), onclick: (e) => { e.stopPropagation(); friendSock()?.send({ t: 'friend_decline', from: d.friend }); notices.remove(n.key); state.requests = state.requests.filter((r) => r.friend !== d.friend); draw(); } })) : null;
+        return h('div', { class: 'item notice' + (n.read ? '' : ' unread'), role: 'button', tabindex: '0', onclick: () => { notices.read(n.key); close(); openNotice(n); } },
+          h('span', { class: 'n-ic', text: { friend_request: '🤝', friend_msg: '💬', friends_now: '🎉', report_action: '🛡️' }[n.kind] || '🔔' }),
+          h('span', { class: 'grow' }, h('span', { class: 'n-t', text: noticeText(n) }), h('small', { text: whenOf(n.at) }), actions));
+      })));
+      box.append(h('div', { class: 'row' }, h('button', { class: 'btn btn-ghost', text: t('back'), onclick: () => close() })));
+      refreshBadges();
+    };
+    draw();
+  }, 'sheet');
+}
+function openNotice(n) {
+  const d = n.data || {};
+  if (n.kind === 'friend_msg') { const f = state.friends.find((x) => x.friend === d.friend); if (f) return openFriendChat(f); }
+  if (n.kind === 'friend_request' || n.kind === 'friends_now') return go('friends');
+  if (n.kind === 'report_action') return toast(t('nReportAction'), 4000);
+}
+
+// ── message list (shared by random chat, group chats, friend chats) ──
 function messageList(opts) {
-  // opts: { showNames, onReact(m, emoji), onReply(m), nameOf(m) → label for quotes, peerLabel }
+  // opts: { showNames, onReact(m, emoji), onReply(m), nameOf(m) → label for quotes, extraActions(m) }
   const list = h('div', { class: 'msgs', role: 'log', 'aria-live': 'polite' });
   const byId = new Map(), data = new Map(), mine = new Map();   // id → row, id → message, id → Set(my reactions)
   let lastRow = null, typingRow = null, seenEl = null;
@@ -235,6 +350,7 @@ function messageList(opts) {
 
   function add(m) {
     // m: { id, mine, text?, sticker?, who?: {nick, emoji, hue, pub}, at, status?, re? }
+    if (m.id && byId.has(m.id)) return byId.get(m.id);   // already shown (e.g. history again after a reconnect)
     if (typingRow) typingRow.remove();
     const sender = m.mine ? 'me' : (m.who && m.who.pub) || 'peer';
     const at = m.at || Date.now();
@@ -303,7 +419,7 @@ function messageList(opts) {
     typingRow.dataset.on = on ? '1' : '0';
     if (on) { list.append(typingRow); scroll(); } else typingRow.remove();
   }
-  return { el: list, add, addReaction, sys, mark, byId, data, seen, typing, closePicker };
+  return { el: list, add, addReaction, sys, mark, byId, data, seen, typing, closePicker, scroll };
 }
 
 function composer({ onSend, onTyping, onNext, extraButtons = [] }) {
@@ -348,51 +464,82 @@ function composer({ onSend, onTyping, onNext, extraButtons = [] }) {
   const row = h('div', { class: 'composer' }, next, stickerBtn, ice, ...extraButtons, ta, sendBtn);
   const el = h('div', { class: 'composer-wrap' }, panel, replyBar, row);
   const api = { el, ta, next, setReply, setDisabled(d) { ta.disabled = d; sendBtn.disabled = d; stickerBtn.disabled = d; ice.disabled = d; if (d) setReply(null); } };
-  activeComposer = api;
   return api;
 }
 const newId = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 
-// ══════════ random 1-to-1 ══════════
-function chatHome() {
-  const s = settings.all();
+// ══════════ the Chat tab: an inbox ══════════
+async function inbox() {
   const v = viewEl();
+  const s = settings.all();
   const interests = [...s.interests];
   const tagBox = h('div', { class: 'row' });
   const drawTags = () => { tagBox.innerHTML = ''; interests.forEach((tg, i) => tagBox.append(h('button', { type: 'button', class: 'chip on', text: tg + ' ×', onclick: () => { interests.splice(i, 1); settings.set('interests', interests); drawTags(); } }))); };
   const input = h('input', { type: 'text', maxlength: '24', placeholder: t('interestsHint'), 'aria-label': t('interests'),
     onkeydown: (e) => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); const val = input.value.trim().toLowerCase(); if (val && interests.length < 5 && !interests.includes(val)) { interests.push(val); settings.set('interests', interests); drawTags(); } input.value = ''; } } });
-  const region = (r) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(settings.get('region') === r), text: r === 'bd' ? t('onlyBd') : t('worldwide'),
-    onclick: (e) => { settings.set('region', r); e.target.parentElement.querySelectorAll('.chip').forEach((c) => c.setAttribute('aria-pressed', String(c === e.target))); } });
-  const onlineEl = h('p', { class: 'online' }, h('span', { class: 'dot' }), config ? t('online', config.online || 0) : t('connecting'));
+  const regionBtn = (r) => { const b = h('button', { type: 'button', class: 'chip', 'data-region': r, 'aria-pressed': String(settings.get('region') === r), text: r === 'bd' ? t('onlyBd') : t('worldwide') });
+    b.addEventListener('click', () => { settings.set('region', r); b.parentElement.querySelectorAll('.chip').forEach((c) => c.setAttribute('aria-pressed', String(c === b))); }); return b; };
   drawTags();
-  v.append(bar('Stranger', null, null, [h('a', { class: 'back-pf', href: 'https://parafree.app/', text: '← ParaFree', 'aria-label': 'Back to ParaFree' })]), h('div', { class: 'view-pad' },
-    h('div', { class: 'card' },
-      h('h2', { text: t('findStranger') }),
-      h('div', { class: 'row', style: 'display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px' }, region('world'), region('bd')),
-      h('label', { class: 'small muted', text: t('interests') }), input, tagBox,
-      h('div', { style: 'margin-top:16px' }, h('button', { type: 'button', class: 'btn btn-primary btn-big', style: 'width:100%', text: t('start'), onclick: () => startMatching() })),
-      onlineEl),
-    h('p', { class: 'small muted', style: 'margin-top:14px' }, t('rulesIntro'), ' ', h('a', { href: 'safety', text: t('readSafety') }))));
+  const rows = h('div', { class: 'list chat-list', 'aria-label': t('chats') });
+  const live = rc && rc.active();
+  v.append(topBar(t('chats'), [h('a', { class: 'back-pf', href: 'https://parafree.app/', text: '← ParaFree', 'aria-label': 'Back to ParaFree' })]), h('div', { class: 'view-pad' },
+    live ? null : h('button', { type: 'button', class: 'btn btn-primary btn-big find-btn', text: '🔎 ' + t('findStrangerBig'), onclick: () => startMatching() }),
+    live ? null : h('details', { class: 'opts' }, h('summary', { text: t('whoToMeet') + ' · ' + (settings.get('region') === 'bd' ? t('onlyBd') : t('worldwide')) }),
+      h('div', { class: 'row', style: 'display:flex;gap:8px;flex-wrap:wrap;margin:10px 0' }, regionBtn('world'), regionBtn('bd')),
+      h('label', { class: 'small muted', text: t('interests') }), input, tagBox),
+    h('p', { class: 'online small' }, h('span', { class: 'dot' }), config ? t('online', config.online || 0) : t('connecting')),
+    rows));
+  // the rows: the current random chat, friend chats, my private group chats, saved random chats (72 h)
+  const items = [];
+  if (rc) items.push({ at: rc.lastAt, el: chatRow({ av: avatar(rc.peer, 46), name: rc.title(), preview: rc.ended ? t('youEnded') + ' · ' + rc.preview() : rc.preview(), at: rc.lastAt, badge: rc.unread, live: rc.active(), onclick: () => mountRandom() }) });
+  const u = unread.get();
+  const lasts = await Promise.all(state.friends.map((f) => friendChats.list(f.friend).then((l) => l[l.length - 1]).catch(() => null)));
+  state.friends.forEach((f, i) => { const last = lasts[i]; items.push({ at: last ? last.at : f.since || 0, el: chatRow({ av: avatar(f, 46), name: f.nick, preview: last ? (last.mine ? t('you') + ': ' : '') + snippet(last) : t('sayHi'), at: last && last.at, badge: u[f.friend] || 0, online: !!state.presence[f.friend], onclick: () => openFriendChat(f) }) }); });
+  for (const k of Object.keys(localStorage).filter((x) => x.startsWith('stranger_group_'))) {
+    const g = LS.get(k); const id = k.slice('stranger_group_'.length);
+    if (g) items.push({ at: g.at || 0, el: chatRow({ av: h('span', { class: 'room-ic big', 'aria-hidden': 'true', text: '🔒' }), name: g.title || t('privateGroup'), preview: t('privateGroup'), at: g.at, badge: 0, onclick: () => openRoom({ group: id }) }) });
+  }
+  const saved = await savedChats.list().catch(() => []);
+  saved.filter((c) => !rc || c.id !== rc.id).forEach((c) => { const last = c.lines[c.lines.length - 1]; items.push({ at: c.at, el: chatRow({ av: avatar(c.peer, 46), name: c.peer.nick, preview: t('savedChat') + (last ? ' · ' + snippet(last) : ''), at: c.at, badge: 0, onclick: () => showSaved(c) }) }); });
+  items.sort((a, b) => (b.at || 0) - (a.at || 0));
+  if (!rows.isConnected) return;
+  if (!items.length) rows.append(h('p', { class: 'muted small empty', text: t('noChats') }));
+  else rows.append(...items.map((x) => x.el));
 }
+function chatRow({ av, name, preview, at, badge, live, online, onclick }) {
+  return h('button', { type: 'button', class: 'item chat-row' + (badge ? ' has-unread' : ''), onclick },
+    h('span', { class: 'av-wrap' }, av, online || live ? h('span', { class: 'on-dot', 'aria-hidden': 'true' }) : null),
+    h('span', { class: 'grow' }, h('span', { class: 'r1' }, h('b', { text: name }), h('small', { class: 'when', text: at ? whenOf(at) : '' })),
+      h('span', { class: 'r2' }, h('span', { class: 'pv', text: preview || '' }), badge ? h('span', { class: 'unread-badge', text: badge > 99 ? '99+' : String(badge) }) : null)));
+}
+const showSaved = (c) => modal((box, close) => box.append(h('h3', { text: c.peer.nick }), h('p', { class: 'small muted', text: t('savedChat') + ' · ' + new Date(c.at).toLocaleString() }),
+  ...c.lines.map((l) => h('p', { class: 'small', text: (l.mine ? t('you') : c.peer.nick) + ': ' + (l.text ?? '[' + (STICKERS[l.sticker]?.label || 'sticker') + ']') })),
+  h('div', { class: 'row' }, h('button', { class: 'btn btn-ghost', text: t('back'), onclick: () => close() }))));
 
+// ══════════ random 1-to-1 ══════════
+/** Searching never times out: a dropped queue socket reconnects and re-enters the queue silently, same region. */
 function startMatching(last) {
   if (!config || !config.ws) return toast(t('connError'));
   if (config.full) { ga('stranger_full'); return toast(t('full'), 4000); }
-  const v = viewEl(); v.innerHTML = ''; v.removeAttribute('style');
+  if (rc && !rc.active()) rc = null;
+  if (rc) return mountRandom();
+  if (current) { try { current.end(); } catch (_) {} current = null; }
+  view = 'chat'; shell();
+  const v = viewEl();
   const s = settings.all();
+  const q = { region: s.region, interests: s.interests.join(','), last };   // fixed for this search, also after reconnects
   const status = h('p', { class: 'muted', text: s.interests.length ? t('lookingInterests', s.interests.join(', ')) : t('looking') });
-  const sock = connect(wsUrl(config.ws, '/ws/match', { region: s.region, interests: s.interests.join(','), last }));
+  const sock = connect(wsUrl(config.ws, '/ws/match', q), { reconnect: true });
   let matched = false;
   const cancel = () => { sock.close(); current = null; go('chat', { force: true }); };
-  v.append(bar(t('findStranger'), null, h('button', { class: 'icon-btn ghost', 'aria-label': t('cancel'), text: '×', onclick: cancel })),
+  v.append(bar(t('findStranger'), null, null, [h('button', { class: 'icon-btn ghost', 'aria-label': t('cancel'), text: '×', onclick: cancel })]),
     h('div', { class: 'waiting' }, h('div', { class: 'spinner', role: 'progressbar', 'aria-label': t('looking') }), status,
       s.interests.length ? h('p', { class: 'small muted', text: t('anyoneSoon') }) : null, h('button', { class: 'btn btn-ghost', text: t('cancel'), onclick: cancel })));
   current = { active: () => false, end: () => sock.close() };
   sock.on('open', () => sock.send({ t: 'find', blocked: blocks.keys() }));
-  sock.on('matched', (f) => { matched = true; ga('stranger_match', { region: s.region, interests: f.common.length ? 'shared' : 'none' }); beep('match'); openChat(f); });
-  sock.on('*', (f) => { const r = refusal(f); if (r) { matched = true; toast(r, 5000); go('chat', { force: true }); } else if (f.t === 'error') { matched = true; toast(t('connError')); go('chat', { force: true }); } });
-  sock.on('close', () => { if (!matched) { toast(t('connError')); go('chat', { force: true }); } });
+  sock.on('matched', (f) => { matched = true; sock.close(); current = null; ga('stranger_match', { region: q.region, interests: f.common.length ? 'shared' : 'none' }); beep('match'); openChat(f); });
+  sock.on('*', (f) => { const r = refusal(f); if (r) { matched = true; sock.close(); current = null; toast(r, 5000); go('chat', { force: true }); } });
+  sock.on('close', () => { if (!matched) { current = null; toast(t('connError')); go('chat', { force: true }); } });   // only a final refusal gets here
 }
 
 /** "Next" asks once (the first time ever), then skips straight away. */
@@ -404,21 +551,37 @@ async function confirmNextOnce() {
 }
 
 function openChat(m) {
-  const v = viewEl(); v.innerHTML = '';
+  if (rc) { try { rc.dispose(); } catch (_) {} }
+  rc = createRandomChat(m);
+  mountRandom();
+}
+function mountRandom() {
+  if (!rc) return go('chat', { force: true });
+  if (current) { try { current.end(); } catch (_) {} current = null; }
+  state.openFriend = null;
+  view = 'chat'; shell();
+  rc.mount(viewEl());
+  refreshBadges();
+}
+
+function createRandomChat(m) {
   const peer = m.peer;
   met.add(peer);
   // noAgain: no "Talk again" after a skip, block or report (by either side)
-  let live = true, ended = false, friendState = 'none', noAgain = false, saveOn = false, againSock = null, lastPeerMsg = null;
+  let ended = false, friendState = 'none', noAgain = false, saveOn = false, againSock = null, lastPeerMsg = null, peerAway = false, meDown = false;
   const transcript = [];
+  const S = { id: m.chat, peer, mounted: false, unread: 0, lastAt: Date.now(), ended: false, lastLine: null };
   const peerName = () => (friendState === 'friends' && peer.mask ? peer.mask : t('stranger'));
   const list = messageList({ onReact: (msg, e) => sock.send({ t: 'react', id: msg.id, emoji: e }), onReply: (msg) => { if (!ended) comp.setReply(msg, msg.mine ? t('you') : peerName()); }, nameOf: () => peerName() });
-  const sock = connect(wsUrl(config.ws, '/ws/chat/' + m.chat, { token: m.token }));
+  // the chat socket resumes after drops (same chat token); the server keeps the chat for 60 s
+  const sock = connect(wsUrl(config.ws, '/ws/chat/' + m.chat, { token: m.token }), { reconnect: true, giveUpMs: 90000 });
   const comp = composer({
     onSend: (body) => {
       if (ended) return;
       const id = newId(), at = Date.now();
-      list.add({ id, mine: true, ...body, at });
+      list.add({ id, mine: true, ...body, at, status: sock.up ? undefined : t('sending') });
       transcript.push({ mine: true, ...body, at });
+      S.lastLine = { mine: true, ...body }; S.lastAt = at;
       sock.send({ t: 'msg', id, ...body });
       if (body.re) ga('stranger_reply', { where: 'chat' });
     },
@@ -429,44 +592,40 @@ function openChat(m) {
       noAgain = true; finish('skip'); findNew();
     },
   });
-  const findNew = () => { if (againSock) againSock.close(); startMatching(peer.pub); };
+  const findNew = () => { if (againSock) againSock.close(); rc = null; startMatching(peer.pub); };
+  const leave = async () => { if (ended) return; if (!(await confirmBox(t('endTitle'), t('leaveBody'), t('endChat'), t('stay')))) return; finish('leave'); list.sys(t('youEndedChat')); showEnded(t('youEnded')); };
   const header = chatBar({
-    // ← ends the chat but stays here (both sides can rate it or "Talk again"); once it has ended, ← goes back
-    back: h('button', { class: 'icon-btn ghost', 'aria-label': t('leave'), text: '←', onclick: async () => {
-      if (ended) { if (againSock) againSock.close(); return go('chat', { force: true }); }
-      if (!(await confirmBox(t('endTitle'), t('leaveBody'), t('endChat'), t('stay')))) return;
-      finish('leave'); list.sys(t('youEndedChat')); showEnded(t('youEnded'));
-    } }),
-    av: avatar(peer, 38), name: t('stranger'), status: t('statusConnected'),
-    right: [onlinePill(), moreBtn(() => [
+    av: avatar(peer, 38), name: t('stranger'), status: onlineText(),
+    menu: () => [
       friendState !== 'friends' && !ended ? { icon: '🤝', label: t('addFriend'), onclick: () => { sock.send({ t: 'friend_add' }); } } : null,
       { icon: '⚑', label: t('report'), onclick: () => reportFlow((reason) => { sock.send({ t: 'report', reason }); noAgain = true; ga('stranger_report', { where: 'chat' }); }) },
-      { icon: '⛔', label: t('block'), danger: true, onclick: () => { blocks.add(peer.pub, peer.nick); sock.send({ t: 'block' }); toast(t('blockedToast')); noAgain = true; ended = true; live = false; showEnded(t('youEnded')); } },
+      { icon: '⛔', label: t('block'), danger: true, onclick: () => { blocks.add(peer.pub, peer.nick); sock.send({ t: 'block' }); toast(t('blockedToast')); noAgain = true; ended = true; showEnded(t('youEnded')); } },
       { icon: '💾', label: t('saveChat'), onclick: () => { saveOn = true; saveTranscript(true); toast(t('savedToast')); ga('stranger_save_chat'); } },
-    ])],
+      ended ? { icon: '←', label: t('backToChats'), onclick: () => go('chat', { force: true }) } : { icon: '🚪', label: t('leaveChat'), danger: true, onclick: leave },
+    ],
   });
   const endPanel = h('div', { class: 'ended', hidden: true });
-  v.append(header.el, list.el, endPanel, comp.el);
-  v.style.display = 'flex'; v.style.flexDirection = 'column';
   list.sys(m.again ? t('againConnected') : t('connected'));
   if (m.common.length) list.sys(t('common', m.common.join(', ')));
-  comp.ta.focus();
   let typingTimer = null;
+  const baseStatus = () => (ended ? null : meDown ? [t('reconnecting'), 'warn'] : peerAway ? [t('peerAway'), 'warn'] : [onlineText(), '']);
   const setTyping = (on) => {
     list.typing(on); clearTimeout(typingTimer);
     if (on) { header.setStatus(t('statusTyping'), 'typing'); typingTimer = setTimeout(() => setTyping(false), 6000); }
-    else if (!ended) header.setStatus(t('statusConnected'));
+    else { const b = baseStatus(); if (b) header.setStatus(b[0], b[1]); }
   };
-  const sendRead = () => { if (lastPeerMsg && settings.get('readReceipts') && document.visibilityState === 'visible' && !ended) { sock.send({ t: 'read', id: lastPeerMsg }); lastPeerMsg = null; } };
+  const refreshStatus = () => { const b = baseStatus(); if (b) header.setStatus(b[0], b[1]); };
+  const sendRead = () => { if (lastPeerMsg && S.mounted && settings.get('readReceipts') && document.visibilityState === 'visible' && !ended) { sock.send({ t: 'read', id: lastPeerMsg }); lastPeerMsg = null; } };
   const onVis = () => sendRead();
   document.addEventListener('visibilitychange', onVis);
 
   function showEnded(statusText) {
-    if (showEnded.done) return; showEnded.done = true;
+    if (S.ended) return; S.ended = ended = true;
     comp.setDisabled(true); setTyping(false); clearTimeout(typingTimer);
     header.setStatus(statusText || t('statusLeft'), 'left');
     comp.el.hidden = true;
     endPanel.hidden = false;
+    if (activeComposer === comp) activeComposer = null;
     const againBtn = noAgain ? null : h('button', { type: 'button', class: 'btn btn-ghost', text: '🔁 ' + t('talkAgain'), onclick: () => talkAgain(againBtn, againNote) });
     const againNote = noAgain ? null : h('p', { class: 'small muted', text: t('talkAgainHint') });
     const rateRow = h('div', { class: 'rate' }, h('span', { text: t('howWas') }),
@@ -476,43 +635,70 @@ function openChat(m) {
     async function rate(up) {
       rateRow.innerHTML = ''; rateRow.append(h('span', { class: 'muted', text: t('thanksRating') }));
       ga('stranger_rate', { rating: up ? 'up' : 'down' });
+      if (up) maybeInstallBanner();
       try { await fetch((config.api || '') + '/api/rate', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device: DEVICE, age: 18, chat: m.chat, token: m.token, up }) }); } catch (_) {}
     }
     saveTranscript();
+    if (transcript.length >= 6) maybeInstallBanner();
     document.removeEventListener('visibilitychange', onVis);
+    refreshBadges();
   }
   function talkAgain(btn, note) {
     btn.disabled = true;
     let left = 60, timer = null;
     const tick = () => { btn.textContent = t('talkWaiting', left); if (--left < 0) clearInterval(timer); };
-    againSock = connect(wsUrl(config.ws, '/ws/match', { again: m.chat, token: m.token }));
-    againSock.on('again_waiting', () => { tick(); timer = setInterval(tick, 1000); });
-    againSock.on('matched', (f) => { clearInterval(timer); ga('stranger_talk_again', { result: 'matched' }); beep('match'); againSock = null; openChat(f); });
+    againSock = connect(wsUrl(config.ws, '/ws/match', { again: m.chat, token: m.token }), { reconnect: true, giveUpMs: 60000 });
+    againSock.on('again_waiting', () => { if (!timer) { tick(); timer = setInterval(tick, 1000); } });
+    againSock.on('matched', (f) => { clearInterval(timer); ga('stranger_talk_again', { result: 'matched' }); beep('match'); againSock.close(); againSock = null; openChat(f); });
     againSock.on('again_timeout', () => { clearInterval(timer); btn.textContent = t('talkTimeout'); ga('stranger_talk_again', { result: 'timeout' }); if (note) note.hidden = true; });
-    againSock.on('error', () => {});
     againSock.on('*', (f) => { if (f.t === 'error') { clearInterval(timer); btn.textContent = t('talkTimeout'); } });
   }
   function saveTranscript(force) {
     if (!(force || saveOn || settings.get('saveRandom')) || !transcript.length) return;
     savedChats.save({ id: m.chat, at: Date.now(), peer: { nick: peerName(), emoji: peer.emoji, hue: peer.hue }, lines: transcript }).catch(() => {});
   }
-  function finish(how) { if (!ended) { sock.send({ t: how }); ended = true; } live = false; saveTranscript(); setTimeout(() => sock.close(), 300); document.removeEventListener('visibilitychange', onVis); }
-  current = { active: () => live && !ended, end: () => { finish('leave'); if (againSock) againSock.close(); } };
+  function finish(how) { if (!ended) { sock.send({ t: how }); ended = true; } saveTranscript(); setTimeout(() => sock.close(), 300); document.removeEventListener('visibilitychange', onVis); }
+  const gotLine = (at) => { S.lastAt = at || Date.now(); if (!S.mounted) { S.unread++; refreshBadges(); } };
 
-  sock.on('msg', (f) => { list.add({ id: f.id, mine: false, text: f.text, sticker: f.sticker, re: f.re, at: f.at }); transcript.push({ mine: false, text: f.text, sticker: f.sticker, at: f.at }); setTyping(false); beep();
-    lastPeerMsg = f.id; sendRead(); });
-  sock.on('sent', (f) => list.mark(f.id));
+  sock.on('msg', (f) => { list.add({ id: f.id, mine: false, text: f.text, sticker: f.sticker, re: f.re, at: f.at }); transcript.push({ mine: false, text: f.text, sticker: f.sticker, at: f.at }); S.lastLine = { mine: false, text: f.text, sticker: f.sticker }; setTyping(false); beep();
+    lastPeerMsg = f.id; sendRead(); gotLine(f.at); });
+  sock.on('sent', (f) => list.mark(f.id, null, ''));
   sock.on('read', (f) => list.seen(f.id));
-  sock.on('blocked', (f) => { list.mark(f.id, 'blocked', t('blockedReason.' + f.reason)); if (f.reason !== 'peer_gone') toast(t('blockedReason.' + f.reason)); });
+  sock.on('blocked', (f) => { list.mark(f.id, 'blocked', t('blockedReason.' + f.reason)); if (f.reason !== 'peer_gone' && f.reason !== 'peer_away') toast(t('blockedReason.' + f.reason)); });
   sock.on('typing', (f) => setTyping(!!f.on));
   sock.on('react', (f) => list.addReaction(f.id, f.emoji));
-  sock.on('peer_left', (f) => { if (f && f.how && f.how !== 'leave') noAgain = true; ended = true; live = false; list.sys(t('strangerLeft')); showEnded(); });
+  sock.on('drop', () => { if (!ended) { meDown = true; refreshStatus(); } });
+  sock.on('open', () => { if (meDown) { meDown = false; refreshStatus(); } });
+  sock.on('chat_ready', (f) => { peerAway = !f.peerHere && transcript.length > 0; refreshStatus(); });
+  sock.on('peer_away', () => { if (!ended) { peerAway = true; setTyping(false); refreshStatus(); } });
+  sock.on('peer_here', () => { peerAway = false; refreshStatus(); });
+  sock.on('peer_left', (f) => { if (f && f.how && f.how !== 'leave') noAgain = true; if (ended) return; list.sys(t('strangerLeft')); showEnded(); gotLine(); });
   sock.on('friend_pending', () => { friendState = 'pending'; list.sys(t('friendPending')); });
-  sock.on('friend_asked', () => { list.sys(t('friendAsked'), h('div', { class: 'banner' }, h('button', { class: 'btn btn-primary btn-sm', text: '🤝 ' + t('addFriend'), onclick: (e) => { sock.send({ t: 'friend_add' }); e.target.disabled = true; } }))); });
-  sock.on('friend_added', (f) => { friendState = 'friends'; peer.mask = f.nick; header.setName(peerName()); list.sys(t('nowFriends')); ga('stranger_friend_add', { where: 'chat' }); ensureFriendSocket(); });
-  sock.on('reported', () => { toast(t('reported')); noAgain = true; ended = true; live = false; showEnded(t('youEnded')); });
-  sock.on('*', (f) => { const r = refusal(f); if (r) { toast(r, 5000); ended = true; live = false; noAgain = true; showEnded(t('youEnded')); } });
-  sock.on('close', () => { if (!ended) { ended = true; live = false; list.sys(t('strangerLeft')); showEnded(); } });
+  sock.on('friend_asked', () => { list.sys(t('friendAsked'), h('div', { class: 'banner' }, h('button', { class: 'btn btn-primary btn-sm', text: '🤝 ' + t('addFriend'), onclick: (e) => { sock.send({ t: 'friend_add' }); e.target.disabled = true; } }))); gotLine(); });
+  sock.on('friend_added', (f) => { friendState = 'friends'; peer.mask = f.nick; header.setName(peerName()); list.sys(t('nowFriends')); knownFriends.add(f.friend); notices.add('friends_now', { nick: f.nick, friend: f.friend }, 'fn:' + f.friend); ga('stranger_friend_add', { where: 'chat' }); ensureFriendSocket(); });
+  sock.on('reported', () => { toast(t('reported')); noAgain = true; showEnded(t('youEnded')); });
+  sock.on('error', (f) => { if (f && (f.code === 'chat_ended' || f.code === 'not_member')) { if (!ended) { list.sys(t('strangerLeft')); showEnded(); } } });
+  sock.on('*', (f) => { const r = refusal(f); if (r) { toast(r, 5000); noAgain = true; showEnded(t('youEnded')); } });
+  sock.on('close', () => { if (!ended) { list.sys(t('strangerLeft')); showEnded(); } });
+
+  Object.assign(S, {
+    active: () => !ended,
+    title: () => peerName(),
+    preview: () => (S.lastLine ? (S.lastLine.mine ? t('you') + ': ' : '') + snippet(S.lastLine) : t('statusConnected')),
+    mount(v) {
+      S.mounted = true; S.unread = 0;
+      v.innerHTML = '';
+      v.append(header.el, list.el, endPanel, comp.el);
+      v.style.display = 'flex'; v.style.flexDirection = 'column';
+      activeComposer = ended ? null : comp;
+      list.scroll();
+      if (!ended) comp.ta.focus();
+      sendRead();
+    },
+    unmount() { S.mounted = false; },
+    dispose() { finish('leave'); if (againSock) againSock.close(); },
+  });
+  return S;
 }
 
 function reportFlow(onReport) {
@@ -522,17 +708,17 @@ function reportFlow(onReport) {
     h('div', { class: 'row' }, h('button', { class: 'btn btn-ghost', text: t('cancel'), onclick: () => close(null) }))));
 }
 
-// ══════════ rooms + private groups ══════════
+// ══════════ group chats (public topics + private groups) ══════════
 function roomsView() {
   const v = viewEl();
   const counts = {};
   (config && config.rooms || []).forEach((r) => (counts[r.room] = r.online));
   const titleIn = h('input', { type: 'text', maxlength: '20', placeholder: t('groupTitle'), 'aria-label': t('groupTitle') });
-  v.append(bar(t('rooms'), null), h('div', { class: 'view-pad' },
+  v.append(topBar(t('rooms')), h('div', { class: 'view-pad' },
     h('p', { class: 'muted small', text: t('roomsIntro') }),
     config && config.roomsOpen === false ? h('p', { class: 'card', text: t('roomsFull') }) : null,
     h('div', { class: 'list' }, ...ROOMS.map((r) => h('button', { class: 'item', type: 'button', onclick: () => openRoom({ room: r }) },
-      h('span', { style: 'font-size:24px', text: { everyone: '🌍', study: '📚', bangladesh: '🇧🇩', tech: '💻', music: '🎵', movies: '🎬', gaming: '🎮', random: '🎲' }[r] }),
+      h('span', { style: 'font-size:24px', text: ROOM_ICON[r] }),
       h('span', { class: 'grow' }, h('b', { text: t('roomNames.' + r) }), h('small', { text: t('members', counts[r] || 0) })), '›'))),
     h('div', { class: 'card', style: 'margin-top:18px' }, h('h3', { text: t('createGroup') }), titleIn,
       h('button', { class: 'btn btn-primary', style: 'margin-top:10px', text: t('create'), onclick: async () => {
@@ -540,7 +726,7 @@ function roomsView() {
           const r = await fetch(config.api + '/api/group', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device: DEVICE, age: 18, title: titleIn.value, nick: settings.get('nick') || undefined }) });
           const g = await r.json();
           if (!g.ok) return toast(g.error === 'rooms_full' ? t('roomsFull') : t('connError'));
-          LS.set('stranger_group_' + g.id, { owner: g.ownerToken, title: g.title, base: config.ws });
+          LS.set('stranger_group_' + g.id, { owner: g.ownerToken, title: g.title, base: config.ws, at: Date.now() });
           ga('stranger_group_create');
           openRoom({ group: g.id });
         } catch (_) { toast(t('connError')); }
@@ -549,10 +735,13 @@ function roomsView() {
 
 function openRoom({ room, group }) {
   if (!config || !config.ws) return toast(t('connError'));
-  const v = viewEl(); v.innerHTML = '';
+  if (current) { try { current.end(); } catch (_) {} current = null; }
+  if (rc) rc.unmount();
+  view = group ? 'chat' : 'rooms'; shell();
+  const v = viewEl();
   const mine = group ? LS.get('stranger_group_' + group) : null;
   const base = (mine && mine.base) || config.ws;
-  const sock = connect(group ? wsUrl(base, '/ws/group/' + group, { owner: mine && mine.owner }) : wsUrl(config.ws, '/ws/room/' + room));
+  const sock = connect(group ? wsUrl(base, '/ws/group/' + group, { owner: mine && mine.owner }) : wsUrl(config.ws, '/ws/room/' + room), { reconnect: true });
   let me = null, isOwner = false, live = true, slowUntil = 0;
   const list = messageList({ showNames: true, onReact: (m, e) => sock.send({ t: 'react', id: m.id, emoji: e }), onReply: (m) => comp.setReply(m),
     extraActions: (m) => m.mine || !m.who ? null : h('span', { class: 'xa' },
@@ -568,22 +757,24 @@ function openRoom({ room, group }) {
     },
     onTyping: (on) => sock.send({ t: 'typing', on }),
   });
+  const leaveRoom = async () => { if (!(await confirmBox(t('leaveTitle'), t('leaveBody'), t('yesLeave'), t('stay')))) return; end(); go(group ? 'chat' : 'rooms', { force: true }); };
   const header = chatBar({
-    back: h('button', { class: 'icon-btn ghost', 'aria-label': t('back'), text: '←', onclick: async () => {
-      if (!(await confirmBox(t('leaveTitle'), t('leaveBody'), t('yesLeave'), t('stay')))) return; end(); go('rooms', { force: true }); } }),
-    av: h('span', { class: 'room-ic', 'aria-hidden': 'true', text: group ? '🔒' : ({ everyone: '🌍', study: '📚', bangladesh: '🇧🇩', tech: '💻', music: '🎵', movies: '🎬', gaming: '🎮', random: '🎲' }[room] || '👥') }),
+    av: h('span', { class: 'room-ic', 'aria-hidden': 'true', text: group ? '🔒' : (ROOM_ICON[room] || '👥') }),
     name: group ? (mine && mine.title) || '…' : t('roomNames.' + room), status: '',
-    right: group ? [moreBtn(() => [
-      { icon: '🔗', label: t('inviteLink'), onclick: () => { navigator.clipboard?.writeText(location.origin + location.pathname + '#group=' + group); toast(t('copied')); } },
-      isOwner ? { icon: '🗑', label: t('closeGroup'), danger: true, onclick: async () => { if (await confirmBox(t('closeGroup'), t('leaveBody'), t('closeGroup'), t('stay'))) sock.send({ t: 'close_group' }); } } : null,
-    ])] : [],
+    menu: () => [
+      group ? { icon: '🔗', label: t('inviteLink'), onclick: () => { navigator.clipboard?.writeText(location.origin + location.pathname.replace(/\/(app|group-chat)\/?$/, '/') + '#group=' + group); toast(t('copied')); } } : null,
+      group && isOwner ? { icon: '🗑', label: t('closeGroup'), danger: true, onclick: async () => { if (await confirmBox(t('closeGroup'), t('leaveBody'), t('closeGroup'), t('stay'))) sock.send({ t: 'close_group' }); } } : null,
+      { icon: '🚪', label: group ? t('leaveGroup') : t('leaveChat'), danger: true, onclick: leaveRoom },
+    ],
   });
-  let count = 0, typingNames = '';
-  const status = () => header.setStatus(typingNames || t('members', count), typingNames ? 'typing' : '');
+  let count = 0, typingNames = '', down = false;
+  const status = () => header.setStatus(down ? t('reconnecting') : typingNames || t('members', count), down ? 'warn' : typingNames ? 'typing' : '');
   v.append(header.el, list.el, comp.el);
   v.style.display = 'flex'; v.style.flexDirection = 'column';
+  activeComposer = comp;
   const end = () => { live = false; sock.send({ t: 'leave' }); sock.close(); };
   current = { active: () => live, end };
+  if (mine) LS.set('stranger_group_' + group, { ...mine, at: Date.now() });
 
   sock.on('joined', (f) => {
     me = f.you; isOwner = !!f.owner;
@@ -593,49 +784,70 @@ function openRoom({ room, group }) {
     f.history.forEach((l) => list.add({ id: l.id, mine: l.from === me.pub, text: l.text, sticker: l.sticker, re: l.re, who: { nick: l.nick, emoji: l.emoji, hue: l.hue, pub: l.from }, at: l.at }));
     ga('stranger_group_chat_join', { kind: f.kind === 'room' ? 'public' : 'private', group: f.kind === 'room' ? f.room : 'private' });
   });
+  sock.on('drop', () => { down = true; status(); });
+  sock.on('open', () => { if (down) { down = false; status(); } });
   sock.on('msg', (f) => { list.add({ id: f.id, mine: false, text: f.text, sticker: f.sticker, re: f.re, who: { nick: f.nick, emoji: f.emoji, hue: f.hue, pub: f.from }, at: f.at }); beep(); });
   sock.on('sent', (f) => { list.mark(f.id); if (group) slowUntil = Date.now() + 3000; });
   sock.on('blocked', (f) => { list.mark(f.id, 'blocked', t('blockedReason.' + f.reason)); toast(t('blockedReason.' + f.reason)); });
   sock.on('room_state', (f) => { count = f.count; typingNames = f.typing.length ? t('typingNames', f.typing.join(', ') + (f.typingMore ? ` +${f.typingMore}` : '')) : ''; status(); });
   sock.on('react', (f) => list.addReaction(f.id, f.emoji));
   sock.on('reported', () => toast(t('reported')));
-  sock.on('kicked', () => { live = false; toast(t('kicked'), 4000); go('rooms', { force: true }); });
-  sock.on('group_closed', () => { live = false; toast(t('groupClosed'), 4000); go('rooms', { force: true }); });
-  sock.on('error', (f) => { if (f && f.code) { live = false; toast(f.code === 'kicked' ? t('kicked') : f.code === 'group_closed' ? t('groupClosed') : t('connError')); go('rooms', { force: true }); } });
-  sock.on('*', (f) => { const r = refusal(f); if (r) { live = false; toast(r, 5000); go('rooms', { force: true }); } });
+  const out = (msg) => { if (!live) return; live = false; sock.close(); current = null; toast(msg, 4000); go(group ? 'chat' : 'rooms', { force: true }); };
+  sock.on('kicked', () => out(t('kicked')));
+  sock.on('group_closed', () => { if (group) localStorage.removeItem('stranger_group_' + group); out(t('groupClosed')); });
+  sock.on('error', (f) => { if (f && f.code) { if (group && /no_group|group_closed|kicked/.test(f.code)) localStorage.removeItem('stranger_group_' + group); out(f.code === 'kicked' ? t('kicked') : f.code === 'group_closed' ? t('groupClosed') : t('connError')); } });
+  sock.on('*', (f) => { const r = refusal(f); if (r) out(r); });
+  sock.on('close', () => out(t('connError')));
 }
 
 // ══════════ friends (relay only; chats stored on this device) ══════════
+const knownFriends = { get: () => new Set(LS.get('stranger_known_friends', [])), add(f) { const s = this.get(); s.add(f); LS.set('stranger_known_friends', [...s].slice(-500)); } };
+const friendSock = () => ensureFriendSocket();
 function ensureFriendSocket() {
-  if (state.friendSock && state.friendSock.ws.readyState <= 1) return state.friendSock;
+  if (state.friendSock) return state.friendSock;
   if (!config) return null;
-  const s = connect(wsUrl(config.friendWs || config.ws, '/ws/friend'));
+  const s = connect(wsUrl(config.friendWs || config.ws, '/ws/friend'), { reconnect: true });
   state.friendSock = s;
   s.on('open', () => s.send({ t: 'settings', online: !!settings.get('onlineStatus') }));
-  s.on('friends', (f) => { state.you = f.you; state.friends = f.friends; state.requests = f.requests; if (view === 'friends' && !current) go('friends', { force: true }); if (state.friends.length) s.send({ t: 'presence', friends: state.friends.map((x) => x.friend) }); });
-  s.on('friend_added', (f) => { if (!state.friends.some((x) => x.friend === f.friend)) state.friends.push(f); state.requests = state.requests.filter((r) => r.friend !== f.friend); if (view === 'friends' && !current) go('friends', { force: true }); });
-  s.on('friend_request', (f) => { state.requests = [...state.requests.filter((r) => r.friend !== f.friend), f]; toast('🤝 ' + t('requests') + ': ' + f.nick); if (view === 'friends' && !current) go('friends', { force: true }); });
+  s.on('friends', (f) => {
+    const first = LS.get('stranger_known_friends') === null;
+    const known = knownFriends.get();
+    state.you = f.you; state.friends = f.friends; state.requests = f.requests;
+    for (const fr of f.friends) if (!known.has(fr.friend)) { if (!first) notices.add('friends_now', { nick: fr.nick, friend: fr.friend }, 'fn:' + fr.friend); knownFriends.add(fr.friend); }
+    if (first) LS.set('stranger_known_friends', f.friends.map((x) => x.friend));
+    for (const r of f.requests) notices.add('friend_request', { nick: r.nick, friend: r.friend }, 'fr:' + r.friend);
+    for (const n of f.notices || []) notices.add(n.kind, n, 'nt:' + n.id);
+    if (f.friends.length) { LS.set('stranger_has_friends', true); s.send({ t: 'presence', friends: f.friends.map((x) => x.friend) }); }
+    if ((view === 'friends' || view === 'chat') && !current && !(rc && rc.mounted) && !state.openFriend) go(view, { force: true });
+  });
+  s.on('friend_added', (f) => { if (!state.friends.some((x) => x.friend === f.friend)) state.friends.push(f); state.requests = state.requests.filter((r) => r.friend !== f.friend); notices.remove('fr:' + f.friend);
+    if (!knownFriends.get().has(f.friend)) { knownFriends.add(f.friend); notices.add('friends_now', { nick: f.nick, friend: f.friend }, 'fn:' + f.friend); }
+    LS.set('stranger_has_friends', true);
+    if (view === 'friends' && !current) go('friends', { force: true }); });
+  s.on('friend_request', (f) => { state.requests = [...state.requests.filter((r) => r.friend !== f.friend), f]; notices.add('friend_request', { nick: f.nick, friend: f.friend }, 'fr:' + f.friend); toast('🤝 ' + t('nFriendRequest', f.nick)); if (view === 'friends' && !current) go('friends', { force: true }); });
+  s.on('notice_item', (n) => { notices.add(n.kind, n, 'nt:' + n.id); if (n.kind === 'report_action') toast('🛡️ ' + t('nReportAction'), 4000); });
   s.on('presence', (f) => { state.presence = f.online; });
   s.on('friend_msg', async (f) => { await friendChats.add(f.from, { id: f.id, mine: false, text: f.text, sticker: f.sticker, re: f.re, at: f.at }); beep();
-    if (state.openFriend === f.from && state.onFriendMsg) state.onFriendMsg(f); else toast('💬 ' + (state.friends.find((x) => x.friend === f.from)?.nick || t('friends'))); });
+    if (state.openFriend === f.from && state.onFriendMsg) state.onFriendMsg(f);
+    else { const nick = state.friends.find((x) => x.friend === f.from)?.nick || t('friends'); unread.add(f.from); notices.add('friend_msg', { nick, friend: f.from }, 'fm:' + f.from); refreshBadges(); toast('💬 ' + nick); } });
   s.on('friend_echo', async (f) => { await friendChats.add(f.to, { id: f.id, mine: true, text: f.text, sticker: f.sticker, re: f.re, at: f.at }); });
-  s.on('close', () => { setTimeout(() => { if (state.friendSock === s) { state.friendSock = null; if (LS.get('stranger_has_friends')) ensureFriendSocket(); } }, 5000); });
+  s.on('close', () => { if (state.friendSock === s) state.friendSock = null; });
   return s;
 }
 
 function friendsView() {
   const v = viewEl();
   const s = ensureFriendSocket();
-  if (state.friends.length) LS.set('stranger_has_friends', true);
   const reqs = state.requests.map((r) => h('div', { class: 'item' }, avatar(r), h('span', { class: 'grow' }, h('b', { text: r.nick })),
-    h('button', { class: 'btn btn-primary btn-sm', text: t('accept'), onclick: () => { s && s.send({ t: 'friend_accept', from: r.friend }); ga('stranger_friend_add', { where: 'request' }); } }),
-    h('button', { class: 'btn btn-ghost btn-sm', text: t('decline'), onclick: () => { s && s.send({ t: 'friend_decline', from: r.friend }); state.requests = state.requests.filter((x) => x !== r); go('friends', { force: true }); } })));
+    h('button', { class: 'btn btn-primary btn-sm', text: t('accept'), onclick: () => { s && s.send({ t: 'friend_accept', from: r.friend }); notices.remove('fr:' + r.friend); ga('stranger_friend_add', { where: 'request' }); } }),
+    h('button', { class: 'btn btn-ghost btn-sm', text: t('decline'), onclick: () => { s && s.send({ t: 'friend_decline', from: r.friend }); notices.remove('fr:' + r.friend); state.requests = state.requests.filter((x) => x !== r); go('friends', { force: true }); } })));
+  const u = unread.get();
   const friends = state.friends.map((f) => h('button', { class: 'item', type: 'button', onclick: () => openFriendChat(f) }, avatar(f, 40),
-    h('span', { class: 'grow' }, h('b', { text: f.nick }), h('small', { text: state.presence[f.friend] ? '● ' + t('onlineWord') : '' })), '›'));
+    h('span', { class: 'grow' }, h('b', { text: f.nick }), h('small', { text: state.presence[f.friend] ? '● ' + t('onlineWord') : '' })), u[f.friend] ? h('span', { class: 'unread-badge', text: String(u[f.friend]) }) : '›'));
   const metList = met.list().filter((m) => !state.friends.some((f) => f.friend === m.friend)).map((m) => h('div', { class: 'item' }, avatar(m), h('span', { class: 'grow' }, h('b', { text: m.nick || t('stranger') })),
     h('button', { class: 'btn btn-ghost btn-sm', text: t('sendRequest'), onclick: (e) => { s && s.send({ t: 'friend_req', to: m.friend }); e.target.disabled = true; e.target.textContent = t('requestSent'); } })));
   const inviteOut = h('div', { class: 'small' });
-  v.append(bar(t('friends'), null), h('div', { class: 'view-pad' },
+  v.append(topBar(t('friends')), h('div', { class: 'view-pad' },
     h('p', { class: 'muted small', text: t('friendsIntro') }),
     reqs.length ? h('section', {}, h('h3', { text: t('requests') }), h('div', { class: 'list' }, reqs)) : null,
     h('section', {}, h('h3', { style: 'margin-top:16px', text: t('friends') }), friends.length ? h('div', { class: 'list' }, friends) : h('p', { class: 'muted small', text: t('noFriends') })),
@@ -643,7 +855,7 @@ function friendsView() {
     h('section', { class: 'card', style: 'margin-top:16px' }, h('h3', { text: t('invite') }), h('p', { class: 'muted small', text: t('inviteHint') }),
       h('button', { class: 'btn btn-ghost btn-sm', text: t('makeInvite'), onclick: () => {
         if (!s) return toast(t('connError'));
-        s.on('invite', (f) => { const link = location.origin + location.pathname + '#add=' + f.friend + '.' + f.code; inviteOut.innerHTML = ''; inviteOut.append(h('input', { type: 'text', readonly: true, value: link }), h('button', { class: 'btn btn-ghost btn-sm', style: 'margin-top:6px', text: t('copy'), onclick: () => { navigator.clipboard?.writeText(link); toast(t('copied')); } })); });
+        s.on('invite', (f) => { const link = location.origin + location.pathname.replace(/\/(app|group-chat)\/?$/, '/') + '#add=' + f.friend + '.' + f.code; inviteOut.innerHTML = ''; inviteOut.append(h('input', { type: 'text', readonly: true, value: link }), h('button', { class: 'btn btn-ghost btn-sm', style: 'margin-top:6px', text: t('copy'), onclick: () => { navigator.clipboard?.writeText(link); toast(t('copied')); } })); });
         s.send({ t: 'invite' });
       } }), inviteOut),
     'PushManager' in window && config && config.vapid ? h('section', { class: 'card', style: 'margin-top:16px' }, h('h3', { text: t('alerts') }), h('p', { class: 'muted small', text: t('alertsHint') }),
@@ -651,8 +863,12 @@ function friendsView() {
 }
 
 function openFriendChat(f) {
-  const v = viewEl(); v.innerHTML = '';
+  if (current) { try { current.end(); } catch (_) {} current = null; }
+  if (rc) rc.unmount();
+  view = 'chat'; shell();
+  const v = viewEl();
   const s = ensureFriendSocket();
+  unread.clear(f.friend); notices.remove('fm:' + f.friend); refreshBadges();
   const list = messageList({ onReact: (m, e) => s && s.send({ t: 'react', id: m.id, emoji: e, to: f.friend }), onReply: (m) => comp.setReply(m, m.mine ? t('you') : f.nick), nameOf: () => f.nick });
   const comp = composer({
     onSend: async (body) => {
@@ -663,26 +879,26 @@ function openFriendChat(f) {
       if (body.re) ga('stranger_reply', { where: 'friend' });
     },
   });
-  const unfriend = () => { blocks.add(f.friend, f.nick); s && s.send({ t: 'unfriend', target: f.friend }); state.friends = state.friends.filter((x) => x !== f); toast(t('blockedToast')); state.openFriend = null; go('friends', { force: true }); };
+  const unfriend = () => { blocks.add(f.friend, f.nick); s && s.send({ t: 'unfriend', target: f.friend }); state.friends = state.friends.filter((x) => x !== f); toast(t('blockedToast')); state.openFriend = null; go('chat', { force: true }); };
   const header = chatBar({
-    back: h('button', { class: 'icon-btn ghost', 'aria-label': t('back'), text: '←', onclick: () => { state.openFriend = null; go('friends', { force: true }); } }),
     av: avatar(f, 38), name: f.nick, status: state.presence[f.friend] ? '● ' + t('onlineWord') : '',
-    right: [moreBtn(() => [
+    menu: () => [
       { icon: '⚑', label: t('report'), onclick: () => reportFlow(() => unfriend()) },
       { icon: '⛔', label: t('blockUnfriend'), danger: true, onclick: unfriend },
-    ])],
+      { icon: '←', label: t('backToChats'), onclick: () => go('chat', { force: true }) },
+    ],
   });
   v.append(header.el, h('p', { class: 'small muted hint', text: t('friendChatHint') }), list.el, comp.el);
   v.style.display = 'flex'; v.style.flexDirection = 'column';
+  activeComposer = comp;
   state.openFriend = f.friend;
-  let lastMineSeen = null;
   friendChats.list(f.friend).then((ms) => ms.forEach((m) => list.add(m)));
   const statusText = { delivered: t('delivered'), pushed: t('alerted'), offline: t('offline') };
   s && s.on('friend_sent', (x) => { if (x.to === f.friend) { list.mark(x.id, null, statusText[x.status] || ''); friendChats.update(f.friend, x.id, { status: statusText[x.status] }); } });
   s && s.on('blocked', (x) => list.mark(x.id, 'blocked', t('blockedReason.' + x.reason)));
   s && s.on('react', (x) => { if (x.from === f.friend) list.addReaction(x.id, x.emoji); });
   state.onFriendMsg = (m) => { list.add({ id: m.id, mine: false, text: m.text, sticker: m.sticker, re: m.re, at: m.at }); if (settings.get('readReceipts') && document.visibilityState === 'visible') s.send({ t: 'read', id: m.id, to: f.friend }); };
-  s && s.on('read', (x) => { if (x.from === f.friend) { list.seen(x.id); lastMineSeen = x.id; } });
+  s && s.on('read', (x) => { if (x.from === f.friend) list.seen(x.id); });
 }
 
 async function enablePush() {
@@ -696,6 +912,34 @@ async function enablePush() {
   } catch (_) { toast(t('connError')); }
 }
 
+// ══════════ install the app (PWA) ══════════
+const installState = () => (standalone() ? 'installed' : window.__strangerInstall ? 'prompt' : /iphone|ipad|ipod/i.test(navigator.userAgent) ? 'ios' : 'none');
+export async function installApp(where = 'menu') {
+  const st = installState();
+  if (st === 'prompt') {
+    const e = window.__strangerInstall; window.__strangerInstall = null;
+    e.prompt();
+    const r = await e.userChoice.catch(() => ({ outcome: 'dismissed' }));
+    ga('stranger_install', { method: 'prompt', where, outcome: r.outcome });
+    return r.outcome;
+  }
+  if (st === 'ios') { ga('stranger_install', { method: 'ios_instructions', where }); return modal((box, close) => box.append(h('h3', { text: t('installApp') }), h('p', { text: t('installIos') }), h('div', { class: 'row' }, h('button', { class: 'btn btn-primary', text: 'OK', onclick: () => close() })))); }
+  return null;
+}
+/** one time only, after the first good chat (6+ messages, or a 👍) — and never in the installed app */
+function maybeInstallBanner() {
+  const st = installState();
+  if (st === 'installed' || st === 'none' || LS.get('stranger_install_banner')) return;
+  LS.set('stranger_install_banner', Date.now());
+  const b = h('div', { class: 'install-banner', role: 'dialog', 'aria-label': t('installApp') },
+    h('img', { src: 'icons/icon.svg', alt: '', width: '40', height: '40' }),
+    h('div', { class: 'grow' }, h('b', { text: t('installBannerTitle') }), h('div', { class: 'small muted', text: st === 'ios' ? t('installIos') : t('installBannerBody') })),
+    st === 'prompt' ? h('button', { class: 'btn btn-primary btn-sm', text: t('installApp'), onclick: () => { b.remove(); installApp('banner'); } }) : null,
+    h('button', { class: 'icon-btn ghost', 'aria-label': t('notNow'), text: '×', onclick: () => b.remove() }));
+  document.body.append(b);
+}
+window.addEventListener('appinstalled', () => { ga('stranger_install', { method: 'appinstalled' }); document.querySelectorAll('.install-banner, [data-install]').forEach((x) => x.remove()); });
+
 // ══════════ settings ══════════
 function settingsView() {
   const v = viewEl(), s = settings.all();
@@ -703,14 +947,13 @@ function settingsView() {
     h('input', { type: 'checkbox', checked: s[key] ? true : null, onchange: (e) => { settings.set(key, e.target.checked); after && after(e.target.checked); } }));
   const nick = h('input', { type: 'text', maxlength: '20', value: s.nick, placeholder: t('nickHint'), 'aria-label': t('nickname') });
   const saved = h('div', { class: 'list' });
-  const showSaved = (c) => modal((box, close) => box.append(h('h3', { text: c.peer.nick }),
-    ...c.lines.map((l) => h('p', { class: 'small', text: (l.mine ? t('you') : c.peer.nick) + ': ' + (l.text ?? '[' + (STICKERS[l.sticker]?.label || 'sticker') + ']') })),
-    h('div', { class: 'row' }, h('button', { class: 'btn btn-ghost', text: t('back'), onclick: () => close() }))));
   savedChats.list().then((l) => l.forEach((c) => saved.append(
     h('button', { class: 'item', type: 'button', onclick: () => showSaved(c) }, avatar(c.peer),
       h('span', { class: 'grow' }, h('b', { text: c.peer.nick }), h('small', { text: new Date(c.at).toLocaleString() }))))));
   const blocked = blocks.list();
-  v.append(bar(t('settings'), null), h('div', { class: 'view-pad' },
+  const ist = installState();
+  v.append(topBar(t('settings')), h('div', { class: 'view-pad' },
+    ist === 'prompt' || ist === 'ios' ? h('button', { type: 'button', class: 'btn btn-primary install-btn', 'data-install': '', text: '⬇ ' + t('installApp'), onclick: () => installApp('settings') }) : null,
     h('div', { class: 'card' },
       h('div', { class: 'switch' }, h('span', { text: t('language') }), h('select', { 'aria-label': t('language'), onchange: (e) => { setLang(e.target.value); go('settings', { force: true }); } },
         h('option', { value: 'en', selected: getLang() === 'en' ? true : null, text: 'English' }), h('option', { value: 'bn', selected: getLang() === 'bn' ? true : null, text: 'বাংলা' }))),
@@ -727,34 +970,38 @@ function settingsView() {
       blocked.length ? h('div', { class: 'list' }, ...blocked.map((b) => h('div', { class: 'item' }, h('span', { class: 'grow', text: b.nick || b.pub }), h('button', { class: 'btn btn-ghost btn-sm', text: t('unblock'), onclick: () => { blocks.remove(b.pub); go('settings', { force: true }); } }))))
         : h('p', { class: 'muted small', text: t('none') })),
     h('div', { class: 'card', style: 'margin-top:14px' }, h('h3', { text: t('savedChats') }), saved),
-    h('div', { style: 'margin-top:14px' }, h('button', { class: 'btn btn-danger', text: t('deleteChats'), onclick: async () => {
+    h('div', { style: 'margin-top:14px' }, h('button', { class: 'btn btn-danger btn-wrap', text: t('deleteChats'), onclick: async () => {
       if (!(await confirmBox(t('deleteChats'), '', t('deleteChats'), t('cancel')))) return; await deleteEverythingOnDevice(); toast(t('deleted')); go('settings', { force: true }); } })),
     h('p', { class: 'small muted', style: 'margin-top:18px' }, h('a', { href: 'safety', text: t('safety') }), ' · ', h('a', { href: 'terms', text: t('terms') }), ' · ', h('a', { href: 'privacy', text: t('privacy') }))));
 }
 export function applyTheme() { const th = settings.get('theme'); if (th === 'system') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', th); }
 
+// test hook (Playwright): drop the current chat's socket as a phone would when it locks — the chat must resume
+window.__strangerTest = { dropChat() { const s = rc && rc.active() && [...live].find((x) => x.ws && /\/ws\/chat\//.test(x.ws.url)); if (s) s.ws.close(4999); return !!s; }, dropAll() { let n = 0; live.forEach((x) => { if (x.ws && x.ws.readyState === 1) { x.ws.close(4999); n++; } }); return n; } };
+
 // ══════════ entry (called by the home page after the 18+ rules were accepted) ══════════
 export async function start(opts = {}) {
   applyTheme();
-  view = opts.view || 'chat';
+  view = opts.view === 'home' ? 'chat' : opts.view || 'chat';
   shell();
   viewEl().append(h('div', { class: 'waiting' }, h('div', { class: 'spinner' }), h('p', { class: 'muted', text: t('connecting') })));
   await loadConfig();
   if (!config || !config.configured) { go(view, { force: true }); return toast(t('connError'), 4000); }
-  if (LS.get('stranger_has_friends')) ensureFriendSocket();
+  ensureFriendSocket();   // friend requests, messages and notices arrive live
   const hash = new URLSearchParams(location.hash.slice(1));
-  if (hash.get('group')) { view = 'rooms'; shell(); return openRoom({ group: hash.get('group') }); }
+  if (hash.get('group')) { return openRoom({ group: hash.get('group') }); }
   if (hash.get('add')) {
     const [to, code] = hash.get('add').split('.');
     history.replaceState(null, '', location.pathname);
     try {
       const r = await (await fetch((config.friendApi || config.api) + '/api/friend/redeem', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device: DEVICE, age: 18, to, code }) })).json();
-      if (r.ok) { ga('stranger_friend_add', { where: 'invite' }); toast(t('friendAdded', r.friend.nick), 4000); LS.set('stranger_has_friends', true); state.friendSock = null; ensureFriendSocket(); return go('friends', { force: true }); }
+      if (r.ok) { ga('stranger_friend_add', { where: 'invite' }); toast(t('friendAdded', r.friend.nick), 4000); LS.set('stranger_has_friends', true); state.friendSock?.close(); state.friendSock = null; ensureFriendSocket(); return go('friends', { force: true }); }
       toast(t('connError'));
     } catch (_) { toast(t('connError')); }
   }
-  if (opts.view === 'rooms' && opts.room) { shell(); return openRoom({ room: opts.room }); }
-  if (opts.autostart) { go('chat', { force: true }); return startMatching(); }
+  if (location.hash === '#notifications') { history.replaceState(null, '', location.pathname); go('chat', { force: true }); return openNotices(); }
+  if (opts.view === 'rooms' && opts.room) return openRoom({ room: opts.room });
+  if (opts.autostart) return startMatching();
   go(view, { force: true });
-  setInterval(() => { if (!current) loadConfig(); }, 60000);
+  setInterval(() => { if (!current && !(rc && rc.active())) loadConfig(); }, 60000);
 }

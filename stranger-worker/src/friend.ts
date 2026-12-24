@@ -22,7 +22,8 @@ export class FriendDO extends DurableObject<Env> {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS friends (friend TEXT PRIMARY KEY, nick TEXT, emoji TEXT, hue INTEGER, since INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS requests (sender TEXT PRIMARY KEY, nick TEXT, emoji TEXT, hue INTEGER, at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS invites (code TEXT PRIMARY KEY, at INTEGER NOT NULL);
-      CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT);`);
+      CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT);
+      CREATE TABLE IF NOT EXISTS notices (id TEXT PRIMARY KEY, data TEXT NOT NULL, at INTEGER NOT NULL);`);
   }
   kv(k: string) { return (this.sql.exec('SELECT v FROM kv WHERE k = ?', k).toArray()[0]?.v as string) ?? null; }
   setKv(k: string, v: string | null) { if (v === null) this.sql.exec('DELETE FROM kv WHERE k = ?', k); else this.sql.exec('INSERT INTO kv (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v', k, v); }
@@ -51,7 +52,11 @@ export class FriendDO extends DurableObject<Env> {
     pair[1].serializeAttachment(who);
     const friends = this.sql.exec('SELECT friend, nick, emoji, hue, since FROM friends ORDER BY since').toArray();
     const requests = this.sql.exec('SELECT sender AS friend, nick, emoji, hue, at FROM requests WHERE at > ?', Date.now() - 7 * 86400000).toArray();
-    pair[1].send(frame('friends', { you: { friend: who.friend, nick: who.nick, emoji: who.emoji, hue: who.hue }, friends, requests, online: this.kv('visible') !== '0' }));
+    // notices that waited while no tab was open (e.g. "action taken on your report") — handed over once, then deleted
+    this.sql.exec('DELETE FROM notices WHERE at < ?', Date.now() - 30 * 86400000);
+    const notices = this.sql.exec('SELECT data FROM notices ORDER BY at').toArray().map((r: any) => JSON.parse(r.data));
+    this.sql.exec('DELETE FROM notices');
+    pair[1].send(frame('friends', { you: { friend: who.friend, nick: who.nick, emoji: who.emoji, hue: who.hue }, friends, requests, notices, online: this.kv('visible') !== '0' }));
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
 
@@ -135,6 +140,17 @@ export class FriendDO extends DurableObject<Env> {
     this.sql.exec('INSERT INTO friends (friend, nick, emoji, hue, since) VALUES (?, ?, ?, ?, ?) ON CONFLICT(friend) DO UPDATE SET nick = excluded.nick', c.friend, c.nick, c.emoji, c.hue, Date.now());
     this.sql.exec('DELETE FROM requests WHERE sender = ?', c.friend);
     for (const o of this.sockets()) o.send(frame('friend_added', { ...c }));
+  }
+  /** A notice for this person (no content from anyone's messages): live to open tabs, else kept for the next visit
+   *  plus an empty push ("something new" — the push carries nothing). */
+  async notice(n: { kind: string; at?: number; [k: string]: unknown }) {
+    const item = { id: randomId(6), at: Date.now(), ...n };
+    const socks = this.sockets();
+    if (socks.length) { for (const o of socks) o.send(frame('notice_item', item)); return 'delivered'; }
+    this.sql.exec('INSERT INTO notices (id, data, at) VALUES (?, ?, ?)', item.id, JSON.stringify(item), item.at);
+    const sub = this.kv('push');
+    if (sub) { const r = await pushEmpty(JSON.parse(sub), this.env); if (r === 'gone') this.setKv('push', null); }
+    return 'stored';
   }
   dropFriend(f: string) { this.sql.exec('DELETE FROM friends WHERE friend = ?', f); }
   isOnline() { return this.sockets().length > 0 && this.kv('visible') !== '0'; }

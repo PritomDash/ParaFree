@@ -20,8 +20,8 @@ function bypassSecret(): string {
   } catch { return ''; }
 }
 
-async function liveContext(browser: any): Promise<BrowserContext> {
-  const ctx: BrowserContext = await browser.newContext();
+async function liveContext(browser: any, opts: any = {}): Promise<BrowserContext> {
+  const ctx: BrowserContext = await browser.newContext(opts);
   const origin = new URL(LIVE).origin, secret = bypassSecret();
   await ctx.route(/googletagmanager|google-analytics|doubleclick|googlesyndication/, (r) => r.abort());
   // the bypass header goes to the preview host only (not to the worker or anything else)
@@ -31,7 +31,7 @@ async function liveContext(browser: any): Promise<BrowserContext> {
 const errorsOf = (page: Page) => { const e: string[] = []; page.on('pageerror', (x) => e.push(String(x))); return e; };
 
 test('live: two devices match → message → link & phone blocked → friends both sides → report', async ({ browser }) => {
-  const cA = await liveContext(browser), cB = await liveContext(browser);
+  const cA = await liveContext(browser), cB = await liveContext(browser, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   const A = await cA.newPage(), B = await cB.newPage();
   const errors = [...errorsOf(A), ...errorsOf(B)];
   const start = new URL('?start=1', LIVE).toString();
@@ -61,6 +61,18 @@ test('live: two devices match → message → link & phone blocked → friends b
   await A.waitForTimeout(1500);
   expect(await B.locator('.msg:not(.mine) .bubble').allTextContents()).toEqual(['hello from the live test']);   // nothing blocked reached B
 
+  // a dropped connection (phone locked / app switched) resumes the same chat — never "Stranger left"
+  expect(await B.evaluate(() => (window as any).__strangerTest.dropChat())).toBe(true);
+  await expect(B.locator('.chat-bar .status')).toHaveText(/online/, { timeout: 15000 });
+  await expect(A.locator('.chat-bar .status')).toHaveText(/online/, { timeout: 15000 });
+  for (let i = 0; i < 10; i++) {   // and 10 more messages, both ways
+    const [from, to] = i % 2 ? [B, A] : [A, B];
+    await from.fill('.composer textarea', `live message ${i}`); await from.keyboard.press('Enter');
+    await expect(to.locator('.msg:not(.mine) .bubble').last()).toHaveText(`live message ${i}`, { timeout: 15000 });
+    await from.waitForTimeout(1000);
+  }
+  expect(await A.locator('.sys').allTextContents()).not.toContain('Stranger left the chat.');
+
   await A.click('.chat-bar button[aria-label="More"]');
   await A.click('.pop button:has-text("Add friend")');
   await expect(B.locator('.sys').last()).toContainText('wants to be friends', { timeout: 15000 });
@@ -73,6 +85,33 @@ test('live: two devices match → message → link & phone blocked → friends b
   await B.getByRole('dialog').locator('.list .item').first().click();
   await expect(B.locator('.toast').filter({ hasText: 'The report was sent.' })).toBeVisible({ timeout: 15000 });
 
+  expect(errors).toEqual([]);
+  await cA.close(); await cB.close();
+});
+
+// The long one (Step 1): 32 messages over 10 minutes, one side phone-sized, two forced drops — the chat must never end.
+//   STRANGER_LIVE_LONG=1 STRANGER_LIVE_URL=… npx playwright test tests/stranger-live.spec.ts -g "10 minutes" --workers=1
+test('live, 10 minutes: 32 messages, phone viewport, two dropped connections — never "Stranger left"', async ({ browser }) => {
+  test.skip(!process.env.STRANGER_LIVE_LONG, 'set STRANGER_LIVE_LONG=1');
+  test.setTimeout(15 * 60000);
+  const cA = await liveContext(browser), cB = await liveContext(browser, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const A = await cA.newPage(), B = await cB.newPage();
+  const errors = [...errorsOf(A), ...errorsOf(B)];
+  for (const p of [A, B]) { await p.goto(new URL('?start=1', LIVE).toString()); await p.check('#agree'); await p.click('#agreeBtn'); }
+  await expect(A.locator('.sys').first()).toContainText('You are chatting with a stranger', { timeout: 30000 });
+  await A.waitForTimeout(11000);
+  const t0 = Date.now();
+  for (let i = 0; i < 32; i++) {
+    const [from, to] = i % 2 ? [B, A] : [A, B];
+    if (i === 10) expect(await B.evaluate(() => (window as any).__strangerTest.dropChat())).toBe(true);
+    if (i === 22) expect(await A.evaluate(() => (window as any).__strangerTest.dropChat())).toBe(true);
+    await from.fill('.composer textarea', `long test ${i}`); await from.keyboard.press('Enter');
+    await expect(to.locator('.msg:not(.mine) .bubble').last()).toHaveText(`long test ${i}`, { timeout: 20000 });
+    const wait = (t0 + ((i + 1) * 600000) / 32) - Date.now();   // spread over 10 minutes
+    if (wait > 0) await from.waitForTimeout(wait);
+  }
+  for (const p of [A, B]) { await expect(p.locator('.ended:not([hidden])')).toHaveCount(0); expect(await p.locator('.sys').allTextContents()).not.toContain('Stranger left the chat.'); }
+  expect(Date.now() - t0).toBeGreaterThan(9 * 60000);
   expect(errors).toEqual([]);
   await cA.close(); await cB.close();
 });

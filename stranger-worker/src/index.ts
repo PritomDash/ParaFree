@@ -28,7 +28,7 @@ export { ModerationDO } from './moderation';
 export { GuardDO } from './guard';
 
 // ── per-isolate state (approximate on purpose; Durable Objects hold the real state) ──
-const ipConnects = new Window(30, 60000);         // 30 new sockets per IP per minute
+const ipConnects = new Window(60, 60000);         // 60 new sockets per IP per minute (homes / campuses share one IP; sockets reconnect)
 const ipApi = new Window(60, 60000);               // 60 API calls per IP per minute
 const modCache = new Map<string, { at: number; v: any }>();
 let pending = 0, lastFlush = 0;
@@ -133,10 +133,10 @@ export default {
     if (path.startsWith('/ws/')) {
       if (req.headers.get('upgrade') !== 'websocket') return new Response('expected websocket', { status: 426 });
       // only our own pages may open sockets (browsers always send Origin on a WebSocket; other sites and bare scripts are refused)
-      if (!originAllowed(req.headers.get('origin'), env)) return new Response('origin not allowed', { status: 403 });
+      if (!originAllowed(req.headers.get('origin'), env)) { console.log(JSON.stringify({ ev: 'ws_403_origin', origin: (req.headers.get('origin') || '').slice(0, 60), path: path.split('/').slice(0, 3).join('/') })); return new Response('origin not allowed', { status: 403 }); }
       // 18+ gate: the app adds age=18 only after "I am 18 or older and agree to the rules" is ticked
       if (url.searchParams.get('age') !== '18') return wsSay('rules_required');
-      if (!ipConnects.hit(ip)) return wsSay('error', { code: 'slow_down' });
+      if (!ipConnects.hit(ip)) { console.log(JSON.stringify({ ev: 'ws_slow_down', path: path.split('/').slice(0, 3).join('/') })); return wsSay('error', { code: 'slow_down' }); }
       const st = await currentStage(env, ctx);
       const isRoom = path.startsWith('/ws/room/') || path.startsWith('/ws/group/');
       if (!st.newSessions && !path.startsWith('/ws/friend') && !path.startsWith('/ws/chat/')) {   // existing chats stay put
