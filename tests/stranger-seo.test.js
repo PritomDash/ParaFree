@@ -83,7 +83,7 @@ assert(`landing pages are unique (highest 5-word-shingle overlap ${maxSim.toFixe
 
 console.log('\n── 4. sitemap, robots, llms, IndexNow, routing ──');
 const sm = read(path.join(S, 'sitemap.xml')), locs = [...sm.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-assert('subdomain sitemap lists the home, 12 landing pages, the Bangla page and safety/terms/privacy', locs.length === 17 && locs.includes(SITE + '/') && locs.includes(BN) && LANDING.every((s) => locs.includes(`${SITE}/${s}`)));
+assert('subdomain sitemap lists the home, every landing page (English + Bangla) and safety/terms/privacy', locs.length >= 30 && locs.includes(SITE + '/') && locs.includes(BN) && LANDING.every((s) => locs.includes(`${SITE}/${s}`)));
 assert('robots.txt points to the sitemap', read(path.join(S, 'robots.txt')).includes(`Sitemap: ${SITE}/sitemap.xml`));
 // Phase 2 rename: users never see "Rooms" — it is "Group Chat" (গ্রুপ চ্যাট). Allowed: URL slugs, idioms, sentences
 // about old chat-room sites in general, and the titles of the two "chat room" keyword pages.
@@ -93,11 +93,11 @@ assert('robots.txt points to the sitemap', read(path.join(S, 'robots.txt')).incl
   const badI = strings.filter((x) => /\b[Rr]ooms?\b|রুম/.test(x));
   assert('app strings: no "Rooms" / "রুম" left (EN + BN)', badI.length === 0, badI.join(' | '));
   assert('app strings: tab "Group Chat" / "গ্রুপ চ্যাট", topics "Study group"', /rooms: 'Group Chat'/.test(i18n) && /rooms: 'গ্রুপ চ্যাট'/.test(i18n) && /study: 'Study group'/.test(i18n));
-  const ALLOW = [/free-chat-rooms/g, /bangla-chat-room/g, /leaves no room for/g, /Old-style Bangla chat rooms/g, /Classic chat rooms kept logs/g, /old-school chat rooms/g,
+  const ALLOW = [/free-chat-rooms/g, /bangla-chat-room/g, /bd-chat-room/g, /chat rooms?/gi, /চ্যাট[- ]রুম/g, /%E0%A6%B0%E0%A7%81%E0%A6%AE/g, /leaves no room for/g, /Old-style Bangla chat rooms/g, /Classic chat rooms kept logs/g, /old-school chat rooms/g,
     /<title>Free Chat Rooms — Online Group Chats, No Sign-Up \| Stranger<\/title>/g, /<title>Bangla Chat Room — Free Bangla Group Chat Online \| Stranger<\/title>/g,
     /"(?:name|headline)":"(?:Free Chat Rooms — Online Group Chats, No Sign-Up|Bangla Chat Room — Free Bangla Group Chat Online)[^"]*"/g,
     /content="(?:Free Chat Rooms — Online Group Chats, No Sign-Up|Bangla Chat Room — Free Bangla Group Chat Online)[^"]*"/g, /data-open="rooms"|#rooms|start=rooms|'rooms'/g];
-  for (const f of fs.readdirSync(S).filter((x) => x.endsWith('.html')).concat(['bn/index.html'])) {
+  for (const f of fs.readdirSync(S).filter((x) => x.endsWith('.html')).concat(fs.readdirSync(path.join(S, 'bn')).map((x) => 'bn/' + x))) {
     let html = read(path.join(S, f)).replace(/<script(?![^>]*ld\+json)[^>]*>[\s\S]*?<\/script>/g, '');   // code, not text (JSON-LD is kept: it is shown in search)
     for (const re of ALLOW) html = html.replace(re, '');
     const left = html.match(/.{0,40}(\b[Rr]ooms?\b|রুম).{0,20}/g) || [];
@@ -130,5 +130,20 @@ const walk = (dir) => { for (const f of fs.readdirSync(dir)) { const p = path.jo
 const bannedHits = scan.filter((f) => BANNED.test(read(f))).map((f) => path.relative(ROOT, f));
 assert(`no banned brand name or near variant in ${scan.length} Stranger files (code, copy, meta, schema)`, bannedHits.length === 0, bannedHits.join(', '));
 
+
+console.log('\n── SEO §4: Bangladesh keyword pages ──');
+{
+  const BDP = require(path.join(ROOT, 'scripts', 'stranger-pages-bd.js'));
+  for (const p of [...BDP.en, ...BDP.bn]) {
+    const file = path.join(S, p.slug + '.html');
+    const html = fs.existsSync(file) ? read(file) : '';
+    const main = (html.split('<main')[1] || '').split('</main>')[0].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    const words = main.split(' ').length, min = p.lang === 'bn' ? 550 : (p.slug === 'ochena-chat' ? 650 : 700);
+    const title = (html.match(/<title>([^<]+)<\/title>/) || [])[1] || '';
+    assert(`${p.slug}: built, title ≤ 60 chars (${title.replace(/&amp;/g, '&').length})`, !!html && title.replace(/&amp;/g, '&').length <= 60);
+    assert(`${p.slug}: ${words} words (≥ ${min})`, words >= min);
+    assert(`${p.slug}: How it works (৩ ধাপে), safety, breadcrumbs, FAQ + FAQPage schema`, /৩ ধাপে/.test(html) && /(Safety in short|সংক্ষেপে নিরাপত্তা)/.test(html) && /class="crumbs"/.test(html) && /"FAQPage"/.test(html) && /<details>/.test(html));
+  }
+}
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

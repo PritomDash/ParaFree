@@ -34,7 +34,7 @@ module.exports = [
   {
     slug: 'bangla-chat-room',
     title: 'Bangla Chat Room — Free Bangla Group Chat Online | Stranger',
-    description: 'A free Bangla group chat: join the Bangladesh group, make a private Bangla group with an invite link, or chat 1-to-1 in Bangla. No sign-up, text only, 18+.',
+    description: 'A free Bangla group chat: join the Bangladesh group, make a private Bangla group and invite friends from the app, or chat 1-to-1 in Bangla. No sign-up, text only, 18+.',
     h1: 'Bangla Group Chat, Free and Open',
     intro: P(
       'Old-style Bangla chat rooms were busy, chaotic and full of spam. Stranger brings back the good part — a place to talk in Bangla with people you don\'t know — with modern safety built in. Join the <strong>Bangladesh group</strong>, open your own private group, or go one-to-one.'),
@@ -42,10 +42,10 @@ module.exports = [
       ['The Bangladesh group', P(
         'Anyone can join. When you arrive you see the last 100 messages of the past 24 hours, so you can catch up on the conversation; after 24 hours messages are deleted for good. You can see who is typing, react with emoji and send our stickers. If more than 1,500 people are in, a second group ("Bangladesh #2") opens so everyone can still follow along.')],
       ['Your own Bangla group', UL(
-        'Tap <em>Create a private group</em>, give it a name, and share the invite link with friends or classmates.',
+        'Tap <em>Create a private group</em>, give it a name, and invite friends or classmates from the app — no link needed.',
         'Up to 20 people can join. Slow mode (one message every 3 seconds) keeps it readable.',
         'The creator can remove someone or close the group for everyone.',
-        'Members stay anonymous to each other — just nicknames and avatars.')],
+        'Members stay anonymous to each other — just Mask IDs and avatars.')],
       ['Bangla, English or Banglish', P(
         'Write the way you normally do. The Stranger interface itself has a full Bangla version, and the Icebreaker gives you Bangla questions like "এখন মাথায় কোন গানটা ঘুরছে?". There is also a page in Bangla: <a href="bn/অচেনা-মানুষের-সাথে-চ্যাট" lang="bn">অচেনা মানুষের সাথে চ্যাট</a>.')],
       ['Rules that keep a group chat usable', P(
@@ -54,7 +54,7 @@ module.exports = [
     faq: [
       ['Is there a Bangla group chat without registration?', 'Yes — the Bangladesh group needs no account. You only confirm you are 18+ and accept the rules.'],
       ['Are Bangla group chat messages saved?', 'For 24 hours only. Messages in group chats are visible to new members for 24 hours so they can catch up, then they are deleted. Random 1-to-1 chats are never stored.'],
-      ['Can I make a private Bangla group?', 'Yes, with an invite link for up to 20 people. The creator can remove members and close the group.'],
+      ['Can I make a private Bangla group?', 'Yes, for up to 20 people, invited from the app. The creator can remove members and close the group.'],
     ],
     related: ['random-chat-bangladesh', 'group-chat-with-strangers', 'free-chat-rooms', 'chat-without-registration'],
   },
@@ -78,7 +78,7 @@ module.exports = [
       ['What you see when you join', P(
         'The messages of the past 24 hours (up to 100 at a time — scroll up for more), how many people are in the group, and who is typing. Tap any message to react with an emoji or to report its sender. After 24 hours messages are deleted — no archive, no search history.')],
       ['Private groups', P(
-        'Want a group chat just for your friends? Create a private group, share the invite link (up to 20 people), and you are the owner: you can remove members and close the group. Read more in <a href="group-chat-with-strangers">group chat with strangers</a>.')],
+        'Want a group chat just for your friends? Create a private group, invite friends from the app (up to 20 people), and you are the owner: you can remove members and close the group. Read more in <a href="group-chat-with-strangers">group chat with strangers</a>.')],
     ],
     faq: [
       ['Do I need an account for the group chats?', 'No. You only confirm that you are 18 or older and accept the rules.'],
@@ -90,7 +90,7 @@ module.exports = [
   {
     slug: 'group-chat-with-strangers',
     title: 'Group Chat With Strangers — Anonymous Group Chat Free | Stranger',
-    description: 'Group chat with strangers in topic group chats, or create an anonymous group chat with an invite link (up to 20 people, owner controls, slow mode). Free, 18+.',
+    description: 'Group chat with strangers in topic group chats, or create an anonymous group chat and invite people from the app (up to 20 people, owner controls, slow mode). Free, 18+.',
     h1: 'Group Chat With Strangers',
     intro: P(
       'One-to-one chats are great, but sometimes a conversation is better with more voices. Stranger has public topic group chats where you can <strong>group chat with strangers</strong>, and private <strong>anonymous group chats</strong> that you create and control.'),
@@ -98,7 +98,7 @@ module.exports = [
       ['Public group chats by topic', P(
         'Pick a group chat that matches your mood — Study, Tech, Music, Movies, Gaming, Bangladesh, Random or the big Everyone group. You join instantly, see the messages of the past 24 hours and how many people are there, and everyone shows up with a nickname and a generated avatar. Full list: <a href="free-chat-rooms">free group chats</a>.')],
       ['Your own anonymous group chat', UL(
-        'Create a group, give it a name and share the invite link.',
+        'Create a group, give it a name and an icon, and invite friends or people you met today.',
         'Up to 20 members, so it stays a conversation, not a crowd.',
         '<strong>Slow mode</strong>: each member can send one message every 3 seconds.',
         'As the creator you can remove a member (they can\'t come back with that link) or close the group for everyone.',
@@ -126,12 +126,12 @@ module.exports = [
       ['From stranger to friend, step by step', UL(
         'Chat with a random stranger (add interests to meet people who like what you like).',
         'If it\'s going well, tap <em>Add friend</em>. Nothing happens unless <strong>both</strong> of you tap it.',
-        'Once you are both in, they appear in your Friends tab with their nickname and avatar.',
+        'Once you are both in, they appear in your Friends tab with their Mask ID and avatar.',
         'Chat any time from Friends. Your friend chats are stored only on your devices — not on our servers.')],
       ['Missed the chance to add someone?', P(
-        '"People you met today" keeps the nicknames of people you chatted with for 24 hours (no messages). You can send one of them a friend request; it only connects if they accept. After 24 hours the list clears itself.')],
+        '"People you met today" keeps the people you chatted with for 24 hours (no messages). You can send one of them a friend request; it only connects if they accept. After 24 hours the list clears itself.')],
       ['Invite a friend you already know', P(
-        'Make a friend invite link in the Friends tab and send it however you like. It works once and expires after 7 days; whoever opens it becomes your friend on Stranger — still anonymous, still text only.')],
+        'In a group chat, tap someone’s avatar → Add friend. They get a request and decide — friendship always needs both people to agree.')],
       ['Healthy habits when making friends online', P(
         'Take your time before sharing anything personal. Be suspicious of anyone who quickly asks for photos, money, or to move to another app. You can unfriend or report a friend at any time, and they are not told who reported them. If you ever decide to meet someone in person, choose a public place and tell someone you trust.')],
     ],
@@ -158,7 +158,7 @@ module.exports = [
       ['So how does it remember anything?', P(
         'Your browser creates a random device ID the first time you visit and keeps it in local storage. That is enough for the things a chat needs: rate limits, the people you blocked, your settings, and your friends. If you clear your browser\'s site data, Stranger simply starts fresh with a new ID. Details are on the <a href="privacy">privacy page</a>.')],
       ['Online group chats with no sign-up', P(
-        'All eight <a href="free-chat-rooms">group chats</a> work without registration, and so do private groups: create one and share the invite link — your friends don\'t need accounts either. The same goes for random 1-to-1 chat and for anonymous friends.')],
+        'All eight <a href="free-chat-rooms">group chats</a> work without registration, and so do private groups: create one and invite friends from the app — they don\'t need accounts either. The same goes for random 1-to-1 chat and for anonymous friends.')],
       ['Why no registration doesn\'t mean no rules', P(
         'Without accounts, moderation has to work differently. Stranger filters messages on the server, slows down brand-new devices for their first few minutes, and pauses anyone who gets three reports from different people within a day. Bans apply to the device and to a one-way hash of its network address, so simply reloading the page doesn\'t undo them.')],
     ],

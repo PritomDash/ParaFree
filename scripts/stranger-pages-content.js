@@ -9,7 +9,7 @@ module.exports = [
   {
     slug: 'talk-to-strangers',
     title: 'Talk to Strangers Online — Free Text Chat, No Sign-Up | Stranger',
-    description: 'Talk to strangers online in a free text chat. Random 1-to-1 chats, group chats and anonymous friends — no account, 18+, and chats disappear when you leave.',
+    description: 'Talk to strangers online in a free text chat. Random 1-to-1 chats, group chats and anonymous friends — no account, 18+, random chats are never stored.',
     h1: 'Talk to Strangers Online, Free',
     intro: P(
       'Sometimes you want to talk to someone who doesn\'t already know you — someone new, with no history and no pressure. Stranger is a free text chat where you can <strong>talk to strangers</strong> one at a time, join a group chat, or keep the people you click with as anonymous friends.',
@@ -30,7 +30,7 @@ module.exports = [
     ],
     faq: [
       ['Is it really free to talk to strangers here?', 'Yes. Stranger is free with no sign-up and no card. It runs on free hosting plans, so on a very busy day you may briefly see "Stranger is full right now — try again in a few minutes."'],
-      ['Can strangers see who I am?', 'They see a nickname (a random one like "Calm Otter" unless you choose your own) and a generated avatar. Your device ID, network address and anything else stay on the server. What you type can identify you, so keep personal details to yourself.'],
+      ['Can strangers see who I am?', 'In a random chat they see “Stranger” and an avatar; in group chats, your Mask ID (like SilentTiger#4821) and avatar. Your device ID, network address and anything else stay on the server. What you type can identify you, so keep personal details to yourself.'],
       ['Can I talk to strangers from my own country only?', 'Yes — pick "Only Bangladesh" to meet people who chose the Bangladesh pool, or "Worldwide" for everyone.'],
     ],
     related: ['chat-with-strangers', 'random-chat', 'anonymous-chat', 'make-friends-online'],
@@ -120,10 +120,10 @@ module.exports = [
   {
     slug: 'anonymous-chat',
     title: 'Anonymous Chat — Text Chat Without Your Name or Number | Stranger',
-    description: 'An anonymous chat with no account, no phone number and no email. A random nickname and avatar, contact details blocked, chats not stored. Free, 18+.',
+    description: 'An anonymous chat with no account, no phone number and no email. A Mask ID and avatar instead of your name, contact details blocked, random chats not stored. Free, 18+.',
     h1: 'Anonymous Chat Without an Account',
     intro: P(
-      'An <strong>anonymous chat</strong> should not ask who you are. Stranger never asks for your name, email or phone number. You get a random nickname such as "Brave Panda" and a generated avatar, and you can start talking straight away.'),
+      'An <strong>anonymous chat</strong> should not ask who you are. Stranger never asks for your name, email or phone number. You get a Mask ID such as <em>BravePanda#4821</em> and an avatar, and you can start talking straight away.'),
     sections: [
       ['How Stranger keeps you anonymous', UL(
         '<strong>No account:</strong> your browser makes a random device ID, kept on your device. Nobody else ever sees it.',
@@ -135,11 +135,11 @@ module.exports = [
       ['Anonymous, but not lawless', P(
         'Anonymity only works well when there are still consequences for abuse. That is why every chat has Report and Block, why three reports from different people pause an account for 24 hours, and why the team can ban a device. Reports never tell the other person who reported them.')],
       ['Anonymous friends', P(
-        'If a chat goes well, you can both tap <em>Add friend</em>. You stay anonymous to each other — just nicknames and avatars — but you can message any time from the Friends tab. You can also send a friend invite link that works once and expires after a week. More on <a href="make-friends-online">making friends online</a>.')],
+        'If a chat goes well, you can both tap <em>Add friend</em>. You see each other’s Mask ID and can message any time from the Friends tab — still no phone numbers or real names. More on <a href="make-friends-online">making friends online</a>.')],
     ],
     faq: [
       ['Is Stranger completely anonymous?', 'No service can promise that. Stranger asks for nothing about you and stores very little — see the privacy page — but what you type can identify you, so keep personal details private.'],
-      ['Can I change my nickname?', 'Yes, in Settings. Leave it empty to keep a random one.'],
+      ['Can I change my Mask name?', 'Yes, up to three times a day in Me → Edit mask; your 4-digit number stays the same.'],
       ['How do I delete everything?', 'Settings → "Delete my chats on this device" removes friend chats and saved chats from your browser. Clearing the site data also gives you a fresh device ID.'],
     ],
     related: ['chat-without-registration', 'talk-to-strangers', 'stranger-chat', 'make-friends-online'],

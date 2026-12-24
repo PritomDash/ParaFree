@@ -62,7 +62,7 @@ module.exports = {
       'Report anyone who spams, harasses or asks for money — tap their message, then ⚑.')], ['Bangla, phonetic Bangla or English?', P(
       'All three are welcome. Many people type Bangla phonetically ("kemon acho?") because it is faster on a phone keyboard; others use Avro or a Bangla keyboard. Stranger\'s filters understand both scripts, so the group stays clean whichever way people type.')]],
     faq: [['How many people can be in the Bangla group chat?', 'Up to about 1,500 in one group. Above that, a second group opens automatically so the conversation stays readable.'],
-      ['Can I chat in the group without a nickname?', 'Yes. You get a random nickname like "Jolly Tiger" unless you choose one in Settings.']],
+      ['Do I need to choose a name for group chats?', 'No. You get a Mask ID like JollyTiger#4821 on your first visit; you can rename it in Me → Edit mask.']],
   },
   'free-chat-rooms': {
     sections: [['Why our group chats forget after 24 hours', P(
@@ -74,23 +74,23 @@ module.exports = {
   'group-chat-with-strangers': {
     sections: [['Running a good private group', UL(
       'Give the group a clear name so people know what it is for.',
-      'Share the invite link only where you want people to join — anyone with the link can come in until the group is full.',
+      'Invite people from the app (friends or people you met today); a link is optional, and the owner can reset it at any time.',
       'Use slow mode to your advantage: shorter messages, more voices.',
       'Close the group when the conversation is done; that ends it for everyone.')], ['Private groups versus public group chats', P(
       'Public group chats are always open; private groups are invite-only and temporary. A public group chat is a good place to find people, a group is a good place to keep talking with the ones you found — without anyone having to share a phone number or a social-media account.')]],
     faq: [['What happens when the creator leaves?', 'The group keeps running for the people in it. Only the creator can close it, using the same device they created it on.'],
-      ['Can someone rejoin after being removed?', 'Not with the same device — once removed, the invite link no longer lets them in.']],
+      ['Can someone rejoin after being removed?', 'Not on their own — a removed member can only come back with a new invite from the group.']],
   },
   'make-friends-online': {
     sections: [['Why it can be easier to meet new people online', P(
       'Moving cities, starting university or working odd hours can leave you without many people to talk to. Meeting new people online lets you start small: a short conversation, no expectations, and you decide whether it goes any further. Many friendships start with a shared interest — a game, a band, an exam everyone is dreading — and Stranger\'s interest matching is built for exactly that.')]],
-    faq: [['How many friends can I have on Stranger?', 'There is no fixed limit. Friend lists are kept small and simple: a nickname, an avatar and the date you became friends.'],
+    faq: [['How many friends can I have on Stranger?', 'There is no fixed limit. Friend lists are kept small and simple: a Mask ID, an avatar and the date you became friends.'],
       ['Can my friends see when I am online?', 'Only if you allow it. Settings → "Show friends when I\'m online" can be switched off at any time.']],
   },
   'chat-without-registration': {
     sections: [['Chat without registration on a shared computer', P(
       'Using a library or cyber-café PC? Because there is no account, there is nothing to log out of — but your device ID, settings and friend chats are stored in that browser. When you are done, use Settings → "Delete my chats on this device", or clear the browser\'s site data, so the next person starts fresh.')]],
-    faq: [['Can I use the same Stranger on two devices?', 'Each device has its own anonymous ID, settings and friends, and nothing syncs between them. Pick one main device for Stranger; from a second one you can send your friends an invite link to reconnect.'],
+    faq: [['Can I use the same Stranger on two devices?', 'Each device has its own anonymous ID, settings and friends, and nothing syncs between them. Pick one main device for Stranger; a second device is a new Mask, and friendships start again there.'],
       ['Does chatting without registration mean messages are public?', 'No. 1-to-1 chats are only between the two of you, and nothing is stored on our servers after the chat ends.']],
   },
   'omegle-alternative': {
@@ -115,7 +115,7 @@ const MORE = {
   'random-chat-bangladesh': ['Students welcome — but adults only', P(
     'A lot of Stranger\'s users are university students and young professionals. Stranger is strictly 18+, though: if you meet someone who says they are under 18, end the chat and report it with the reason "Seems to be under 18". Those reports are reviewed first.')],
   'bangla-chat-room': ['Private Bangla groups for classmates', P(
-    'A private group is handy for a batch, a coaching class or a group project when you don\'t want to share phone numbers. Create it, share the link in person or in your class chat, and everyone joins with a nickname. Slow mode keeps it calm, and when the project is over the creator can close the group for everyone.')],
+    'A private group is handy for a batch, a coaching class or a group project when you don\'t want to share phone numbers. Create it, invite your classmates from the app, and everyone joins with their Mask ID. Slow mode keeps it calm, and when the project is over the creator can close the group for everyone.')],
   'free-chat-rooms': ['Free group chats that stay free', P(
     'There are no paid groups, no VIP badges and no coins. Stranger is part of ParaFree, which is funded by voluntary donations and runs on free hosting plans. The one cost of that is a daily limit: on the busiest days new group chat joins can pause for a while, and the app says so plainly instead of slowing everyone down.')],
   'group-chat-with-strangers': ['Anonymous group chat, honest limits', P(
