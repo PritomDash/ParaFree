@@ -12,7 +12,7 @@ const ORIGIN = 'http://localhost:7799';   // a loopback origin: Chrome only lets
 const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json', '.json': 'application/json' };
 const PORT = 19000 + Math.floor(Math.random() * 900);
 const DB = path.join(os.tmpdir(), `stranger-pw-${process.pid}.db`);
-const SEEDED = ['deviceplaywrightreactaaaaaaaaaaa', 'deviceplaywrightreactbbbbbbbbbbb', 'deviceplaywrighttypingaaaaaaaaaa', 'deviceplaywrighttypingbbbbbbbbbb', 'deviceplaywrightnavaaaaaaaaaaaaa', 'deviceplaywrightnavbbbbbbbbbbbbb', 'deviceplaywrightinstallaaaaaaaaa', 'deviceplaywrightinstallbbbbbbbbb', 'deviceplaywrightcardaaaaaaaaaaaa', 'deviceplaywrightcardbbbbbbbbbbbb', 'deviceplaywrightgroupaaaaaaaaaaa', 'deviceplaywrightgroupbbbbbbbbbbb', 'deviceplaywrightmetaaaaaaaaaaaaa', 'deviceplaywrightmetbbbbbbbbbbbbb', 'deviceplaywrightbootaaaaaaaaaaaa', 'deviceplaywrightbootbbbbbbbbbbbb', 'deviceplaywrightbootcccccccccccc'];   // more devices without the new-device wait
+const SEEDED = ['deviceplaywrightreactaaaaaaaaaaa', 'deviceplaywrightreactbbbbbbbbbbb', 'deviceplaywrighttypingaaaaaaaaaa', 'deviceplaywrighttypingbbbbbbbbbb', 'deviceplaywrightnavaaaaaaaaaaaaa', 'deviceplaywrightnavbbbbbbbbbbbbb', 'deviceplaywrightinstallaaaaaaaaa', 'deviceplaywrightinstallbbbbbbbbb', 'deviceplaywrightcardaaaaaaaaaaaa', 'deviceplaywrightcardbbbbbbbbbbbb', 'deviceplaywrightgroupaaaaaaaaaaa', 'deviceplaywrightgroupbbbbbbbbbbb', 'deviceplaywrightmetaaaaaaaaaaaaa', 'deviceplaywrightmetbbbbbbbbbbbbb', 'deviceplaywrightbootaaaaaaaaaaaa', 'deviceplaywrightbootbbbbbbbbbbbb', 'deviceplaywrightbootcccccccccccc', 'deviceplaywrightactiveaaaaaaaaaa', 'deviceplaywrightactivebbbbbbbbbb'];   // more devices without the new-device wait
 const DEV = { a: 'deviceplaywrightaaaaaaaaaaaaaaaa', b: 'deviceplaywrightbbbbbbbbbbbbbbbb', c: 'deviceplaywrightcccccccccccccccc' };
 let server: ChildProcess;
 test.setTimeout(120000);
@@ -1045,4 +1045,29 @@ test('growth §1 region rules (390px): direct visit → Only Bangladesh; from pa
   const N = await c4.newPage(); await N.goto(ORIGIN + '/app');
   await expect(N.locator('.region-opts summary')).toContainText('Only Bangladesh', { timeout: 10000 });
   await c1.close(); await c2.close(); await c4.close();
+});
+
+test('item 24 (390px): active status — green dot + "Active now" for an online friend (friends list, chat list, friend chat header); my own "You’re active / hidden" in Me; group header "N online · M members"', async ({ browser }) => {
+  const ca = await browser.newContext({ viewport: { width: 390, height: 844 } }), cb = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await setup(ca, 'deviceplaywrightactiveaaaaaaaaaa', { rulesAccepted: true }); await setup(cb, 'deviceplaywrightactivebbbbbbbbbb', { rulesAccepted: true });
+  const A = await ca.newPage(), B = await cb.newPage();
+  await startBoth(A, B);
+  await A.bringToFront(); await A.click('.chat-bar button[aria-label="More"]'); await A.click('.pop button:has-text("Add friend")');
+  await B.bringToFront(); await B.click('.banner button:has-text("Add friend")');
+  await expect(B.locator('.sys').last()).toContainText('now friends', { timeout: 10000 });
+  await A.bringToFront(); await A.goto(ORIGIN + '/app');
+  await A.click('.tabs button[data-tab="friends"]');
+  const row = A.locator('.list .item').first();
+  await expect(row.locator('.on-dot')).toBeVisible({ timeout: 10000 });
+  await expect(row.locator('.act')).toHaveText('Active now');
+  await row.click();
+  await expect(A.locator('.chat-bar .status')).toHaveText('Active now');
+  await A.click('.chat-bar .back-btn');
+  await A.click('.tabs button[data-tab="settings"]');
+  await expect(A.locator('.my-status')).toContainText('You’re active');
+  await expect(A.locator('.tabs [data-tab="settings"] .me-dot')).toBeVisible();
+  await A.locator('.me-group label.switch', { hasText: 'online' }).locator('input').uncheck();
+  await expect(A.locator('.my-status')).toContainText('You’re hidden');
+  await expect(A.locator('.tabs [data-tab="settings"] .me-dot')).toHaveCount(0);
+  await ca.close(); await cb.close();
 });

@@ -116,7 +116,7 @@ test('live: two devices match → message → link & phone blocked → friends b
   await A.click('.tabs button[data-tab="rooms"]'); await A.locator('.my-groups .item').first().click();
   await expect(A.locator('.msg .bubble', { hasText: 'joined without a link' })).toHaveCount(1, { timeout: 15000 });   // still a member, history kept
   // back to the random chat for the report
-  await B.click('.chat-bar .back-btn'); await B.locator('.chat-row', { hasText: 'Stranger' }).first().click();
+  await B.click('.chat-bar .back-btn'); await B.locator('.chat-row', { hasText: 'live message' }).first().click();
 
   await B.click('.chat-bar button[aria-label="More"]');
   await B.click('.pop button:has-text("Report")');

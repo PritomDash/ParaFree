@@ -467,6 +467,7 @@ export class Hub {
 
   async friendMessage(sock, m) {
     const me = sock.meta.who, s = this.limits(sock);
+    this.store.setKv(me.friend, 'seen', String(Math.floor(Date.now() / 60000) * 60000));
     if (m.t === 'friend_msg') {
       if (!this.store.isFriend(me.friend, m.to)) return sock.send(frame('blocked', { id: m.id, reason: 'not_friend' }));
       if (!s.bucket.take()) return sock.send(frame('blocked', { id: m.id, reason: 'slow_down' }));
@@ -516,10 +517,14 @@ export class Hub {
       return sock.send(frame('unfriended', { friend: m.target }));
     }
     if (m.t === 'presence') {
-      const online = {};
-      for (const f of m.friends.filter((f) => this.store.isFriend(me.friend, f)).slice(0, 50))
-        online[f] = (this.friendSocks.get(f)?.size || 0) > 0 && this.store.kv(f, 'visible') !== '0';
-      return sock.send(frame('presence', { online }));
+      if (this.store.kv(me.friend, 'visible') === '0') return sock.send(frame('presence', { online: {}, last: {}, hidden: true }));
+      const online = {}, last = {};
+      for (const f of m.friends.filter((f) => this.store.isFriend(me.friend, f)).slice(0, 50)) {
+        const vis = this.store.kv(f, 'visible') !== '0';
+        online[f] = vis && (this.friendSocks.get(f)?.size || 0) > 0;
+        last[f] = vis ? (Number(this.store.kv(f, 'seen')) || null) : null;
+      }
+      return sock.send(frame('presence', { online, last }));
     }
     if (m.t === 'settings') { if (typeof m.online === 'boolean') this.store.setKv(me.friend, 'visible', m.online ? '1' : '0'); if (typeof m.invites === 'boolean') this.store.setKv(me.friend, 'invites', m.invites ? '1' : '0'); return; }
     if (m.t === 'group_respond') { if (typeof m.group !== 'string' || typeof m.id !== 'string') return; return sock.send(frame('group_answer', { group: m.group, id: m.id, ...this.groupRespond(me, m.group, m.id, m.join === true) })); }
