@@ -12,7 +12,7 @@ const ORIGIN = 'http://localhost:7799';   // a loopback origin: Chrome only lets
 const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json', '.json': 'application/json' };
 const PORT = 19000 + Math.floor(Math.random() * 900);
 const DB = path.join(os.tmpdir(), `stranger-pw-${process.pid}.db`);
-const SEEDED = ['deviceplaywrightreactaaaaaaaaaaa', 'deviceplaywrightreactbbbbbbbbbbb', 'deviceplaywrighttypingaaaaaaaaaa', 'deviceplaywrighttypingbbbbbbbbbb', 'deviceplaywrightnavaaaaaaaaaaaaa', 'deviceplaywrightnavbbbbbbbbbbbbb', 'deviceplaywrightinstallaaaaaaaaa', 'deviceplaywrightinstallbbbbbbbbb', 'deviceplaywrightcardaaaaaaaaaaaa', 'deviceplaywrightcardbbbbbbbbbbbb', 'deviceplaywrightgroupaaaaaaaaaaa', 'deviceplaywrightgroupbbbbbbbbbbb', 'deviceplaywrightmetaaaaaaaaaaaaa', 'deviceplaywrightmetbbbbbbbbbbbbb', 'deviceplaywrightbootaaaaaaaaaaaa', 'deviceplaywrightbootbbbbbbbbbbbb', 'deviceplaywrightbootcccccccccccc', 'deviceplaywrightactiveaaaaaaaaaa', 'deviceplaywrightactivebbbbbbbbbb', 'deviceplaywrightaddbtnaaaaaaaaaa', 'deviceplaywrightaddbtnbbbbbbbbbb', 'deviceplaywrightbackaaaaaaaaaaaa', 'deviceplaywrightbackbbbbbbbbbbbb', 'deviceplaywrightfastbootaaaaaaaa', 'deviceplaywrightleftaaaaaaaaaaaa', 'deviceplaywrightleftbbbbbbbbbbbb', 'deviceplaywrightnexttapaaaaaaaaa', 'deviceplaywrightnexttapbbbbbbbbb', 'deviceplaywrightprivaaaaaaaaaaaa', 'deviceplaywrightprivbbbbbbbbbbbb', 'deviceplaywrightfriendsaaaaaaaax', 'deviceplaywrightfriendsbbbbbbbbx', 'deviceplaywrightfriendsaaaaaaaay', 'deviceplaywrightfriendsbbbbbbbby'];   // more devices without the new-device wait
+const SEEDED = ['deviceplaywrightreactaaaaaaaaaaa', 'deviceplaywrightreactbbbbbbbbbbb', 'deviceplaywrighttypingaaaaaaaaaa', 'deviceplaywrighttypingbbbbbbbbbb', 'deviceplaywrightnavaaaaaaaaaaaaa', 'deviceplaywrightnavbbbbbbbbbbbbb', 'deviceplaywrightinstallaaaaaaaaa', 'deviceplaywrightinstallbbbbbbbbb', 'deviceplaywrightcardaaaaaaaaaaaa', 'deviceplaywrightcardbbbbbbbbbbbb', 'deviceplaywrightgroupaaaaaaaaaaa', 'deviceplaywrightgroupbbbbbbbbbbb', 'deviceplaywrightmetaaaaaaaaaaaaa', 'deviceplaywrightmetbbbbbbbbbbbbb', 'deviceplaywrightbootaaaaaaaaaaaa', 'deviceplaywrightbootbbbbbbbbbbbb', 'deviceplaywrightbootcccccccccccc', 'deviceplaywrightactiveaaaaaaaaaa', 'deviceplaywrightactivebbbbbbbbbb', 'deviceplaywrightaddbtnaaaaaaaaaa', 'deviceplaywrightaddbtnbbbbbbbbbb', 'deviceplaywrightbackaaaaaaaaaaaa', 'deviceplaywrightbackbbbbbbbbbbbb', 'deviceplaywrightfastbootaaaaaaaa', 'deviceplaywrightleftaaaaaaaaaaaa', 'deviceplaywrightleftbbbbbbbbbbbb', 'deviceplaywrightnexttapaaaaaaaaa', 'deviceplaywrightnexttapbbbbbbbbb', 'deviceplaywrightprivaaaaaaaaaaaa', 'deviceplaywrightprivbbbbbbbbbbbb', 'deviceplaywrightfriendsaaaaaaaax', 'deviceplaywrightfriendsbbbbbbbbx', 'deviceplaywrightfriendsaaaaaaaay', 'deviceplaywrightfriendsbbbbbbbby', 'deviceplaywrightpolishaaaaaaaaax', 'deviceplaywrightpolishbbbbbbbbbx', 'deviceplaywrightpolishaaaaaaaaay', 'deviceplaywrightpolishbbbbbbbbby'];   // more devices without the new-device wait
 const DEV = { a: 'deviceplaywrightaaaaaaaaaaaaaaaa', b: 'deviceplaywrightbbbbbbbbbbbbbbbb', c: 'deviceplaywrightcccccccccccccccc' };
 let server: ChildProcess;
 test.setTimeout(120000);
@@ -1265,4 +1265,53 @@ test('combined item 7 (320 + 390 px): Friends, Messenger-style — requests chip
     expect(await A.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     await ca.close(); await cb.close();
   }
+});
+
+test('combined items 8 + 9 (320 + 390 px): 17 px Bangla-friendly bubbles (mine bright green, theirs #1E2622), emoji-only big, "↓ New message" when scrolled up; wallpaper: dots by default, our own doodles / gradient / plain / beige from Me, saved on the device', async ({ browser }) => {
+  for (const width of [320, 390]) {
+    const ca = await browser.newContext({ viewport: { width, height: 760 } }), cb = await browser.newContext({ viewport: { width, height: 760 } });
+    await setup(ca, 'deviceplaywrightpolishaaaaaaaaa' + (width === 320 ? 'x' : 'y'), { rulesAccepted: true }); await setup(cb, 'deviceplaywrightpolishbbbbbbbbb' + (width === 320 ? 'x' : 'y'), { rulesAccepted: true });
+    const A = await ca.newPage(), B = await cb.newPage();
+    await startBoth(A, B);
+    await A.bringToFront();
+    await A.fill('.composer textarea', 'আমি ভালো আছি — and you?'); await A.keyboard.press('Enter');
+    await A.waitForTimeout(700);
+    await A.fill('.composer textarea', '😂👍'); await A.keyboard.press('Enter');
+    const mine = A.locator('.msg.mine .bubble').first();
+    expect(await mine.evaluate((e) => getComputedStyle(e).fontSize)).toBe('17px');
+    expect(await mine.evaluate((e) => getComputedStyle(e).backgroundColor)).toBe('rgb(29, 184, 122)');
+    expect(await mine.evaluate((e) => getComputedStyle(e).fontFamily)).toContain('Hind Siliguri');
+    const emo = A.locator('.msg.mine .bubble.emoji-only');
+    await expect(emo).toHaveCount(1);
+    expect(await emo.evaluate((e) => getComputedStyle(e).fontSize)).toBe('40px');
+    await B.bringToFront();
+    await expect(B.locator('.msg:not(.mine) .bubble').first()).toHaveCSS('background-color', 'rgb(30, 38, 34)');
+    // the default wallpaper: dark green-black with a dot grid
+    const msgs = B.locator('.msgs');
+    await expect(msgs).toHaveCSS('background-color', 'rgb(11, 20, 16)');
+    expect(await msgs.evaluate((e) => getComputedStyle(e).backgroundImage)).toContain('radial-gradient');
+    // scrolled up → a new message shows "↓ New message" instead of jumping
+    for (let i = 0; i < 22; i++) { await A.bringToFront(); await A.fill('.composer textarea', 'line ' + i); await A.keyboard.press('Enter'); await A.waitForTimeout(1100); }
+    await B.bringToFront();
+    await expect(B.locator('.msg:not(.mine) .bubble').last()).toHaveText('line 21', { timeout: 10000 });
+    await msgs.evaluate((e) => { e.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior }); });
+    await B.waitForTimeout(300);
+    await A.bringToFront(); await A.fill('.composer textarea', 'are you there?'); await A.keyboard.press('Enter');
+    await B.bringToFront();
+    await expect(B.locator('.new-pill')).toBeVisible({ timeout: 10000 });
+    await B.click('.new-pill'); await expect(B.locator('.new-pill')).toBeHidden({ timeout: 5000 });
+    await ca.close(); await cb.close();
+  }
+  // Me → Chat wallpaper: our own doodles, saved
+  const c = await browser.newContext({ viewport: { width: 390, height: 844 } }); await setup(c, DEV.c, { rulesAccepted: true });
+  const P = await c.newPage(); await P.goto(ORIGIN + '/app');
+  await P.click('.tabs button[data-tab="settings"]'); await P.click('.me-row:has-text("Chat wallpaper")');
+  await expect(P.locator('.wall-tile')).toHaveCount(5);
+  await P.click('.wall-tile[data-w="doodles"]');
+  await expect(P.locator('html')).toHaveAttribute('data-wall', 'doodles');
+  await P.reload(); await expect(P.locator('html')).toHaveAttribute('data-wall', 'doodles');
+  const css = await P.evaluate(async () => (await (await fetch('/assets/stranger.css')).text()));
+  const wall = css.slice(css.indexOf('/* item 9'));
+  expect(new TextEncoder().encode(wall).length).toBeLessThan(15000);
+  await c.close();
 });
