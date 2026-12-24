@@ -986,3 +986,18 @@ test('boot watchdog: if the chat server never answers, "Can\'t connect — Retry
   await expect(P.locator('.boot-fail')).toHaveCount(0);
   await ctx.close();
 });
+
+test('QA 18 (390px): the bottom nav says "Me" with my own avatar (not a gear / emoji); the chat list header has no "← ParaFree" (it is in Me → About ParaFree)', async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await setup(ctx, DEV.c, { rulesAccepted: true });
+  const P = await ctx.newPage();
+  await P.goto(ORIGIN + '/app');
+  const me = P.locator('.tabs button[data-tab="settings"]');
+  await expect(me).toContainText('Me');
+  await expect(me.locator('.ti-av .avatar svg')).toBeVisible({ timeout: 10000 });
+  await expect(me.locator('.ti')).not.toHaveText(/⚙|🙂/);
+  await expect(P.locator('.top-bar a.back-pf')).toHaveCount(0);
+  await me.click();
+  await expect(P.locator('.me-row', { hasText: 'About ParaFree' })).toBeVisible();
+  await ctx.close();
+});

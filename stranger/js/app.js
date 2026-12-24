@@ -100,17 +100,18 @@ let MASK = LS.get('stranger_mask');
 async function ensureMask() {
   try {
     const r = await (await fetch((config.api || '') + '/api/mask', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device: DEVICE, age: 18, lang: getLang() }), signal: AbortSignal.timeout ? AbortSignal.timeout(6000) : undefined })).json();
-    if (r && r.ok && r.mask) { MASK = r.mask; LS.set('stranger_mask', MASK); }
+    if (r && r.ok && r.mask) { MASK = r.mask; LS.set('stranger_mask', MASK); refreshMeTab(); }
   } catch (_) {}
   return MASK;
 }
 async function updateMask(change) {
   try {
     const r = await (await fetch((config.api || '') + '/api/mask/update', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device: DEVICE, age: 18, ...change }) })).json();
-    if (r && r.ok && r.mask) { MASK = r.mask; LS.set('stranger_mask', MASK); return { ok: true }; }
+    if (r && r.ok && r.mask) { MASK = r.mask; LS.set('stranger_mask', MASK); refreshMeTab(); return { ok: true }; }
     return { ok: false, error: (r && r.error) || 'connError' };
   } catch (_) { return { ok: false, error: 'connError' }; }
 }
+function refreshMeTab() { const ti = document.querySelector('.tabs [data-tab="settings"] .ti'); if (!ti || !MASK) return; ti.className = 'ti ti-av'; ti.textContent = ''; ti.append(avatar(meCard(), 24)); }
 const maskErr = (code) => (t('maskErr.' + code) === 'maskErr.' + code ? t('connError') : t('maskErr.' + code));
 const meCard = () => (MASK ? { nick: MASK.id, emoji: MASK.avatar, hue: MASK.color } : { nick: '', emoji: 'smile', hue: 0 });
 
@@ -256,7 +257,7 @@ function shell() {
   root.className = 'app';
   const tabs = h('nav', { class: 'tabs', 'aria-label': 'Stranger' },
     ...[['chat', '💬'], ['rooms', '👥'], ['friends', '🤝'], ['settings', '🙂']].map(([v, icon]) =>
-      h('button', { type: 'button', 'data-tab': v, 'aria-current': view === v ? 'page' : null, onclick: () => go(v) }, h('span', { class: 'ti', text: icon }), t('tabs.' + v), h('span', { class: 'tab-badge', hidden: true }))));
+      h('button', { type: 'button', 'data-tab': v, 'aria-current': view === v ? 'page' : null, onclick: () => go(v) }, (v === 'settings' && MASK ? h('span', { class: 'ti ti-av' }, avatar(meCard(), 24)) : h('span', { class: 'ti', text: icon })), t('tabs.' + v), h('span', { class: 'tab-badge', hidden: true }))));
   root.append(h('div', { class: 'view', id: 'view' }), tabs);
   document.body.style.overflow = 'hidden';
   refreshBadges();
