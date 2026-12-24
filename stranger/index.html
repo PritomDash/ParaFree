@@ -204,6 +204,7 @@ if(/[?&]start=(1|chat|rooms|group-chat|friends)\b/.test(location.search)||/\/(gr
   var region = (regionS === 'bd' || regionS === 'world') ? regionS : (regionQ === 'bd' || regionQ === 'world') ? regionQ : sp0.get('from') === 'parafree' ? 'world' : 'bd';
   try { var st = JSON.parse(localStorage.getItem('stranger_settings') || '{}'); st.region = region; localStorage.setItem('stranger_settings', JSON.stringify(st)); } catch (e) {}
   if (sp0.get('from') === 'parafree' && window.gtag) gtag('event', 'stranger_entry', { source: 'parafree' });
+  if (/^(share|invite)$/.test(sp0.get('ref') || '') && window.gtag) gtag('event', 'ref_visit', { ref: sp0.get('ref') });
   var regionNow = document.getElementById('regionNow');
   if (regionNow) regionNow.textContent = (document.documentElement.lang === 'bn' ? 'যাদের সাথে দেখা হবে: ' : 'Who you’ll meet: ') + (region === 'bd' ? (document.documentElement.lang === 'bn' ? '🇧🇩 শুধু বাংলাদেশ' : '🇧🇩 Only Bangladesh') : (document.documentElement.lang === 'bn' ? '🌍 সারা বিশ্ব' : '🌍 Worldwide')) + (document.documentElement.lang === 'bn' ? ' (পরে বদলানো যাবে)' : ' (you can change it)');
   var startQ = new URLSearchParams(location.search).get('start');

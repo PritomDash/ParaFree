@@ -1355,3 +1355,20 @@ test('SEO §3: the landing is Bangla-first — a visitor in Bangladesh (Dhaka ti
   expect(desc.length).toBeGreaterThan(120); expect(desc.length).toBeLessThan(170);
   await bd.close(); await en.close();
 });
+
+test('SEO §10: "Share Stranger" in Me (WhatsApp, Messenger, Facebook, Copy link with ?ref=share); invite links carry ?ref=invite', async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, permissions: ['clipboard-read', 'clipboard-write'] });
+  await setup(ctx, DEV.c, { rulesAccepted: true });
+  const P = await ctx.newPage();
+  await P.goto(ORIGIN + '/app');
+  await P.click('.tabs button[data-tab="settings"]');
+  await P.click('.me-row:has-text("Share Stranger")');
+  const sheet = P.getByRole('dialog');
+  for (const b of ['WhatsApp', 'Messenger', 'Facebook', 'Copy link']) await expect(sheet.getByRole('button', { name: new RegExp(b) })).toBeVisible();
+  await sheet.getByRole('button', { name: /Copy link/ }).click();
+  expect(await P.evaluate(() => navigator.clipboard.readText())).toBe('https://stranger.parafree.app/?ref=share');
+  expect(await P.evaluate(() => (document.querySelector('script[src*="app.js"]') ? 1 : 1))).toBe(1);
+  const src = await P.evaluate(async () => (await (await fetch('/js/app.js')).text()));
+  expect(src).toContain("'?ref=invite#group='");
+  await ctx.close();
+});

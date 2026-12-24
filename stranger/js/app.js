@@ -880,11 +880,14 @@ function createRandomChat(m) {
     const rateRow = h('div', { class: 'rate' }, h('span', { text: t('howWas') }),
       h('button', { type: 'button', class: 'icon-btn', 'aria-label': '👍', text: '👍', onclick: () => rate(true) }),
       h('button', { type: 'button', class: 'icon-btn', 'aria-label': '👎', text: '👎', onclick: () => rate(false) }));
-    endPanel.append(...[rateRow, h('div', { class: 'end-actions' }, againBtn, h('button', { type: 'button', class: 'btn btn-primary', text: t('findNew'), onclick: findNew })), againNote].filter(Boolean));
+    const shareRow = h('div', { class: 'share-row', hidden: true }, h('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: '📣 ' + t('shareStranger'), onclick: () => shareSheet('after_chat') }));
+    const showShare = () => { shareRow.hidden = false; };
+    if (transcript.length >= 6) showShare();
+    endPanel.append(...[rateRow, shareRow, h('div', { class: 'end-actions' }, againBtn, h('button', { type: 'button', class: 'btn btn-primary', text: t('findNew'), onclick: findNew })), againNote].filter(Boolean));
     async function rate(up) {
       rateRow.innerHTML = ''; rateRow.append(h('span', { class: 'muted', text: t('thanksRating') }));
       ga('stranger_rate', { rating: up ? 'up' : 'down' });
-      if (up) maybeInstallBanner();
+      if (up) { maybeInstallBanner(); showShare(); }
       try { await fetch((config.api || '') + '/api/rate', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device: DEVICE, age: 18, chat: m.chat, token: m.token, up }) }); } catch (_) {}
     }
     saveTranscript();
@@ -1155,7 +1158,7 @@ function openRoom({ room, group }) {
   sock.on('reported', () => toast(t('reported')));
   const addMembers = () => { sock.send({ t: 'members' }); pendingAdd = true; };
   let pendingAdd = false;
-  sock.on('invite_link', (f) => { const link = location.origin + location.pathname.replace(/\/(app|group-chat)\/?$/, '/') + '#group=' + f.group + '.' + f.code; keepGroup(group, { code: f.code }); copyText(link); });
+  sock.on('invite_link', (f) => { const link = location.origin + location.pathname.replace(/\/(app|group-chat)\/?$/, '/') + '?ref=invite#group=' + f.group + '.' + f.code; keepGroup(group, { code: f.code }); copyText(link); });
   sock.on('group_settings', (f) => { membersCanInvite = !!f.membersCanInvite; canInvite = isOwner || membersCanInvite; toast(membersCanInvite ? t('membersCanInviteOn') : t('membersCanInviteOff')); });
   sock.on('you_own', () => { isOwner = true; canInvite = true; list.sys(t('youOwnNow')); });
   sock.on('invite_sent', () => toast(t('inviteSentToast')));
@@ -1392,6 +1395,21 @@ function makeInviteLink() {
     fs.send({ t: 'invite' });
   });
 }
+
+// ── "Share Stranger" (Me, and after a good chat): WhatsApp, Messenger, Facebook, copy link — always ?ref=share ──
+function shareSheet(where) {
+  const url = 'https://stranger.parafree.app/?ref=share';
+  const text = t('shareText');
+  const go2 = (via, href) => { ga('share_click', { via, where }); if (href) window.open(href, '_blank', 'noopener'); };
+  modal((box, close) => box.append(h('h3', { text: t('shareStranger') }), h('p', { class: 'small muted', text: t('shareHint') }),
+    h('div', { class: 'list share-list' },
+      navigator.share ? h('button', { type: 'button', class: 'item', onclick: async () => { ga('share_click', { via: 'system', where }); try { await navigator.share({ title: 'Stranger', text, url }); close(); } catch (_) {} } }, '📤 ', t('shareMore')) : null,
+      h('button', { type: 'button', class: 'item', onclick: () => { go2('whatsapp', 'https://wa.me/?text=' + encodeURIComponent(text + ' ' + url)); close(); } }, '🟢 WhatsApp'),
+      h('button', { type: 'button', class: 'item', onclick: () => { go2('messenger', /android|iphone|ipad/i.test(navigator.userAgent) ? 'fb-messenger://share/?link=' + encodeURIComponent(url) : 'https://www.facebook.com/sharer/sharer.php?u=' + encodeURIComponent(url)); close(); } }, '💬 Messenger'),
+      h('button', { type: 'button', class: 'item', onclick: () => { go2('facebook', 'https://www.facebook.com/sharer/sharer.php?u=' + encodeURIComponent(url)); close(); } }, '📘 Facebook'),
+      h('button', { type: 'button', class: 'item', onclick: () => { go2('copy'); copyText(url); close(); } }, '🔗 ', t('copyLink'))),
+    h('div', { class: 'row' }, h('button', { class: 'btn btn-ghost', text: t('back'), onclick: () => close() }))), 'sheet');
+}
 async function copyText(text) { try { await navigator.clipboard.writeText(text); toast(t('copied')); } catch (_) { toast(text, 5000); } }
 
 // ══════════ Me: my Mask card + settings, grouped (CHAT / PRIVACY / YOUR DATA / APP) ══════════
@@ -1467,6 +1485,7 @@ function settingsView() {
       h('div', { class: 'switch' }, h('span', { text: '🎨 ' + t('theme') }), h('select', { 'aria-label': t('theme'), onchange: (e) => { settings.set('theme', e.target.value); applyTheme(); } },
         ...['dark', 'light', 'system'].map((x) => h('option', { value: x, selected: s.theme === x ? true : null, text: t(x) })))),
       row('📜', t('terms'), () => { location.href = 'terms'; }),
+      row('📣', t('shareStranger'), () => shareSheet('me')),
       row('✍️', t('aboutParaFree'), () => { location.href = 'https://parafree.app/'; }))));
   if (!MASK || MASK.since === undefined) ensureMask().then(() => { if (view === 'settings' && !current && MASK && MASK.since !== undefined) go('settings', { force: true }); });
 }

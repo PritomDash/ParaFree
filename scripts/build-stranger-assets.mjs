@@ -86,7 +86,7 @@ const og = `<html><body style="margin:0"><div style="width:1200px;height:630px;b
 <div style="position:absolute;left:70px;top:90px;color:#fff;max-width:560px">
 <div style="display:flex;align-items:center;gap:16px"><div style="width:84px">${icon}</div><div style="font-size:30px;font-weight:700;color:#d8f3dc">Stranger · by ParaFree</div></div>
 <div style="font-size:74px;font-weight:900;line-height:1.02;margin-top:30px;letter-spacing:-2px">Talk to strangers.<br>Free.</div>
-<div style="font-size:30px;margin-top:24px;color:#d8f3dc">Random text chat · Group rooms · Anonymous friends</div>
+<div style="font-size:30px;margin-top:24px;color:#d8f3dc">Random text chat · Group chats · Friends</div>
 <div style="font-size:24px;margin-top:30px;color:#fff;opacity:.85">No sign-up · Text only · 18+</div></div>
 <div style="position:absolute;right:120px;top:120px;background:#fff;color:#1a1814;padding:14px 22px;border-radius:24px 24px 24px 6px;font-size:28px;font-weight:600;box-shadow:0 10px 30px rgba(0,0,0,.25)">Hi from Dhaka 👋</div>
 <div style="position:absolute;right:220px;bottom:110px;background:#f4a261;color:#3b2205;padding:12px 20px;border-radius:24px 24px 6px 24px;font-size:26px;font-weight:700;box-shadow:0 10px 30px rgba(0,0,0,.25)">Connected ✓</div>
@@ -102,5 +102,13 @@ for (const [size, file, pad] of [[192, 'icons/icon-192.png', 0], [512, 'icons/ic
 await page.setViewportSize({ width: 1200, height: 630 });
 await page.setContent(og);
 await page.screenshot({ path: out('og-stranger.jpg'), type: 'jpeg', quality: 86 });
+// the Bangla Open Graph image (same design, Bangla copy) for the Bangla pages and Bangla shares
+const ogBn = og.replace('Talk to strangers.<br>Free.', `<span style="font-family:'Nirmala UI','Hind Siliguri','Noto Sans Bengali',sans-serif;letter-spacing:0">অচেনা মানুষের<br>সাথে চ্যাট। ফ্রি।</span>`)
+  .replace('Random text chat · Group chats · Friends', `<span style="font-family:'Nirmala UI','Hind Siliguri',sans-serif">র‍্যান্ডম চ্যাট · গ্রুপ চ্যাট · বন্ধু</span>`)
+  .replace('No sign-up · Text only · 18+', `<span style="font-family:'Nirmala UI','Hind Siliguri',sans-serif">সাইন-আপ নেই · শুধু টেক্সট · ১৮+</span>`)
+  .replace('Connected ✓', `<span style="font-family:'Nirmala UI','Hind Siliguri',sans-serif">সংযুক্ত ✓</span>`)
+  .replace('Hi from Dhaka 👋', `<span style="font-family:'Nirmala UI','Hind Siliguri',sans-serif">কেমন আছেন? 👋</span>`);
+await page.setContent(ogBn);
+await page.screenshot({ path: out('og-stranger-bn.jpg'), type: 'jpeg', quality: 86 });
 await browser.close();
-console.log('icons + og-stranger.jpg written');
+console.log('icons + og-stranger.jpg + og-stranger-bn.jpg written');
