@@ -40,18 +40,68 @@ function toast(msg, ms = 2600) {
 }
 function modal(build, cls = '') {
   return new Promise((resolve) => {
-    const close = (v) => { bg.remove(); document.removeEventListener('keydown', esc); resolve(v); };
+    let done = false;
+    const entry = { onBack: () => { if (!done) { done = true; bg.remove(); document.removeEventListener('keydown', esc); resolve(null); } } };
+    const close = (v) => { if (done) return; done = true; bg.remove(); document.removeEventListener('keydown', esc); popNav(entry); resolve(v); };
     const esc = (e) => { if (e.key === 'Escape') close(null); };
     const box = h('div', { class: 'modal ' + cls, role: 'dialog', 'aria-modal': 'true' });
     const bg = h('div', { class: 'modal-bg', onclick: (e) => { if (e.target === bg) close(null); } }, box);
     build(box, close);
     document.body.append(bg);
     document.addEventListener('keydown', esc);
+    pushNav(entry);
     const f = box.querySelector('input,button'); if (f) f.focus();
   });
 }
 const confirmBox = (title, body, yes, no) => modal((box, close) => box.append(h('h3', { text: title }), body ? h('p', { class: 'muted', text: body }) : null,
   h('div', { class: 'row' }, h('button', { class: 'btn btn-ghost', text: no, onclick: () => close(false) }), h('button', { class: 'btn btn-primary', text: yes, onclick: () => close(true) }))));
+
+
+// ══════════ Back button / back gesture (Android, browsers, the installed app): navigate INSIDE the app ══════════
+// Every screen or overlay that "Back" should close pushes one history entry with an onBack action. The ← arrows call
+// history.back(), so they share this logic. A closed-by-itself overlay removes its entry quietly. At the Chat list,
+// Back asks once ("Press back again to exit") and only a second Back within 2 s leaves.
+const navStack = [];
+let navQueue = 0, navBusy = false, navReady = false, lastExitToast = 0;
+// quiet steps back (an overlay closed itself, a tab switch): one history.back() at a time — browsers drop overlapping ones
+let navWaiters = [];
+function quietBack(n) { navQueue += n; const p = new Promise((r) => navWaiters.push(r)); if (!navBusy) navStep(); return p; }
+function navStep() { if (navQueue > 0) { navQueue--; navBusy = true; try { history.back(); } catch (_) { navBusy = false; navQueue = 0; navSettled(); } } else { navBusy = false; navSettled(); } }
+function navSettled() { const w = navWaiters; navWaiters = []; w.forEach((r) => r()); }
+/** wait until our own quiet steps are done (before pushing a new entry) */
+const navIdle = () => (navBusy || navQueue ? new Promise((r) => navWaiters.push(r)) : Promise.resolve());
+function navInit() {
+  if (navReady) return; navReady = true;
+  try { history.replaceState({ sx: 'root' }, ''); history.pushState({ sx: 'home' }, ''); } catch (_) {}
+  window.addEventListener('popstate', onNavPop);
+}
+function pushNav(entry) {
+  if (!navReady) return entry;
+  navStack.push(entry);
+  navIdle().then(() => { if (navStack.includes(entry)) try { history.pushState({ sx: 'nav', n: navStack.length }, ''); } catch (_) {} });
+  return entry;
+}
+/** the screen/overlay closed by itself (a button): drop its history entry without running onBack */
+function popNav(entry) {
+  const i = navStack.lastIndexOf(entry); if (i < 0) return Promise.resolve();
+  const n = navStack.length - i;
+  navStack.splice(i);
+  return quietBack(n);
+}
+/** leaving to a top-level tab: forget every open screen entry at once */
+function clearNav() { if (!navStack.length) return; const n = navStack.length; navStack.length = 0; quietBack(n); }
+function onNavPop() {
+  if (navBusy) { navStep(); return; }   // one of our own quiet steps
+  const top = navStack.pop();
+  if (top) { try { top.onBack(); } catch (_) {} return; }
+  // no screen open: a tab → the Chat tab; the Chat list → "press back again to exit"
+  if (view !== 'chat' || current || (rc && rc.mounted)) { navIdle().then(() => { try { history.pushState({ sx: 'home' }, ''); } catch (_) {} }); return go('chat', { force: true }); }
+  if (Date.now() - lastExitToast < 2000) { try { history.back(); } catch (_) {} return; }   // the second Back: leave
+  lastExitToast = Date.now();
+  toast(t('backAgainToExit'), 2000);
+  navIdle().then(() => { try { history.pushState({ sx: 'home' }, ''); } catch (_) {} });
+}
+const navBack = () => { if (navStack.length) history.back(); else go(view === 'chat' ? 'chat' : view, { force: true }); };
 
 /** A small popover menu under a ⋮ button: items [{ label, icon, onclick, danger }] */
 function popMenu(anchor, items) {
@@ -61,7 +111,9 @@ function popMenu(anchor, items) {
   const r = anchor.getBoundingClientRect();
   menu.style.top = Math.round(r.bottom + 6) + 'px';
   menu.style.right = Math.max(8, Math.round(window.innerWidth - r.right)) + 'px';
-  const close = () => { menu.remove(); document.removeEventListener('pointerdown', out, true); document.removeEventListener('keydown', esc); };
+  let gone = false;
+  const entry = pushNav({ onBack: () => { if (gone) return; gone = true; menu.remove(); document.removeEventListener('pointerdown', out, true); document.removeEventListener('keydown', esc); } });
+  const close = () => { if (gone) return; gone = true; menu.remove(); document.removeEventListener('pointerdown', out, true); document.removeEventListener('keydown', esc); popNav(entry); };
   const out = (e) => { if (!menu.contains(e.target) && e.target !== anchor) close(); };
   const esc = (e) => { if (e.key === 'Escape') { close(); anchor.focus(); } };
   setTimeout(() => { document.addEventListener('pointerdown', out, true); document.addEventListener('keydown', esc); });
@@ -292,6 +344,7 @@ function refreshBadges() {
   document.querySelectorAll('.bell .badge').forEach((x) => { x.hidden = !k; x.textContent = k > 99 ? '99+' : String(k); });
 }
 async function go(v, opts = {}) {
+  clearNav();
   if (current) {   // a group chat or a search ends when you leave it (a group chat asks first)
     if (current.active && current.active() && !opts.force && !(await confirmBox(t('leaveTitle'), t('leaveBody'), t('yesLeave'), t('stay')))) return;
     try { current.end(); } catch (_) {}
@@ -326,7 +379,7 @@ function bar(title, sub, left, right = []) {
 function chatBar({ av, name, status, menu, extra = [], back }) {
   const nameEl = h('b', { text: name }), statusEl = h('div', { class: 'sub status', 'aria-live': 'polite', text: status || '' });
   // inside a conversation the bottom nav is hidden: ← goes back to the list
-  const backBtn = h('button', { type: 'button', class: 'icon-btn ghost back-btn', 'aria-label': t('back'), text: '←', onclick: () => (back ? back() : go(view, { force: true })) });
+  const backBtn = h('button', { type: 'button', class: 'icon-btn ghost back-btn', 'aria-label': t('back'), text: '←', onclick: () => (navStack.length ? history.back() : back ? back() : go(view, { force: true })) });
   const el = h('div', { class: 'app-bar chat-bar' }, backBtn, av, h('div', { class: 'title' }, h('div', { class: 'tt' }, nameEl, statusEl)), ...extra.filter(Boolean), moreBtn(menu));
   return { el, setName: (n) => { nameEl.textContent = n; }, setStatus: (s, cls) => { statusEl.textContent = s; statusEl.className = 'sub status' + (cls ? ' ' + cls : ''); } };
 }
@@ -690,6 +743,7 @@ function startMatching(last) {
     h('div', { class: 'waiting' }, h('div', { class: 'spinner', role: 'progressbar', 'aria-label': t('looking') }), status,
       s.interests.length ? h('p', { class: 'small muted', text: t('anyoneSoon') }) : null, h('button', { class: 'btn btn-ghost', text: t('cancel'), onclick: cancel })));
   current = { active: () => false, end: () => sock.close() };
+  pushNav({ onBack: () => cancel() });
   sock.on('open', () => sock.send({ t: 'find', blocked: blocks.keys() }));
   sock.on('matched', (f) => { matched = true; sock.close(); current = null; ga('stranger_match', { region: q.region, interests: f.common.length ? 'shared' : 'none' }); beep('match'); openChat(f); });
   sock.on('*', (f) => { const r = refusal(f); if (r) { matched = true; sock.close(); current = null; toast(r, 5000); go('chat', { force: true }); } });
@@ -717,6 +771,11 @@ function mountRandom() {
   rc.mount(viewEl());
   root.classList.add('in-convo');
   refreshBadges();
+  const entry = pushNav({ onBack: async () => {
+    if (!rc || !rc.active()) return go('chat', { force: true });
+    if (await confirmBox(t('endTitle'), t('leaveBody'), t('endChat'), t('stay'))) { rc.leaveNow && rc.leaveNow(); go('chat', { force: true }); }
+    else pushNav(entry);   // Stay: Back works again next time
+  } });
 }
 
 function createRandomChat(m) {
@@ -868,6 +927,7 @@ function createRandomChat(m) {
       sendRead();
     },
     unmount() { S.mounted = false; },
+    leaveNow() { if (!ended) { finish('leave'); list.sys(t('youEndedChat')); showEnded(t('youEnded')); } },
     dispose() { finish('leave'); if (againSock) againSock.close(); },
   });
   return S;
@@ -978,6 +1038,7 @@ function openRoom({ room, group }) {
   if (current) { try { current.end(); } catch (_) {} current = null; }
   if (rc) rc.unmount();
   view = group ? 'chat' : 'rooms'; shell(); root.classList.add('in-convo');
+  pushNav({ onBack: () => go(group ? 'chat' : 'rooms', { force: true }) });
   const v = viewEl();
   const mine = group ? LS.get('stranger_group_' + group) : null;
   const base = (mine && mine.base) || config.ws;
@@ -1181,6 +1242,7 @@ function openFriendChat(f) {
   if (rc) rc.unmount();
   const from = view === 'friends' ? 'friends' : 'chat';   // ← goes back where you came from
   view = 'chat'; shell(); root.classList.add('in-convo');
+  pushNav({ onBack: () => go(from, { force: true }) });
   const v = viewEl();
   const s = ensureFriendSocket();
   unread.clear(f.friend); notices.remove('fm:' + f.friend); refreshBadges();
@@ -1357,6 +1419,7 @@ function myMaskView() {
   if (current) { try { current.end(); } catch (_) {} current = null; }
   if (rc) rc.unmount();
   view = 'settings'; shell();
+  pushNav({ onBack: () => go('settings', { force: true }) });
   const v = viewEl();
   const preview = h('div', { class: 'mask-preview' });
   const idEl = h('div', { class: 'mask-id' });
@@ -1414,11 +1477,12 @@ export function applyTheme() { const th = settings.get('theme'); if (th === 'sys
 
 // test hook (Playwright): drop the current chat's socket as a phone would when it locks — the chat must resume
 // (the socket dies like on a locked phone; the page notices — as it does on unlock / back online — and reconnects)
-window.__strangerTest = { dropChat() { const s = rc && rc.active() && [...live].find((x) => x.ws && /\/ws\/chat\//.test(x.ws.url)); if (s) s.kill(); return !!s; }, dropAll() { let n = 0; live.forEach((x) => { if (x.ws && x.ws.readyState === 1) { x.kill(); n++; } }); return n; } };
+window.__strangerTest = { nav: () => ({ stack: navStack.length, queue: navQueue, busy: navBusy, state: history.state, view, inConvo: root.classList.contains('in-convo') }), dropChat() { const s = rc && rc.active() && [...live].find((x) => x.ws && /\/ws\/chat\//.test(x.ws.url)); if (s) s.kill(); return !!s; }, dropAll() { let n = 0; live.forEach((x) => { if (x.ws && x.ws.readyState === 1) { x.kill(); n++; } }); return n; } };
 
 // ══════════ entry (called by the home page after the 18+ rules were accepted) ══════════
 export async function start(opts = {}) {
   applyTheme();
+  navInit();   // the back button / gesture stays inside the app
   view = opts.view === 'home' ? 'chat' : opts.view || 'chat';
   shell();
   viewEl().append(h('div', { class: 'waiting' }, h('div', { class: 'spinner' }), h('p', { class: 'muted', text: t('connecting') })));
