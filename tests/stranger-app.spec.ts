@@ -714,3 +714,23 @@ test('QA 5 (390px): the install banner never shows during a chat; after a good c
   await expect(A.locator('.install-banner')).toHaveCount(0);                          // snoozed for 7 days
   await ca.close(); await cb.close();
 });
+
+test('QA 6 (390px): leaving a group chat for another tab asks nothing and keeps it — back in the group, the messages are still there', async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await setup(ctx, DEV.c, { rulesAccepted: true });
+  const P = await ctx.newPage();
+  await P.goto(ORIGIN + '/app');
+  await toTab(P, '.tabs button[data-tab="rooms"]');
+  await P.click('.list .item:has-text("Movies")');
+  await expect(P.locator('.chat-bar b')).toHaveText(/Movies/);
+  await P.fill('.composer textarea', 'popcorn time'); await P.keyboard.press('Enter');
+  await expect(P.locator('.msg.mine .bubble').last()).toHaveText('popcorn time');
+  await P.click('.chat-bar .back-btn');
+  await expect(P.getByRole('dialog')).toHaveCount(0);                                // no "Leave this chat?"
+  await P.click('.tabs button[data-tab="friends"]');
+  await expect(P.getByRole('dialog')).toHaveCount(0);
+  await toTab(P, '.tabs button[data-tab="rooms"]');
+  await P.click('.list .item:has-text("Movies")');
+  await expect(P.locator('.msg .bubble', { hasText: 'popcorn time' })).toHaveCount(1, { timeout: 10000 });   // the history is still there
+  await ctx.close();
+});
