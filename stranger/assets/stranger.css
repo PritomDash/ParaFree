@@ -344,3 +344,7 @@ button.you-are { border: 0; background: none; color: inherit; font: inherit; dis
 .chat-bar .add-friend-ic.on::after { content: ''; position: absolute; top: 6px; right: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent2, #52b788); box-shadow: 0 0 0 2px var(--surface); }
 .chat-bar .add-friend-ic.done { opacity: .6; }
 @media (max-width: 340px) { .chat-bar .add-friend-ic { display: none; } .chat-bar .next-pill { padding: 0 10px; } }
+
+/* QA 4: inside any conversation — no bottom nav, a ← back arrow in the header */
+.app.in-convo .tabs { display: none; }
+.chat-bar .back-btn { flex: none; margin-right: -4px; font-size: 20px; }

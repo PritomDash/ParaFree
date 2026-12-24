@@ -12,7 +12,7 @@ const ORIGIN = 'http://localhost:7799';   // a loopback origin: Chrome only lets
 const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json', '.json': 'application/json' };
 const PORT = 19000 + Math.floor(Math.random() * 900);
 const DB = path.join(os.tmpdir(), `stranger-pw-${process.pid}.db`);
-const SEEDED = ['deviceplaywrightreactaaaaaaaaaaa', 'deviceplaywrightreactbbbbbbbbbbb', 'deviceplaywrighttypingaaaaaaaaaa', 'deviceplaywrighttypingbbbbbbbbbb'];   // more devices without the new-device wait
+const SEEDED = ['deviceplaywrightreactaaaaaaaaaaa', 'deviceplaywrightreactbbbbbbbbbbb', 'deviceplaywrighttypingaaaaaaaaaa', 'deviceplaywrighttypingbbbbbbbbbb', 'deviceplaywrightnavaaaaaaaaaaaaa', 'deviceplaywrightnavbbbbbbbbbbbbb'];   // more devices without the new-device wait
 const DEV = { a: 'deviceplaywrightaaaaaaaaaaaaaaaa', b: 'deviceplaywrightbbbbbbbbbbbbbbbb', c: 'deviceplaywrightcccccccccccccccc' };
 let server: ChildProcess;
 test.setTimeout(120000);
@@ -57,6 +57,8 @@ async function setup(ctx: BrowserContext, device: string, opts: { rulesAccepted?
   });
   await ctx.addInitScript(([d, ok]) => { try { localStorage.setItem('stranger_device', d as string); if (ok) localStorage.setItem('stranger_rules_v1', 'yes'); } catch (e) {} }, [device, !!opts.rulesAccepted]);
 }
+// inside a conversation the bottom nav is hidden (QA 4): ← back first, then the tab
+const toTab = async (p: Page, sel: string) => { const back = p.locator('.chat-bar .back-btn'); if (await back.isVisible()) await back.click(); await p.click(sel); };
 const errorsOf = (page: Page) => { const e: string[] = []; page.on('pageerror', (x) => e.push(String(x))); return e; };
 
 test('home: H1, start button, live online count, Bangla toggle, no chat code before Start', async ({ browser }) => {
@@ -103,7 +105,7 @@ test('two browsers: rules gate → matched → text, link blocked, sticker, reac
   // the messenger header: name, status line, ⋮ menu; dark theme by default
   await expect(A.locator('.chat-bar b')).toHaveText('Stranger');
   await expect(A.locator('.chat-bar .status')).toHaveText('● 3 online');
-  expect(await A.locator('.chat-bar button').count()).toBe(3);   // the header: Add friend, Next (pill), ⋮ — nothing else (QA 3)
+  expect(await A.locator('.chat-bar button').count()).toBe(4);   // the header: ← back, Add friend, Next (pill), ⋮ — nothing else (QA 3, QA 4)
   expect(await A.evaluate(() => document.documentElement.getAttribute('data-theme'))).toBe('dark');
   // text; B reads it → "Seen" under A's message
   await A.fill('.composer textarea', 'Hello from browser A');
@@ -211,11 +213,11 @@ test('both tap "Add friend" (⋮ menu) → friends; friend chat relayed and kept
   // to Friends (confirm leaving the live chat)
   // (each page is brought to the front before it is used: a page in the background doesn't paint)
   await A.bringToFront();
-  await A.click('.tabs button:has-text("Friends")');                                  // the random chat keeps running behind
+  await toTab(A, '.tabs button:has-text("Friends")');                                  // the random chat keeps running behind
   await expect(A.locator('.modal:visible')).toHaveCount(0);
   await B.bringToFront();
   await expect(B.locator('.sys').last()).not.toContainText('Stranger left');
-  await B.click('.tabs button:has-text("Friends")');
+  await toTab(B, '.tabs button:has-text("Friends")');
   await expect(B.locator('.modal:visible')).toHaveCount(0);
   await A.bringToFront();
   await A.locator('.list .item').first().click();
@@ -403,10 +405,10 @@ test('waiting for a stranger never times out: dropped queue sockets reconnect si
 test('the Chat tab is an inbox: the random chat keeps running behind other tabs, unread badge, Find a stranger at the top', async ({ browser }) => {
   const { ca, cb, A, B } = await matchPair(browser);
   await startBoth(A, B);
-  await A.click('.tabs button:has-text("Friends")');
+  await toTab(A, '.tabs button:has-text("Friends")');
   await B.fill('.composer textarea', 'are you still there?'); await B.keyboard.press('Enter');
   await expect(A.locator('.tabs [data-tab="chat"] .tab-badge')).toHaveText('1', { timeout: 8000 });
-  await A.click('.tabs button:has-text("Chat")');
+  await toTab(A, '.tabs button:has-text("Chat")');
   await expect(A.locator('.chat-row').first()).toContainText('Stranger');
   await expect(A.locator('.chat-row').first().locator('.pv')).toHaveText('are you still there?');
   await expect(A.locator('.chat-row .unread-badge').first()).toHaveText('1');
@@ -432,17 +434,17 @@ test('🔔 notifications: a friend request shows in the bell with Accept inline;
   await startBoth(A, B);
   await B.click('.chat-bar button[aria-label="More"]'); await B.click('.pop button:has-text("Leave chat")');
   await B.getByRole('dialog').getByRole('button', { name: 'End chat' }).click();
-  await B.click('.tabs button:has-text("Friends")');
+  await toTab(B, '.tabs button:has-text("Friends")');
   await B.click('.item button:has-text("Send friend request")');
   await A.bringToFront();
-  await A.click('.tabs button:has-text("Chat")');
+  await toTab(A, '.tabs button:has-text("Chat")');
   await expect(A.locator('.bell .badge')).toHaveText('1', { timeout: 10000 });
   await A.click('.bell');
   await expect(A.locator('.notice-list .notice').first()).toContainText('wants to be your friend');
   await A.click('.notice-list .notice button:has-text("Accept")');
   await expect(A.locator('.notice-list .notice')).toHaveCount(0);
   await A.keyboard.press('Escape');
-  await A.click('.tabs button:has-text("Friends")');
+  await toTab(A, '.tabs button:has-text("Friends")');
   await expect(A.locator('.item:has-text("●"), .list .item').first()).toBeVisible();
   await expect(A.locator('.bell .badge')).toHaveText('1', { timeout: 10000 });   // "You and … are now friends"
   await ca.close(); await cb.close();
@@ -495,10 +497,10 @@ test('no sideways scrolling at 320 / 360 / 390 / 414 px (landing, start screen, 
   await P.check('#agree'); await P.click('#agreeBtn'); await expect(P.locator('.waiting')).toBeVisible({ timeout: 8000 });
   await P.click('.waiting button:has-text("Cancel")');
   await check(P, 'chats');
-  await P.click('.tabs button:has-text("Group Chat")'); await check(P, 'group chat list');
+  await toTab(P, '.tabs button:has-text("Group Chat")'); await check(P, 'group chat list');
   await P.click('.list .item:has-text("Music group")'); await expect(P.locator('.chat-bar b')).toHaveText('Music group'); await check(P, 'group chat');
-  await P.click('.tabs button:has-text("Friends")'); await P.getByRole('dialog').getByRole('button', { name: 'Leave' }).click(); await check(P, 'friends');
-  await P.click('.tabs button[data-tab="settings"]'); await check(P, 'settings');
+  await toTab(P, '.tabs button:has-text("Friends")'); await check(P, 'friends');
+  await toTab(P, '.tabs button[data-tab="settings"]'); await check(P, 'settings');
   await ctx.close();
   const { ca, cb, A, B } = await matchPair(browser);
   await startBoth(A, B);
@@ -527,7 +529,7 @@ test('Mask ID: made on first visit (Name#1234), shown on the home screen; rename
   const A = await ca.newPage(), B = await cb.newPage();
   const errs = errorsOf(A);
   await A.goto(ORIGIN + '/app');
-  await A.click('.tabs button:has-text("Me")');
+  await toTab(A, '.tabs button:has-text("Me")');
   await expect(A.locator('.mask-chip b')).toHaveText(/^[A-Za-z]+#\d{4}$/, { timeout: 10000 });
   await A.click('.me-av');
   const num = ((await A.locator('.row-in .num').textContent()) || '').trim();
@@ -542,13 +544,13 @@ test('Mask ID: made on first visit (Name#1234), shown on the home screen; rename
   expect(await A.evaluate(() => JSON.parse(localStorage.getItem('stranger_mask') || '{}').avatar)).toBe('owl');
   // B adds A by Mask ID (case doesn't matter) → A gets the request in the bell
   await B.goto(ORIGIN + '/app');
-  await B.click('.tabs button:has-text("Friends")');
+  await toTab(B, '.tabs button:has-text("Friends")');
   await B.fill('.add-mask input', 'quietriver' + num); await B.click('.add-mask button');
   await expect(B.locator('.toast').last()).toContainText('Friend request sent', { timeout: 10000 });
   await B.fill('.add-mask input', 'Nobody#0000'); await B.click('.add-mask button');
   await expect(B.locator('.toast').last()).toContainText('No one', { timeout: 10000 });
   await A.bringToFront();
-  await A.click('.tabs button:has-text("Chat")');
+  await toTab(A, '.tabs button:has-text("Chat")');
   await expect(A.locator('.bell .badge')).toHaveText('1', { timeout: 10000 });
   expect(errs).toEqual([]);
   await ca.close(); await cb.close();
@@ -561,7 +563,7 @@ test('Me tab (replaces Settings): profile card, Mask ID chip copies, 60-char bio
   await P.goto(ORIGIN + '/app');
   await expect(P.locator('.tabs button[data-tab="settings"]')).toHaveText(/Me/);
   await expect(P.locator('.tabs button:has-text("Settings")')).toHaveCount(0);
-  await P.click('.tabs button[data-tab="settings"]');
+  await toTab(P, '.tabs button[data-tab="settings"]');
   const id = (await P.locator('.mask-chip b').textContent({ timeout: 10000 })) || '';
   expect(id).toMatch(/#\d{4}$/);
   await expect(P.locator('.me-stats')).toContainText('0 friends · Member since');
@@ -574,7 +576,7 @@ test('Me tab (replaces Settings): profile card, Mask ID chip copies, 60-char bio
   for (const g of ['Chat', 'Privacy', 'Your data', 'App']) await expect(P.locator('.me-group-title', { hasText: g })).toHaveCount(1);
   await P.click('.me-row:has-text("Blocked people")'); await expect(P.locator('.me-sub').first()).toBeVisible();
   await P.reload();
-  await P.click('.tabs button[data-tab="settings"]');
+  await toTab(P, '.tabs button[data-tab="settings"]');
   await expect(P.locator('.bio-in')).toHaveValue('tea, rain and old songs');
   // the avatar ✏️ opens Edit mask
   await P.click('.me-av'); await expect(P.locator('.avatar-grid')).toBeVisible();
@@ -660,4 +662,24 @@ test('QA 3 (320 + 390 px): one full-width rounded input (single-line placeholder
     expect(await A.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     await ca.close(); await cb.close();
   }
+});
+
+test('QA 4 (390px): inside a random, group or friend chat the bottom nav is hidden and ← goes back to the list', async ({ browser }) => {
+  const ca = await browser.newContext({ viewport: { width: 390, height: 844 } }), cb = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await setup(ca, 'deviceplaywrightnavaaaaaaaaaaaaa', { rulesAccepted: true }); await setup(cb, 'deviceplaywrightnavbbbbbbbbbbbbb', { rulesAccepted: true });
+  const A = await ca.newPage(), B = await cb.newPage();
+  await startBoth(A, B);
+  await A.bringToFront();
+  await expect(A.locator('.tabs')).toBeHidden();
+  await expect(A.locator('.chat-bar .back-btn')).toBeVisible();
+  await A.click('.chat-bar .back-btn');
+  await expect(A.locator('.tabs')).toBeVisible();                                  // the chat list, with the nav
+  await expect(A.locator('.chat-row').first()).toBeVisible();                     // the random chat keeps running there
+  await A.click('.tabs button[data-tab="rooms"]');
+  await A.locator('.view .list button.item').first().click();
+  await expect(A.locator('.chat-bar')).toBeVisible();
+  await expect(A.locator('.tabs')).toBeHidden();
+  await A.click('.chat-bar .back-btn');
+  await expect(A.locator('.tabs')).toBeVisible();
+  await ca.close(); await cb.close();
 });
