@@ -1,5 +1,7 @@
 // ChatRoomDO — one class, three kinds (by name):
 //   "p:<id>"          a private 1-to-1 chat made by a matchmaker (exactly two devices, checked by token)
+// Group chats (public and private) keep their messages in this object's SQLite for 24 hours, so people who join
+// see the last 100 (with reactions and reply quotes); an hourly alarm deletes older ones. 1-to-1 chats are never stored.
 //   "r:<room>#<n>"    a topic room shard ("Everyone", "Study" …; a new shard opens above 1,500 members)
 //   "g:<id>"          a private group from an invite link (max 20, creator can kick and close, 3 s slow mode)
 // Every message is relayed here (no peer-to-peer). Messages live in memory only (last 50 for rooms / groups, the
@@ -29,6 +31,8 @@ export class ChatRoomDO extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING, PONG));
+    ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS gmsg (id TEXT PRIMARY KEY, at INTEGER NOT NULL, from_pub TEXT NOT NULL, nick TEXT, emoji TEXT, hue INTEGER,
+      text TEXT, sticker TEXT, re TEXT, reacts TEXT NOT NULL DEFAULT '{}'); CREATE INDEX IF NOT EXISTS gmsg_at ON gmsg (at);`);
     ctx.blockConcurrencyWhile(async () => {
       this.name = (await ctx.storage.get<string>('name')) || '';
       this.kind = (this.name.charAt(0) as Kind) || 'r';
@@ -67,6 +71,32 @@ export class ChatRoomDO extends DurableObject<Env> {
     const now = Date.now();
     await this.ctx.storage.put({ ended: true, endedAt: now });
     await this.ctx.storage.setAlarm(now + RATE_AFTER_MS + 60000);
+  }
+
+  // ── group chat history (SQLite, 24 h) ──
+  get sql() { return this.ctx.storage.sql; }
+  storeLine(l: Line) {
+    if (this.kind === 'p' || !l.id) return;
+    this.sql.exec('INSERT OR IGNORE INTO gmsg (id, at, from_pub, nick, emoji, hue, text, sticker, re) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', l.id, l.at, l.from, l.nick ?? null, l.emoji ?? null, l.hue ?? null, l.text ?? null, l.sticker ?? null, l.re ?? null);
+  }
+  /** the last `limit` messages of the past 24 h (older than `before` when scrolling up), oldest first */
+  lines(limit = LIMITS.groupHistoryMax, before = Date.now() + 1) {
+    const rows = this.sql.exec('SELECT * FROM gmsg WHERE at > ? AND at < ? ORDER BY at DESC LIMIT ?', Date.now() - LIMITS.groupKeepMs, before, limit).toArray() as any[];
+    return rows.reverse().map((r) => ({ id: r.id, at: r.at, from: r.from_pub, nick: r.nick, emoji: r.emoji, hue: r.hue, ...(r.sticker ? { sticker: r.sticker } : { text: r.text }), ...(r.re ? { re: r.re } : {}), reacts: JSON.parse(r.reacts || '{}') }));
+  }
+  /** a banned person's messages disappear from this group at once (called by ModerationDO) */
+  purge(pub: string) {
+    if (this.kind === 'p') return 0;
+    const n = (this.sql.exec('SELECT COUNT(*) AS n FROM gmsg WHERE from_pub = ?', pub).toArray()[0] as any).n;
+    this.sql.exec('DELETE FROM gmsg WHERE from_pub = ?', pub);
+    this.history = this.history.filter((l) => l.from !== pub);
+    if (n) this.broadcast(frame('purged', { from: pub }));
+    return n;
+  }
+  async scheduleCleanup() {
+    if (this.kind === 'p') return;
+    const a = await this.ctx.storage.getAlarm();
+    if (!a) await this.ctx.storage.setAlarm(Date.now() + 3600 * 1000);
   }
 
   sockets() { return this.ctx.getWebSockets().filter((w) => w.readyState === WebSocket.OPEN); }
@@ -130,7 +160,7 @@ export class ChatRoomDO extends DurableObject<Env> {
       ws.send(frame('joined', {
         kind: this.kind === 'g' ? 'group' : 'room', room: this.kind === 'g' ? (await this.ctx.storage.get('title')) : room,
         label: this.kind === 'g' ? (await this.ctx.storage.get('title')) : roomLabel(room, shard), shard, owner,
-        you: { pub: who.pub, nick: who.nick, emoji: who.emoji, hue: who.hue }, history: this.history.slice(-LIMITS.historyMax),
+        you: { pub: who.pub, nick: who.nick, emoji: who.emoji, hue: who.hue }, history: this.lines(), keepHours: 24,
         count: others.length + 1, slowModeMs: this.kind === 'g' ? LIMITS.groupSlowModeMs : 0,
       }));
       this.markDirty();
@@ -155,6 +185,7 @@ export class ChatRoomDO extends DurableObject<Env> {
       case 'friend_add': return this.onFriendAdd(ws, me);
       case 'kick': return this.onKick(ws, me, m.target);
       case 'close_group': return this.onCloseGroup(ws, me);
+      case 'history': if (this.kind !== 'p') ws.send(frame('history', { lines: this.lines(LIMITS.groupHistoryMax, Number(m.before) || Date.now()) })); return;
     }
   }
 
@@ -181,6 +212,7 @@ export class ChatRoomDO extends DurableObject<Env> {
       await this.ctx.storage.put('recent', kept);
     }
     if (this.history.length > (this.kind === 'p' ? LIMITS.reportTranscriptMax : LIMITS.historyMax)) this.history.shift();
+    if (this.kind !== 'p') { this.storeLine(line); await this.scheduleCleanup(); }
     if (this.typing.delete(me.pub)) this.markDirty();
     if (peerAway) {   // the other side is reconnecting: keep it (max 30) and hand it over when they are back
       const pending = ((await this.ctx.storage.get<any[]>('pending')) || []).slice(-29);
@@ -199,6 +231,10 @@ export class ChatRoomDO extends DurableObject<Env> {
     if (!s.bucket.take(0.5)) return ws.send(frame('blocked', { id: m.id, reason: 'slow_down' }));
     const out = this.kind === 'p' ? frame('react', { id: m.id, emoji: m.emoji }) : frame('react', { id: m.id, emoji: m.emoji, from: me.pub, nick: me.nick });
     this.toOthers(ws, out);
+    if (this.kind !== 'p') {   // reactions are part of the stored message (counts per emoji)
+      const r = this.sql.exec('SELECT reacts FROM gmsg WHERE id = ?', m.id).toArray()[0] as any;
+      if (r) { const o = JSON.parse(r.reacts || '{}'); o[m.emoji] = (o[m.emoji] || 0) + 1; this.sql.exec('UPDATE gmsg SET reacts = ? WHERE id = ?', JSON.stringify(o), m.id); }
+    }
   }
 
   onTyping(ws: WebSocket, me: Who, on: boolean) {
@@ -234,13 +270,13 @@ export class ChatRoomDO extends DurableObject<Env> {
     }
     if (!target) return ws.send(frame('error', { code: 'report_target_gone' }));
     // only this chat's lines: for a 1-to-1 chat both sides, for a room the last 50 messages
-    const transcript = (this.kind === 'p' ? ((await this.ctx.storage.get<Line[]>('recent')) || this.history) : this.history).map((l) => ({ from: l.from === target!.pub ? 'reported' : l.from === me.pub ? 'reporter' : (l.nick || 'member'), text: l.text ?? `[sticker: ${l.sticker}]`, at: l.at }));
+    const transcript = (this.kind === 'p' ? ((await this.ctx.storage.get<Line[]>('recent')) || this.history) : this.lines(50)).map((l) => ({ from: l.from === target!.pub ? 'reported' : l.from === me.pub ? 'reporter' : (l.nick || 'member'), text: l.text ?? `[sticker: ${l.sticker}]`, at: l.at }));
     const mod = this.env.MODERATION.get(this.env.MODERATION.idFromName('global'));
-    const res = await mod.report({ reporter: me.device, reporterIph: me.iph, target: target.device, targetPub: target.pub, targetIph: target.iph || '',
+    const res = await mod.report({ reporter: me.device, reporterIph: me.iph, target: target.device, targetPub: target.pub, targetIph: target.iph || '', room: this.kind === 'p' ? '' : this.name,
       context: this.kind === 'p' ? '1-to-1 chat' : this.name.startsWith('g:') ? 'private group chat' : 'group chat: ' + this.name.slice(2), reason: m.reason, transcript });
     ws.send(frame('reported', { saved: res.saved }));
     this.ctx.waitUntil(this.env.GUARD.get(this.env.GUARD.idFromName('global')).count('report'));
-    if (res.suspended) for (const o of this.sockets()) if (this.att(o).device === target.device) { o.send(frame('suspended')); o.close(4003, 'suspended'); }
+    if (res.suspended) { for (const o of this.sockets()) if (this.att(o).device === target.device) { o.send(frame('suspended')); o.close(4003, 'suspended'); } this.purge(target.pub); }
     if (this.kind === 'p') await this.onLeave(ws, me, 'report');
   }
 
@@ -278,6 +314,7 @@ export class ChatRoomDO extends DurableObject<Env> {
     if (this.kind !== 'g' || !me.owner) return ws.send(frame('error', { code: 'not_allowed' }));
     await this.ctx.storage.put('closed', true);
     this.history = [];
+    this.sql.exec('DELETE FROM gmsg');
     for (const o of this.sockets()) { o.send(frame('group_closed')); o.close(1000, 'closed'); }
     this.reportCount(true);
   }
@@ -306,11 +343,13 @@ export class ChatRoomDO extends DurableObject<Env> {
     }
     this.dirty = false;
     const now = Date.now();
+    this.sql.exec('DELETE FROM gmsg WHERE at < ?', now - LIMITS.groupKeepMs);   // the 24 h window
     for (const [k, v] of this.typing) if (v.until < now) this.typing.delete(k);
     const names = [...this.typing.values()].map((v) => v.nick).slice(0, 3);
     this.broadcast(frame('room_state', { count: this.sockets().length, typing: names, typingMore: Math.max(0, this.typing.size - 3) }));
-    if (this.typing.size) this.markDirty();
+    if (this.typing.size) return this.markDirty();
     if (!this.sockets().length) this.history = [];
+    if ((this.sql.exec('SELECT COUNT(*) AS n FROM gmsg').toArray()[0] as any).n) await this.ctx.storage.setAlarm(now + 3600 * 1000);   // hourly clean-up while messages exist
   }
 
   async webSocketClose(ws: WebSocket, code: number) { this.closed(ws, code); }

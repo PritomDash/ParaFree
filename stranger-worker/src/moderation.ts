@@ -7,7 +7,7 @@ import { friendKey } from '../../stranger-core/identity.js';
 import type { Env } from './env';
 
 export interface ReportIn {
-  reporter: string; reporterIph: string; target: string; targetPub: string; targetIph: string;
+  reporter: string; reporterIph: string; target: string; targetPub: string; targetIph: string; room?: string;
   context: string; reason: string; transcript: { from: string; text: string; at: number }[];
 }
 
@@ -25,6 +25,7 @@ export class ModerationDO extends DurableObject<Env> {
       CREATE TABLE IF NOT EXISTS devices (device TEXT PRIMARY KEY, first_seen INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS ratings (rater TEXT NOT NULL, chat TEXT NOT NULL, target TEXT NOT NULL, up INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (rater, chat));
       CREATE INDEX IF NOT EXISTS ratings_target ON ratings (target, at);`);
+    try { this.sql.exec('ALTER TABLE reports ADD COLUMN room TEXT'); } catch (_) { /* already there */ }
   }
 
   /** "How was this chat?" — one rating per person per chat. Three 👎 from different people in 24 h → a review item. */
@@ -65,8 +66,8 @@ export class ModerationDO extends DurableObject<Env> {
     // one report per reporter per target per 10 minutes (no flooding the queue)
     const dup = this.sql.exec('SELECT 1 FROM reports WHERE reporter = ? AND target = ? AND at > ?', r.reporter, r.target, now - 600000).toArray().length;
     if (!dup) {
-      this.sql.exec('INSERT INTO reports (at, reporter, target, target_pub, target_iph, context, reason, transcript) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-        now, r.reporter, r.target, r.targetPub, r.targetIph, r.context, r.reason, JSON.stringify(r.transcript.slice(-60)));
+      this.sql.exec('INSERT INTO reports (at, reporter, target, target_pub, target_iph, context, reason, transcript, room) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        now, r.reporter, r.target, r.targetPub, r.targetIph, r.context, r.reason, JSON.stringify(r.transcript.slice(-60)), r.room || null);
     }
     const recent = this.sql.exec("SELECT reporter, at FROM reports WHERE target = ? AND at > ? AND reason != 'low_ratings'", r.target, now - AUTO_SUSPEND_WINDOW_MS).toArray() as any[];
     let suspended = false;
@@ -92,7 +93,8 @@ export class ModerationDO extends DurableObject<Env> {
   }
   /** Ban the person behind a report (device + hashed IP) for 7 days or permanently. */
   banFromReport(reportId: number, duration: '7d' | 'permanent', reason = 'admin') {
-    const r = this.sql.exec('SELECT target, target_iph FROM reports WHERE id = ?', reportId).toArray()[0] as any;
+    const r = this.sql.exec('SELECT target, target_iph, target_pub FROM reports WHERE id = ?', reportId).toArray()[0] as any;
+    if (r) this.purgeRooms(r.target, r.target_pub);   // a banned person's group chat messages disappear at once
     if (!r) return { ok: false, error: 'no such report' };
     const ms = BAN_DURATIONS[duration];
     const until = ms === null || ms === undefined ? null : Date.now() + ms;
@@ -104,6 +106,11 @@ export class ModerationDO extends DurableObject<Env> {
       for (const dev of reporters) { const f = await friendKey(this.env.HMAC_SECRET, dev); await this.env.FRIEND.get(this.env.FRIEND.idFromName(f)).notice({ kind: 'report_action' }).catch(() => {}); }
     })());
     return { ok: true, until };
+  }
+  /** remove someone's stored messages from every group chat they were reported in */
+  purgeRooms(target: string, pub: string) {
+    const rooms = (this.sql.exec("SELECT DISTINCT room FROM reports WHERE target = ? AND room IS NOT NULL AND room != ''", target).toArray() as any[]).map((x) => x.room as string);
+    for (const room of rooms) this.ctx.waitUntil(this.env.CHATROOM.get(this.env.CHATROOM.idFromName(room)).purge(pub).catch(() => 0));
   }
   unban(banId: number) { this.sql.exec('DELETE FROM bans WHERE id = ?', banId); return { ok: true }; }
   dismiss(reportId: number) { this.sql.exec("UPDATE reports SET status = 'dismissed' WHERE id = ?", reportId); return { ok: true }; }

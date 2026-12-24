@@ -14,7 +14,7 @@
 <main class="wrap prose">
 <p class="crumbs"><a href="./">Stranger</a> › Privacy</p>
 <h1>Privacy</h1>
-<p class="muted small">Last updated: 23 December 2026</p>
+<p class="muted small">Last updated: 24 December 2026</p>
 <p>Stranger is designed to keep as little as possible. Here is exactly what is stored, where, and for how long.</p>
 
 <h2>No account</h2>
@@ -22,7 +22,8 @@
 
 <h2>Messages</h2>
 <ul>
-  <li><strong>Random chats and group chats:</strong> messages pass through our server to be delivered and filtered. They are not written to a database. A group chat keeps its last 50 messages in memory so newcomers can catch up, and they are gone when the group empties.</li>
+  <li><strong>Random 1-to-1 chats:</strong> messages pass through our server to be delivered and filtered. They are never written to a database.</li>
+  <li><strong>Group chats:</strong> messages in group chats are visible to new members for 24 hours (up to 100 at a time), stored inside that group only, then deleted automatically. A banned person's group messages are removed at once, and closing a private group deletes its messages.</li>
   <li><strong>Friend chats:</strong> relayed by our server and <strong>stored only on your device</strong> (IndexedDB). If your friend is offline and turned on alerts, they get a push notification that only says "New message" — the push contains no content.</li>
   <li><strong>Saved random chats</strong> (off unless you turn it on): stored only on your device for 72 hours.</li>
   <li>Settings → "Delete my chats on this device" removes friend chats, saved chats and "people you met today" from your device.</li>

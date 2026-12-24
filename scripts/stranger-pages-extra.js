@@ -65,8 +65,8 @@ module.exports = {
       ['Can I chat in the group without a nickname?', 'Yes. You get a random nickname like "Jolly Tiger" unless you choose one in Settings.']],
   },
   'free-chat-rooms': {
-    sections: [['Why our group chats have no history', P(
-      'Classic chat rooms kept logs, which meant anything you typed could be read, copied or searched long after you left. Stranger group chats keep only the last 50 messages, in memory, for people who join mid-conversation. When the group is empty, they are gone. If someone reports a message, that report keeps the group\'s last 50 messages for 30 days so it can be reviewed — and nothing else.')], ['Picking the right group chat', P(
+    sections: [['Why our group chats forget after 24 hours', P(
+      'Classic chat rooms kept logs, which meant anything you typed could be read, copied or searched long after you left. Stranger group chats keep messages for 24 hours, so people who join mid-conversation can catch up — then they are deleted for good. If someone reports a message, that report keeps the group\'s last 50 messages for 30 days so it can be reviewed — and nothing else.')], ['Picking the right group chat', P(
       'If you want to be noticed, choose a smaller topic group: in a quieter group your messages stay on screen longer and people reply to each other. The Everyone group is great for quick back-and-forth when lots of people are online. When you find a few people you like, a private group is the next step.')]],
     faq: [['Can I create a new public group chat?', 'Not yet — the eight topic group chats are fixed. You can create a private group with an invite link for up to 20 people.'],
       ['Are the group chats moderated?', 'Yes, by automatic filters, rate limits and reports. Anyone reported by three different people within 24 hours is paused automatically, and the team can ban devices.']],

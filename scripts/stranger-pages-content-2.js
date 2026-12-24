@@ -20,7 +20,7 @@ module.exports = [
       ['Who you will meet', P(
         'The Bangladesh pool is shared by everyone who chooses it — people in Dhaka, Chattogram, Sylhet, Khulna and every other district, plus Bangladeshis abroad who want to talk to someone from home. With interests set (cricket, natok, university admission, coding…), you meet someone who shares one first.')],
       ['A Bangladesh group too', P(
-        'Prefer a group? The <em>Bangladesh</em> group chat is open to everyone and shows the last 50 messages when you join. If it gets very busy, "Bangladesh #2" opens automatically. See all our <a href="bangla-chat-room">Bangla group chat</a> options.')],
+        'Prefer a group? The <em>Bangladesh</em> group chat is open to everyone and shows the messages of the past 24 hours when you join. If it gets very busy, "Bangladesh #2" opens automatically. See all our <a href="bangla-chat-room">Bangla group chat</a> options.')],
       ['Stay safe', P(
         'Never share your phone number, Facebook, IMO or WhatsApp with a stranger — Stranger blocks them in messages anyway, because moving a chat to another app is the most common first step in scams and harassment. If someone asks for money, bKash or Nagad details, or pictures, report and block them. In an emergency in Bangladesh, call 999. Our <a href="safety">safety guide</a> has more.')],
     ],
@@ -40,7 +40,7 @@ module.exports = [
       'Old-style Bangla chat rooms were busy, chaotic and full of spam. Stranger brings back the good part — a place to talk in Bangla with people you don\'t know — with modern safety built in. Join the <strong>Bangladesh group</strong>, open your own private group, or go one-to-one.'),
     sections: [
       ['The Bangladesh group', P(
-        'Anyone can join. When you arrive you see the last 50 messages, so you can catch up on the conversation; they disappear once the group empties, because nothing is stored. You can see who is typing, react with emoji and send our stickers. If more than 1,500 people are in, a second group ("Bangladesh #2") opens so everyone can still follow along.')],
+        'Anyone can join. When you arrive you see the last 100 messages of the past 24 hours, so you can catch up on the conversation; after 24 hours messages are deleted for good. You can see who is typing, react with emoji and send our stickers. If more than 1,500 people are in, a second group ("Bangladesh #2") opens so everyone can still follow along.')],
       ['Your own Bangla group', UL(
         'Tap <em>Create a private group</em>, give it a name, and share the invite link with friends or classmates.',
         'Up to 20 people can join. Slow mode (one message every 3 seconds) keeps it readable.',
@@ -53,7 +53,7 @@ module.exports = [
     ],
     faq: [
       ['Is there a Bangla group chat without registration?', 'Yes — the Bangladesh group needs no account. You only confirm you are 18+ and accept the rules.'],
-      ['Are Bangla group chat messages saved?', 'No. The group keeps its last 50 messages in memory so newcomers can catch up, and they are gone when the group empties.'],
+      ['Are Bangla group chat messages saved?', 'For 24 hours only. Messages in group chats are visible to new members for 24 hours so they can catch up, then they are deleted. Random 1-to-1 chats are never stored.'],
       ['Can I make a private Bangla group?', 'Yes, with an invite link for up to 20 people. The creator can remove members and close the group.'],
     ],
     related: ['random-chat-bangladesh', 'group-chat-with-strangers', 'free-chat-rooms', 'chat-without-registration'],
@@ -76,7 +76,7 @@ module.exports = [
       ['Online group chats that stay readable', P(
         'A group chat with thousands of people turns into noise. So every group chat is split automatically: above 1,500 people, newcomers go to a second copy ("Everyone #2"). Typing indicators are grouped ("3 typing…"), and flooding mutes the sender for 30 seconds.')],
       ['What you see when you join', P(
-        'The last 50 messages, how many people are in the group, and who is typing. Tap any message to react with an emoji or to report its sender. Messages exist only in memory and disappear when the group is empty — no archive, no search history.')],
+        'The messages of the past 24 hours (up to 100 at a time — scroll up for more), how many people are in the group, and who is typing. Tap any message to react with an emoji or to report its sender. After 24 hours messages are deleted — no archive, no search history.')],
       ['Private groups', P(
         'Want a group chat just for your friends? Create a private group, share the invite link (up to 20 people), and you are the owner: you can remove members and close the group. Read more in <a href="group-chat-with-strangers">group chat with strangers</a>.')],
     ],
@@ -96,7 +96,7 @@ module.exports = [
       'One-to-one chats are great, but sometimes a conversation is better with more voices. Stranger has public topic group chats where you can <strong>group chat with strangers</strong>, and private <strong>anonymous group chats</strong> that you create and control.'),
     sections: [
       ['Public group chats by topic', P(
-        'Pick a group chat that matches your mood — Study, Tech, Music, Movies, Gaming, Bangladesh, Random or the big Everyone group. You join instantly, see the last 50 messages and how many people are there, and everyone shows up with a nickname and a generated avatar. Full list: <a href="free-chat-rooms">free group chats</a>.')],
+        'Pick a group chat that matches your mood — Study, Tech, Music, Movies, Gaming, Bangladesh, Random or the big Everyone group. You join instantly, see the messages of the past 24 hours and how many people are there, and everyone shows up with a nickname and a generated avatar. Full list: <a href="free-chat-rooms">free group chats</a>.')],
       ['Your own anonymous group chat', UL(
         'Create a group, give it a name and share the invite link.',
         'Up to 20 members, so it stays a conversation, not a crowd.',
@@ -111,7 +111,7 @@ module.exports = [
     faq: [
       ['How many people can join a private group?', 'Up to 20, including the creator.'],
       ['Can I remove someone from my group?', 'Yes — as the creator, tap their message and choose "Remove from group". They can\'t rejoin with the same link.'],
-      ['Are group messages saved anywhere?', 'No. Messages live only in memory while the group is active, and the group can be closed by its creator at any time.'],
+      ['Are group messages saved anywhere?', 'For 24 hours, inside that group only, so new members can catch up; then they are deleted. The creator can close a private group (and delete its messages) at any time.'],
     ],
     related: ['free-chat-rooms', 'bangla-chat-room', 'make-friends-online', 'anonymous-chat'],
   },
@@ -218,7 +218,7 @@ module.exports.bangla = {
     ['অপরিচিতদের সাথে কথা বলা — নিরাপদে', P(
       '<strong>অপরিচিতদের সাথে কথা বলা</strong> মজার, কিন্তু সাবধান থাকা জরুরি। Stranger-এ লিংক, ফোন নম্বর, ইমেইল আর ফেসবুক/ইমো/হোয়াটসঅ্যাপ আইডি মেসেজে পাঠানো যায় না — সার্ভারেই ব্লক হয়। বাংলা, ইংরেজি আর বাংলিশে গালাগাল ফিল্টার করা হয়। প্রতিটি চ্যাটে রিপোর্ট ও ব্লক বোতাম আছে; ২৪ ঘণ্টায় তিনজন আলাদা মানুষ রিপোর্ট করলে সেই ব্যক্তির অ্যাক্সেস স্বয়ংক্রিয়ভাবে ২৪ ঘণ্টার জন্য বন্ধ হয়। কেউ টাকা, বিকাশ/নগদের তথ্য বা ছবি চাইলে সঙ্গে সঙ্গে রিপোর্ট করুন। জরুরি প্রয়োজনে ৯৯৯-এ কল করুন।')],
     ['বাংলা গ্রুপ চ্যাট', P(
-      '<strong>বাংলা গ্রুপ চ্যাট</strong> হিসেবে "বাংলাদেশ" গ্রুপে যে কেউ যোগ দিতে পারেন। ঢুকলে শেষ ৫০টি মেসেজ দেখা যায়, আর গ্রুপ খালি হলে সব মুছে যায় — কিছু জমা রাখা হয় না। চাইলে নিজের প্রাইভেট গ্রুপ খুলে আমন্ত্রণ লিংক দিয়ে সর্বোচ্চ ২০ জনকে ডাকতে পারেন; গ্রুপের মালিক কাউকে সরাতে বা গ্রুপ বন্ধ করতে পারেন।')],
+      '<strong>বাংলা গ্রুপ চ্যাট</strong> হিসেবে "বাংলাদেশ" গ্রুপে যে কেউ যোগ দিতে পারেন। ঢুকলে গত ২৪ ঘণ্টার মেসেজ দেখা যায়; ২৪ ঘণ্টা পর মেসেজ মুছে ফেলা হয়। চাইলে নিজের প্রাইভেট গ্রুপ খুলে আমন্ত্রণ লিংক দিয়ে সর্বোচ্চ ২০ জনকে ডাকতে পারেন; গ্রুপের মালিক কাউকে সরাতে বা গ্রুপ বন্ধ করতে পারেন।')],
     ['শুধু টেক্সট, কম ডেটায়', P(
       'Stranger-এ কোনো ভিডিও, ভয়েস, ছবি বা ফাইল নেই — শুধু টেক্সট, আমাদের নিজস্ব স্টিকার (নাচতে থাকা বিড়ালসহ) আর ইমোজি রিঅ্যাকশন। তাই ৩জি বা কম ডেটাতেও ভালো চলে। পুরো অ্যাপ বাংলায় চালানো যায়, আর "আলাপ শুরুর প্রশ্ন" বোতাম বাংলায় প্রশ্ন দেয়।')],
     ['বেনামি বন্ধু', P(

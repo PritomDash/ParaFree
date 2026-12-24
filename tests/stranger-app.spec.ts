@@ -504,3 +504,18 @@ test('no sideways scrolling at 320 / 360 / 390 / 414 px (landing, start screen, 
   await check(B, 'chat');
   await ca.close(); await cb.close();
 });
+
+test('group chat history: B joins after A left and sees A\'s messages (24 h) above "— You joined —"', async ({ browser }) => {
+  const ca = await browser.newContext(); await setup(ca, DEV.a, { rulesAccepted: true });
+  const A = await ca.newPage(); await A.goto(ORIGIN + '/group-chat');
+  await A.click('.list .item:has-text("Gaming group")');
+  await expect(A.locator('.chat-bar b')).toHaveText('Gaming group');
+  for (const text of ['anyone up for chess?', 'or ludo', 'ok I will be back later']) { await A.fill('.composer textarea', text); await A.keyboard.press('Enter'); await expect(A.locator('.msg.mine .bubble').last()).toHaveText(text); await A.waitForTimeout(400); }
+  await ca.close();
+  const cb = await browser.newContext(); await setup(cb, DEV.b, { rulesAccepted: true });
+  const B = await cb.newPage(); await B.goto(ORIGIN + '/group-chat');
+  await B.click('.list .item:has-text("Gaming group")');
+  await expect(B.locator('.msg:not(.mine) .bubble')).toHaveText(['anyone up for chess?', 'or ludo', 'ok I will be back later'], { timeout: 8000 });
+  await expect(B.locator('.sys').last()).toHaveText('— You joined —');
+  await cb.close();
+});

@@ -369,3 +369,38 @@ describe('nothing is lost when a drop is noticed late', () => {
     expect(await back.next('msg')).toMatchObject({ id: 'late1', text: 'went to a socket that was already dead' });
   });
 });
+
+describe('group chat history (24 h, stored in the group)', () => {
+  it('A posts 5 and everyone leaves; after hibernation B joins and sees all 5 (with reactions and reply quotes)', async () => {
+    const a = await connect('/ws/room/movies', { device: D[8] });
+    await a.next('joined');
+    for (let i = 1; i <= 5; i++) { a.send({ t: 'msg', text: 'movie night ' + i, id: 'mv' + i, ...(i === 5 ? { re: 'mv1' } : {}) }); await a.next('sent'); await sleep(1100); }
+    const c = await connect('/ws/room/movies', { device: D[10] });
+    await c.next('joined');
+    c.send({ t: 'react', id: 'mv2', emoji: '😂' });
+    await a.next('react');
+    a.ws.close(); c.ws.close(); await sleep(300);
+    const stub = env.CHATROOM.get(env.CHATROOM.idFromName('r:movies#1'));
+    await (runInDurableObject as any)(stub, async (inst: any) => { inst.history = []; });   // memory is gone (as after hibernation)
+    const b = await connect('/ws/room/movies', { device: D[9] });
+    const jb = await b.next('joined');
+    const mine = jb.history.filter((l: any) => /^movie night/.test(l.text));
+    expect(mine.map((l: any) => l.text)).toEqual(['movie night 1', 'movie night 2', 'movie night 3', 'movie night 4', 'movie night 5']);
+    expect(mine[1].reacts).toEqual({ '😂': 1 });
+    expect(mine[4].re).toBe('mv1');
+    expect(jb.keepHours).toBe(24);
+    b.send({ t: 'history', before: mine[2].at });                    // scrolling up: older messages
+    expect((await b.next('history')).lines.map((l: any) => l.text).filter((x: string) => /^movie night/.test(x))).toEqual(['movie night 1', 'movie night 2']);
+  }, 30000);
+  it('messages older than 24 h are deleted by the hourly alarm; a ban removes the person\'s messages at once', async () => {
+    const stub = env.CHATROOM.get(env.CHATROOM.idFromName('r:movies#1'));
+    await (runInDurableObject as any)(stub, async (inst: any) => { inst.sql.exec("INSERT INTO gmsg (id, at, from_pub, text) VALUES ('old1', ?, 'x', 'from yesterday')", Date.now() - 25 * 3600 * 1000); });
+    await (runDurableObjectAlarm as any)(stub);
+    await (runInDurableObject as any)(stub, async (inst: any) => {
+      expect(inst.sql.exec("SELECT COUNT(*) AS n FROM gmsg WHERE id = 'old1'").toArray()[0].n).toBe(0);
+      const pub = inst.sql.exec("SELECT from_pub FROM gmsg WHERE text = 'movie night 1'").toArray()[0].from_pub;
+      expect(inst.purge(pub)).toBe(5);
+      expect(inst.sql.exec('SELECT COUNT(*) AS n FROM gmsg WHERE from_pub = ?', pub).toArray()[0].n).toBe(0);
+    });
+  });
+});
