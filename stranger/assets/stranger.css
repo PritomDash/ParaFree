@@ -513,3 +513,6 @@ button.you-are { border: 0; background: none; color: inherit; font: inherit; dis
 /* SEO §3: the Bangla line under the H1 */
 .hero .bn-lead { font-family: 'Hind Siliguri', system-ui, sans-serif; font-size: 19px; color: var(--text); margin: 6px 0 2px; }
 .hero .banglish { margin: 0 0 10px; }
+
+/* SEO §10: share */
+.share-row { display: flex; justify-content: center; margin: 6px 0 2px; }

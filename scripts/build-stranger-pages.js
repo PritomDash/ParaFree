@@ -74,8 +74,8 @@ function page(p) {
 <meta name="theme-color" content="#006A4E"><link rel="icon" href="${up}icons/icon.svg" type="image/svg+xml"><link rel="manifest" href="${up}manifest.webmanifest">
 <meta property="og:type" content="article"><meta property="og:site_name" content="Stranger by ParaFree">
 <meta property="og:title" content="${esc(p.h1)}"><meta property="og:description" content="${esc(p.description)}"><meta property="og:url" content="${url}">
-<meta property="og:image" content="${SITE}/og-stranger.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
-<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${esc(p.h1)}"><meta name="twitter:description" content="${esc(p.description)}"><meta name="twitter:image" content="${SITE}/og-stranger.jpg">
+<meta property="og:image" content="${SITE}/${bn ? 'og-stranger-bn.jpg' : 'og-stranger.jpg'}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${esc(p.h1)}"><meta name="twitter:description" content="${esc(p.description)}"><meta name="twitter:image" content="${SITE}/${bn ? 'og-stranger-bn.jpg' : 'og-stranger.jpg'}">
 <link rel="stylesheet" href="${up}assets/stranger.css">
 <style>.back-pf{color:var(--text2);text-decoration:none;font-size:14px;font-weight:650;margin-right:4px;white-space:nowrap}.tbl-wrap{overflow-x:auto;margin:12px 0}.cmp{border-collapse:collapse;width:100%;min-width:560px;font-size:14px}.cmp th,.cmp td{border:1px solid var(--border);padding:8px 10px;text-align:left;vertical-align:top}.cmp thead th{background:var(--surface2)}.cta-box{margin:22px 0;display:flex;flex-wrap:wrap;gap:10px;align-items:center}</style>
 <script type="application/ld+json">${JSON.stringify(schema)}</script>

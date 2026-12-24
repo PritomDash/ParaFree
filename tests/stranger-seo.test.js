@@ -48,7 +48,7 @@ for (const [file, url] of pages) {
     const faq = ld.map((j) => JSON.parse(j)).flatMap((o) => o['@graph'] || [o]).find((x) => x['@type'] === 'FAQPage');
     const visibleFaq = (html.match(/<details>/g) || []).length;
     assert(`${file}: FAQ schema matches the visible FAQ (${visibleFaq} questions)`, faq && faq.mainEntity.length === visibleFaq && faq.mainEntity.every((q) => html.includes(q.name.replace(/&/g, '&amp;').replace(/"/g, '&quot;')) || html.includes(q.name)));
-    assert(`${file}: hreflang en + bn, Open Graph + Twitter image`, html.includes(`hreflang="en" href="${SITE}/"`) && html.includes(`hreflang="bn" href="${BN}"`) && /og:image" content="https:\/\/stranger\.parafree\.app\/og-stranger\.jpg"/.test(html) && /twitter:image/.test(html));
+    assert(`${file}: hreflang en + bn, Open Graph + Twitter image`, html.includes(`hreflang="en" href="${SITE}/"`) && html.includes(`hreflang="bn" href="${BN}"`) && /og:image" content="https:\/\/stranger\.parafree\.app\/og-stranger(-bn)?.jpg"/.test(html) && /twitter:image/.test(html));
   }
 }
 
