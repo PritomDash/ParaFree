@@ -356,7 +356,13 @@ export class Hub {
     }
     if (m.t === 'typing') { if (m.on) r.typing.set(me.pub, { nick: me.nick, until: this.now() + 4000 }); else r.typing.delete(me.pub); r.dirty = true; return; }
     if (m.t === 'react') { if (this.limits(sock).bucket.take(0.5)) { const f = frame('react', { id: m.id, emoji: m.emoji, from: me.pub, nick: me.nick, ...(m.off ? { off: true } : {}) }); for (const o of r.socks) if (o !== sock) o.send(f); this.store.react(sock.meta.key, m.id, m.emoji, m.off ? -1 : 1); } return; }
+    if (m.t === 'members') { const seen = new Map(); for (const o of r.socks) { const w = o.meta.who; if (!seen.has(w.pub)) seen.set(w.pub, { pub: w.pub, nick: w.nick, emoji: w.emoji, hue: w.hue, online: true }); } return sock.send(frame('members', { list: [...seen.values()].slice(0, 100) })); }
     if (m.t === 'history') return sock.send(frame('history', { lines: this.store.lines(sock.meta.key, LIMITS.groupHistoryMax, Number(m.before) || this.now()) }));
+    if (m.t === 'report' && m.target === 'group') {
+      const transcript = r.history.map((l) => ({ from: l.from === me.pub ? 'reporter' : (l.nick || 'member'), text: l.text ?? `[sticker: ${l.sticker}]`, at: l.at }));
+      const res = this.store.report({ reporter: me.device, target: 'group:' + sock.meta.key, targetPub: '', targetIph: '', targetMask: 'group', context: (isGroup ? 'private group chat' : 'group chat: ' + sock.meta.key.slice(2)) + ' (the whole group)', reason: m.reason, transcript });
+      return sock.send(frame('reported', { saved: res.saved, group: true }));
+    }
     if (m.t === 'report') {
       const target = [...r.socks].find((o) => o.meta.who.pub === m.target);
       if (!target) return sock.send(frame('error', { code: 'report_target_gone' }));

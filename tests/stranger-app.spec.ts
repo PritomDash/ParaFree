@@ -840,3 +840,27 @@ test('QA 8 (390px): tapping a group member\'s avatar or name opens the mask card
   await expect(B.getByRole('dialog').locator('.mask-id')).toHaveText(aId);
   await ca.close(); await cb.close();
 });
+
+test('QA 9 (390px): group ⋮ menu — Members (avatars + Mask IDs, online dot, tap → mask card), Mute notifications, Report group, Leave', async ({ browser }) => {
+  const ca = await browser.newContext({ viewport: { width: 390, height: 844 } }), cb = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await setup(ca, DEV.a, { rulesAccepted: true }); await setup(cb, DEV.b, { rulesAccepted: true });
+  const A = await ca.newPage(), B = await cb.newPage();
+  for (const p of [A, B]) { await p.goto(ORIGIN + '/app'); await p.click('.tabs button[data-tab="rooms"]'); await p.click('.list .item:has-text("Gaming")'); }
+  await A.bringToFront();
+  await A.click('.chat-bar button[aria-label="More"]');
+  for (const item of ['Members', 'Mute notifications', 'Report group', 'Leave']) await expect(A.locator('.pop button', { hasText: item })).toBeVisible();
+  await A.click('.pop button:has-text("Members")');
+  const sheet = A.getByRole('dialog');
+  await expect(sheet.locator('.members-list .item')).toHaveCount(2, { timeout: 10000 });
+  await expect(sheet.locator('.members-list .on-dot')).toHaveCount(2);
+  await expect(sheet.locator('.members-list .item b').first()).toHaveText(/#\d{4}/);
+  await sheet.locator('.members-list .item:not(:has-text("(You)"))').click();         // the other member → mask card
+  await expect(A.getByRole('dialog').locator('.mask-id')).toHaveText(/#\d{4}$/);
+  await A.getByRole('dialog').getByRole('button', { name: /Back/ }).click();
+  await A.click('.chat-bar button[aria-label="More"]'); await A.click('.pop button:has-text("Mute notifications")');
+  await expect(A.locator('.toast').last()).toContainText('Muted');
+  await A.click('.chat-bar button[aria-label="More"]');
+  await expect(A.locator('.pop button', { hasText: 'Unmute notifications' })).toBeVisible();
+  await A.keyboard.press('Escape');
+  await ca.close(); await cb.close();
+});
