@@ -231,7 +231,8 @@ function chatBar({ av, name, status, menu }) {
   const el = h('div', { class: 'app-bar chat-bar' }, av, h('div', { class: 'title' }, h('div', { class: 'tt' }, nameEl, statusEl)), moreBtn(menu));
   return { el, setName: (n) => { nameEl.textContent = n; }, setStatus: (s, cls) => { statusEl.textContent = s; statusEl.className = 'sub status' + (cls ? ' ' + cls : ''); } };
 }
-const onlineText = () => (config && config.online ? '● ' + t('onlineShort', config.online) : '● ' + t('statusConnected'));
+// "● N online": the site-wide count (cached up to a minute), never fewer than the two people in this chat
+const onlineText = () => '● ' + t('onlineShort', Math.max(2, (config && config.online) || 0));
 async function exitApp() {
   if (standalone() || /\/app\/?$/.test(location.pathname)) return go('chat', { force: true });   // the installed app never shows the landing page
   if (current && current.active && current.active()) {
