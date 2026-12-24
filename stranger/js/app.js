@@ -1233,14 +1233,22 @@ function myMaskView() {
   if (!MASK) ensureMask().then(draw);
 }
 
-/** Tap an avatar in a group chat → the mask card: avatar, Mask ID, Add friend, Block, Report (and Remove for owners). */
-function maskCard(who, actions) {
-  if (!who || (MASK && who.nick === MASK.id)) return;
-  return modal((box, close) => box.append(h('div', { class: 'mask-card' }, avatar(who, 72), h('div', { class: 'mask-id', text: who.nick })),
+/** The mask card (tap an avatar or a name): avatar, Mask ID, bio, then Message (friends) or Add friend, Block, Report —
+ *  and Remove for a group's owner. `actions` gives the place-specific ones (report / block / kick). */
+const friendByMask = (id) => id && state.friends.find((f) => f.nick && f.nick.toLowerCase() === String(id).toLowerCase());
+function maskCard(who, actions = {}) {
+  if (!who || !who.nick || (MASK && who.nick === MASK.id)) return;
+  const bio = h('p', { class: 'small muted mask-bio' });
+  const fr = friendByMask(who.nick);
+  if (/#\d{4}$/.test(who.nick)) fetch((config.api || '') + '/api/mask/peek', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device: DEVICE, age: 18, mask: who.nick }) })
+    .then((r) => r.json()).then((r) => { if (r && r.ok && r.card && r.card.bio) bio.textContent = '“' + r.card.bio + '”'; }).catch(() => {});
+  return modal((box, close) => box.append(h('div', { class: 'mask-card' }, avatar(who, 72), h('div', { class: 'mask-id', text: who.nick }), fr ? h('span', { class: 'badge-friend', text: t('friendBadge') }) : null, bio),
     h('div', { class: 'list' },
-      h('button', { class: 'item', type: 'button', onclick: () => { const fs = ensureFriendSocket(); if (fs) fs.send({ t: 'friend_req', mask: who.nick }); close(); } }, '🤝 ', t('addFriend')),
-      h('button', { class: 'item', type: 'button', onclick: () => { close(); actions.report(); } }, '⚑ ', t('report')),
-      h('button', { class: 'item danger', type: 'button', onclick: () => { close(); actions.block(); } }, '⛔ ', t('block')),
+      fr ? h('button', { class: 'item', type: 'button', onclick: () => { close(); openFriendChat(fr); } }, '💬 ', t('message'))
+        : h('button', { class: 'item', type: 'button', onclick: () => { const fs = ensureFriendSocket(); if (fs) fs.send({ t: 'friend_req', mask: who.nick }); close(); } }, '🤝 ', t('addFriend')),
+      actions.invite ? h('button', { class: 'item', type: 'button', onclick: () => { close(); actions.invite(); } }, '➕ ', t('inviteToGroup')) : null,
+      actions.report ? h('button', { class: 'item', type: 'button', onclick: () => { close(); actions.report(); } }, '⚑ ', t('report')) : null,
+      actions.block ? h('button', { class: 'item danger', type: 'button', onclick: () => { close(); actions.block(); } }, '⛔ ', t('block')) : null,
       actions.kick ? h('button', { class: 'item danger', type: 'button', onclick: () => { close(); actions.kick(); } }, '🚪 ', t('kick')) : null),
     h('div', { class: 'row' }, h('button', { class: 'btn btn-ghost', text: t('back'), onclick: () => close() }))));
 }

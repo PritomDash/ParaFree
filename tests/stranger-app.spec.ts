@@ -12,7 +12,7 @@ const ORIGIN = 'http://localhost:7799';   // a loopback origin: Chrome only lets
 const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json', '.json': 'application/json' };
 const PORT = 19000 + Math.floor(Math.random() * 900);
 const DB = path.join(os.tmpdir(), `stranger-pw-${process.pid}.db`);
-const SEEDED = ['deviceplaywrightreactaaaaaaaaaaa', 'deviceplaywrightreactbbbbbbbbbbb', 'deviceplaywrighttypingaaaaaaaaaa', 'deviceplaywrighttypingbbbbbbbbbb', 'deviceplaywrightnavaaaaaaaaaaaaa', 'deviceplaywrightnavbbbbbbbbbbbbb', 'deviceplaywrightinstallaaaaaaaaa', 'deviceplaywrightinstallbbbbbbbbb'];   // more devices without the new-device wait
+const SEEDED = ['deviceplaywrightreactaaaaaaaaaaa', 'deviceplaywrightreactbbbbbbbbbbb', 'deviceplaywrighttypingaaaaaaaaaa', 'deviceplaywrighttypingbbbbbbbbbb', 'deviceplaywrightnavaaaaaaaaaaaaa', 'deviceplaywrightnavbbbbbbbbbbbbb', 'deviceplaywrightinstallaaaaaaaaa', 'deviceplaywrightinstallbbbbbbbbb', 'deviceplaywrightcardaaaaaaaaaaaa', 'deviceplaywrightcardbbbbbbbbbbbb'];   // more devices without the new-device wait
 const DEV = { a: 'deviceplaywrightaaaaaaaaaaaaaaaa', b: 'deviceplaywrightbbbbbbbbbbbbbbbb', c: 'deviceplaywrightcccccccccccccccc' };
 let server: ChildProcess;
 test.setTimeout(120000);
@@ -815,4 +815,28 @@ test('QA 7: avatars are always an image — every Mask avatar draws as SVG, an u
   await expect(line.locator('.avatar svg')).toBeVisible({ timeout: 10000 });
   expect(await line.locator('.avatar').innerText()).not.toMatch(/[a-z]{3,}/);
   await ctx.close(); await B.context().close();
+});
+
+test('QA 8 (390px): tapping a group member\'s avatar or name opens the mask card — avatar, Mask ID, bio, Add friend (or Message for friends), Block, Report', async ({ browser }) => {
+  const ca = await browser.newContext({ viewport: { width: 390, height: 844 } }), cb = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await setup(ca, 'deviceplaywrightcardaaaaaaaaaaaa', { rulesAccepted: true }); await setup(cb, 'deviceplaywrightcardbbbbbbbbbbbb', { rulesAccepted: true });
+  const A = await ca.newPage(), B = await cb.newPage();
+  await A.goto(ORIGIN + '/app'); await A.click('.tabs button[data-tab="settings"]');
+  await A.fill('.bio-in', 'loves monsoon evenings'); await A.locator('.bio-in').blur();
+  await expect(A.locator('.toast').last()).toBeVisible();
+  const aId = (await A.locator('.mask-chip b').textContent()) || '';
+  await A.click('.tabs button[data-tab="rooms"]'); await A.click('.list .item:has-text("Tech")');
+  await A.fill('.composer textarea', 'hello tech people'); await A.keyboard.press('Enter');
+  await B.goto(ORIGIN + '/app'); await B.click('.tabs button[data-tab="rooms"]'); await B.click('.list .item:has-text("Tech")');
+  const line = B.locator('.msg:not(.mine)', { hasText: 'hello tech people' }).last();
+  await expect(line).toBeVisible({ timeout: 10000 });
+  await line.locator('.who').click();                                                // the name
+  const card = B.getByRole('dialog');
+  await expect(card.locator('.mask-id')).toHaveText(aId);
+  await expect(card.locator('.mask-bio')).toContainText('loves monsoon evenings');
+  for (const b of ['Add friend', 'Report', 'Block']) await expect(card.getByRole('button', { name: new RegExp(b) })).toBeVisible();
+  await card.getByRole('button', { name: /Back/ }).click();
+  await line.locator('.avatar').click();                                             // the avatar
+  await expect(B.getByRole('dialog').locator('.mask-id')).toHaveText(aId);
+  await ca.close(); await cb.close();
 });
