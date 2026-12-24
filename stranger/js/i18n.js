@@ -3,7 +3,7 @@ export const T = {
   en: {
     start: 'Start chatting', joinGroup: 'Join a group chat', addFriends: 'Add friends', findStranger: 'Find a stranger',
     worldwide: 'Worldwide', onlyBd: 'Only Bangladesh', interests: 'Interests (optional)', interestsHint: 'e.g. music, cricket, coding — press Enter',
-    online: (n) => `${n} people online now`, connecting: 'Connecting…', looking: 'Looking for a stranger…', lookingInterests: (t) => `Looking for someone into ${t}…`,
+    online: (n) => (n === 1 ? '1 person online now' : `${n} people online now`), connecting: 'Connecting…', looking: 'Looking for a stranger…', lookingInterests: (t) => `Looking for someone into ${t}…`,
     anyoneSoon: 'If nobody shares your interests, you will meet anyone in a few seconds.', cancel: 'Cancel', connected: 'You are chatting with a stranger. Say hi!',
     common: (t) => `You both like: ${t}`, strangerLeft: 'Stranger left the chat.', findNew: 'Find new stranger', next: 'Next', sure: 'Sure?', skip: 'Skip',
     addFriend: 'Add friend', friendPending: 'Friend request sent — waiting for them to tap "Add friend" too.', friendAsked: 'The stranger wants to be friends. Tap "Add friend" to accept.',

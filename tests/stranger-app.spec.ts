@@ -1001,3 +1001,20 @@ test('QA 18 (390px): the bottom nav says "Me" with my own avatar (not a gear / e
   await expect(P.locator('.me-row', { hasText: 'About ParaFree' })).toBeVisible();
   await ctx.close();
 });
+
+test('extra 21 (320 + 390 px): the chat list shows the online count, then "You are <Mask ID>" with my avatar on its own line — no overlap', async ({ browser }) => {
+  for (const width of [320, 390]) {
+    const ctx = await browser.newContext({ viewport: { width, height: 760 } });
+    await setup(ctx, DEV.c, { rulesAccepted: true });
+    const P = await ctx.newPage();
+    await P.goto(ORIGIN + '/app');
+    const on = P.locator('.who-line .online'), ya = P.locator('.who-line .you-are');
+    await expect(ya).toContainText(/You are .+#\d{4}/, { timeout: 10000 });
+    const a = (await on.boundingBox())!, b = (await ya.boundingBox())!, av = (await ya.locator('.avatar').boundingBox())!, txt = (await ya.locator('.ya-t').boundingBox())!;
+    expect(b.y).toBeGreaterThanOrEqual(a.y + a.height - 1);                  // a line below the count
+    expect(av.x + av.width).toBeLessThanOrEqual(txt.x + 1);                   // the avatar never covers the text
+    expect(b.x + b.width).toBeLessThanOrEqual(width);
+    expect(await P.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await ctx.close();
+  }
+});
