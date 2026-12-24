@@ -63,12 +63,12 @@ function send(body) {
 // llms.txt / llms-full.txt too (AI crawlers read them); deleted pages and pages not in the sitemap are left out.
 function changedUrls(base, head) {
   const { execFileSync } = require('child_process');
-  const out = execFileSync('git', ['diff', '--name-only', '--diff-filter=ACMR', base, head], { cwd: ROOT, encoding: 'utf8' });
+  const out = execFileSync('git', ['-c', 'core.quotepath=off', 'diff', '--name-only', '--diff-filter=ACMR', base, head], { cwd: ROOT, encoding: 'utf8' });
   const inSitemap = new Set(sitemapUrls());
   if (STRANGER) {   // stranger/<slug>.html → https://stranger.parafree.app/<slug>; index → /; bn/index.html → the Bangla URL
     const bn = sitemapUrls().find((u) => u.includes('/bn/'));
     return [...new Set(out.split('\n').map((f) => f.trim()).filter((f) => /^stranger\/.+\.html$/.test(f))
-      .map((f) => f === 'stranger/index.html' ? `https://${HOST}/` : f === 'stranger/bn/index.html' ? bn : `https://${HOST}/${f.slice(9, -5)}`))]
+      .map((f) => f === 'stranger/index.html' ? `https://${HOST}/` : f === 'stranger/bn/index.html' ? bn : `https://${HOST}/${encodeURI(f.slice(9, -5))}`))]
       .filter((u) => u && inSitemap.has(u));
   }
   return out.split('\n').map((f) => f.trim()).filter(Boolean)

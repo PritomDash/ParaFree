@@ -177,7 +177,7 @@
       "status": 301
     },
     {
-      "src": "/stranger/bn(?:/.*)?",
+      "src": "/stranger/bn/?",
       "missing": [
         {
           "type": "host",
@@ -185,6 +185,19 @@
         }
       ],
       "dest": "/stranger/bn/index.html",
+      "headers": {
+        "X-Robots-Tag": "noindex"
+      }
+    },
+    {
+      "src": "/stranger/bn/([^/]+?)/?",
+      "missing": [
+        {
+          "type": "host",
+          "value": "stranger.parafree.app"
+        }
+      ],
+      "dest": "/stranger/bn/$1.html",
       "headers": {
         "X-Robots-Tag": "noindex"
       }
@@ -232,6 +245,17 @@
     },
     {
       "handle": "filesystem"
+    },
+    {
+      "src": "/((?!api/).*)",
+      "has": [
+        {
+          "type": "host",
+          "value": "stranger.parafree.app"
+        }
+      ],
+      "dest": "/stranger/404.html",
+      "status": 404
     },
     {
       "src": "/(.*)",
