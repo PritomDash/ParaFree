@@ -110,7 +110,12 @@ fs.writeFileSync(path.join(OUT, 'sitemap.xml'), `<?xml version="1.0" encoding="U
 ${urls.map((u) => `  <url><loc>${u}</loc><lastmod>${LASTMOD}</lastmod>${u === SITE + '/' || u === BN_URL ? `<xhtml:link rel="alternate" hreflang="en" href="${SITE}/"/><xhtml:link rel="alternate" hreflang="bn" href="${BN_URL}"/>` : ''}</url>`).join('\n')}
 </urlset>
 `);
-fs.writeFileSync(path.join(OUT, 'robots.txt'), `User-agent: *\nAllow: /\nDisallow: /api/\n\nSitemap: ${SITE}/sitemap.xml\n`);
+fs.writeFileSync(path.join(OUT, 'sitemap-index.xml'), `<?xml version="1.0" encoding="UTF-8"?>
+<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <sitemap><loc>${SITE}/sitemap.xml</loc><lastmod>${LASTMOD}</lastmod></sitemap>
+</sitemapindex>
+`);
+fs.writeFileSync(path.join(OUT, 'robots.txt'), `User-agent: *\nAllow: /\nDisallow: /api/\n\nSitemap: ${SITE}/sitemap-index.xml\nSitemap: ${SITE}/sitemap.xml\n`);
 fs.writeFileSync(path.join(OUT, 'llms.txt'), `# Stranger (by ParaFree)
 
 > Stranger is a free, text-only chat for adults (18+): random 1-to-1 chat with a stranger, topic group chats, private
