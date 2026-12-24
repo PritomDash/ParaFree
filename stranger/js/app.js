@@ -1098,9 +1098,9 @@ function ensureFriendSocket() {
   s.on('friend_card', (f) => { const x = state.friends.find((y) => y.friend === f.friend); if (x) Object.assign(x, { nick: f.nick, emoji: f.emoji, hue: f.hue }); if (view === 'friends' && !current) go('friends', { force: true }); });
   s.on('friend_req_sent', (f) => { if (f.mask) toast(t('requestSentTo', f.mask)); });
   s.on('error', (f) => { if (f && ['mask_not_found', 'mask_is_you', 'already_friends', 'slow_down'].includes(f.code)) toast(maskErr(f.code), 3500); });
-  s.on('friend_msg', async (f) => { await friendChats.add(f.from, { id: f.id, mine: false, text: f.text, sticker: f.sticker, re: f.re, at: f.at }); beep();
+  s.on('friend_msg', async (f) => { await friendChats.add(f.from, { id: f.id, mine: false, text: f.text, sticker: f.sticker, re: f.re, at: f.at }); const muted = !!LS.get('stranger_mute_f_' + f.from); if (!muted) beep();
     if (state.openFriend === f.from && state.onFriendMsg) state.onFriendMsg(f);
-    else { const nick = state.friends.find((x) => x.friend === f.from)?.nick || t('friends'); unread.add(f.from); notices.add('friend_msg', { nick, friend: f.from }, 'fm:' + f.from); refreshBadges(); toast('💬 ' + nick); } });
+    else { const nick = state.friends.find((x) => x.friend === f.from)?.nick || t('friends'); unread.add(f.from); if (!muted) { notices.add('friend_msg', { nick, friend: f.from }, 'fm:' + f.from); toast('💬 ' + nick); } refreshBadges(); } });
   s.on('friend_echo', async (f) => { await friendChats.add(f.to, { id: f.id, mine: true, text: f.text, sticker: f.sticker, re: f.re, at: f.at }); });
   s.on('close', () => { if (state.friendSock === s) state.friendSock = null; });
   return s;
@@ -1163,6 +1163,7 @@ function openFriendChat(f) {
     menu: () => [
       { icon: '➕', label: t('inviteToGroup'), onclick: () => pickGroupThen((g) => sendGroupInvite(g, { to: f.friend })) },
       { icon: '🎭', label: t('viewMaskCard'), onclick: () => maskCard({ nick: f.nick, emoji: f.emoji, hue: f.hue, pub: f.friend }) },
+      { icon: LS.get('stranger_mute_f_' + f.friend) ? '🔔' : '🔕', label: LS.get('stranger_mute_f_' + f.friend) ? t('unmuteFriend') : t('muteFriend'), onclick: () => { const on = !LS.get('stranger_mute_f_' + f.friend); LS.set('stranger_mute_f_' + f.friend, on ? 1 : null); toast(on ? t('mutedFriendToast') : t('unmutedToast')); } },
       { icon: '⚑', label: t('report'), onclick: () => reportFlow(() => unfriend()) },
       { icon: '⛔', label: t('blockUnfriend'), danger: true, onclick: unfriend },
       { icon: '←', label: t('backToChats'), onclick: () => go('chat', { force: true }) },
