@@ -117,7 +117,8 @@ export class ChatRoomDO extends DurableObject<Env> {
       // not always noticed at once, so something may have gone to the dead one). The app ignores ids it already has.
       const pending = (await this.ctx.storage.get<any[]>('pending')) || [];
       const seen = new Set(pending.map((p) => p.id));
-      const recent = this.history.filter((l) => l.from !== who.pub && l.id && !seen.has(l.id) && Date.now() - l.at < 90000)
+      const lines: Line[] = (await this.ctx.storage.get<Line[]>('recent')) || this.history;
+      const recent = lines.filter((l) => l.from !== who.pub && l.id && !seen.has(l.id) && Date.now() - l.at < 90000)
         .map((l) => ({ id: l.id, ...(l.sticker ? { sticker: l.sticker } : { text: l.text }), ...(l.re ? { re: l.re } : {}), at: l.at }));
       for (const p of [...recent, ...pending].sort((a, b) => a.at - b.at)) ws.send(frame('msg', p));
       if (pending.length) await this.ctx.storage.delete('pending');
@@ -174,6 +175,11 @@ export class ChatRoomDO extends DurableObject<Env> {
     if (m.re) body.re = m.re;   // a reply: only the quoted message's id travels
     const line: Line = { from: me.pub, nick: me.nick, emoji: me.emoji, hue: me.hue, ...body, at: now, id: m.id };
     this.history.push(line);
+    if (this.kind === 'p') {   // kept in storage too: this object may hibernate (memory wiped) while a phone reconnects
+      const kept = ((await this.ctx.storage.get<Line[]>('recent')) || []).slice(-(LIMITS.reportTranscriptMax - 1));
+      kept.push(line);
+      await this.ctx.storage.put('recent', kept);
+    }
     if (this.history.length > (this.kind === 'p' ? LIMITS.reportTranscriptMax : LIMITS.historyMax)) this.history.shift();
     if (this.typing.delete(me.pub)) this.markDirty();
     if (peerAway) {   // the other side is reconnecting: keep it (max 30) and hand it over when they are back
@@ -228,7 +234,7 @@ export class ChatRoomDO extends DurableObject<Env> {
     }
     if (!target) return ws.send(frame('error', { code: 'report_target_gone' }));
     // only this chat's lines: for a 1-to-1 chat both sides, for a room the last 50 messages
-    const transcript = this.history.map((l) => ({ from: l.from === target!.pub ? 'reported' : l.from === me.pub ? 'reporter' : (l.nick || 'member'), text: l.text ?? `[sticker: ${l.sticker}]`, at: l.at }));
+    const transcript = (this.kind === 'p' ? ((await this.ctx.storage.get<Line[]>('recent')) || this.history) : this.history).map((l) => ({ from: l.from === target!.pub ? 'reported' : l.from === me.pub ? 'reporter' : (l.nick || 'member'), text: l.text ?? `[sticker: ${l.sticker}]`, at: l.at }));
     const mod = this.env.MODERATION.get(this.env.MODERATION.idFromName('global'));
     const res = await mod.report({ reporter: me.device, reporterIph: me.iph, target: target.device, targetPub: target.pub, targetIph: target.iph || '',
       context: this.kind === 'p' ? '1-to-1 chat' : this.name.startsWith('g:') ? 'private group chat' : 'group chat: ' + this.name.slice(2), reason: m.reason, transcript });
