@@ -12,7 +12,7 @@ const ORIGIN = 'http://localhost:7799';   // a loopback origin: Chrome only lets
 const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json', '.json': 'application/json' };
 const PORT = 19000 + Math.floor(Math.random() * 900);
 const DB = path.join(os.tmpdir(), `stranger-pw-${process.pid}.db`);
-const SEEDED = ['deviceplaywrightreactaaaaaaaaaaa', 'deviceplaywrightreactbbbbbbbbbbb', 'deviceplaywrighttypingaaaaaaaaaa', 'deviceplaywrighttypingbbbbbbbbbb', 'deviceplaywrightnavaaaaaaaaaaaaa', 'deviceplaywrightnavbbbbbbbbbbbbb', 'deviceplaywrightinstallaaaaaaaaa', 'deviceplaywrightinstallbbbbbbbbb', 'deviceplaywrightcardaaaaaaaaaaaa', 'deviceplaywrightcardbbbbbbbbbbbb', 'deviceplaywrightgroupaaaaaaaaaaa', 'deviceplaywrightgroupbbbbbbbbbbb', 'deviceplaywrightmetaaaaaaaaaaaaa', 'deviceplaywrightmetbbbbbbbbbbbbb', 'deviceplaywrightbootaaaaaaaaaaaa', 'deviceplaywrightbootbbbbbbbbbbbb', 'deviceplaywrightbootcccccccccccc', 'deviceplaywrightactiveaaaaaaaaaa', 'deviceplaywrightactivebbbbbbbbbb'];   // more devices without the new-device wait
+const SEEDED = ['deviceplaywrightreactaaaaaaaaaaa', 'deviceplaywrightreactbbbbbbbbbbb', 'deviceplaywrighttypingaaaaaaaaaa', 'deviceplaywrighttypingbbbbbbbbbb', 'deviceplaywrightnavaaaaaaaaaaaaa', 'deviceplaywrightnavbbbbbbbbbbbbb', 'deviceplaywrightinstallaaaaaaaaa', 'deviceplaywrightinstallbbbbbbbbb', 'deviceplaywrightcardaaaaaaaaaaaa', 'deviceplaywrightcardbbbbbbbbbbbb', 'deviceplaywrightgroupaaaaaaaaaaa', 'deviceplaywrightgroupbbbbbbbbbbb', 'deviceplaywrightmetaaaaaaaaaaaaa', 'deviceplaywrightmetbbbbbbbbbbbbb', 'deviceplaywrightbootaaaaaaaaaaaa', 'deviceplaywrightbootbbbbbbbbbbbb', 'deviceplaywrightbootcccccccccccc', 'deviceplaywrightactiveaaaaaaaaaa', 'deviceplaywrightactivebbbbbbbbbb', 'deviceplaywrightaddbtnaaaaaaaaaa', 'deviceplaywrightaddbtnbbbbbbbbbb', 'deviceplaywrightbackaaaaaaaaaaaa', 'deviceplaywrightbackbbbbbbbbbbbb'];   // more devices without the new-device wait
 const DEV = { a: 'deviceplaywrightaaaaaaaaaaaaaaaa', b: 'deviceplaywrightbbbbbbbbbbbbbbbb', c: 'deviceplaywrightcccccccccccccccc' };
 let server: ChildProcess;
 test.setTimeout(120000);
@@ -58,7 +58,12 @@ async function setup(ctx: BrowserContext, device: string, opts: { rulesAccepted?
   await ctx.addInitScript(([d, ok]) => { try { localStorage.setItem('stranger_device', d as string); if (ok) localStorage.setItem('stranger_rules_v1', 'yes'); } catch (e) {} }, [device, !!opts.rulesAccepted]);
 }
 // inside a conversation the bottom nav is hidden (QA 4): ← back first, then the tab
-const toTab = async (p: Page, sel: string) => { const back = p.locator('.chat-bar .back-btn'); if (await back.isVisible()) await back.click(); await p.click(sel); };
+// inside a conversation the bottom nav is hidden (QA 4): ← back first (a random chat asks "Leave?" — M2: leave it), then the tab
+const toTab = async (p: Page, sel: string) => {
+  const back = p.locator('.chat-bar .back-btn');
+  if (await back.isVisible()) { await back.click(); const end = p.getByRole('dialog').getByRole('button', { name: 'End chat' }); if (await end.isVisible({ timeout: 800 }).catch(() => false)) await end.click(); }
+  await p.click(sel);
+};
 const errorsOf = (page: Page) => { const e: string[] = []; page.on('pageerror', (x) => e.push(String(x))); return e; };
 
 test('home: H1, start button, live online count, Bangla toggle, no chat code before Start', async ({ browser }) => {
@@ -169,7 +174,7 @@ test('end chat → both see "How was this chat?" + "Talk again"; both tap → a 
   await expect(B.locator('.sys').first()).toContainText('You are chatting with a stranger', { timeout: 15000 });
   // ⋮ → Save chat
   await A.click('.chat-bar button[aria-label="More"]');
-  await expect(A.locator('.pop button')).toHaveText(['🤝Add friend', '➕Invite to my group', '⚑Report', '⛔Block', '💾Save chat (72 h, this device)', '🚪Leave chat']);
+  await expect(A.locator('.pop button')).toHaveText(['Add friend', '➕Invite to my group', '⚑Report', '⛔Block', '💾Save chat (72 h, this device)', '🚪Leave chat']);
   await A.click('.pop button:has-text("Save chat")');
   await expect(A.locator('.toast').last()).toHaveText('Saved on this device for 72 hours.');
   await A.fill('.composer textarea', 'bye for now'); await A.keyboard.press('Enter');
@@ -213,10 +218,9 @@ test('both tap "Add friend" (⋮ menu) → friends; friend chat relayed and kept
   // to Friends (confirm leaving the live chat)
   // (each page is brought to the front before it is used: a page in the background doesn't paint)
   await A.bringToFront();
-  await toTab(A, '.tabs button:has-text("Friends")');                                  // the random chat keeps running behind
+  await toTab(A, '.tabs button:has-text("Friends")');                                  // leaves the random chat (Back asks first — M2)
   await expect(A.locator('.modal:visible')).toHaveCount(0);
   await B.bringToFront();
-  await expect(B.locator('.sys').last()).not.toContainText('Stranger left');
   await toTab(B, '.tabs button:has-text("Friends")');
   await expect(B.locator('.modal:visible')).toHaveCount(0);
   await A.bringToFront();
@@ -402,21 +406,20 @@ test('waiting for a stranger never times out: dropped queue sockets reconnect si
   await ca.close(); await cb.close();
 });
 
-test('the Chat tab is an inbox: the random chat keeps running behind other tabs, unread badge, Find a stranger at the top', async ({ browser }) => {
+test('the Chat tab is an inbox: Back in a random chat asks first (Stay keeps chatting; End chat → the list with the ended chat); Find a stranger at the top', async ({ browser }) => {
   const { ca, cb, A, B } = await matchPair(browser);
   await startBoth(A, B);
-  await toTab(A, '.tabs button:has-text("Friends")');
-  await B.fill('.composer textarea', 'are you still there?'); await B.keyboard.press('Enter');
-  await expect(A.locator('.tabs [data-tab="chat"] .tab-badge')).toHaveText('1', { timeout: 8000 });
-  await toTab(A, '.tabs button:has-text("Chat")');
+  await A.bringToFront();
+  await A.click('.chat-bar .back-btn');
+  await expect(A.getByRole('dialog')).toContainText('End this chat?');
+  await A.getByRole('dialog').getByRole('button', { name: 'Stay' }).click();
+  await B.bringToFront(); await B.fill('.composer textarea', 'are you still there?'); await B.keyboard.press('Enter');
+  await A.bringToFront();
+  await expect(A.locator('.msg:not(.mine) .bubble').last()).toHaveText('are you still there?', { timeout: 8000 });   // still chatting
+  await A.click('.chat-bar .back-btn');
+  await A.getByRole('dialog').getByRole('button', { name: 'End chat' }).click();
+  await expect(A.locator('.tabs')).toBeVisible();
   await expect(A.locator('.chat-row').first()).toContainText('Stranger');
-  await expect(A.locator('.chat-row').first().locator('.pv')).toHaveText('are you still there?');
-  await expect(A.locator('.chat-row .unread-badge').first()).toHaveText('1');
-  await A.locator('.chat-row').first().click();
-  await expect(A.locator('.msg:not(.mine) .bubble').last()).toHaveText('are you still there?');
-  await expect(A.locator('.tabs [data-tab="chat"] .tab-badge')).toBeHidden();
-  await A.fill('.composer textarea', 'yes!'); await A.keyboard.press('Enter');
-  await expect(B.locator('.msg:not(.mine) .bubble').last()).toHaveText('yes!');
   await ca.close(); await cb.close();
   // with no chat running, the inbox starts with a big "Find a stranger"
   const c2 = await browser.newContext(); await setup(c2, DEV.c, { rulesAccepted: true });
@@ -652,7 +655,7 @@ test('QA 3 (320 + 390 px): one full-width rounded input (single-line placeholder
     await expect(A.locator('.chat-bar .next-pill')).toBeVisible();
     const pill = await A.locator('.chat-bar .next-pill').boundingBox(), more = await A.locator('.chat-bar button[aria-label="More"]').boundingBox();
     expect(pill!.x + pill!.width).toBeLessThanOrEqual(more!.x + 1);                      // right of the name, before ⋮
-    if (width <= 340) await expect(A.locator('.chat-bar .add-friend-ic')).toBeHidden(); else await expect(A.locator('.chat-bar .add-friend-ic')).toBeVisible();
+    await expect(A.locator('.chat-bar .add-friend-ic')).toBeVisible();   // always visible (M1): the name shrinks instead
     // grows up to 4 lines, then scrolls inside — never taller
     await A.screenshot({ path: path.join(ROOT, 'tests', 'screenshots', `stranger-typing-${width}.png`) });
     await ta.fill(Array.from({ length: 9 }, (_, i) => 'line ' + i).join('\n'));
@@ -673,8 +676,9 @@ test('QA 4 (390px): inside a random, group or friend chat the bottom nav is hidd
   await expect(A.locator('.tabs')).toBeHidden();
   await expect(A.locator('.chat-bar .back-btn')).toBeVisible();
   await A.click('.chat-bar .back-btn');
+  await A.getByRole('dialog').getByRole('button', { name: 'End chat' }).click();   // a random chat asks first (M2)
   await expect(A.locator('.tabs')).toBeVisible();                                  // the chat list, with the nav
-  await expect(A.locator('.chat-row').first()).toBeVisible();                     // the random chat keeps running there
+  await expect(A.locator('.chat-row').first()).toBeVisible();
   await A.click('.tabs button[data-tab="rooms"]');
   await A.locator('.view .list button.item').first().click();
   await expect(A.locator('.chat-bar')).toBeVisible();
@@ -934,7 +938,7 @@ test('QA 14 + 16 (390px): after a random chat the stranger is in "People you met
   await setup(cc, 'deviceplaywrightmetaaaaaaaaaaaaa', { rulesAccepted: true }); await setup(cd, 'deviceplaywrightmetbbbbbbbbbbbbb', { rulesAccepted: true });
   const C = await cc.newPage(), D = await cd.newPage();
   await startBoth(C, D);
-  await C.bringToFront(); await C.click('.chat-bar .back-btn'); await C.click('.tabs button[data-tab="friends"]');
+  await C.bringToFront(); await toTab(C, '.tabs button[data-tab="friends"]');
   await expect(C.locator('button:has-text("Send friend request")')).toHaveCount(1);
   await C.click('button:has-text("Send friend request")');
   await D.bringToFront(); await D.click('.chat-bar .back-btn');
@@ -1010,6 +1014,7 @@ test('extra 21 (320 + 390 px): the chat list shows the online count, then "You a
     await P.goto(ORIGIN + '/app');
     const on = P.locator('.who-line .online'), ya = P.locator('.who-line .you-are');
     await expect(ya).toContainText(/You are .+#\d{4}/, { timeout: 10000 });
+    await P.waitForTimeout(800);   // the list settles (friends / presence arrive)
     const a = (await on.boundingBox())!, b = (await ya.boundingBox())!, av = (await ya.locator('.avatar').boundingBox())!, txt = (await ya.locator('.ya-t').boundingBox())!;
     expect(b.y).toBeGreaterThanOrEqual(a.y + a.height - 1);                  // a line below the count
     expect(av.x + av.width).toBeLessThanOrEqual(txt.x + 1);                   // the avatar never covers the text
@@ -1069,5 +1074,74 @@ test('item 24 (390px): active status — green dot + "Active now" for an online 
   await A.locator('.me-group label.switch', { hasText: 'online' }).locator('input').uncheck();
   await expect(A.locator('.my-status')).toContainText('You’re hidden');
   await expect(A.locator('.tabs [data-tab="settings"] .me-dot')).toHaveCount(0);
+  await ca.close(); await cb.close();
+});
+
+test('M1 (360 + 390 px): the Add-friend button is an SVG person+ (no emoji), 44 px tap area, always visible; tap → green dot + "Friend request sent"; other side sees Accept (pulsing); both → person ✓', async ({ browser }) => {
+  for (const width of [360, 390]) {
+    const ca = await browser.newContext({ viewport: { width, height: 800 }, hasTouch: true, isMobile: true }), cb = await browser.newContext({ viewport: { width, height: 800 }, hasTouch: true, isMobile: true });
+    await setup(ca, 'deviceplaywrightaddbtnaaaaaaaaaa', { rulesAccepted: true }); await setup(cb, 'deviceplaywrightaddbtnbbbbbbbbbb', { rulesAccepted: true });
+    const A = await ca.newPage(), B = await cb.newPage();
+    await startBoth(A, B);
+    await A.bringToFront();
+    const btn = A.locator('.chat-bar .add-friend-ic');
+    await expect(btn).toBeVisible();
+    await expect(btn).toHaveAttribute('aria-label', 'Add friend');
+    await expect(btn.locator('svg')).toHaveCount(1);
+    expect(await btn.innerText()).not.toMatch(/🤝/);
+    const box = (await btn.boundingBox())!;
+    expect(box.width).toBeGreaterThanOrEqual(44); expect(box.height).toBeGreaterThanOrEqual(44);
+    expect(box.x + box.width).toBeLessThanOrEqual(width);
+    await btn.tap();
+    await expect(btn).toHaveAttribute('data-state', 'sent');
+    await expect(A.locator('.toast').last()).toContainText('Friend request sent');
+    await B.bringToFront();
+    const bb = B.locator('.chat-bar .add-friend-ic');
+    await expect(bb).toHaveAttribute('data-state', 'asked', { timeout: 10000 });
+    await expect(bb).toContainText('Accept');
+    await bb.tap();
+    await expect(bb).toHaveAttribute('data-state', 'friends', { timeout: 10000 });
+    await A.bringToFront();
+    await expect(btn).toHaveAttribute('data-state', 'friends', { timeout: 10000 });
+    expect(await A.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await ca.close(); await cb.close();
+  }
+});
+
+test('M2 (390px): Back stays inside the app — sheet closes; group → Group Chat (still a member); search → cancels; tab → Chat; random chat → "End this chat?"; Chat list → "Press back again to exit"', async ({ browser }) => {
+  const ca = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }), cb = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await setup(ca, 'deviceplaywrightbackaaaaaaaaaaaa', { rulesAccepted: true }); await setup(cb, 'deviceplaywrightbackbbbbbbbbbbbb', { rulesAccepted: true });
+  const A = await ca.newPage(), B = await cb.newPage();
+  await A.goto(ORIGIN + '/app'); await expect(A.locator('.tabs')).toBeVisible();
+  // a sheet (notifications) → Back closes it
+  await A.click('.bell'); await expect(A.getByRole('dialog')).toBeVisible();
+  await A.goBack(); await expect(A.getByRole('dialog')).toHaveCount(0); await expect(A.locator('.tabs')).toBeVisible();
+  // a group chat → Back → the Group Chat list
+  await A.click('.tabs button[data-tab="rooms"]'); await A.click('.list .item:has-text("Music")');
+  await expect(A.locator('.chat-bar b')).toHaveText(/Music/);
+  await A.goBack(); await expect(A.locator('.tabs button[data-tab="rooms"][aria-current="page"]')).toBeVisible();
+  // a tab other than Chat → Back → the Chat tab
+  await A.goBack(); await expect(A.locator('.tabs button[data-tab="chat"][aria-current="page"]')).toBeVisible();
+  // searching → Back cancels
+  await A.click('.find-btn'); await expect(A.locator('.waiting')).toBeVisible();
+  await A.goBack(); await expect(A.locator('.find-btn')).toBeVisible();
+  // a random chat → Back asks first; Stay keeps it, End chat → the Chat list
+  await A.click('.find-btn');
+  await B.goto(ORIGIN + '/app'); await B.click('.find-btn');
+  await expect(A.locator('.sys').first()).toContainText('You are chatting with a stranger', { timeout: 15000 });
+  await A.bringToFront();
+  await A.goBack();
+  await expect(A.getByRole('dialog')).toContainText('End this chat?');
+  await A.getByRole('dialog').getByRole('button', { name: 'Stay' }).click();
+  await expect(A.locator('.chat-bar')).toBeVisible();
+  await A.goBack();
+  await A.getByRole('dialog').getByRole('button', { name: 'End chat' }).click();
+  await expect(A.locator('.tabs')).toBeVisible();
+  // the Chat list → "Press back again to exit"; the app is still open
+  await A.waitForTimeout(300);
+  await A.goBack();
+  expect((await A.evaluate(() => (window as any).__strangerTest.nav())).state.sx).toBe('home');
+  await expect(A.locator('.toast').last()).toContainText('Press back again to exit');
+  await expect(A.locator('.tabs')).toBeVisible();
   await ca.close(); await cb.close();
 });
