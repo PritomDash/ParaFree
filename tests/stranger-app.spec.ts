@@ -1145,3 +1145,17 @@ test('M2 (390px): Back stays inside the app — sheet closes; group → Group Ch
   await expect(A.locator('.tabs')).toBeVisible();
   await ca.close(); await cb.close();
 });
+
+test('TMP repro: ?start=1 + rules on a phone context — B must not leave by itself', async ({ browser }) => {
+  const ca = await browser.newContext(), cb = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  await setup(ca, 'deviceplaywrightreproaaaaaaaaaaa'); await setup(cb, 'deviceplaywrightreprobbbbbbbbbbb');
+  const A = await ca.newPage(), B = await cb.newPage();
+  const logs: string[] = []; B.on('console', (m) => logs.push(m.text())); B.on('framenavigated', (f) => { if (f === B.mainFrame()) logs.push('NAVIGATED ' + f.url()); });
+  for (const p of [A, B]) { await p.goto(ORIGIN + '/?start=1'); await p.check('#agree'); await p.click('#agreeBtn'); }
+  await expect(A.locator('.sys').first()).toContainText('You are chatting with a stranger', { timeout: 15000 });
+  await B.waitForTimeout(4000);
+  console.log('B nav', JSON.stringify(await B.evaluate(() => (window as any).__strangerTest.nav())), 'url', B.url());
+  console.log('A sys', JSON.stringify(await A.locator('.sys').allTextContents()));
+  console.log('LOGS', logs.join(' | ').slice(0, 800));
+  await ca.close(); await cb.close();
+});

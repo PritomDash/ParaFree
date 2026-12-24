@@ -95,13 +95,16 @@ test('live: two devices match → message → link & phone blocked → friends b
   await expect(A.locator('.msg.mine .reacts .chip').last()).toHaveText('😂', { timeout: 15000 });
 
   // QA 10 / 11 / 8 / 6: A makes a group and adds B from the friends list (no link); B joins from the bell; mask card; tabs
-  await A.click('.chat-bar .back-btn'); await A.click('.tabs button[data-tab="rooms"]');
+  await A.click('.chat-bar .back-btn');
+  await A.getByRole('dialog').getByRole('button', { name: 'End chat' }).click();   // Back in a random chat asks first (M2)
+  await A.click('.tabs button[data-tab="rooms"]');
   await A.click('.create-group-btn');
   await A.getByRole('dialog').locator('input').first().fill('Live test group');
   await A.getByRole('dialog').getByRole('button', { name: /Next/ }).click();
   await A.getByRole('dialog').locator('.pick-row input[type=checkbox]').first().check();
   await A.getByRole('dialog').getByRole('button', { name: /Send invites/ }).click();
   await expect(A.locator('.chat-bar b')).toHaveText('Live test group', { timeout: 15000 });
+  await expect(B.locator('.sys').last()).toContainText(/left|ended/i, { timeout: 15000 });   // A left the random chat
   await B.click('.chat-bar .back-btn');
   await expect(B.locator('.bell .badge')).toHaveText(/\d/, { timeout: 15000 });
   await B.click('.bell'); await B.click('.notice-list .notice button:has-text("Join")');
