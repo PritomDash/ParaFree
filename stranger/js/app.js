@@ -139,6 +139,8 @@ export function avatar(p, size = 36) {
   const fs = isEmoji ? 20 : 15;
   return h('span', { class: 'avatar', 'aria-hidden': 'true', svg: `<svg width="${size}" height="${size}" viewBox="0 0 40 40"><circle cx="20" cy="20" r="20" fill="${bg}"/><text x="20" y="${isEmoji ? 27 : 25}" text-anchor="middle" font-size="${fs}" font-weight="700" fill="#fff" font-family="system-ui, sans-serif">${escHtml(label)}</text></svg>` });
 }
+/** 1–3 emoji and nothing else → shown big, without a bubble */
+function isEmojiOnly(text) { if (!text || text.length > 24) return false; const s2 = text.replace(/\s+/g, ''); if (/[\p{L}\p{N}]/u.test(s2)) return false; const n = (s2.match(/\p{Extended_Pictographic}(\u200d\p{Extended_Pictographic}|\ufe0f|\p{Emoji_Modifier})*/gu) || []).length; return n >= 1 && n <= 3 && s2.replace(/\p{Extended_Pictographic}|\u200d|\ufe0f|\p{Emoji_Modifier}|\p{Regional_Indicator}/gu, '') === ''; }
 /** "SilentTiger#4821" → "ST"; "নীলবাঘ#1234" → "নী"; nothing → "?" */
 function initials(nick) {
   const name = String(nick || '').split('#')[0].trim();
@@ -490,7 +492,12 @@ function messageList(opts) {
   const byId = new Map(), data = new Map(), mine = new Map();   // id → row, id → message, id → Set(my reactions)
   let lastRow = null, typingRow = null, seenEl = null;
   const nameOf = (m) => (m.mine ? t('you') : opts.nameOf ? opts.nameOf(m) : (m.who && m.who.nick) || t('stranger'));
-  const scroll = () => { list.scrollTop = list.scrollHeight; };
+  const scroll = () => { list.scrollTop = list.scrollHeight; hideNewPill(); };
+  const atBottom = () => list.scrollHeight - list.scrollTop - list.clientHeight < 80;
+  const newPill = h('button', { type: 'button', class: 'new-pill', hidden: true, text: '↓ ' + t('newMessage'), onclick: () => list.scrollTo({ top: list.scrollHeight, behavior: 'smooth' }) });
+  function showNewPill() { if (!newPill.isConnected) list.append(newPill); else list.append(newPill); newPill.hidden = false; }
+  function hideNewPill() { newPill.hidden = true; }
+  list.addEventListener('scroll', () => { if (atBottom()) hideNewPill(); }, { passive: true });
 
   function picker(m, row, fromPress = false) {
     closePicker();
@@ -536,7 +543,7 @@ function messageList(opts) {
     const at = m.at || Date.now();
     const cont = !o.top && lastRow && lastRow.isConnected && lastRow.dataset.sender === sender && at - Number(lastRow.dataset.at) < 180000;
     const body = m.sticker ? h('div', { class: 'sticker', role: 'img', 'aria-label': STICKERS[m.sticker]?.label || 'sticker', svg: stickerSvg(m.sticker) })
-      : h('div', { class: 'bubble', text: m.text });
+      : h('div', { class: 'bubble' + (isEmojiOnly(m.text) ? ' emoji-only' : ''), text: m.text });
     let quote = null;
     if (m.re) {
       const q = data.get(m.re);
@@ -564,10 +571,12 @@ function messageList(opts) {
       list.scrollTop += list.scrollHeight - h0;
       return row;
     }
+    const wasAtBottom = atBottom();
+    row.classList.add('new');
     list.append(row);
     lastRow = row;
     if (typingRow && typingRow.dataset.on === '1') list.append(typingRow);
-    scroll();
+    if (m.mine || wasAtBottom) scroll(); else showNewPill();
     return row;
   }
   // phones: long-press → reactions, swipe right → reply
@@ -1454,6 +1463,7 @@ function settingsView() {
       ist === 'prompt' || ist === 'ios' ? row('⬇', t('installApp'), () => installApp('me')) : ist === 'installed' ? h('div', { class: 'me-row static' }, h('span', { class: 'ic', text: '⬇' }), h('span', { class: 'grow', text: t('installApp') }), h('small', { class: 'muted', text: '✓ ' + t('installed') })) : null,
       h('div', { class: 'switch' }, h('span', { text: '🌐 ' + t('language') }), h('select', { 'aria-label': t('language'), onchange: (e) => { setLang(e.target.value); go('settings', { force: true }); } },
         h('option', { value: 'en', selected: getLang() === 'en' ? true : null, text: 'English' }), h('option', { value: 'bn', selected: getLang() === 'bn' ? true : null, text: 'বাংলা' }))),
+      row('🖼️', t('wallpaper'), () => wallpaperSheet()),
       h('div', { class: 'switch' }, h('span', { text: '🎨 ' + t('theme') }), h('select', { 'aria-label': t('theme'), onchange: (e) => { settings.set('theme', e.target.value); applyTheme(); } },
         ...['dark', 'light', 'system'].map((x) => h('option', { value: x, selected: s.theme === x ? true : null, text: t(x) })))),
       row('📜', t('terms'), () => { location.href = 'terms'; }),
@@ -1519,7 +1529,14 @@ function maskCard(who, actions = {}) {
       actions.kick ? h('button', { class: 'item danger', type: 'button', onclick: () => { close(); actions.kick(); } }, '🚪 ', t('kick')) : null),
     h('div', { class: 'row' }, h('button', { class: 'btn btn-ghost', text: t('back'), onclick: () => close() }))));
 }
-export function applyTheme() { const th = settings.get('theme'); if (th === 'system') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', th); }
+function applyWall() { const w = settings.get('wallpaper') || 'dots'; if (w === 'dots') document.documentElement.removeAttribute('data-wall'); else document.documentElement.setAttribute('data-wall', w); }
+function wallpaperSheet() {
+  const W = [['dots', t('wallDots')], ['doodles', t('wallDoodles')], ['gradient', t('wallGradient')], ['plain', t('wallPlain')], ['beige', t('wallBeige')]];
+  modal((box, close) => { const tiles = h('div', { class: 'wall-tiles', role: 'radiogroup', 'aria-label': t('wallpaper') }, ...W.map(([id, label]) => h('button', { type: 'button', role: 'radio', class: 'wall-tile', 'data-w': id, 'aria-checked': String((settings.get('wallpaper') || 'dots') === id), text: label,
+    onclick: () => { settings.set('wallpaper', id); applyWall(); tiles.querySelectorAll('.wall-tile').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.w === id))); ga('stranger_wallpaper', { wall: id }); } })));
+    box.append(h('h3', { text: t('wallpaper') }), h('p', { class: 'small muted', text: t('wallHint') }), tiles, h('div', { class: 'row' }, h('button', { class: 'btn btn-primary', text: t('done'), onclick: () => close() }))); }, 'sheet');
+}
+export function applyTheme() { applyWall(); const th = settings.get('theme'); if (th === 'system') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', th); }
 
 // test hook (Playwright): drop the current chat's socket as a phone would when it locks — the chat must resume
 // (the socket dies like on a locked phone; the page notices — as it does on unlock / back online — and reconnects)
