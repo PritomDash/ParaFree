@@ -509,3 +509,7 @@ button.you-are { border: 0; background: none; color: inherit; font: inherit; dis
   .install-banner { max-width: 720px; margin-inline: auto; }
 }
 @media (min-width: 900px) and (max-height: 640px) { .app { top: 0; bottom: 0; border-radius: 0; } }
+
+/* SEO §3: the Bangla line under the H1 */
+.hero .bn-lead { font-family: 'Hind Siliguri', system-ui, sans-serif; font-size: 19px; color: var(--text); margin: 6px 0 2px; }
+.hero .banglish { margin: 0 0 10px; }
