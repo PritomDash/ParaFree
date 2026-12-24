@@ -352,3 +352,14 @@ button.you-are { border: 0; background: none; color: inherit; font: inherit; dis
 /* QA 5: the install banner is a card on the chat list (after a chat ended) — never over a conversation, never wider than the screen */
 .install-banner { position: static; transform: none; left: auto; bottom: auto; width: auto; max-width: calc(100vw - 16px); box-sizing: border-box; margin: 0 0 12px; z-index: auto; flex-wrap: wrap; }
 .install-banner .btn { flex: none; }
+
+/* extra 23: main-tab header = logo + "Stranger" + live online count; 🔔 on the right; same height everywhere */
+.top-bar { min-height: 56px; }
+.brand-bar { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; }
+.brand-bar .logo { display: grid; flex: none; }
+.brand-bar .bt { display: grid; min-width: 0; line-height: 1.15; }
+.brand-bar .bt b { font-size: 18px; letter-spacing: -.01em; }
+.live-count { display: inline-flex; align-items: center; gap: 6px; color: var(--text2); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.live-count .pulse { width: 8px; height: 8px; border-radius: 50%; background: #2ecc71; flex: none; box-shadow: 0 0 0 0 rgba(46,204,113,.6); animation: livePulse 2s infinite; }
+@keyframes livePulse { 0% { box-shadow: 0 0 0 0 rgba(46,204,113,.55); } 70% { box-shadow: 0 0 0 7px rgba(46,204,113,0); } 100% { box-shadow: 0 0 0 0 rgba(46,204,113,0); } }
+@media (prefers-reduced-motion: reduce) { .live-count .pulse { animation: none; } }

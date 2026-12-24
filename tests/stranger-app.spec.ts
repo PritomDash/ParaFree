@@ -317,7 +317,7 @@ test('room via ?start=rooms: box focused and typing anywhere goes into it; anoth
   await A.click('.chat-bar button[aria-label="More"]');
   await A.click('.pop button:has-text("Leave chat")');
   await A.getByRole('dialog').getByRole('button', { name: 'Leave' }).click();
-  await expect(A.locator('.app-bar b').first()).toHaveText('Group Chats');
+  await expect(A.locator('.brand-bar')).toHaveAttribute('aria-label', 'Stranger · Group Chats');
   await expect(A.locator('#app')).toBeVisible();
   expect(errors).toEqual([]);
   await ctx.close();
@@ -329,7 +329,7 @@ test('Group Chat: /group-chat opens it straight away; tab, title and topics say 
   const page = await ctx.newPage();
   const errors = errorsOf(page);
   await page.goto(ORIGIN + '/group-chat');
-  await expect(page.locator('.app-bar b').first()).toHaveText('Group Chats', { timeout: 8000 });
+  await expect(page.locator('.brand-bar')).toHaveAttribute('aria-label', 'Stranger · Group Chats', { timeout: 8000 });
   await expect(page.locator('.tabs button[aria-current="page"]')).toContainText('Group Chat');
   await expect(page.locator('.list .item').first()).toContainText('Everyone group');
   await expect(page.locator('.list .item:has-text("Study group")')).toHaveCount(1);
@@ -453,7 +453,7 @@ test('🔔 notifications: a friend request shows in the bell with Accept inline;
 test('installed app: /app opens straight to Chats (no landing page) once the rules were accepted; manifest + new logo', async ({ browser }) => {
   const ctx = await browser.newContext(); await setup(ctx, DEV.c, { rulesAccepted: true });
   const P = await ctx.newPage(); await P.goto(ORIGIN + '/app?source=pwa');
-  await expect(P.locator('.app-bar b').first()).toHaveText('Chats', { timeout: 8000 });
+  await expect(P.locator('.brand-bar')).toHaveAttribute('aria-label', 'Stranger · Chats', { timeout: 8000 });
   expect(await P.locator('main').isVisible()).toBe(false);
   await ctx.close();
   const c2 = await browser.newContext(); await setup(c2, DEV.c);
@@ -758,4 +758,30 @@ test('extra 20: an installed app (standalone, or an old ?source=pwa start URL) n
   const man = await N.evaluate(async () => (await fetch('/manifest.webmanifest')).json());
   expect(man.id).toBe('/app?v=2'); expect(man.start_url).toBe('/app?source=pwa');
   await ctx.close(); await sa.close();
+});
+
+test('extra 23 (320 + 390 px): every main tab shows the logo + "Stranger" + a live "● N online" (no tab title), 🔔 on the right, same height; a conversation keeps its own header', async ({ browser }) => {
+  for (const width of [320, 390]) {
+    const ctx = await browser.newContext({ viewport: { width, height: 760 } });
+    await setup(ctx, DEV.c, { rulesAccepted: true });
+    const P = await ctx.newPage();
+    await P.goto(ORIGIN + '/app');
+    const heights: number[] = [];
+    for (const tab of ['chat', 'rooms', 'friends', 'settings']) {
+      await P.click(`.tabs button[data-tab="${tab}"]`);
+      const bar = P.locator('.top-bar');
+      await expect(bar.locator('.logo svg')).toBeVisible();
+      await expect(bar.locator('.bt b')).toHaveText('Stranger');
+      await expect(bar.locator('.live-count')).toHaveText(/3 online/);
+      await expect(bar.locator('button')).toHaveCount(1);                     // only the bell
+      await expect(bar.locator('.bell')).toBeVisible();
+      for (const title of ['Chats', 'Group Chats', 'Friends']) await expect(bar.getByText(title, { exact: true })).toHaveCount(0);
+      heights.push((await bar.boundingBox())!.height);
+      expect(await P.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    }
+    expect(Math.max(...heights) - Math.min(...heights)).toBeLessThan(1);
+    await P.click('.tabs button[data-tab="rooms"]'); await P.click('.list .item:has-text("Music")');
+    await expect(P.locator('.top-bar')).toHaveCount(0); await expect(P.locator('.chat-bar .back-btn')).toBeVisible();
+    await ctx.close();
+  }
 });
