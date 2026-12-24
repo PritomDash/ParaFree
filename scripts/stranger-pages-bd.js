@@ -128,9 +128,9 @@ const en = [
   },
   {
     slug: 'bd-chat-room',
-    title: 'BD chat Group — Free Bangladesh Group Chat Online | Stranger',
+    title: 'BD Chat Room — Free Bangladesh Group Chat Online | Stranger',
     description: 'BD chat room: join Bangladesh, Study, Tech, Music or Gaming group chats in one tap, see the last 24 hours, or make a private group. Free, 18+.',
-    h1: 'BD chat Group: Bangladesh Group Chats',
+    h1: 'BD Chat Room: Bangladesh Group Chats',
     intro: P(
       'A <strong>BD chat room</strong> is where you go when you want a crowd rather than one person. Stranger’s group chats are open groups by topic — the <strong>Bangladesh group</strong> is the busiest — where anyone can join in one tap and talk with everyone who is there.',
       'No account, no phone number, no app to install. Your Mask ID (like <em>LazyLotus#5094</em>) and avatar are all others see.'),
@@ -149,8 +149,8 @@ const en = [
     ],
     faq: [
       ['Are BD chat room messages saved?', 'For 24 hours, inside that group only, so newcomers can catch up — then they are deleted.'],
-      ['Can I make my own chat group?', 'Yes — a private group of up to 20 people that you invite without sharing links.'],
-      ['Is there a Bangla chat group?', 'Yes, the Bangladesh group is mostly Bangla, and every group accepts Bangla, English and Banglish.'],
+      ['Can I make my own chat room?', 'Yes — a private group of up to 20 people that you invite without sharing links.'],
+      ['Is there a Bangla chat room?', 'Yes, the Bangladesh group is mostly Bangla, and every group accepts Bangla, English and Banglish.'],
       ['Can I mute a busy group?', 'Yes, ⋮ → Mute notifications.'],
     ],
     related: ['group-chat-bd', 'bangla-chat-room', 'stranger-bd', 'online-friends-bangladesh'],
@@ -368,11 +368,11 @@ const bn = [
   {
     slug: 'bn/বাংলা-চ্যাট-রুম',
     lang: 'bn',
-    title: 'বাংলা চ্যাটগ্রুপ — ফ্রি গ্রুপ চ্যাট, সাইন-আপ নেই | Stranger',
-    description: 'বাংলা চ্যাটগ্রুপ: বাংলাদেশ, পড়াশোনা, টেক, গান, গেমিং গ্রুপে এক ট্যাপে যোগ দিন, বা নিজের প্রাইভেট গ্রুপ বানান। ফ্রি, ১৮+।',
-    h1: 'বাংলা চ্যাটগ্রুপ',
+    title: 'বাংলা চ্যাট রুম — ফ্রি গ্রুপ চ্যাট, সাইন-আপ নেই | Stranger',
+    description: 'বাংলা চ্যাট রুম: বাংলাদেশ, পড়াশোনা, টেক, গান, গেমিং গ্রুপে এক ট্যাপে যোগ দিন, বা নিজের প্রাইভেট গ্রুপ বানান। ফ্রি, ১৮+।',
+    h1: 'বাংলা চ্যাট রুম',
     intro: P(
-      'একজনের সাথে নয়, অনেকের সাথে আড্ডা দিতে চাইলে <strong>বাংলা চ্যাটগ্রুপ</strong>। Stranger-এর গ্রুপ চ্যাটে বিষয়ভিত্তিক গ্রুপ আছে — সবচেয়ে জমজমাট “বাংলাদেশ গ্রুপ” — যেখানে যে কেউ এক ট্যাপে ঢুকতে পারেন।',
+      'একজনের সাথে নয়, অনেকের সাথে আড্ডা দিতে চাইলে <strong>বাংলা চ্যাট রুম</strong>। Stranger-এর গ্রুপ চ্যাটে বিষয়ভিত্তিক গ্রুপ আছে — সবচেয়ে জমজমাট “বাংলাদেশ গ্রুপ” — যেখানে যে কেউ এক ট্যাপে ঢুকতে পারেন।',
       'বাংলা, ইংরেজি বা বাংলিশ — যেভাবে খুশি লিখুন। অ্যাকাউন্ট বা ফোন নম্বর লাগবে না।'),
     sections: [
       ['গ্রুপগুলো', UL(
@@ -387,7 +387,7 @@ const bn = [
         'গ্রুপে অল্প স্লো মোড আছে, ১-টু-১ চ্যাটের মতোই ফিল্টার, আর “গ্রুপ রিপোর্ট করুন”। নিষিদ্ধ কেউ হলে তার গ্রুপ মেসেজ সঙ্গে সঙ্গে মুছে যায়।')],
     ],
     faq: [
-      ['বাংলা চ্যাটগ্রুপের মেসেজ কি সেভ থাকে?', '২৪ ঘণ্টা, শুধু সেই গ্রুপে — তারপর মুছে যায়।'],
+      ['বাংলা চ্যাট রুমের মেসেজ কি সেভ থাকে?', '২৪ ঘণ্টা, শুধু সেই গ্রুপে — তারপর মুছে যায়।'],
       ['নিজের গ্রুপ বানানো যায়?', 'হ্যাঁ, ২০ জন পর্যন্ত প্রাইভেট গ্রুপ, লিংক ছাড়াই আমন্ত্রণ।'],
       ['গ্রুপের নোটিফিকেশন বন্ধ করা যায়?', 'হ্যাঁ, ⋮ → নোটিফিকেশন বন্ধ করুন।'],
       ['ফ্রি?', 'হ্যাঁ।'],

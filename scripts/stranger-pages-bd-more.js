@@ -71,7 +71,7 @@ module.exports = {
       ['Made for phones first', P(
         'Most people open Stranger on a phone, so every screen is designed for 320–430 px wide: a large input, buttons you can reach with your thumb, and no sideways scrolling. Android’s back button moves through the app instead of closing it, and “Press back again to exit” protects you from closing by accident.')],
       ['Built on free infrastructure', P(
-        'Stranger runs on free hosting plans and serverless chat groups close to users. That keeps it free for everyone, and it also means we are open about limits: on rare peak moments you may see a short “Stranger is full” message.')],
+        'Stranger runs on free hosting plans and serverless chat rooms close to users. That keeps it free for everyone, and it also means we are open about limits: on rare peak moments you may see a short “Stranger is full” message.')],
       ['Part of ParaFree', P(
         'ParaFree makes free tools: a paraphraser, a grammar checker, a summarizer, an AI detector and a CV builder with free PDF downloads. Stranger is ParaFree’s chat — separate from the writing tools, so nothing you write in a tool is ever connected to your chats.')],
     ],
