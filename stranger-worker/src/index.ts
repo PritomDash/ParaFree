@@ -184,7 +184,7 @@ export default {
       m = path.match(/^\/ws\/group\/([a-z0-9]{8,32})$/);
       if (m) {
         const owner = url.searchParams.get('owner');
-        return fwd(env.CHATROOM.get(env.CHATROOM.idFromName('g:' + m[1])), { name: 'g:' + m[1], ownerHash: owner ? await sha256(owner) : '' });
+        return fwd(env.CHATROOM.get(env.CHATROOM.idFromName('g:' + m[1])), { name: 'g:' + m[1], ownerHash: owner ? await sha256(owner) : '', code: (url.searchParams.get('code') || '').slice(0, 32) });
       }
       if (path === '/ws/friend') return fwd(env.FRIEND.get(env.FRIEND.idFromName(who!.friend)), {});
       return wsSay('error', { code: 'not_found' });
@@ -220,9 +220,23 @@ export default {
         let title = cleanNick(body.title) || 'Private group';
         if (abuseReason(title, extraTerms(env))) title = 'Private group';
         const id = randomId(9), ownerToken = randomId(16);
-        await env.CHATROOM.get(env.CHATROOM.idFromName('g:' + id)).initGroup(id, await sha256(ownerToken), title);
+        const made: any = await (env.CHATROOM.get(env.CHATROOM.idFromName('g:' + id)) as any).initGroup(id, await sha256(ownerToken), title, who, typeof body.icon === 'string' ? body.icon : '🔒');
         ctx.waitUntil(guard(env).count('group_create'));
-        return json({ ok: true, id, ownerToken, title }, 200, h);
+        return json({ ok: true, id, ownerToken, title, code: made.code }, 200, h);
+      }
+      if (path === '/api/group/invite') {
+        const group = String(body.group || '');
+        if (!/^[a-z0-9]{6,32}$/.test(group)) return json({ ok: false, error: 'no_group' }, 400, h);
+        let friend = typeof body.to === 'string' ? body.to : undefined;
+        const mask = typeof body.mask === 'string' ? body.mask.slice(0, 40) : undefined;
+        if (body.chat) {   // the stranger of my 1-to-1 chat (I never learn who they are)
+          const chat = String(body.chat);
+          if (!/^[a-z0-9]{8,32}$/.test(chat) || !safeEqual(await chatToken(env.HMAC_SECRET, chat, who!.device), String(body.token || ''))) return json({ ok: false, error: 'bad_token' }, 403, h);
+          friend = (await (env.CHATROOM.get(env.CHATROOM.idFromName('p:' + chat)) as any).peerFriend(who!.device)) || undefined;
+          if (!friend) return json({ ok: false, error: 'bad_target' }, 400, h);
+        }
+        const r: any = await (env.CHATROOM.get(env.CHATROOM.idFromName('g:' + group)) as any).invite(who, { friend, mask });
+        return json(r, r.ok ? 200 : 400, h);
       }
       if (path === '/api/friend/redeem') {
         const to = String(body.to || ''), code = String(body.code || '');

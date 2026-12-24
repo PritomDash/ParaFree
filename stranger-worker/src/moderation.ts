@@ -74,6 +74,16 @@ export class ModerationDO extends DurableObject<Env> {
     return { ok: true, mask: this.maskOut(this.maskRow(device)) };
   }
   /** "SilentTiger#4821" → the device behind it (never leaves the server), or null. */
+  /** Group invites: at most LIMITS.invitesPerHour per device per hour. → true if this one is allowed (and counted). */
+  inviteHit(device: string) {
+    this.sql.exec('CREATE TABLE IF NOT EXISTS invite_rate (device TEXT NOT NULL, at INTEGER NOT NULL)');
+    const now = Date.now();
+    this.sql.exec('DELETE FROM invite_rate WHERE at < ?', now - 3600 * 1000);
+    const n = (this.sql.exec('SELECT COUNT(*) AS n FROM invite_rate WHERE device = ?', device).toArray()[0] as any).n;
+    if (n >= 10) return false;
+    this.sql.exec('INSERT INTO invite_rate (device, at) VALUES (?, ?)', device, now);
+    return true;
+  }
   resolveMask(name: string, num: number) { return (this.sql.exec('SELECT device FROM masks WHERE name_key = ? AND num = ?', maskKey(name), num).toArray()[0]?.device as string) || null; }
 
   /** "How was this chat?" — one rating per person per chat. Three 👎 from different people in 24 h → a review item. */

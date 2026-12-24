@@ -12,7 +12,7 @@ const ORIGIN = 'http://localhost:7799';   // a loopback origin: Chrome only lets
 const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json', '.json': 'application/json' };
 const PORT = 19000 + Math.floor(Math.random() * 900);
 const DB = path.join(os.tmpdir(), `stranger-pw-${process.pid}.db`);
-const SEEDED = ['deviceplaywrightreactaaaaaaaaaaa', 'deviceplaywrightreactbbbbbbbbbbb', 'deviceplaywrighttypingaaaaaaaaaa', 'deviceplaywrighttypingbbbbbbbbbb', 'deviceplaywrightnavaaaaaaaaaaaaa', 'deviceplaywrightnavbbbbbbbbbbbbb', 'deviceplaywrightinstallaaaaaaaaa', 'deviceplaywrightinstallbbbbbbbbb', 'deviceplaywrightcardaaaaaaaaaaaa', 'deviceplaywrightcardbbbbbbbbbbbb'];   // more devices without the new-device wait
+const SEEDED = ['deviceplaywrightreactaaaaaaaaaaa', 'deviceplaywrightreactbbbbbbbbbbb', 'deviceplaywrighttypingaaaaaaaaaa', 'deviceplaywrighttypingbbbbbbbbbb', 'deviceplaywrightnavaaaaaaaaaaaaa', 'deviceplaywrightnavbbbbbbbbbbbbb', 'deviceplaywrightinstallaaaaaaaaa', 'deviceplaywrightinstallbbbbbbbbb', 'deviceplaywrightcardaaaaaaaaaaaa', 'deviceplaywrightcardbbbbbbbbbbbb', 'deviceplaywrightgroupaaaaaaaaaaa', 'deviceplaywrightgroupbbbbbbbbbbb'];   // more devices without the new-device wait
 const DEV = { a: 'deviceplaywrightaaaaaaaaaaaaaaaa', b: 'deviceplaywrightbbbbbbbbbbbbbbbb', c: 'deviceplaywrightcccccccccccccccc' };
 let server: ChildProcess;
 test.setTimeout(120000);
@@ -169,7 +169,7 @@ test('end chat → both see "How was this chat?" + "Talk again"; both tap → a 
   await expect(B.locator('.sys').first()).toContainText('You are chatting with a stranger', { timeout: 15000 });
   // ⋮ → Save chat
   await A.click('.chat-bar button[aria-label="More"]');
-  await expect(A.locator('.pop button')).toHaveText(['🤝Add friend', '⚑Report', '⛔Block', '💾Save chat (72 h, this device)', '🚪Leave chat']);
+  await expect(A.locator('.pop button')).toHaveText(['🤝Add friend', '➕Invite to my group', '⚑Report', '⛔Block', '💾Save chat (72 h, this device)', '🚪Leave chat']);
   await A.click('.pop button:has-text("Save chat")');
   await expect(A.locator('.toast').last()).toHaveText('Saved on this device for 72 hours.');
   await A.fill('.composer textarea', 'bye for now'); await A.keyboard.press('Enter');
@@ -862,5 +862,41 @@ test('QA 9 (390px): group ⋮ menu — Members (avatars + Mask IDs, online dot, 
   await A.click('.chat-bar button[aria-label="More"]');
   await expect(A.locator('.pop button', { hasText: 'Unmute notifications' })).toBeVisible();
   await A.keyboard.press('Escape');
+  await ca.close(); await cb.close();
+});
+
+test('QA 10 + 11 (390px): Create a group (name + icon) → invite by Mask ID without links → the invite shows in the bell with Join → joined; the group is in Chats; owner ⋮ has Add member', async ({ browser }) => {
+  const ca = await browser.newContext({ viewport: { width: 390, height: 844 } }), cb = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await setup(ca, 'deviceplaywrightgroupaaaaaaaaaaa', { rulesAccepted: true }); await setup(cb, 'deviceplaywrightgroupbbbbbbbbbbb', { rulesAccepted: true });
+  const A = await ca.newPage(), B = await cb.newPage();
+  await B.goto(ORIGIN + '/app'); await B.click('.tabs button[data-tab="settings"]');
+  const bId = ((await B.locator('.mask-chip b').textContent({ timeout: 10000 })) || '').trim();
+  await B.click('.tabs button[data-tab="chat"]');
+  await A.goto(ORIGIN + '/app');
+  await A.click('.tabs button[data-tab="rooms"]');
+  await A.click('.create-group-btn');                                                 // at the top of Group Chats
+  await A.getByRole('dialog').locator('input').fill('Cricket fans');
+  await A.getByRole('dialog').locator('.icon-row button', { hasText: '🏏' }).click();
+  await A.getByRole('dialog').getByRole('button', { name: /Next/ }).click();
+  // no friends yet → the group opens; add a member from ⋮ by Mask ID
+  await expect(A.locator('.chat-bar b')).toHaveText('Cricket fans', { timeout: 10000 });
+  await A.click('.chat-bar button[aria-label="More"]'); await A.click('.pop button:has-text("Add member")');
+  const pick = A.getByRole('dialog');
+  await pick.locator('.row-in input').fill(bId); await pick.locator('.row-in button').click();
+  await pick.getByRole('button', { name: /Send invites/ }).click();
+  await expect(A.locator('.toast').last()).toContainText(/invite sent/i);
+  // B: the bell → Join
+  await B.bringToFront();
+  await expect(B.locator('.bell .badge')).toHaveText(/\d/, { timeout: 10000 });
+  await B.click('.bell');
+  await expect(B.locator('.notice-list .notice').first()).toContainText('invited you to “Cricket fans”');
+  await B.click('.notice-list .notice button:has-text("Join")');
+  await expect(B.locator('.chat-bar b')).toHaveText('Cricket fans', { timeout: 10000 });
+  await B.fill('.composer textarea', 'thanks for the invite'); await B.keyboard.press('Enter');
+  await A.bringToFront();
+  await expect(A.locator('.msg:not(.mine) .bubble').last()).toHaveText('thanks for the invite', { timeout: 10000 });
+  // the group is listed in Chats with its icon
+  await A.click('.chat-bar .back-btn'); await A.click('.tabs button[data-tab="chat"]');
+  await expect(A.locator('.chat-row', { hasText: 'Cricket fans' })).toBeVisible();
   await ca.close(); await cb.close();
 });
