@@ -376,13 +376,13 @@ function messageList(opts) {
     opts.onReact && opts.onReact(m, e);
   }
 
-  function add(m) {
-    // m: { id, mine, text?, sticker?, who?: {nick, emoji, hue, pub}, at, status?, re? }
+  function add(m, o = {}) {
+    // m: { id, mine, text?, sticker?, who?: {nick, emoji, hue, pub}, at, status?, re? }   o.top: older history, put above
     if (m.id && byId.has(m.id)) return byId.get(m.id);   // already shown (e.g. history again after a reconnect)
     if (typingRow) typingRow.remove();
     const sender = m.mine ? 'me' : (m.who && m.who.pub) || 'peer';
     const at = m.at || Date.now();
-    const cont = lastRow && lastRow.isConnected && lastRow.dataset.sender === sender && at - Number(lastRow.dataset.at) < 180000;
+    const cont = !o.top && lastRow && lastRow.isConnected && lastRow.dataset.sender === sender && at - Number(lastRow.dataset.at) < 180000;
     const body = m.sticker ? h('div', { class: 'sticker', role: 'img', 'aria-label': STICKERS[m.sticker]?.label || 'sticker', svg: stickerSvg(m.sticker) })
       : h('div', { class: 'bubble', text: m.text });
     let quote = null;
@@ -401,9 +401,15 @@ function messageList(opts) {
     if (cont) lastRow.classList.add('more');
     body.addEventListener('click', () => { if (!row.classList.contains('swiped')) row.classList.toggle('show-time'); });
     if (m.id) touchGestures(row, body, m);
+    if (m.id) { byId.set(m.id, row); data.set(m.id, m); }
+    if (o.top) {   // older messages from scrolling up: keep the view where it was
+      const h0 = list.scrollHeight;
+      list.insertBefore(row, list.firstChild);
+      list.scrollTop += list.scrollHeight - h0;
+      return row;
+    }
     list.append(row);
     lastRow = row;
-    if (m.id) { byId.set(m.id, row); data.set(m.id, m); }
     if (typingRow && typingRow.dataset.on === '1') list.append(typingRow);
     scroll();
     return row;
@@ -773,7 +779,7 @@ function openRoom({ room, group }) {
   const mine = group ? LS.get('stranger_group_' + group) : null;
   const base = (mine && mine.base) || config.ws;
   const sock = connect(group ? wsUrl(base, '/ws/group/' + group, { owner: mine && mine.owner }) : wsUrl(config.ws, '/ws/room/' + room), { reconnect: true });
-  let me = null, isOwner = false, live = true, slowUntil = 0;
+  let me = null, isOwner = false, live = true, slowUntil = 0, joinedOnce = false, oldest = 0, more = true, loading = false;
   const list = messageList({ showNames: true, onReact: (m, e) => sock.send({ t: 'react', id: m.id, emoji: e }), onReply: (m) => comp.setReply(m),
     extraActions: (m) => m.mine || !m.who ? null : h('span', { class: 'xa' },
       h('button', { type: 'button', title: t('report'), 'aria-label': t('report'), text: '⚑', onclick: () => reportFlow((reason) => { sock.send({ t: 'report', reason, target: m.who.pub }); ga('stranger_report', { where: group ? 'private_group' : 'group_chat' }); }) }),
@@ -812,9 +818,29 @@ function openRoom({ room, group }) {
     comp.setDisabled(false); comp.ta.focus();
     header.setName(f.kind === 'group' ? f.label : (t('roomNames.' + f.room) + (f.shard > 1 ? ' #' + f.shard : '')));
     count = f.count; status();
-    f.history.forEach((l) => list.add({ id: l.id, mine: l.from === me.pub, text: l.text, sticker: l.sticker, re: l.re, who: { nick: l.nick, emoji: l.emoji, hue: l.hue, pub: l.from }, at: l.at }));
+    // the past 24 h (up to 100, with reactions and reply quotes), then "— You joined —"; older ones load when you scroll up
+    const fresh = !joinedOnce; joinedOnce = true;
+    f.history.forEach((l) => { if (!list.byId.has(l.id)) { showLine(l); } });
+    if (f.history.length) oldest = oldest ? Math.min(oldest, f.history[0].at) : f.history[0].at;
+    more = f.history.length >= 100;
+    if (fresh) list.sys(t('youJoined'));
+    if (!fresh) return;
     ga('stranger_group_chat_join', { kind: f.kind === 'room' ? 'public' : 'private', group: f.kind === 'room' ? f.room : 'private' });
   });
+  function showLine(l, top = false) {
+    list.add({ id: l.id, mine: !!me && l.from === me.pub, text: l.text, sticker: l.sticker, re: l.re, who: { nick: l.nick, emoji: l.emoji, hue: l.hue, pub: l.from }, at: l.at }, { top });
+    for (const [e, n] of Object.entries(l.reacts || {})) for (let i = 0; i < n; i++) list.addReaction(l.id, e);
+  }
+  list.el.addEventListener('scroll', () => { if (list.el.scrollTop < 60 && more && !loading && oldest) { loading = true; sock.send({ t: 'history', before: oldest }); } });
+  sock.on('history', (f) => {
+    loading = false;
+    const lines = (f.lines || []).filter((l) => !list.byId.has(l.id));
+    if (!lines.length) { more = false; return; }
+    for (const l of [...lines].reverse()) showLine(l, true);
+    oldest = lines[0].at;
+    if ((f.lines || []).length < 100) more = false;
+  });
+  sock.on('purged', (f) => list.el.querySelectorAll('.msg').forEach((r) => { if (r.dataset.sender === f.from) r.remove(); }));
   sock.on('drop', () => { down = true; status(); });
   sock.on('open', () => { if (down) { down = false; status(); } });
   sock.on('msg', (f) => { list.add({ id: f.id, mine: false, text: f.text, sticker: f.sticker, re: f.re, who: { nick: f.nick, emoji: f.emoji, hue: f.hue, pub: f.from }, at: f.at }); beep(); });

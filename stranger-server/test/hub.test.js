@@ -156,3 +156,15 @@ test('a dropped 1-to-1 socket resumes (peer_away → peer_here), no "Stranger le
   await msg(back, { t: 'msg', text: 'back again', id: 'h2' });
   assert.equal(cb.last('msg').text, 'back again');
 });
+
+test('group chat history is stored for 24 h: B joins after everyone left and sees the messages', async () => {
+  old(dev(50)); old(dev(51));
+  const a = await open('/ws/room/music', { device: dev(50) });
+  for (let i = 1; i <= 5; i++) await msg(a, { t: 'msg', text: 'song ' + i, id: 'sg' + i });
+  a.close(1000);
+  hub.flushRooms();   // the room empties: memory is cleared
+  const b = await open('/ws/room/music', { device: dev(51) });
+  const h = b.last('joined').history.filter((l) => /^song/.test(l.text)).map((l) => l.text);
+  assert.deepEqual(h, ['song 1', 'song 2', 'song 3', 'song 4', 'song 5']);
+  assert.equal(b.last('joined').keepHours, 24);
+});

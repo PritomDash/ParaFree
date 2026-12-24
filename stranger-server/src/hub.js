@@ -198,7 +198,7 @@ export class Hub {
   join(sock, who, name, r, info) {
     Object.assign(sock.meta, { kind: info.kind, key: name, owner: info.owner });
     r.socks.add(sock);
-    sock.send(frame('joined', { ...info, you: { pub: who.pub, nick: who.nick, emoji: who.emoji, hue: who.hue }, history: r.history.slice(-LIMITS.historyMax), count: r.socks.size }));
+    sock.send(frame('joined', { ...info, you: { pub: who.pub, nick: who.nick, emoji: who.emoji, hue: who.hue }, history: this.store.lines(name, LIMITS.groupHistoryMax), keepHours: 24, count: r.socks.size }));
     r.dirty = true;
   }
   flushRooms() {
@@ -341,6 +341,7 @@ export class Hub {
       s.lastSent = now;
       const line = { from: me.pub, nick: me.nick, emoji: me.emoji, hue: me.hue, ...(m.sticker ? { sticker: m.sticker } : { text: m.text }), at: now, id: m.id, ...(m.re ? { re: m.re } : {}) };
       r.history.push(line); if (r.history.length > LIMITS.historyMax) r.history.shift();
+      this.store.storeLine(sock.meta.key, line);
       if (r.typing.delete(me.pub)) r.dirty = true;
       sock.send(frame('sent', { id: m.id, at: now }));
       const f = frame('msg', line);
@@ -348,7 +349,8 @@ export class Hub {
       return;
     }
     if (m.t === 'typing') { if (m.on) r.typing.set(me.pub, { nick: me.nick, until: this.now() + 4000 }); else r.typing.delete(me.pub); r.dirty = true; return; }
-    if (m.t === 'react') { if (this.limits(sock).bucket.take(0.5)) { const f = frame('react', { id: m.id, emoji: m.emoji, from: me.pub, nick: me.nick }); for (const o of r.socks) if (o !== sock) o.send(f); } return; }
+    if (m.t === 'react') { if (this.limits(sock).bucket.take(0.5)) { const f = frame('react', { id: m.id, emoji: m.emoji, from: me.pub, nick: me.nick }); for (const o of r.socks) if (o !== sock) o.send(f); this.store.react(sock.meta.key, m.id, m.emoji); } return; }
+    if (m.t === 'history') return sock.send(frame('history', { lines: this.store.lines(sock.meta.key, LIMITS.groupHistoryMax, Number(m.before) || this.now()) }));
     if (m.t === 'report') {
       const target = [...r.socks].find((o) => o.meta.who.pub === m.target);
       if (!target) return sock.send(frame('error', { code: 'report_target_gone' }));
@@ -356,7 +358,7 @@ export class Hub {
       const transcript = r.history.map((l) => ({ from: l.from === t.pub ? 'reported' : l.from === me.pub ? 'reporter' : (l.nick || 'member'), text: l.text ?? `[sticker: ${l.sticker}]`, at: l.at }));
       const res = this.store.report({ reporter: me.device, target: t.device, targetPub: t.pub, targetIph: t.iph, context: isGroup ? 'private group chat' : 'group chat: ' + sock.meta.key.slice(2), reason: m.reason, transcript });
       sock.send(frame('reported', { saved: res.saved }));
-      if (res.suspended) { target.send(frame('suspended')); target.close(4003, 'suspended'); }
+      if (res.suspended) { target.send(frame('suspended')); target.close(4003, 'suspended'); this.store.purge(t.pub, sock.meta.key); for (const o of r.socks) o.send(frame('purged', { from: t.pub })); }
       return;
     }
     if (m.t === 'leave') return sock.close(1000, 'left');
@@ -369,7 +371,7 @@ export class Hub {
     }
     if (m.t === 'close_group') {
       if (!isGroup || !sock.meta.owner) return sock.send(frame('error', { code: 'not_allowed' }));
-      r.meta.closed = true; r.history = [];
+      r.meta.closed = true; r.history = []; this.store.clearRoom(sock.meta.key);
       for (const o of [...r.socks]) { o.send(frame('group_closed')); o.close(1000, 'closed'); }
     }
   }

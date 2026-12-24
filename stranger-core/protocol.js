@@ -9,7 +9,9 @@ export const LIMITS = {
   nickMax: 20,
   interestsMax: 5,
   interestMax: 24,
-  historyMax: 50,        // messages kept in memory per room (never written to disk)
+  historyMax: 50,        // 1-to-1: recent lines kept in memory for a report
+  groupHistoryMax: 100,  // group chats: messages shown on join (stored in the group, 24 h)
+  groupKeepMs: 24 * 3600 * 1000,
   roomShardMax: 1500,    // a topic room opens "#2" above this
   groupMax: 20,          // private group members
   groupSlowModeMs: 3000,
@@ -50,6 +52,7 @@ const CLIENT = {
   invite: [],
   kick: ['target'],
   close_group: [],
+  history: ['before'],                            // group chats: older messages (scrolling up), before = a time
   ping: [],
 };
 

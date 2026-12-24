@@ -104,7 +104,7 @@ module.exports = [
         'Completely random if you want it: leave the interests empty and you are paired with whoever is waiting longest in your region. Add interests and Stranger becomes a little less random — it tries to pair people who share something, then falls back to anyone after about eight seconds. Either way you never see a queue or a "premium" fast lane.')],
       ['Random 1-to-1 or a random group chat?', UL(
         '<strong>1-to-1</strong> is better for real conversation — you get each other\'s full attention.',
-        '<strong>The Random group</strong> (one of our <a href="free-chat-rooms">free group chats</a>) is better when you just want to see what people are talking about. The last 50 messages are shown when you join, then they disappear when the group empties.')],
+        '<strong>The Random group</strong> (one of our <a href="free-chat-rooms">free group chats</a>) is better when you just want to see what people are talking about. The messages of the past 24 hours are shown when you join; older ones are deleted.')],
       ['Moving on without awkwardness', P(
         'Random chat only works if leaving is easy. <em>Next</em> asks once ("Sure?") and then finds someone new; the other person simply sees "Stranger left". If you want to stay in touch instead, tap <em>Add friend</em> — when you both tap it, you become anonymous friends.')],
       ['Fair limits for everyone', P(
@@ -129,7 +129,7 @@ module.exports = [
         '<strong>No account:</strong> your browser makes a random device ID, kept on your device. Nobody else ever sees it.',
         '<strong>Derived keys:</strong> other people only see keys our server derives from that ID with a secret, so they can block or report you without learning anything about you.',
         '<strong>No contact details:</strong> phone numbers, emails, links and social handles are blocked in messages — for your protection as much as anyone\'s.',
-        '<strong>No message history on our servers:</strong> random chats and group chats are not written to a database. Friend chats are kept only on your devices.')],
+        '<strong>Little kept, briefly:</strong> random 1-to-1 chats are never written to a database; group chat messages are kept for 24 hours so new members can catch up, then deleted. Friend chats are kept only on your devices.')],
       ['What anonymity can\'t do', P(
         'We want to be straight with you: no chat can make you completely anonymous. Our hosting providers see network data in order to deliver the service, reports keep one chat\'s messages for 30 days, and — most of all — what you type can give you away. Don\'t share your full name, school, workplace or address, and be wary of anyone who asks.')],
       ['Anonymous, but not lawless', P(

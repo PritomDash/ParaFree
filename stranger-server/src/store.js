@@ -16,10 +16,22 @@ export function openStore(file = ':memory:') {
     CREATE TABLE IF NOT EXISTS requests (owner TEXT NOT NULL, sender TEXT NOT NULL, nick TEXT, emoji TEXT, hue INTEGER, at INTEGER NOT NULL, PRIMARY KEY (owner, sender));
     CREATE TABLE IF NOT EXISTS invites (owner TEXT NOT NULL, code TEXT PRIMARY KEY, at INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS kv (owner TEXT NOT NULL, k TEXT NOT NULL, v TEXT, PRIMARY KEY (owner, k));
+    CREATE TABLE IF NOT EXISTS gmsg (room TEXT NOT NULL, id TEXT NOT NULL, at INTEGER NOT NULL, from_pub TEXT NOT NULL, nick TEXT, emoji TEXT, hue INTEGER,
+      text TEXT, sticker TEXT, re TEXT, reacts TEXT NOT NULL DEFAULT '{}', PRIMARY KEY (room, id));
+    CREATE INDEX IF NOT EXISTS gmsg_room_at ON gmsg (room, at);
     CREATE TABLE IF NOT EXISTS ratings (rater TEXT NOT NULL, chat TEXT NOT NULL, target TEXT NOT NULL, up INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (rater, chat));`);
   const q = (sql) => db.prepare(sql);
   const S = {
     db,
+    // ── group chat history (24 h; same as the worker's group objects) ──
+    storeLine(room, l) { q('INSERT OR IGNORE INTO gmsg (room, id, at, from_pub, nick, emoji, hue, text, sticker, re) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(room, l.id, l.at, l.from, l.nick ?? null, l.emoji ?? null, l.hue ?? null, l.text ?? null, l.sticker ?? null, l.re ?? null); },
+    lines(room, limit = 100, before = Date.now() + 1) {
+      return q('SELECT * FROM gmsg WHERE room = ? AND at > ? AND at < ? ORDER BY at DESC LIMIT ?').all(room, Date.now() - 24 * 3600 * 1000, before, limit).reverse()
+        .map((r) => ({ id: r.id, at: r.at, from: r.from_pub, nick: r.nick, emoji: r.emoji, hue: r.hue, ...(r.sticker ? { sticker: r.sticker } : { text: r.text }), ...(r.re ? { re: r.re } : {}), reacts: JSON.parse(r.reacts || '{}') }));
+    },
+    react(room, id, emoji) { const r = q('SELECT reacts FROM gmsg WHERE room = ? AND id = ?').get(room, id); if (r) { const o = JSON.parse(r.reacts || '{}'); o[emoji] = (o[emoji] || 0) + 1; q('UPDATE gmsg SET reacts = ? WHERE room = ? AND id = ?').run(JSON.stringify(o), room, id); } },
+    purge(pub, room) { return room ? q('DELETE FROM gmsg WHERE from_pub = ? AND room = ?').run(pub, room).changes : q('DELETE FROM gmsg WHERE from_pub = ?').run(pub).changes; },
+    clearRoom(room) { q('DELETE FROM gmsg WHERE room = ?').run(room); },
     /** "How was this chat?" — same rules as the worker's ModerationDO.rate */
     rate(r) {
       const now = Date.now();
@@ -91,6 +103,7 @@ export function openStore(file = ':memory:') {
       q('DELETE FROM requests WHERE at < ?').run(now - 7 * 86400000);
       q('DELETE FROM invites WHERE at < ?').run(now - 7 * 86400000);
       q('DELETE FROM ratings WHERE at < ?').run(now - 7 * 86400000);
+      q('DELETE FROM gmsg WHERE at < ?').run(now - 24 * 3600 * 1000);
     },
     // ── friends ──
     isFriend(owner, f) { return !!q('SELECT 1 FROM friends WHERE owner = ? AND friend = ?').get(owner, f); },
