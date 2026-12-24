@@ -276,9 +276,11 @@ function bar(title, sub, left, right = []) {
     h('div', { class: 'title' }, ...(Array.isArray(title) ? title : [h('div', {}, h('b', { text: title }), sub ? h('div', { class: 'sub', text: sub }) : null)])), ...right);
 }
 /** The header of a chat — minimal: [avatar] name / status line on the left, one ⋮ menu on the right. Nothing else. */
-function chatBar({ av, name, status, menu, extra = [] }) {
+function chatBar({ av, name, status, menu, extra = [], back }) {
   const nameEl = h('b', { text: name }), statusEl = h('div', { class: 'sub status', 'aria-live': 'polite', text: status || '' });
-  const el = h('div', { class: 'app-bar chat-bar' }, av, h('div', { class: 'title' }, h('div', { class: 'tt' }, nameEl, statusEl)), ...extra.filter(Boolean), moreBtn(menu));
+  // inside a conversation the bottom nav is hidden: ← goes back to the list
+  const backBtn = h('button', { type: 'button', class: 'icon-btn ghost back-btn', 'aria-label': t('back'), text: '←', onclick: () => (back ? back() : go(view, { force: true })) });
+  const el = h('div', { class: 'app-bar chat-bar' }, backBtn, av, h('div', { class: 'title' }, h('div', { class: 'tt' }, nameEl, statusEl)), ...extra.filter(Boolean), moreBtn(menu));
   return { el, setName: (n) => { nameEl.textContent = n; }, setStatus: (s, cls) => { statusEl.textContent = s; statusEl.className = 'sub status' + (cls ? ' ' + cls : ''); } };
 }
 // "● N online": the site-wide count (cached up to a minute), never fewer than the two people in this chat
@@ -658,6 +660,7 @@ function mountRandom() {
   state.openFriend = null;
   view = 'chat'; shell();
   rc.mount(viewEl());
+  root.classList.add('in-convo');
   refreshBadges();
 }
 
@@ -696,7 +699,7 @@ function createRandomChat(m) {
   const addBtn = h('button', { type: 'button', class: 'icon-btn ghost add-friend-ic', 'aria-label': t('addFriend'), title: t('addFriend'), text: '🤝',
     onclick: () => { if (friendState === 'friends' || ended) return; sock.send({ t: 'friend_add' }); } });
   const header = chatBar({
-    av: avatar(peer, 38), name: t('stranger'), status: onlineText(), extra: [addBtn, comp.next],
+    av: avatar(peer, 38), name: t('stranger'), status: onlineText(), extra: [addBtn, comp.next], back: () => go('chat', { force: true }),
     menu: () => [
       friendState !== 'friends' && !ended ? { icon: '🤝', label: t('addFriend'), onclick: () => { sock.send({ t: 'friend_add' }); } } : null,
       { icon: '⚑', label: t('report'), onclick: () => reportFlow((reason) => { sock.send({ t: 'report', reason }); noAgain = true; ga('stranger_report', { where: 'chat' }); }) },
@@ -839,7 +842,7 @@ function openRoom({ room, group }) {
   if (!config || !config.ws) return toast(t('connError'));
   if (current) { try { current.end(); } catch (_) {} current = null; }
   if (rc) rc.unmount();
-  view = group ? 'chat' : 'rooms'; shell();
+  view = group ? 'chat' : 'rooms'; shell(); root.classList.add('in-convo');
   const v = viewEl();
   const mine = group ? LS.get('stranger_group_' + group) : null;
   const base = (mine && mine.base) || config.ws;
@@ -868,7 +871,7 @@ function openRoom({ room, group }) {
   const leaveRoom = async () => { if (!(await confirmBox(t('leaveTitle'), t('leaveBody'), t('yesLeave'), t('stay')))) return; end(); go(group ? 'chat' : 'rooms', { force: true }); };
   const header = chatBar({
     av: h('span', { class: 'room-ic', 'aria-hidden': 'true', text: group ? '🔒' : (ROOM_ICON[room] || '👥') }),
-    name: group ? (mine && mine.title) || '…' : t('roomNames.' + room), status: '',
+    name: group ? (mine && mine.title) || '…' : t('roomNames.' + room), status: '', back: () => go(group ? 'chat' : 'rooms', { force: true }),
     menu: () => [
       group ? { icon: '🔗', label: t('inviteLink'), onclick: () => { navigator.clipboard?.writeText(location.origin + location.pathname.replace(/\/(app|group-chat)\/?$/, '/') + '#group=' + group); toast(t('copied')); } } : null,
       group && isOwner ? { icon: '🗑', label: t('closeGroup'), danger: true, onclick: async () => { if (await confirmBox(t('closeGroup'), t('leaveBody'), t('closeGroup'), t('stay'))) sock.send({ t: 'close_group' }); } } : null,
@@ -1002,7 +1005,8 @@ function friendsView() {
 function openFriendChat(f) {
   if (current) { try { current.end(); } catch (_) {} current = null; }
   if (rc) rc.unmount();
-  view = 'chat'; shell();
+  const from = view === 'friends' ? 'friends' : 'chat';   // ← goes back where you came from
+  view = 'chat'; shell(); root.classList.add('in-convo');
   const v = viewEl();
   const s = ensureFriendSocket();
   unread.clear(f.friend); notices.remove('fm:' + f.friend); refreshBadges();
@@ -1018,7 +1022,7 @@ function openFriendChat(f) {
   });
   const unfriend = () => { blocks.add(f.friend, f.nick); s && s.send({ t: 'unfriend', target: f.friend }); state.friends = state.friends.filter((x) => x !== f); toast(t('blockedToast')); state.openFriend = null; go('chat', { force: true }); };
   const header = chatBar({
-    av: avatar(f, 38), name: f.nick, status: state.presence[f.friend] ? '● ' + t('onlineWord') : '',
+    av: avatar(f, 38), name: f.nick, status: state.presence[f.friend] ? '● ' + t('onlineWord') : '', back: () => go(from, { force: true }),
     menu: () => [
       { icon: '⚑', label: t('report'), onclick: () => reportFlow(() => unfriend()) },
       { icon: '⛔', label: t('blockUnfriend'), danger: true, onclick: unfriend },
