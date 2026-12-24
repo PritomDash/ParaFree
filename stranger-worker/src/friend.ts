@@ -102,12 +102,16 @@ export class FriendDO extends DurableObject<Env> {
       const to = await friendKey(this.env.HMAC_SECRET, device);
       if (to === me.friend) return ws.send(frame('error', { code: 'mask_is_you' }));
       if (this.isFriend(to)) return ws.send(frame('error', { code: 'already_friends' }));
+      if (!this.sentOk(to)) return ws.send(frame('error', { code: 'request_wait' }));
+      this.markSent(to);
       await this.other(to).request({ friend: me.friend, nick: me.nick, emoji: me.emoji, hue: me.hue });
       return ws.send(frame('friend_req_sent', { mask: m.mask }));
     }
     if (m.t === 'friend_req') {
       if (!m.to || m.to === me.friend || this.isFriend(m.to)) return;
+      if (!this.sentOk(m.to)) return ws.send(frame('error', { code: 'request_wait' }));
       if (!lim.req.take()) return ws.send(frame('error', { code: 'slow_down' }));
+      this.markSent(m.to);
       await this.other(m.to).request({ friend: me.friend, nick: me.nick, emoji: me.emoji, hue: me.hue });
       return ws.send(frame('friend_req_sent', { to: m.to }));
     }
@@ -133,6 +137,7 @@ export class FriendDO extends DurableObject<Env> {
     if (m.t === 'settings') {
       if (typeof m.online === 'boolean') this.setKv('visible', m.online ? '1' : '0');
       if (typeof m.invites === 'boolean') this.setKv('invites', m.invites ? '1' : '0');   // "Allow group invites"
+      if (typeof m.metReq === 'boolean') this.setKv('metReq', m.metReq ? '1' : '0');      // "Allow friend requests from people I met"
       return;
     }
     if (m.t === 'group_respond') {
@@ -164,6 +169,7 @@ export class FriendDO extends DurableObject<Env> {
   receipt(r: { from: string; id: string }) { if (this.isFriend(r.from)) for (const o of this.sockets()) o.send(frame('read', r)); }
   request(c: FriendCard) {
     if (this.isFriend(c.friend)) return;
+    if (this.kv('metReq') === '0') return;   // "Allow friend requests from people I met" is off (the sender isn't told)
     this.sql.exec('INSERT INTO requests (sender, nick, emoji, hue, at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(sender) DO UPDATE SET at = excluded.at', c.friend, c.nick, c.emoji, c.hue, Date.now());
     for (const o of this.sockets()) o.send(frame('friend_request', { ...c }));
   }
@@ -207,6 +213,13 @@ export class FriendDO extends DurableObject<Env> {
     if (this.kv('invites') === '0') return 'refused';
     return this.notice({ kind: 'group_invite', ...inv });
   }
+  /** One friend request per person: after it, 7 days before another (declined or ignored); never a flood. */
+  sentOk(to: string) {
+    this.sql.exec('CREATE TABLE IF NOT EXISTS sent_req (to_friend TEXT PRIMARY KEY, at INTEGER NOT NULL)');
+    const r = this.sql.exec('SELECT at FROM sent_req WHERE to_friend = ?', to).toArray()[0] as any;
+    return !r || Date.now() - r.at > 7 * 86400000;
+  }
+  markSent(to: string) { this.sql.exec('INSERT INTO sent_req (to_friend, at) VALUES (?, ?) ON CONFLICT(to_friend) DO UPDATE SET at = excluded.at', to, Date.now()); }
   dropFriend(f: string) { this.sql.exec('DELETE FROM friends WHERE friend = ?', f); }
   isOnline() { return this.sockets().length > 0 && this.kv('visible') !== '0'; }
   /** For friends: online now, or when last active (minutes) — nothing at all for someone who hides it. */

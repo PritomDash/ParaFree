@@ -30,6 +30,7 @@ export function pickPartner(me, pool, now = Date.now()) {
   // only people we just met are there: after repeatAfterMs of waiting (either side), meet them again
   let any = null;
   for (const p of pool) {
+    if (me.last !== p.key && p.last !== me.key) continue;   // this pass is only for the person we just met
     if (!compatible(me, p, true)) continue;
     if (now - me.since < LIMITS.repeatAfterMs && now - p.since < LIMITS.repeatAfterMs) continue;
     if (!any || p.since < any.since) any = p;

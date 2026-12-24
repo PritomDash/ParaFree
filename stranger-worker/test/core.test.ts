@@ -52,6 +52,8 @@ describe('matching', () => {
     expect(pickPartner(w('a', [], 0, { last: 'kb' }), [w('b', [], 0, { last: 'ka' })], 5000)).toBeNull();
     expect(pickPartner(w('a', [], 0, { last: 'kb' }), [w('b', [], 0, { last: 'ka' })], LIMITS.repeatAfterMs)!.partner.id).toBe('b');
     expect(pickPartner(w('a', [], 0, { last: 'kb', blocked: ['kb'] }), [w('b')], LIMITS.repeatAfterMs + 5)).toBeNull();
+    // the repeat pass never skips the interest rules for anyone else (someone with interests still waits 8 s for a stranger without)
+    expect(pickPartner(w('a', ['music'], 0), [w('z', [], 0)], LIMITS.repeatAfterMs - 3000 > LIMITS.randomAfterMs ? 1000 : 1000)).toBeNull();
     const two = sweep([w('a', [], 0, { last: 'kb' }), w('b', [], 0, { last: 'ka' })], LIMITS.repeatAfterMs + 1);
     expect(two.map(([x, y]) => x.id + y.id)).toEqual(['ab']);
   });

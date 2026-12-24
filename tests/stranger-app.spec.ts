@@ -12,7 +12,7 @@ const ORIGIN = 'http://localhost:7799';   // a loopback origin: Chrome only lets
 const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json', '.json': 'application/json' };
 const PORT = 19000 + Math.floor(Math.random() * 900);
 const DB = path.join(os.tmpdir(), `stranger-pw-${process.pid}.db`);
-const SEEDED = ['deviceplaywrightreactaaaaaaaaaaa', 'deviceplaywrightreactbbbbbbbbbbb', 'deviceplaywrighttypingaaaaaaaaaa', 'deviceplaywrighttypingbbbbbbbbbb', 'deviceplaywrightnavaaaaaaaaaaaaa', 'deviceplaywrightnavbbbbbbbbbbbbb', 'deviceplaywrightinstallaaaaaaaaa', 'deviceplaywrightinstallbbbbbbbbb', 'deviceplaywrightcardaaaaaaaaaaaa', 'deviceplaywrightcardbbbbbbbbbbbb', 'deviceplaywrightgroupaaaaaaaaaaa', 'deviceplaywrightgroupbbbbbbbbbbb', 'deviceplaywrightmetaaaaaaaaaaaaa', 'deviceplaywrightmetbbbbbbbbbbbbb', 'deviceplaywrightbootaaaaaaaaaaaa', 'deviceplaywrightbootbbbbbbbbbbbb', 'deviceplaywrightbootcccccccccccc', 'deviceplaywrightactiveaaaaaaaaaa', 'deviceplaywrightactivebbbbbbbbbb', 'deviceplaywrightaddbtnaaaaaaaaaa', 'deviceplaywrightaddbtnbbbbbbbbbb', 'deviceplaywrightbackaaaaaaaaaaaa', 'deviceplaywrightbackbbbbbbbbbbbb', 'deviceplaywrightfastbootaaaaaaaa', 'deviceplaywrightleftaaaaaaaaaaaa', 'deviceplaywrightleftbbbbbbbbbbbb', 'deviceplaywrightnexttapaaaaaaaaa', 'deviceplaywrightnexttapbbbbbbbbb'];   // more devices without the new-device wait
+const SEEDED = ['deviceplaywrightreactaaaaaaaaaaa', 'deviceplaywrightreactbbbbbbbbbbb', 'deviceplaywrighttypingaaaaaaaaaa', 'deviceplaywrighttypingbbbbbbbbbb', 'deviceplaywrightnavaaaaaaaaaaaaa', 'deviceplaywrightnavbbbbbbbbbbbbb', 'deviceplaywrightinstallaaaaaaaaa', 'deviceplaywrightinstallbbbbbbbbb', 'deviceplaywrightcardaaaaaaaaaaaa', 'deviceplaywrightcardbbbbbbbbbbbb', 'deviceplaywrightgroupaaaaaaaaaaa', 'deviceplaywrightgroupbbbbbbbbbbb', 'deviceplaywrightmetaaaaaaaaaaaaa', 'deviceplaywrightmetbbbbbbbbbbbbb', 'deviceplaywrightbootaaaaaaaaaaaa', 'deviceplaywrightbootbbbbbbbbbbbb', 'deviceplaywrightbootcccccccccccc', 'deviceplaywrightactiveaaaaaaaaaa', 'deviceplaywrightactivebbbbbbbbbb', 'deviceplaywrightaddbtnaaaaaaaaaa', 'deviceplaywrightaddbtnbbbbbbbbbb', 'deviceplaywrightbackaaaaaaaaaaaa', 'deviceplaywrightbackbbbbbbbbbbbb', 'deviceplaywrightfastbootaaaaaaaa', 'deviceplaywrightleftaaaaaaaaaaaa', 'deviceplaywrightleftbbbbbbbbbbbb', 'deviceplaywrightnexttapaaaaaaaaa', 'deviceplaywrightnexttapbbbbbbbbb', 'deviceplaywrightprivaaaaaaaaaaaa', 'deviceplaywrightprivbbbbbbbbbbbb'];   // more devices without the new-device wait
 const DEV = { a: 'deviceplaywrightaaaaaaaaaaaaaaaa', b: 'deviceplaywrightbbbbbbbbbbbbbbbb', c: 'deviceplaywrightcccccccccccccccc' };
 let server: ChildProcess;
 test.setTimeout(120000);
@@ -406,7 +406,7 @@ test('waiting for a stranger never times out: dropped queue sockets reconnect si
   await ca.close(); await cb.close();
 });
 
-test('the Chat tab is an inbox: Back in a random chat asks first (Stay keeps chatting; End chat → the list with the ended chat); Find a stranger at the top', async ({ browser }) => {
+test('the Chat tab is an inbox: Back in a random chat asks first (Stay keeps chatting; End chat → the list, the ended chat gone); Find a stranger at the top', async ({ browser }) => {
   const { ca, cb, A, B } = await matchPair(browser);
   await startBoth(A, B);
   await A.bringToFront();
@@ -419,7 +419,7 @@ test('the Chat tab is an inbox: Back in a random chat asks first (Stay keeps cha
   await A.click('.chat-bar .back-btn');
   await A.getByRole('dialog').getByRole('button', { name: 'End chat' }).click();
   await expect(A.locator('.tabs')).toBeVisible();
-  await expect(A.locator('.chat-row').first()).toContainText('Stranger');
+  await expect(A.locator('.chat-row', { hasText: 'Stranger' })).toHaveCount(0);   // strangers stay strangers: an ended chat leaves the list (item 6)
   await ca.close(); await cb.close();
   // with no chat running, the inbox starts with a big "Find a stranger"
   const c2 = await browser.newContext(); await setup(c2, DEV.c, { rulesAccepted: true });
@@ -678,7 +678,7 @@ test('QA 4 (390px): inside a random, group or friend chat the bottom nav is hidd
   await A.click('.chat-bar .back-btn');
   await A.getByRole('dialog').getByRole('button', { name: 'End chat' }).click();   // a random chat asks first (M2)
   await expect(A.locator('.tabs')).toBeVisible();                                  // the chat list, with the nav
-  await expect(A.locator('.chat-row').first()).toBeVisible();
+  await expect(A.locator('.find-btn')).toBeVisible();                              // the ended chat is gone from the list (item 6)
   await A.click('.tabs button[data-tab="rooms"]');
   await A.locator('.view .list button.item').first().click();
   await expect(A.locator('.chat-bar')).toBeVisible();
@@ -1206,4 +1206,28 @@ test('combined item 3 (360 + 390 px): tapping Next (even while typing) asks "Ski
     expect(await A.evaluate(() => JSON.parse(localStorage.getItem('stranger_settings') || '{}').skipConfirm)).toBe(true);
     await ca.close(); await cb.close();
   }
+});
+
+test('combined item 6 (390px): an ended random chat leaves the Chat list at once; a saved chat is only under Me → Saved chats and is read-only', async ({ browser }) => {
+  const ca = await browser.newContext({ viewport: { width: 390, height: 844 } }), cb = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await setup(ca, 'deviceplaywrightprivaaaaaaaaaaaa', { rulesAccepted: true }); await setup(cb, 'deviceplaywrightprivbbbbbbbbbbbb', { rulesAccepted: true });
+  const A = await ca.newPage(), B = await cb.newPage();
+  await startBoth(A, B);
+  await A.bringToFront();
+  await A.fill('.composer textarea', 'keep this one'); await A.keyboard.press('Enter');
+  await A.click('.chat-bar button[aria-label="More"]'); await A.click('.pop button:has-text("Save chat")');
+  await B.bringToFront(); await B.click('.chat-bar button[aria-label="More"]'); await B.click('.pop button:has-text("Leave chat")');
+  await B.getByRole('dialog').getByRole('button', { name: 'End chat' }).click();
+  await A.bringToFront();
+  await expect(A.locator('.sys').last()).toContainText('Stranger left the chat.', { timeout: 10000 });
+  await A.click('.chat-bar .back-btn');
+  await expect(A.locator('.tabs')).toBeVisible();
+  await expect(A.locator('.chat-row')).toHaveCount(0);                                  // no stranger left in the Chat list
+  await A.click('.tabs button[data-tab="settings"]');
+  await A.click('.me-row:has-text("Saved random chats")');
+  await A.locator('.me-sub .item').first().click();
+  const dlg = A.getByRole('dialog');
+  await expect(dlg).toContainText('keep this one');
+  await expect(dlg.locator('textarea, input[type=text]')).toHaveCount(0);              // read-only: no way to contact them
+  await ca.close(); await cb.close();
 });
