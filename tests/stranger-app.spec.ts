@@ -12,6 +12,7 @@ const ORIGIN = 'http://localhost:7799';   // a loopback origin: Chrome only lets
 const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json', '.json': 'application/json' };
 const PORT = 19000 + Math.floor(Math.random() * 900);
 const DB = path.join(os.tmpdir(), `stranger-pw-${process.pid}.db`);
+const SEEDED = ['deviceplaywrightreactaaaaaaaaaaa', 'deviceplaywrightreactbbbbbbbbbbb'];   // more devices without the new-device wait
 const DEV = { a: 'deviceplaywrightaaaaaaaaaaaaaaaa', b: 'deviceplaywrightbbbbbbbbbbbbbbbb', c: 'deviceplaywrightcccccccccccccccc' };
 let server: ChildProcess;
 test.setTimeout(120000);
@@ -26,7 +27,7 @@ test.beforeAll(async () => {
     db.exec('CREATE TABLE IF NOT EXISTS devices (device TEXT PRIMARY KEY, first_seen INTEGER NOT NULL)');
     for (const d of process.argv.slice(2)) db.prepare('INSERT OR REPLACE INTO devices (device, first_seen) VALUES (?, ?)').run(d, Date.now() - 3600000);
     db.close();`;
-  execFileSync(process.execPath, ['--disable-warning=ExperimentalWarning', '-e', seed, DB, ...Object.values(DEV)]);
+  execFileSync(process.execPath, ['--disable-warning=ExperimentalWarning', '-e', seed, DB, ...Object.values(DEV), ...SEEDED]);
   server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', path.join(ROOT, 'stranger-server', 'src', 'server.js')], {
     env: { ...process.env, PORT: String(PORT), HMAC_SECRET: 'pw-secret', ADMIN_TOKEN: 'pw-admin', DB_FILE: DB, ALLOWED_ORIGINS: ORIGIN, IP_CONNECTS_PER_MIN: '2000' },   // every test browser shares 127.0.0.1
     stdio: ['ignore', 'pipe', 'inherit'],
@@ -124,7 +125,7 @@ test('two browsers: rules gate → matched → text, link blocked, sticker, reac
   // reaction (hover → React → ❤️), counted under A's bubble
   await hoverAct(B, '.msg:not(.mine)', 'React');
   await B.click('.react-bar button[aria-label="React ❤️"]');
-  await expect(A.locator('.msg.mine').first().locator('.reacts span')).toHaveText('❤️');
+  await expect(A.locator('.msg.mine').first().locator('.reacts .chip')).toHaveText('❤️');
   // reply (hover → Reply): a quoted preview above the box, then the sent message shows the quote on both sides
   await hoverAct(A, '.msg:not(.mine)', 'Reply');
   await expect(A.locator('.reply-bar')).toBeVisible();
@@ -595,5 +596,39 @@ test('QA 1 (390px): the only two people online who just met are matched again af
   await B.click('button:has-text("Find new stranger")');
   await expect(A.locator('.sys').first()).toContainText('You are chatting with a stranger', { timeout: 20000 });
   await expect(B.locator('.sys').first()).toContainText('You are chatting with a stranger', { timeout: 20000 });
+  await ca.close(); await cb.close();
+});
+
+test('QA 2 (390px phone): long-press opens reactions; choosing closes the picker, the chip shows under the bubble on both sides; tap the chip to take it back; tap outside closes', async ({ browser }) => {
+  const opt = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
+  const ca = await browser.newContext(opt), cb = await browser.newContext(opt);
+  await setup(ca, 'deviceplaywrightreactaaaaaaaaaaa', { rulesAccepted: true }); await setup(cb, 'deviceplaywrightreactbbbbbbbbbbb', { rulesAccepted: true });
+  const A = await ca.newPage(), B = await cb.newPage();
+  await startBoth(A, B);
+  await A.bringToFront();
+  await A.fill('.composer textarea', 'react to this'); await A.keyboard.press('Enter');
+  await B.bringToFront();
+  const theirs = B.locator('.msg:not(.mine) .bubble').last();
+  await expect(theirs).toHaveText('react to this', { timeout: 10000 });
+  // Android long-press = a contextmenu event on the bubble (no native menu, no text selection)
+  await theirs.dispatchEvent('contextmenu');
+  await expect(B.locator('.react-layer .react-bar')).toBeVisible();
+  // tap outside → closes, nothing sent
+  await B.touchscreen.tap(195, 780);
+  await expect(B.locator('.react-layer')).toHaveCount(0);
+  await theirs.dispatchEvent('contextmenu');
+  await B.locator('.react-bar button[aria-label="React 😂"]').tap();
+  await expect(B.locator('.react-layer')).toHaveCount(0);                                  // closed on choose
+  await expect(B.locator('.msg:not(.mine)').last().locator('.reacts .chip.me')).toHaveText('😂');
+  const box = await B.locator('.msg:not(.mine)').last().locator('.reacts .chip').boundingBox();
+  const bub = await theirs.boundingBox();
+  expect(box!.y).toBeGreaterThan(bub!.y + bub!.height - 14);                               // at the bubble's bottom edge, not covering the text
+  await A.bringToFront();
+  await expect(A.locator('.msg.mine').last().locator('.reacts .chip')).toHaveText('😂', { timeout: 10000 });   // the other side sees it
+  await B.bringToFront();
+  await B.locator('.msg:not(.mine)').last().locator('.reacts .chip').tap();                // tap my chip → taken back
+  await expect(B.locator('.msg:not(.mine)').last().locator('.reacts .chip')).toHaveCount(0);
+  await A.bringToFront();
+  await expect(A.locator('.msg.mine').last().locator('.reacts .chip')).toHaveCount(0, { timeout: 10000 });
   await ca.close(); await cb.close();
 });

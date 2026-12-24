@@ -311,7 +311,7 @@ export class Hub {
       s.lastTyping = m.on ? now : 0;
       return peerSock?.send(frame('typing', { on: m.on }));
     }
-    if (m.t === 'react') { if (this.limits(sock).bucket.take(0.5)) peerSock?.send(frame('react', { id: m.id, emoji: m.emoji })); return; }
+    if (m.t === 'react') { if (this.limits(sock).bucket.take(0.5)) peerSock?.send(frame('react', { id: m.id, emoji: m.emoji, ...(m.off ? { off: true } : {}) })); return; }
     if (m.t === 'read') { if (this.limits(sock).bucket.take(0.2)) peerSock?.send(frame('read', { id: m.id })); return; }
     if (m.t === 'friend_add') {
       chat.adds.add(me.pub);
@@ -355,7 +355,7 @@ export class Hub {
       return;
     }
     if (m.t === 'typing') { if (m.on) r.typing.set(me.pub, { nick: me.nick, until: this.now() + 4000 }); else r.typing.delete(me.pub); r.dirty = true; return; }
-    if (m.t === 'react') { if (this.limits(sock).bucket.take(0.5)) { const f = frame('react', { id: m.id, emoji: m.emoji, from: me.pub, nick: me.nick }); for (const o of r.socks) if (o !== sock) o.send(f); this.store.react(sock.meta.key, m.id, m.emoji); } return; }
+    if (m.t === 'react') { if (this.limits(sock).bucket.take(0.5)) { const f = frame('react', { id: m.id, emoji: m.emoji, from: me.pub, nick: me.nick, ...(m.off ? { off: true } : {}) }); for (const o of r.socks) if (o !== sock) o.send(f); this.store.react(sock.meta.key, m.id, m.emoji, m.off ? -1 : 1); } return; }
     if (m.t === 'history') return sock.send(frame('history', { lines: this.store.lines(sock.meta.key, LIMITS.groupHistoryMax, Number(m.before) || this.now()) }));
     if (m.t === 'report') {
       const target = [...r.socks].find((o) => o.meta.who.pub === m.target);
@@ -398,7 +398,7 @@ export class Hub {
       for (const o of this.friendSocks.get(me.friend) || []) if (o !== sock) o.send(frame('friend_echo', { to: m.to, id: m.id, ...body, at: this.now() }));
       return sock.send(frame('friend_sent', { id: m.id, to: m.to, status }));
     }
-    if (m.t === 'react') { if (m.to && this.store.isFriend(me.friend, m.to) && s.bucket.take(0.5)) this.toFriend(m.to, 'react', { from: me.friend, id: m.id, emoji: m.emoji }); return; }
+    if (m.t === 'react') { if (m.to && this.store.isFriend(me.friend, m.to) && s.bucket.take(0.5)) this.toFriend(m.to, 'react', { from: me.friend, id: m.id, emoji: m.emoji, ...(m.off ? { off: true } : {}) }); return; }
     if (m.t === 'read') { if (m.to && this.store.isFriend(me.friend, m.to) && s.bucket.take(0.2)) this.toFriend(m.to, 'read', { from: me.friend, id: m.id }); return; }
     if (m.t === 'friend_req' && m.mask) {   // "Add by Mask ID"
       const id = parseMaskId(m.mask);

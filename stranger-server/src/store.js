@@ -37,7 +37,7 @@ export function openStore(file = ':memory:') {
       return q('SELECT * FROM gmsg WHERE room = ? AND at > ? AND at < ? ORDER BY at DESC LIMIT ?').all(room, Date.now() - 24 * 3600 * 1000, before, limit).reverse()
         .map((r) => ({ id: r.id, at: r.at, from: r.from_pub, nick: r.nick, emoji: r.emoji, hue: r.hue, ...(r.sticker ? { sticker: r.sticker } : { text: r.text }), ...(r.re ? { re: r.re } : {}), reacts: JSON.parse(r.reacts || '{}') }));
     },
-    react(room, id, emoji) { const r = q('SELECT reacts FROM gmsg WHERE room = ? AND id = ?').get(room, id); if (r) { const o = JSON.parse(r.reacts || '{}'); o[emoji] = (o[emoji] || 0) + 1; q('UPDATE gmsg SET reacts = ? WHERE room = ? AND id = ?').run(JSON.stringify(o), room, id); } },
+    react(room, id, emoji, d = 1) { const r = q('SELECT reacts FROM gmsg WHERE room = ? AND id = ?').get(room, id); if (r) { const o = JSON.parse(r.reacts || '{}'); o[emoji] = Math.max(0, (o[emoji] || 0) + d); if (!o[emoji]) delete o[emoji]; q('UPDATE gmsg SET reacts = ? WHERE room = ? AND id = ?').run(JSON.stringify(o), room, id); } },
     purge(pub, room) { return room ? q('DELETE FROM gmsg WHERE from_pub = ? AND room = ?').run(pub, room).changes : q('DELETE FROM gmsg WHERE from_pub = ?').run(pub).changes; },
     clearRoom(room) { q('DELETE FROM gmsg WHERE room = ?').run(room); },
     // ── Mask IDs (same rules as the worker's ModerationDO) ──

@@ -44,8 +44,10 @@ export async function connect(path: string, params: Record<string, string> = {},
 
 /** Two devices matched and both joined their private chat. */
 export async function pair(a: string, b: string, extra: Record<string, string> = {}) {
-  const ma = await connect('/ws/match', { device: a, region: 'world', ...extra });
-  const mb = await connect('/ws/match', { device: b, region: 'world', ...extra });
+  // a shared interest only these two have: they match each other at once, never someone left waiting by another test
+  const tag = 'pair' + Math.random().toString(36).replace(/[^a-z]/g, '').slice(0, 8);
+  const ma = await connect('/ws/match', { device: a, region: 'world', interests: tag, ...extra });
+  const mb = await connect('/ws/match', { device: b, region: 'world', interests: tag, ...extra });
   ma.send({ t: 'find', blocked: [] });
   mb.send({ t: 'find', blocked: [] });
   const fa = await ma.next('matched'), fb = await mb.next('matched');

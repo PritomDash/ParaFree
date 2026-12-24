@@ -229,11 +229,12 @@ export class ChatRoomDO extends DurableObject<Env> {
   onReact(ws: WebSocket, me: Who, m: any) {
     const s = this.st(ws);
     if (!s.bucket.take(0.5)) return ws.send(frame('blocked', { id: m.id, reason: 'slow_down' }));
-    const out = this.kind === 'p' ? frame('react', { id: m.id, emoji: m.emoji }) : frame('react', { id: m.id, emoji: m.emoji, from: me.pub, nick: me.nick });
+    const off = m.off === true ? { off: true } : {};
+    const out = this.kind === 'p' ? frame('react', { id: m.id, emoji: m.emoji, ...off }) : frame('react', { id: m.id, emoji: m.emoji, from: me.pub, nick: me.nick, ...off });
     this.toOthers(ws, out);
     if (this.kind !== 'p') {   // reactions are part of the stored message (counts per emoji)
       const r = this.sql.exec('SELECT reacts FROM gmsg WHERE id = ?', m.id).toArray()[0] as any;
-      if (r) { const o = JSON.parse(r.reacts || '{}'); o[m.emoji] = (o[m.emoji] || 0) + 1; this.sql.exec('UPDATE gmsg SET reacts = ? WHERE id = ?', JSON.stringify(o), m.id); }
+      if (r) { const o = JSON.parse(r.reacts || '{}'); o[m.emoji] = Math.max(0, (o[m.emoji] || 0) + (m.off ? -1 : 1)); if (!o[m.emoji]) delete o[m.emoji]; this.sql.exec('UPDATE gmsg SET reacts = ? WHERE id = ?', JSON.stringify(o), m.id); }
     }
   }
 
