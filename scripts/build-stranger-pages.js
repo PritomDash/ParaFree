@@ -45,6 +45,7 @@ function page(p) {
 <html lang="${bn ? 'bn' : 'en'}">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<script>/* installed app (whatever start URL it was installed with): straight to the app, never a landing page */(function(){try{var q=location.search,p=location.pathname,sa=(window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone===true||/[?&]source=pwa(&|$)/.test(q);if(!sa||/\\/(app|group-chat)\\/?$/.test(p))return;location.replace((/^\\/stranger(\\/|$)/.test(p)?'/stranger/app':'/app')+'?source=pwa'+location.hash);}catch(e){}})();</script>
 <title>${esc(p.title)}</title>
 <meta name="description" content="${esc(p.description)}">
 <link rel="canonical" href="${url}">

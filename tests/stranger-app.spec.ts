@@ -734,3 +734,28 @@ test('QA 6 (390px): leaving a group chat for another tab asks nothing and keeps 
   await expect(P.locator('.msg .bubble', { hasText: 'popcorn time' })).toHaveCount(1, { timeout: 10000 });   // the history is still there
   await ctx.close();
 });
+
+test('extra 20: an installed app (standalone, or an old ?source=pwa start URL) never shows a landing page — straight to /app (rules first if not accepted)', async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await setup(ctx, 'deviceplaywrightpwaaaaaaaaaaaaaa', { rulesAccepted: true });
+  const P = await ctx.newPage();
+  await P.goto(ORIGIN + '/?source=pwa');                                                      // the old start URL
+  await expect(P).toHaveURL(/\/app\?source=pwa$/);
+  await expect(P.locator('.tabs')).toBeVisible();
+  // standalone display mode (phones keep the install-time start URL, e.g. "/" or an SEO page)
+  const sa = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await setup(sa, 'deviceplaywrightpwabbbbbbbbbbbbbb', { rulesAccepted: false });
+  await sa.addInitScript(() => { const mm = window.matchMedia.bind(window); (window as any).matchMedia = (q: string) => (/display-mode:\s*standalone/.test(q) ? { matches: true, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} } : mm(q)); });
+  const S = await sa.newPage();
+  await S.goto(ORIGIN + '/random-chat#add=abc.def');
+  await expect(S).toHaveURL(/\/app\?source=pwa#add=abc\.def$/);                              // the invite hash survives
+  await expect(S.locator('#rules, .rules, #agree').first()).toBeVisible();                   // rules first: not accepted yet
+  // a normal browser tab keeps the landing page
+  const N = await ctx.newPage();
+  await N.goto(ORIGIN + '/');
+  await expect(N).toHaveURL(ORIGIN + '/');
+  await expect(N.locator('h1')).toBeVisible();
+  const man = await N.evaluate(async () => (await fetch('/manifest.webmanifest')).json());
+  expect(man.id).toBe('/app?v=2'); expect(man.start_url).toBe('/app?source=pwa');
+  await ctx.close(); await sa.close();
+});
