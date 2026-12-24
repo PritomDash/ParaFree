@@ -785,3 +785,34 @@ test('extra 23 (320 + 390 px): every main tab shows the logo + "Stranger" + a li
     await ctx.close();
   }
 });
+
+test('QA 7: avatars are always an image — every Mask avatar draws as SVG, an unknown id falls back to coloured initials, never a raw word like "ninja"', async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await setup(ctx, DEV.c, { rulesAccepted: true });
+  const P = await ctx.newPage();
+  await P.goto(ORIGIN + '/app');
+  await expect(P.locator('.tabs')).toBeVisible();
+  const r = await P.evaluate(async () => {
+    const app: any = await import('/js/app.js'); const av: any = await import('/js/avatars.js');
+    const txt = (el: Element) => (el.querySelector('text')?.textContent || '').trim();
+    const all = av.AVATARS.map((id: string) => { const el = app.avatar({ emoji: id, hue: 3, nick: 'LazyLotus#5094' }); return { id, svg: !!el.querySelector('svg'), text: txt(el) }; });
+    const unknown = app.avatar({ emoji: 'ninja-v9', hue: 3, nick: 'LazyLotus#5094' });
+    const none = app.avatar({ nick: 'নীলবাঘ#1234' });
+    const old = app.avatar({ emoji: '🦊', hue: 200, nick: 'Prit' });
+    return { bad: all.filter((a: any) => !a.svg || /[a-z]{3,}/.test(a.text)).map((a: any) => a.id), unknown: txt(unknown), none: txt(none), old: txt(old) };
+  });
+  expect(r.bad).toEqual([]);
+  expect(r.unknown).toBe('LL');
+  expect(r.none).toBe('নী');
+  expect(r.old).toBe('🦊');
+  // and in a real group chat line, the sender's avatar is an image, not text
+  await P.click('.tabs button[data-tab="rooms"]'); await P.click('.list .item:has-text("Music")');
+  await P.fill('.composer textarea', 'avatar check'); await P.keyboard.press('Enter');
+  const B = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+  await setup(B.context(), DEV.b, { rulesAccepted: true });
+  await B.goto(ORIGIN + '/app'); await B.click('.tabs button[data-tab="rooms"]'); await B.click('.list .item:has-text("Music")');
+  const line = B.locator('.msg:not(.mine)', { hasText: 'avatar check' }).last();
+  await expect(line.locator('.avatar svg')).toBeVisible({ timeout: 10000 });
+  expect(await line.locator('.avatar').innerText()).not.toMatch(/[a-z]{3,}/);
+  await ctx.close(); await B.context().close();
+});

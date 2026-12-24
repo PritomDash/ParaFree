@@ -76,9 +76,24 @@ const moreBtn = (items) => { const b = h('button', { type: 'button', class: 'ico
 export function avatar(p, size = 36) {
   const id = p && p.emoji;
   if (isAvatar(id)) return h('span', { class: 'avatar' + (isDancing(id) ? ' dance' : ''), 'aria-hidden': 'true', svg: avatarSvg(id, p.hue, size) });
-  const hue = Number(p && p.hue) || 150, emoji = id || '🙂';
-  return h('span', { class: 'avatar', 'aria-hidden': 'true', svg: `<svg width="${size}" height="${size}" viewBox="0 0 40 40"><circle cx="20" cy="20" r="20" fill="hsl(${hue} 60% 60%)"/><text x="20" y="27" text-anchor="middle" font-size="20">${emoji}</text></svg>` });
+  const hue = Number(p && p.hue);
+  // a Mask colour index (0–11) or an old friend card's hue (0–359)
+  const bg = Number.isInteger(hue) && hue >= 0 && hue < COLORS.length ? COLORS[hue] : `hsl(${Number.isFinite(hue) ? hue : 150} 55% 45%)`;
+  // an old friend card's emoji draws as it is; anything else (an unknown avatar id, nothing) → the name's initials, never a raw word
+  const isEmoji = typeof id === 'string' && id.length <= 8 && !/[A-Za-z0-9]/.test(id) && /\p{Extended_Pictographic}/u.test(id);
+  const label = isEmoji ? id : initials(p && p.nick);
+  const fs = isEmoji ? 20 : 15;
+  return h('span', { class: 'avatar', 'aria-hidden': 'true', svg: `<svg width="${size}" height="${size}" viewBox="0 0 40 40"><circle cx="20" cy="20" r="20" fill="${bg}"/><text x="20" y="${isEmoji ? 27 : 25}" text-anchor="middle" font-size="${fs}" font-weight="700" fill="#fff" font-family="system-ui, sans-serif">${escHtml(label)}</text></svg>` });
 }
+/** "SilentTiger#4821" → "ST"; "নীলবাঘ#1234" → "নী"; nothing → "?" */
+function initials(nick) {
+  const name = String(nick || '').split('#')[0].trim();
+  if (!name) return '?';
+  const caps = name.match(/\p{Lu}/gu);
+  if (caps && caps.length >= 2) return caps[0] + caps[1];
+  return [...name].slice(0, name.match(/^\p{Script=Bengali}/u) ? 2 : 1).join('').toUpperCase();
+}
+const escHtml = (x) => String(x).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // ── my Mask (made by the server on the first visit; kept in this browser — no login, no PIN, no recovery) ──
 let MASK = LS.get('stranger_mask');
