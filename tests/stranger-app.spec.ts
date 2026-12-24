@@ -519,3 +519,36 @@ test('group chat history: B joins after A left and sees A\'s messages (24 h) abo
   await expect(B.locator('.sys').last()).toHaveText('— You joined —');
   await cb.close();
 });
+
+test('Mask ID: made on first visit (Name#1234), shown on the home screen; rename + avatar in My Mask; Add by Mask ID sends a request', async ({ browser }) => {
+  const ca = await browser.newContext(), cb = await browser.newContext({ viewport: { width: 360, height: 780 } });
+  await setup(ca, 'deviceplaywrightmaskaaaaaaaaaaaa', { rulesAccepted: true }); await setup(cb, 'deviceplaywrightmaskbbbbbbbbbbbb', { rulesAccepted: true });
+  const A = await ca.newPage(), B = await cb.newPage();
+  const errs = errorsOf(A);
+  await A.goto(ORIGIN + '/app');
+  await A.click('.tabs button:has-text("Settings")');
+  await expect(A.locator('.mask-card-btn b')).toHaveText(/^[A-Za-z]+#\d{4}$/, { timeout: 10000 });
+  await A.click('.mask-card-btn');
+  const num = ((await A.locator('.row-in .num').textContent()) || '').trim();
+  expect(num).toMatch(/^#\d{4}$/);
+  await A.fill('.row-in input', 'BigFuckFan'); await A.click('.row-in button');
+  await expect(A.locator('.err')).not.toBeEmpty();                                     // the name filter says no
+  await A.fill('.row-in input', 'QuietRiver'); await A.click('.row-in button');
+  await expect(A.locator('.mask-id').first()).toHaveText('QuietRiver' + num);          // the number stays
+  await expect(A.locator('.small.muted').filter({ hasText: 'left today' })).toContainText('2 name changes left today');
+  await A.click('.avatar-grid button[data-id="owl"]');
+  await expect(A.locator('.avatar-grid button[data-id="owl"]')).toHaveAttribute('aria-checked', 'true');
+  expect(await A.evaluate(() => JSON.parse(localStorage.getItem('stranger_mask') || '{}').avatar)).toBe('owl');
+  // B adds A by Mask ID (case doesn't matter) → A gets the request in the bell
+  await B.goto(ORIGIN + '/app');
+  await B.click('.tabs button:has-text("Friends")');
+  await B.fill('.add-mask input', 'quietriver' + num); await B.click('.add-mask button');
+  await expect(B.locator('.toast').last()).toContainText('Friend request sent', { timeout: 10000 });
+  await B.fill('.add-mask input', 'Nobody#0000'); await B.click('.add-mask button');
+  await expect(B.locator('.toast').last()).toContainText('No one', { timeout: 10000 });
+  await A.bringToFront();
+  await A.click('.tabs button:has-text("Chat")');
+  await expect(A.locator('.bell .badge')).toHaveText('1', { timeout: 10000 });
+  expect(errs).toEqual([]);
+  await ca.close(); await cb.close();
+});

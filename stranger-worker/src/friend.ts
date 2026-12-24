@@ -5,7 +5,8 @@ import { DurableObject } from 'cloudflare:workers';
 import { frame, PING, PONG, parseClient } from '../../stranger-core/protocol.js';
 import { checkMessage, remember } from '../../stranger-core/filters.js';
 import { Bucket, NEW_DEVICE_MS } from '../../stranger-core/limits.js';
-import { randomId } from '../../stranger-core/identity.js';
+import { randomId, friendKey } from '../../stranger-core/identity.js';
+import { parseMaskId } from '../../stranger-core/masks.js';
 import { pushEmpty } from './push';
 import { whoFrom, extraTerms, type Env, type Who } from './env';
 
@@ -46,7 +47,12 @@ export class FriendDO extends DurableObject<Env> {
     const who = whoFrom(req);
     if (!who || req.headers.get('upgrade') !== 'websocket') return new Response('expected websocket', { status: 426 });
     this.setKv('me', who.friend);
-    this.setKv('card', JSON.stringify({ nick: who.nick, emoji: who.emoji, hue: who.hue }));
+    const card = JSON.stringify({ nick: who.nick, emoji: who.emoji, hue: who.hue }), before = this.kv('card');
+    this.setKv('card', card);
+    if (before && before !== card) {   // a new Mask name / avatar: friends' lists show it from now on
+      const mine = { friend: who.friend, nick: who.nick, emoji: who.emoji, hue: who.hue };
+      for (const r of this.sql.exec('SELECT friend FROM friends').toArray() as any[]) this.ctx.waitUntil(this.other(r.friend).updateCard(mine).catch(() => {}));
+    }
     const pair = new WebSocketPair();
     this.ctx.acceptWebSocket(pair[1]);
     pair[1].serializeAttachment(who);
@@ -84,6 +90,18 @@ export class FriendDO extends DurableObject<Env> {
       return;
     }
     if (m.t === 'read') { if (m.to && this.isFriend(m.to) && lim.msg.take(0.2)) await this.other(m.to).receipt({ from: me.friend, id: m.id }); return; }
+    if (m.t === 'friend_req' && m.mask) {   // "Add by Mask ID"
+      const id = parseMaskId(m.mask);
+      if (!id) return ws.send(frame('error', { code: 'mask_not_found' }));
+      if (!lim.req.take()) return ws.send(frame('error', { code: 'slow_down' }));
+      const device = await this.env.MODERATION.get(this.env.MODERATION.idFromName('global')).resolveMask(id.name, id.num);
+      if (!device) return ws.send(frame('error', { code: 'mask_not_found' }));
+      const to = await friendKey(this.env.HMAC_SECRET, device);
+      if (to === me.friend) return ws.send(frame('error', { code: 'mask_is_you' }));
+      if (this.isFriend(to)) return ws.send(frame('error', { code: 'already_friends' }));
+      await this.other(to).request({ friend: me.friend, nick: me.nick, emoji: me.emoji, hue: me.hue });
+      return ws.send(frame('friend_req_sent', { mask: m.mask }));
+    }
     if (m.t === 'friend_req') {
       if (!m.to || m.to === me.friend || this.isFriend(m.to)) return;
       if (!lim.req.take()) return ws.send(frame('error', { code: 'slow_down' }));
@@ -151,6 +169,11 @@ export class FriendDO extends DurableObject<Env> {
     const sub = this.kv('push');
     if (sub) { const r = await pushEmpty(JSON.parse(sub), this.env); if (r === 'gone') this.setKv('push', null); }
     return 'stored';
+  }
+  updateCard(c: FriendCard) {
+    if (!this.isFriend(c.friend)) return;
+    this.sql.exec('UPDATE friends SET nick = ?, emoji = ?, hue = ? WHERE friend = ?', c.nick, c.emoji, c.hue, c.friend);
+    for (const o of this.sockets()) o.send(frame('friend_card', { ...c }));
   }
   dropFriend(f: string) { this.sql.exec('DELETE FROM friends WHERE friend = ?', f); }
   isOnline() { return this.sockets().length > 0 && this.kv('visible') !== '0'; }

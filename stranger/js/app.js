@@ -7,6 +7,7 @@ import { t, getLang, setLang } from './i18n.js';
 import { STICKERS, stickerSvg } from './stickers.js';
 import { icebreaker } from './icebreakers.js';
 import { LS, deviceId, settings, blocks, met, friendChats, savedChats, deleteEverythingOnDevice } from './store.js';
+import { AVATARS, COLORS, avatarSvg, isAvatar, isDancing, avatarLabel } from './avatars.js';
 
 const PROTO = 1;
 const REACTIONS = ['❤️', '😂', '😮', '😢', '👍', '🙏'];
@@ -70,11 +71,33 @@ function popMenu(anchor, items) {
 }
 const moreBtn = (items) => { const b = h('button', { type: 'button', class: 'icon-btn ghost', 'aria-label': t('more'), 'aria-haspopup': 'menu', text: '⋮' }); b.addEventListener('click', () => popMenu(b, items())); return b; };
 
-/** Generated avatar: a coloured circle with the person's animal (from their public key — stable, anonymous) */
+/** A Mask avatar: one of our own SVG avatars (its id travels as "emoji") on its colour (index travels as "hue").
+ *  Old friend cards from before Masks still carry an emoji + hue: those draw as the old coloured circle. */
 export function avatar(p, size = 36) {
-  const hue = Number(p && p.hue) || 150, emoji = (p && p.emoji) || '🙂';
+  const id = p && p.emoji;
+  if (isAvatar(id)) return h('span', { class: 'avatar' + (isDancing(id) ? ' dance' : ''), 'aria-hidden': 'true', svg: avatarSvg(id, p.hue, size) });
+  const hue = Number(p && p.hue) || 150, emoji = id || '🙂';
   return h('span', { class: 'avatar', 'aria-hidden': 'true', svg: `<svg width="${size}" height="${size}" viewBox="0 0 40 40"><circle cx="20" cy="20" r="20" fill="hsl(${hue} 60% 60%)"/><text x="20" y="27" text-anchor="middle" font-size="20">${emoji}</text></svg>` });
 }
+
+// ── my Mask (made by the server on the first visit; kept in this browser — no login, no PIN, no recovery) ──
+let MASK = LS.get('stranger_mask');
+async function ensureMask() {
+  try {
+    const r = await (await fetch((config.api || '') + '/api/mask', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device: DEVICE, age: 18, lang: getLang() }) })).json();
+    if (r && r.ok && r.mask) { MASK = r.mask; LS.set('stranger_mask', MASK); }
+  } catch (_) {}
+  return MASK;
+}
+async function updateMask(change) {
+  try {
+    const r = await (await fetch((config.api || '') + '/api/mask/update', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device: DEVICE, age: 18, ...change }) })).json();
+    if (r && r.ok && r.mask) { MASK = r.mask; LS.set('stranger_mask', MASK); return { ok: true }; }
+    return { ok: false, error: (r && r.error) || 'connError' };
+  } catch (_) { return { ok: false, error: 'connError' }; }
+}
+const maskErr = (code) => (t('maskErr.' + code) === 'maskErr.' + code ? t('connError') : t('maskErr.' + code));
+const meCard = () => (MASK ? { nick: MASK.id, emoji: MASK.avatar, hue: MASK.color } : { nick: '', emoji: 'smile', hue: 0 });
 
 // ── sounds (tiny WebAudio blips; off in Settings) ──
 let actx = null;
@@ -107,7 +130,7 @@ async function loadConfig() {
 const wsUrl = (base, path, params = {}) => {
   const u = new URL(base + path);
   u.searchParams.set('device', DEVICE); u.searchParams.set('age', '18');
-  const nick = settings.get('nick'); if (nick) u.searchParams.set('nick', nick);
+  u.searchParams.set('lang', getLang());
   for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null && v !== '') u.searchParams.set(k, v);
   return u.toString();
 };
@@ -391,12 +414,16 @@ function messageList(opts) {
       quote = h('button', { type: 'button', class: 'quote', onclick: () => { const r = byId.get(m.re); if (r) { r.scrollIntoView({ block: 'center', behavior: 'smooth' }); r.classList.add('flash'); setTimeout(() => r.classList.remove('flash'), 900); } } },
         h('span', { class: 'qn', text: '↩ ' + (q ? t('replyingTo', nameOf(q)) : t('replyingTo', '…')) }), h('span', { class: 'qt', text: q ? snippet(q) : t('aMessage') }));
     }
-    const col = h('div', { class: 'col' }, m.who && !m.mine && opts.showNames && !cont ? h('div', { class: 'who', text: m.who.nick }) : null, quote, body,
+    const whoEl = m.who && !m.mine && opts.showNames && !cont ? h('div', { class: 'who', text: m.who.nick }) : null;
+    if (whoEl && opts.onAvatar) { whoEl.classList.add('tap'); whoEl.addEventListener('click', () => opts.onAvatar(m.who)); }
+    const col = h('div', { class: 'col' }, whoEl, quote, body,
       h('div', { class: 'reacts' }), h('div', { class: 'meta' }, h('span', { class: 'time', text: timeOf(at) }), m.mine && m.status ? h('span', { class: 'st', text: m.status }) : null));
     const acts = m.id && (opts.onReact || opts.onReply) ? h('div', { class: 'acts' },
       opts.onReact ? h('button', { type: 'button', 'aria-label': t('react'), title: t('react'), text: '☺', onclick: (e) => { e.stopPropagation(); picker(m, row); } }) : null,
       opts.onReply ? h('button', { type: 'button', 'aria-label': t('reply'), title: t('reply'), text: '↩', onclick: (e) => { e.stopPropagation(); opts.onReply(m); } }) : null) : null;
     const av = opts.showNames && !m.mine && m.who ? avatar(m.who, 28) : null;
+    if (av && opts.onAvatar) { av.classList.add('tap'); av.setAttribute('role', 'button'); av.setAttribute('tabindex', '0'); av.setAttribute('aria-label', m.who.nick); av.removeAttribute('aria-hidden');
+      av.addEventListener('click', (e) => { e.stopPropagation(); opts.onAvatar(m.who); }); av.addEventListener('keydown', (e) => { if (e.key === 'Enter') opts.onAvatar(m.who); }); }
     const row = h('div', { class: 'msg' + (m.mine ? ' mine' : '') + (cont ? ' cont' : ''), 'data-id': m.id || '', 'data-sender': sender, 'data-at': String(at) }, av, col, acts);
     if (cont) lastRow.classList.add('more');
     body.addEventListener('click', () => { if (!row.classList.contains('swiped')) row.classList.toggle('show-time'); });
@@ -522,6 +549,7 @@ async function inbox() {
       h('div', { class: 'row', style: 'display:flex;gap:8px;flex-wrap:wrap;margin:10px 0' }, regionBtn('world'), regionBtn('bd')),
       h('label', { class: 'small muted', text: t('interests') }), input, tagBox),
     h('p', { class: 'online small' }, h('span', { class: 'dot' }), config ? t('online', config.online || 0) : t('connecting')),
+    MASK ? h('button', { type: 'button', class: 'you-are small', onclick: () => myMaskView() }, avatar(meCard(), 22), ' ' + t('youAre') + ' ', h('b', { text: MASK.id })) : null,
     rows));
   // the rows: the current random chat, friend chats, my private group chats, saved random chats (72 h)
   const items = [];
@@ -760,7 +788,7 @@ function roomsView() {
     h('div', { class: 'card', style: 'margin-top:18px' }, h('h3', { text: t('createGroup') }), titleIn,
       h('button', { class: 'btn btn-primary', style: 'margin-top:10px', text: t('create'), onclick: async () => {
         try {
-          const r = await fetch(config.api + '/api/group', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device: DEVICE, age: 18, title: titleIn.value, nick: settings.get('nick') || undefined }) });
+          const r = await fetch(config.api + '/api/group', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device: DEVICE, age: 18, title: titleIn.value }) });
           const g = await r.json();
           if (!g.ok) return toast(g.error === 'rooms_full' ? t('roomsFull') : t('connError'));
           LS.set('stranger_group_' + g.id, { owner: g.ownerToken, title: g.title, base: config.ws, at: Date.now() });
@@ -780,7 +808,13 @@ function openRoom({ room, group }) {
   const base = (mine && mine.base) || config.ws;
   const sock = connect(group ? wsUrl(base, '/ws/group/' + group, { owner: mine && mine.owner }) : wsUrl(config.ws, '/ws/room/' + room), { reconnect: true });
   let me = null, isOwner = false, live = true, slowUntil = 0, joinedOnce = false, oldest = 0, more = true, loading = false;
-  const list = messageList({ showNames: true, onReact: (m, e) => sock.send({ t: 'react', id: m.id, emoji: e }), onReply: (m) => comp.setReply(m),
+  const blockedPubs = new Set(blocks.keys());
+  const card = (who) => maskCard(who, {
+    report: () => reportFlow((reason) => { sock.send({ t: 'report', reason, target: who.pub }); ga('stranger_report', { where: group ? 'private_group' : 'group_chat' }); }),
+    block: () => { blocks.add(who.pub, who.nick); blockedPubs.add(who.pub); list.el.querySelectorAll('.msg').forEach((r) => { if (r.dataset.sender === who.pub) r.remove(); }); toast(t('blockedToast')); },
+    kick: isOwner && who.pub !== (me && me.pub) ? () => sock.send({ t: 'kick', target: who.pub }) : null,
+  });
+  const list = messageList({ showNames: true, onAvatar: (who) => card(who), onReact: (m, e) => sock.send({ t: 'react', id: m.id, emoji: e }), onReply: (m) => comp.setReply(m),
     extraActions: (m) => m.mine || !m.who ? null : h('span', { class: 'xa' },
       h('button', { type: 'button', title: t('report'), 'aria-label': t('report'), text: '⚑', onclick: () => reportFlow((reason) => { sock.send({ t: 'report', reason, target: m.who.pub }); ga('stranger_report', { where: group ? 'private_group' : 'group_chat' }); }) }),
       isOwner ? h('button', { type: 'button', title: t('kick'), 'aria-label': t('kick'), text: '🚪', onclick: () => sock.send({ t: 'kick', target: m.who.pub }) }) : null) });
@@ -820,7 +854,7 @@ function openRoom({ room, group }) {
     count = f.count; status();
     // the past 24 h (up to 100, with reactions and reply quotes), then "— You joined —"; older ones load when you scroll up
     const fresh = !joinedOnce; joinedOnce = true;
-    f.history.forEach((l) => { if (!list.byId.has(l.id)) { showLine(l); } });
+    f.history.forEach((l) => { if (!list.byId.has(l.id) && !blockedPubs.has(l.from)) { showLine(l); } });
     if (f.history.length) oldest = oldest ? Math.min(oldest, f.history[0].at) : f.history[0].at;
     more = f.history.length >= 100;
     if (fresh) list.sys(t('youJoined'));
@@ -843,7 +877,7 @@ function openRoom({ room, group }) {
   sock.on('purged', (f) => list.el.querySelectorAll('.msg').forEach((r) => { if (r.dataset.sender === f.from) r.remove(); }));
   sock.on('drop', () => { down = true; status(); });
   sock.on('open', () => { if (down) { down = false; status(); } });
-  sock.on('msg', (f) => { list.add({ id: f.id, mine: false, text: f.text, sticker: f.sticker, re: f.re, who: { nick: f.nick, emoji: f.emoji, hue: f.hue, pub: f.from }, at: f.at }); beep(); });
+  sock.on('msg', (f) => { if (blockedPubs.has(f.from)) return; list.add({ id: f.id, mine: false, text: f.text, sticker: f.sticker, re: f.re, who: { nick: f.nick, emoji: f.emoji, hue: f.hue, pub: f.from }, at: f.at }); beep(); });
   sock.on('sent', (f) => { list.mark(f.id); if (group) slowUntil = Date.now() + 3000; });
   sock.on('blocked', (f) => { list.mark(f.id, 'blocked', t('blockedReason.' + f.reason)); toast(t('blockedReason.' + f.reason)); });
   sock.on('room_state', (f) => { count = f.count; typingNames = f.typing.length ? t('typingNames', f.typing.join(', ') + (f.typingMore ? ` +${f.typingMore}` : '')) : ''; status(); });
@@ -884,6 +918,9 @@ function ensureFriendSocket() {
   s.on('friend_request', (f) => { state.requests = [...state.requests.filter((r) => r.friend !== f.friend), f]; notices.add('friend_request', { nick: f.nick, friend: f.friend }, 'fr:' + f.friend); toast('🤝 ' + t('nFriendRequest', f.nick)); if (view === 'friends' && !current) go('friends', { force: true }); });
   s.on('notice_item', (n) => { notices.add(n.kind, n, 'nt:' + n.id); if (n.kind === 'report_action') toast('🛡️ ' + t('nReportAction'), 4000); });
   s.on('presence', (f) => { state.presence = f.online; });
+  s.on('friend_card', (f) => { const x = state.friends.find((y) => y.friend === f.friend); if (x) Object.assign(x, { nick: f.nick, emoji: f.emoji, hue: f.hue }); if (view === 'friends' && !current) go('friends', { force: true }); });
+  s.on('friend_req_sent', (f) => { if (f.mask) toast(t('requestSentTo', f.mask)); });
+  s.on('error', (f) => { if (f && ['mask_not_found', 'mask_is_you', 'already_friends', 'slow_down'].includes(f.code)) toast(maskErr(f.code), 3500); });
   s.on('friend_msg', async (f) => { await friendChats.add(f.from, { id: f.id, mine: false, text: f.text, sticker: f.sticker, re: f.re, at: f.at }); beep();
     if (state.openFriend === f.from && state.onFriendMsg) state.onFriendMsg(f);
     else { const nick = state.friends.find((x) => x.friend === f.from)?.nick || t('friends'); unread.add(f.from); notices.add('friend_msg', { nick, friend: f.from }, 'fm:' + f.from); refreshBadges(); toast('💬 ' + nick); } });
@@ -904,8 +941,14 @@ function friendsView() {
   const metList = met.list().filter((m) => !state.friends.some((f) => f.friend === m.friend)).map((m) => h('div', { class: 'item' }, avatar(m), h('span', { class: 'grow' }, h('b', { text: m.nick || t('stranger') })),
     h('button', { class: 'btn btn-ghost btn-sm', text: t('sendRequest'), onclick: (e) => { s && s.send({ t: 'friend_req', to: m.friend }); e.target.disabled = true; e.target.textContent = t('requestSent'); } })));
   const inviteOut = h('div', { class: 'small' });
+  const maskIn = h('input', { type: 'text', maxlength: '30', placeholder: 'SilentTiger#4821', 'aria-label': t('addByMask'), autocomplete: 'off', spellcheck: 'false' });
+  const addByMask = () => { const val = maskIn.value.trim(); if (!/#\s*\d{4}$/.test(val)) return toast(maskErr('mask_not_found')); if (!s) return toast(t('connError')); s.send({ t: 'friend_req', mask: val }); maskIn.value = ''; };
+  maskIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') addByMask(); });
   v.append(topBar(t('friends')), h('div', { class: 'view-pad' },
     h('p', { class: 'muted small', text: t('friendsIntro') }),
+    h('section', { class: 'card add-mask' }, h('h3', { text: t('addByMask') }), h('p', { class: 'muted small', text: t('addByMaskHint') }),
+      h('div', { class: 'row-in' }, maskIn, h('button', { class: 'btn btn-primary btn-sm', text: t('add'), onclick: addByMask })),
+      MASK ? h('p', { class: 'small muted', style: 'margin:8px 0 0' }, t('yourMaskId'), ' ', h('b', { text: MASK.id })) : null),
     reqs.length ? h('section', {}, h('h3', { text: t('requests') }), h('div', { class: 'list' }, reqs)) : null,
     h('section', {}, h('h3', { style: 'margin-top:16px', text: t('friends') }), friends.length ? h('div', { class: 'list' }, friends) : h('p', { class: 'muted small', text: t('noFriends') })),
     h('section', {}, h('h3', { style: 'margin-top:16px', text: t('metToday') }), h('p', { class: 'muted small', text: t('metHint') }), metList.length ? h('div', { class: 'list' }, metList) : h('p', { class: 'muted small', text: '—' })),
@@ -1002,7 +1045,6 @@ function settingsView() {
   const v = viewEl(), s = settings.all();
   const toggle = (key, label, after) => h('label', { class: 'switch' }, h('span', { text: label }),
     h('input', { type: 'checkbox', checked: s[key] ? true : null, onchange: (e) => { settings.set(key, e.target.checked); after && after(e.target.checked); } }));
-  const nick = h('input', { type: 'text', maxlength: '20', value: s.nick, placeholder: t('nickHint'), 'aria-label': t('nickname') });
   const saved = h('div', { class: 'list' });
   savedChats.list().then((l) => l.forEach((c) => saved.append(
     h('button', { class: 'item', type: 'button', onclick: () => showSaved(c) }, avatar(c.peer),
@@ -1010,6 +1052,8 @@ function settingsView() {
   const blocked = blocks.list();
   const ist = installState();
   v.append(topBar(t('settings')), h('div', { class: 'view-pad' },
+    h('button', { type: 'button', class: 'card mask-card-btn', onclick: () => myMaskView() }, avatar(meCard(), 52),
+      h('span', { class: 'grow' }, h('small', { class: 'muted', text: t('myMask') }), h('b', { text: MASK ? MASK.id : '…' })), h('span', { class: 'chev', text: t('editMask') + ' ›' })),
     ist === 'prompt' || ist === 'ios' ? h('button', { type: 'button', class: 'btn btn-primary install-btn', 'data-install': '', text: '⬇ ' + t('installApp'), onclick: () => installApp('settings') }) : null,
     h('div', { class: 'card' },
       h('div', { class: 'switch' }, h('span', { text: t('language') }), h('select', { 'aria-label': t('language'), onchange: (e) => { setLang(e.target.value); go('settings', { force: true }); } },
@@ -1020,9 +1064,8 @@ function settingsView() {
       toggle('onlineStatus', t('onlineStatus'), (on) => state.friendSock && state.friendSock.send({ t: 'settings', online: on })),
       toggle('readReceipts', t('readReceipts')),
       toggle('saveRandom', t('saveRandom'))),
-    h('div', { class: 'card', style: 'margin-top:14px' }, h('h3', { text: t('nickname') }), nick,
-      h('button', { class: 'btn btn-ghost btn-sm', style: 'margin-top:8px', text: t('save'), onclick: () => { settings.set('nick', nick.value.trim().slice(0, 20)); toast('✓'); } }),
-      h('h3', { style: 'margin-top:16px', text: t('whoToMeet') }), h('p', { class: 'small muted', text: (s.region === 'bd' ? t('onlyBd') : t('worldwide')) + (s.interests.length ? ' · ' + s.interests.join(', ') : '') })),
+    h('div', { class: 'card', style: 'margin-top:14px' },
+      h('h3', { text: t('whoToMeet') }), h('p', { class: 'small muted', text: (s.region === 'bd' ? t('onlyBd') : t('worldwide')) + (s.interests.length ? ' · ' + s.interests.join(', ') : '') })),
     h('div', { class: 'card', style: 'margin-top:14px' }, h('h3', { text: t('blockList') }),
       blocked.length ? h('div', { class: 'list' }, ...blocked.map((b) => h('div', { class: 'item' }, h('span', { class: 'grow', text: b.nick || b.pub }), h('button', { class: 'btn btn-ghost btn-sm', text: t('unblock'), onclick: () => { blocks.remove(b.pub); go('settings', { force: true }); } }))))
         : h('p', { class: 'muted small', text: t('none') })),
@@ -1030,6 +1073,55 @@ function settingsView() {
     h('div', { style: 'margin-top:14px' }, h('button', { class: 'btn btn-danger btn-wrap', text: t('deleteChats'), onclick: async () => {
       if (!(await confirmBox(t('deleteChats'), '', t('deleteChats'), t('cancel')))) return; await deleteEverythingOnDevice(); toast(t('deleted')); go('settings', { force: true }); } })),
     h('p', { class: 'small muted', style: 'margin-top:18px' }, h('a', { href: 'safety', text: t('safety') }), ' · ', h('a', { href: 'terms', text: t('terms') }), ' · ', h('a', { href: 'privacy', text: t('privacy') }))));
+}
+// ══════════ My Mask: name (3 changes a day, the number stays), avatar + colour — no photos, nothing personal ══════════
+function myMaskView() {
+  if (current) { try { current.end(); } catch (_) {} current = null; }
+  if (rc) rc.unmount();
+  view = 'settings'; shell();
+  const v = viewEl();
+  const preview = h('div', { class: 'mask-preview' });
+  const idEl = h('div', { class: 'mask-id' });
+  const nameIn = h('input', { type: 'text', maxlength: '20', 'aria-label': t('maskName'), autocomplete: 'off', spellcheck: 'false' });
+  const left = h('p', { class: 'small muted', style: 'margin:6px 0 0' });
+  const err = h('p', { class: 'small err', role: 'alert' });
+  const numEl = h('span', { class: 'num' });
+  const draw = () => { preview.innerHTML = ''; preview.append(avatar(meCard(), 96)); idEl.textContent = MASK ? MASK.id : '…'; numEl.textContent = MASK ? '#' + MASK.num : ''; left.textContent = MASK ? t('renamesLeft', MASK.renamesLeft) : ''; nameIn.value = MASK ? MASK.name : ''; mark(); };
+  const saveName = async () => {
+    err.textContent = '';
+    if (!MASK || nameIn.value.trim() === MASK.name) return;
+    const r = await updateMask({ name: nameIn.value.trim() });
+    if (!r.ok) { err.textContent = maskErr(r.error); return; }
+    draw(); toast(t('maskSaved')); ga('stranger_mask_edit', { what: 'name' });
+  };
+  nameIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') saveName(); });
+  const grid = h('div', { class: 'avatar-grid', role: 'radiogroup', 'aria-label': t('avatarPick') }, ...AVATARS.map((id) => h('button', { type: 'button', role: 'radio', 'data-id': id, 'aria-label': avatarLabel(id),
+    onclick: async () => { const r = await updateMask({ avatar: id }); if (!r.ok) return toast(maskErr(r.error)); draw(); ga('stranger_mask_edit', { what: 'avatar' }); } }, avatar({ emoji: id, hue: MASK ? MASK.color : 0 }, 44))));
+  const colors = h('div', { class: 'color-row', role: 'radiogroup', 'aria-label': t('colorPick') }, ...COLORS.map((c, i) => h('button', { type: 'button', role: 'radio', 'data-i': String(i), 'aria-label': t('colorPick') + ' ' + (i + 1), style: `background:${c}`,
+    onclick: async () => { const r = await updateMask({ color: i }); if (!r.ok) return toast(maskErr(r.error)); grid.querySelectorAll('button').forEach((b) => { b.innerHTML = ''; b.append(avatar({ emoji: b.dataset.id, hue: i }, 44)); }); draw(); } })));
+  function mark() {
+    grid.querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', String(!!MASK && b.dataset.id === MASK.avatar)));
+    colors.querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', String(!!MASK && Number(b.dataset.i) === MASK.color)));
+  }
+  v.append(bar(t('myMask'), null, h('button', { class: 'icon-btn ghost', 'aria-label': t('back'), text: '←', onclick: () => go('settings', { force: true }) })), h('div', { class: 'view-pad' },
+    h('div', { class: 'card mask-head' }, preview, idEl, h('p', { class: 'small muted', text: t('maskNote') })),
+    h('div', { class: 'card', style: 'margin-top:14px' }, h('h3', { text: t('maskName') }), h('p', { class: 'small muted', text: t('maskNameHint') }),
+      h('div', { class: 'row-in' }, nameIn, numEl, h('button', { class: 'btn btn-primary btn-sm', text: t('saveName'), onclick: saveName })), left, err),
+    h('div', { class: 'card', style: 'margin-top:14px' }, h('h3', { text: t('colorPick') }), colors, h('h3', { style: 'margin-top:16px', text: t('avatarPick') }), grid)));
+  draw();
+  if (!MASK) ensureMask().then(draw);
+}
+
+/** Tap an avatar in a group chat → the mask card: avatar, Mask ID, Add friend, Block, Report (and Remove for owners). */
+function maskCard(who, actions) {
+  if (!who || (MASK && who.nick === MASK.id)) return;
+  return modal((box, close) => box.append(h('div', { class: 'mask-card' }, avatar(who, 72), h('div', { class: 'mask-id', text: who.nick })),
+    h('div', { class: 'list' },
+      h('button', { class: 'item', type: 'button', onclick: () => { const fs = ensureFriendSocket(); if (fs) fs.send({ t: 'friend_req', mask: who.nick }); close(); } }, '🤝 ', t('addFriend')),
+      h('button', { class: 'item', type: 'button', onclick: () => { close(); actions.report(); } }, '⚑ ', t('report')),
+      h('button', { class: 'item danger', type: 'button', onclick: () => { close(); actions.block(); } }, '⛔ ', t('block')),
+      actions.kick ? h('button', { class: 'item danger', type: 'button', onclick: () => { close(); actions.kick(); } }, '🚪 ', t('kick')) : null),
+    h('div', { class: 'row' }, h('button', { class: 'btn btn-ghost', text: t('back'), onclick: () => close() }))));
 }
 export function applyTheme() { const th = settings.get('theme'); if (th === 'system') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', th); }
 
@@ -1045,6 +1137,7 @@ export async function start(opts = {}) {
   viewEl().append(h('div', { class: 'waiting' }, h('div', { class: 'spinner' }), h('p', { class: 'muted', text: t('connecting') })));
   await loadConfig();
   if (!config || !config.configured) { go(view, { force: true }); return toast(t('connError'), 4000); }
+  await ensureMask();      // the Mask ID (made on the first visit)
   ensureFriendSocket();   // friend requests, messages and notices arrive live
   const hash = new URLSearchParams(location.hash.slice(1));
   if (hash.get('group')) { return openRoom({ group: hash.get('group') }); }
