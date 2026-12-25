@@ -27,5 +27,23 @@ for (const f of ['app.js', 'call.js']) {
   for (const m of src.matchAll(/innerHTML\s*=\s*([^;]+);/g)) ok(`${f}: innerHTML = ${m[1].slice(0, 40)}`, /^(''|v|st === 'friends' \? ICON_PERSON_CHECK : ICON_PERSON_PLUS)$/.test(m[1].trim()));
   ok(`${f}: no insertAdjacentHTML / document.write / eval`, !/insertAdjacentHTML|document\.write|\beval\(|new Function\(/.test(src));
 }
+// Part 4: honest encryption copy — never "fully encrypted", "100% secure", "unhackable"; group chats are always said to be
+// NOT end-to-end encrypted wherever 1-to-1 encryption is claimed
+const files = [...fs.readdirSync(path.join(ROOT, 'stranger')).filter((f) => /\.(html|txt)$/.test(f)).map((f) => path.join('stranger', f)),
+  ...fs.readdirSync(path.join(ROOT, 'stranger', 'bn')).map((f) => path.join('stranger', 'bn', f)), 'stranger/js/i18n.js', 'index.html', 'llms.txt', 'llms-full.txt',
+  ...fs.readdirSync(path.join(ROOT, 'scripts')).filter((f) => /^(build-)?stranger/.test(f)).map((f) => path.join('scripts', f))];
+for (const f of files) {
+  const t = fs.readFileSync(path.join(ROOT, f), 'utf8');
+  ok(`${f}: no over-claims about security`, !/fully encrypted|100\s*%\s*secure|unhackable|military[- ]grade|completely secure|totally secure/i.test(t));
+}
+const home = fs.readFileSync(path.join(ROOT, 'stranger', 'index.html'), 'utf8');
+ok('home: the tagline in the meta description', home.includes('Free anonymous chat for Bangladesh. 1-to-1 chats end-to-end encrypted. No sign-up, no bots.'));
+ok('home: the badge (English + Bangla)', home.includes('🔒 1-to-1 chats are end-to-end encrypted') && home.includes('১-টু-১ চ্যাট এন্ড-টু-এন্ড এনক্রিপ্টেড'));
+ok('home FAQ: "Can anyone read my chats?" says groups are not end-to-end encrypted', /Can anyone read my chats\?<\/summary><p>[^<]*Group chats are not end-to-end encrypted/.test(home));
+const priv = fs.readFileSync(path.join(ROOT, 'stranger', 'privacy.html'), 'utf8');
+ok('privacy: 1-to-1 end-to-end + groups not', /Random 1-to-1 chats:<\/strong> end-to-end encrypted/.test(priv) && /Group chats:<\/strong> not end-to-end encrypted/.test(priv));
+ok('privacy (Bangla): groups not end-to-end encrypted', priv.includes('এন্ড-টু-এন্ড এনক্রিপ্টেড নয়'));
+const llms = fs.readFileSync(path.join(ROOT, 'stranger', 'llms.txt'), 'utf8');
+ok('llms.txt: encryption fact + groups caveat', llms.includes('end-to-end encrypted') && llms.includes('Group chats are not end-to-end encrypted'));
 console.log(`${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);
