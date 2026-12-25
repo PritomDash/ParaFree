@@ -66,6 +66,7 @@ async function config(now = Date.now()) {
     roomsOpen: decided.backend === 'oracle' ? true : !!(cfCfg && cfCfg.roomsOpen),
     full: decided.full,
     vapid: (cfCfg && cfCfg.vapid) || null,
+    turnstile: (cfCfg && cfCfg.turnstile) || null,   // Part E: Turnstile's public site key while it is on (null = off)
     switchedAt: decided.state.switchedAt || null,
     at: now,
   };

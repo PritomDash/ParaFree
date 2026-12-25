@@ -16,7 +16,8 @@ const vapid = env.VAPID_PRIVATE_JWK_FILE && env.VAPID_PUBLIC_KEY
   ? { VAPID_PRIVATE_JWK: readFileSync(env.VAPID_PRIVATE_JWK_FILE, 'utf8').trim(), VAPID_PUBLIC_KEY: env.VAPID_PUBLIC_KEY, VAPID_SUBJECT: env.VAPID_SUBJECT || 'mailto:hello@parafree.app' }
   : null;
 const hub = new Hub({ secret: env.HMAC_SECRET, adminToken: env.ADMIN_TOKEN || '', store, vapid, ipConnectsPerMin: Number(env.IP_CONNECTS_PER_MIN) || 60,
-  extraTerms: (env.BLOCKED_TERMS || '').split(',').map((s) => s.trim()).filter(Boolean) });
+  extraTerms: (env.BLOCKED_TERMS || '').split(',').map((s) => s.trim()).filter(Boolean),
+  turnstile: { enabled: env.TURNSTILE_ENABLED === '1', siteKey: env.TURNSTILE_SITE_KEY || '', secret: env.TURNSTILE_SECRET || '', preview: env.TURNSTILE_PREVIEW === '1', testSecret: env.TEST_TICKET_SECRET || '' } });
 setInterval(() => store.housekeeping(), 6 * 3600 * 1000).unref();
 const origins = (env.ALLOWED_ORIGINS || 'https://stranger.parafree.app,https://parafree.app').split(',').map((s) => s.trim());
 

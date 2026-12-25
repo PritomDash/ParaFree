@@ -335,7 +335,7 @@ describe('dropped connections resume (phones locking, app switching, network bli
       const [from, to] = i % 2 ? [cb, back] : [back, cb];
       from.send({ t: 'msg', text: 'after resume ' + i, id: 'r' + i });
       expect((await to.next('msg')).text).toBe('after resume ' + i);
-      await sleep(i % 2 ? 1100 : 0);
+      await sleep(i % 2 ? 1100 + (i * 37) % 300 : 0);   // human-ish gaps (identical gaps = a machine rhythm → challenge)
     }
     expect([...back.frames, ...cb.frames].some((f) => f.t === 'peer_left' || f.t === 'blocked')).toBe(false);
   }, 90000);

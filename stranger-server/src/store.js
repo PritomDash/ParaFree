@@ -97,7 +97,8 @@ export function openStore(file = ':memory:') {
       if (!row) { q('INSERT OR IGNORE INTO devices (device, first_seen) VALUES (?, ?)').run(device, now); row = { first_seen: now }; }
       const mask = active ? null : S.mask(device, lang);
       if (mask) q('UPDATE masks SET seen = ? WHERE device = ? AND seen < ?').run(now, device, now - 86400000);
-      return { banned: !!active, until: active ? active.until : null, firstSeen: row.first_seen, mask };
+      const flag = S.kv('bot:' + device, 'flag');
+      return { banned: !!active, until: active ? active.until : null, firstSeen: row.first_seen, mask, botFlag: !!flag && now - JSON.parse(flag).at < 30 * 86400000 };
     },
     report(r) {
       const now = Date.now();
@@ -105,7 +106,17 @@ export function openStore(file = ':memory:') {
       const dup = q('SELECT 1 FROM reports WHERE reporter = ? AND target = ? AND at > ?').get(r.reporter, r.target, now - 600000);
       if (!dup) q('INSERT INTO reports (at, reporter, target, target_pub, target_iph, target_mask, context, reason, transcript) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
         .run(now, r.reporter, r.target, r.targetPub, r.targetIph || '', r.targetMask || S.maskIdOf(r.target) || '', r.context, r.reason, JSON.stringify(r.transcript.slice(-60)));
-      const recent = q("SELECT reporter, at FROM reports WHERE target = ? AND at > ? AND reason != 'low_ratings'").all(r.target, now - AUTO_SUSPEND_WINDOW_MS);
+      if (r.reason === 'bot') {   // like ModerationDO: 3 bot reports (different devices, 24 h) → hard check; again → 24 h block
+        const n = q("SELECT COUNT(DISTINCT reporter) AS n FROM reports WHERE target = ? AND at > ? AND reason = 'bot'").get(r.target, now - AUTO_SUSPEND_WINDOW_MS).n;
+        const flag = JSON.parse(S.kv('bot:' + r.target, 'flag') || 'null');
+        if (n >= 3 && !(flag && now - flag.at < AUTO_SUSPEND_WINDOW_MS)) {
+          const times = (flag ? flag.n : 0) + 1;
+          S.setKv('bot:' + r.target, 'flag', JSON.stringify({ n: times, at: now }));
+          if (times >= 2) q('INSERT INTO bans (device, iph, until, reason, at, kind) VALUES (?, ?, ?, ?, ?, ?)').run(r.target, r.targetIph || '', now + 86400000, 'bot: reported as a bot again', now, 'bot');
+        }
+        return { saved: !dup, suspended: false };
+      }
+      const recent = q("SELECT reporter, at FROM reports WHERE target = ? AND at > ? AND reason NOT IN ('low_ratings', 'bot')").all(r.target, now - AUTO_SUSPEND_WINDOW_MS);
       let suspended = false;
       if (shouldSuspend(recent, now)) {
         if (!q('SELECT 1 FROM bans WHERE device = ? AND (until IS NULL OR until > ?)').get(r.target, now))

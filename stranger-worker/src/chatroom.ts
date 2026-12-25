@@ -7,6 +7,7 @@
 // Every message is relayed here (no peer-to-peer). Messages live in memory only (last 50 for rooms / groups, the
 // recent ones of a 1-to-1 chat for a report) and disappear when the room empties. Heartbeats are answered by the
 // platform (setWebSocketAutoResponse); typing events and member counts are batched by an alarm.
+import { machineRhythm, noteSend } from '../../stranger-core/human.js';
 import { DurableObject } from 'cloudflare:workers';
 import { frame, LIMITS, PING, PONG, parseClient, roomLabel } from '../../stranger-core/protocol.js';
 import { checkMessage, remember } from '../../stranger-core/filters.js';
@@ -322,7 +323,9 @@ export class ChatRoomDO extends DurableObject<Env> {
   }
 
   async onMsg(ws: WebSocket, me: Who & { owner?: boolean }, m: any) {
-    const s = this.st(ws), now = Date.now();
+    const s: any = this.st(ws), now = Date.now();
+    if (m.hp) { try { ws.close(1000, 'bye'); } catch (_) {} return; }   // Part E: the hidden honeypot was filled → silently dropped
+    if (machineRhythm(noteSend(s.times || (s.times = []), now))) { ws.send(frame('challenge', { why: 'rhythm' })); try { ws.close(4401, 'challenge'); } catch (_) {} return; }
     const peerAway = this.kind === 'p' && !this.sockets().some((o) => o !== ws);
     if (peerAway && (await this.ctx.storage.get('ended'))) return ws.send(frame('blocked', { id: m.id, reason: 'peer_gone' }));
     if (this.kind === 'g') this.ctx.waitUntil(this.touch(now));

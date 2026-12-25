@@ -116,7 +116,9 @@ export class ModerationDO extends DurableObject<Env> {
     this.ensureAlarm();
     const mask = active ? null : this.mask(device, lang);
     if (mask) this.sql.exec('UPDATE masks SET seen = ? WHERE device = ? AND seen < ?', now, device, now - 86400000);
-    return { banned: !!active, until: active ? active.until : null, kind: active ? active.kind : null, firstSeen: first, mask };
+    this.sql.exec('CREATE TABLE IF NOT EXISTS bot_flags (device TEXT PRIMARY KEY, n INTEGER NOT NULL, at INTEGER NOT NULL)');
+    const botFlag = this.sql.exec('SELECT 1 FROM bot_flags WHERE device = ? AND at > ?', device, now - 30 * 86400000).toArray().length > 0;
+    return { banned: !!active, until: active ? active.until : null, kind: active ? active.kind : null, firstSeen: first, mask, botFlag };
   }
 
   /** A call report: metadata only (when, why, the two friend keys) — calls are peer-to-peer, there is no audio to keep. */
@@ -140,7 +142,21 @@ export class ModerationDO extends DurableObject<Env> {
       this.sql.exec('INSERT INTO reports (at, reporter, target, target_pub, target_iph, target_mask, context, reason, transcript, room) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         now, r.reporter, r.target, r.targetPub, r.targetIph, r.targetMask || this.maskOutOrNull(r.target), r.context, r.reason, JSON.stringify(r.transcript.slice(-60)), r.room || null);
     }
-    const recent = this.sql.exec("SELECT reporter, at FROM reports WHERE target = ? AND at > ? AND reason != 'low_ratings'", r.target, now - AUTO_SUSPEND_WINDOW_MS).toArray() as any[];
+    // "This is a bot 🤖": 3 bot reports from different devices in 24 h → a hard human check (fresh Turnstile every 10 min);
+    // flagged again later → a 24 h block. Bot reports don't count toward the ordinary 3-report suspension.
+    if (r.reason === 'bot') {
+      this.sql.exec('CREATE TABLE IF NOT EXISTS bot_flags (device TEXT PRIMARY KEY, n INTEGER NOT NULL, at INTEGER NOT NULL)');
+      const bots = this.sql.exec("SELECT COUNT(DISTINCT reporter) AS n FROM reports WHERE target = ? AND at > ? AND reason = 'bot'", r.target, now - AUTO_SUSPEND_WINDOW_MS).toArray()[0] as any;
+      const flag = this.sql.exec('SELECT n, at FROM bot_flags WHERE device = ?', r.target).toArray()[0] as any;
+      if (Number(bots.n) >= 3 && !(flag && now - flag.at < AUTO_SUSPEND_WINDOW_MS)) {
+        const n = (flag ? Number(flag.n) : 0) + 1;
+        this.sql.exec('INSERT INTO bot_flags (device, n, at) VALUES (?, ?, ?) ON CONFLICT(device) DO UPDATE SET n = excluded.n, at = excluded.at', r.target, n, now);
+        if (n >= 2) this.sql.exec('INSERT INTO bans (device, iph, until, reason, at, kind) VALUES (?, ?, ?, ?, ?, ?)', r.target, r.targetIph, now + 86400000, 'bot: reported as a bot again', now, 'bot');
+      }
+      this.ensureAlarm();
+      return { saved: !dup, suspended: false };
+    }
+    const recent = this.sql.exec("SELECT reporter, at FROM reports WHERE target = ? AND at > ? AND reason NOT IN ('low_ratings', 'bot')", r.target, now - AUTO_SUSPEND_WINDOW_MS).toArray() as any[];
     let suspended = false;
     if (shouldSuspend(recent, now)) {
       const already = this.sql.exec("SELECT 1 FROM bans WHERE device = ? AND (until IS NULL OR until > ?)", r.target, now).toArray().length;
