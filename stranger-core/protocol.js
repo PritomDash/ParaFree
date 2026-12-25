@@ -128,6 +128,7 @@ export function parseClient(raw) {
   if (msg.t === 'msg' || msg.t === 'friend_msg') {
     if (typeof msg.text !== 'string') return { ok: false, code: 'bad_text' };
     msg.text = msg.text.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, '').trim();
+    msg.text = msg.text.replace(/[\u202a-\u202e\u2066-\u2069]/g, '');   // direction overrides / isolates: they can make text read differently than it is
     if (!msg.text) return { ok: false, code: 'empty' };
     if (msg.text.length > LIMITS.textMax) return { ok: false, code: 'too_long' };
     msg.id = typeof msg.id === 'string' ? msg.id.slice(0, 40) : undefined;

@@ -112,10 +112,10 @@ const key = fs.readdirSync(ROOT).find((n) => /^[0-9a-f]{32}\.txt$/.test(n));
 assert('IndexNow key file also served on the subdomain', fs.existsSync(path.join(S, key)));
 assert('IndexNow workflow pings the subdomain too', read(path.join(ROOT, '.github', 'workflows', 'indexnow.yml')).includes('indexnow.js --stranger'));
 const routes = JSON.parse(read(path.join(ROOT, 'vercel.json'))).routes;
-const hostIdx = routes.findIndex((r) => r.has && r.has[0].value === 'stranger.parafree.app');
+const hostIdx = routes.findIndex((r) => r.has && r.has[0].value === 'stranger.parafree.app' && !r.continue);   // (header-only routes come first)
 const cleanIdx = routes.findIndex((r) => r.src === '/([a-z0-9][a-z0-9-]*)$');
-assert('vercel.json: stranger.parafree.app rewrites to /stranger/* before the clean-URL redirect', hostIdx === 0 && cleanIdx > hostIdx && routes.some((r) => r.dest === '/stranger/$1.html'));
-assert('…and /api/* is not rewritten on the subdomain', !routes.filter((r) => r.has).some((r) => new RegExp('^' + r.src + '$').test('/api/stranger-config')));
+assert('vercel.json: stranger.parafree.app rewrites to /stranger/* before the clean-URL redirect', hostIdx >= 0 && routes.slice(0, hostIdx).every((r) => r.continue && !r.dest) && cleanIdx > hostIdx && routes.some((r) => r.dest === '/stranger/$1.html'));
+assert('…and /api/* is not rewritten on the subdomain', !routes.filter((r) => r.has && r.dest).some((r) => new RegExp('^' + r.src + '$').test('/api/stranger-config')));
 
 console.log('\n── 5. honest claims; banned names nowhere ──');
 const allPages = pages.map(([f]) => read(path.join(S, f)));

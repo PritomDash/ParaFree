@@ -35,7 +35,8 @@ export { GuardDO } from './guard';
 // ── per-isolate state (approximate on purpose; Durable Objects hold the real state) ──
 const ipConnects = new Window(60, 60000);         // 60 new sockets per IP per minute (homes / campuses share one IP; sockets reconnect)
 const ipApi = new Window(60, 60000);               // 60 API calls per IP per minute
-const deviceMatches = new Window(HUMAN.matchesPer10Min, 600000);   // > 20 matches from one device in 10 minutes → refused (a bot)
+const deviceMatches = new Window(HUMAN.matchesPer10Min, 600000);
+const deviceJoins = new Window(30, 600000);   // group chat joins (public + private) per device in 10 minutes   // > 20 matches from one device in 10 minutes → refused (a bot)
 let turnstileForce: boolean | null = null, turnstileVerify: null | ((token: string) => boolean) = null;   // tests only
 const turnstileOn = (env: Env) => (turnstileForce ?? env.TURNSTILE_ENABLED === '1');
 const modCache = new Map<string, { at: number; v: any }>();
@@ -114,7 +115,7 @@ const forgetDevice = (device: string) => { for (const k of modCache.keys()) if (
 async function readJson(req: Request) { try { return await req.json() as any; } catch (_) { return {}; } }
 
 /** tests only: forget the per-isolate caches (quota stage, ban checks) */
-export const _test = { reset() { stageAt = 0; pending = 0; lastFlush = 0; modCache.clear(); deviceMatches.map.clear(); },
+export const _test = { reset() { stageAt = 0; pending = 0; lastFlush = 0; modCache.clear(); deviceMatches.map.clear(); deviceJoins.map.clear(); },
   turnstile(on: boolean | null, verify: null | ((token: string) => boolean) = null) { turnstileForce = on; turnstileVerify = verify; } };
 
 export default {
@@ -186,6 +187,7 @@ export default {
         if (!safeEqual(expect, url.searchParams.get('token') || '')) return wsSay('error', { code: 'bad_token' });
         return fwd(env.CHATROOM.get(env.CHATROOM.idFromName('p:' + m[1])), { name: 'p:' + m[1] });
       }
+      if ((path.startsWith('/ws/room/') || path.startsWith('/ws/group/')) && !deviceJoins.hit(who!.device)) return wsSay('error', { code: 'slow_down' });
       m = path.match(/^\/ws\/room\/([a-z]+)$/);
       if (m) {
         if (!TOPIC_ROOMS.includes(m[1])) return wsSay('error', { code: 'no_room' });
@@ -207,6 +209,8 @@ export default {
     if (path.startsWith('/api/')) {
       if (req.method !== 'POST') return json({ ok: false, error: 'POST only' }, 405, h);
       if (!ipApi.hit(ip)) return json({ ok: false, error: 'slow_down' }, 429, h);
+      const reqOrigin = req.headers.get('origin');
+      if (reqOrigin && !originAllowed(reqOrigin, env)) return json({ ok: false, error: 'origin' }, 403, h);   // another site's page can't call the API
       const body = await readJson(req);
       if (String(body.age) !== '18') return json({ ok: false, error: 'rules_required' }, 403, h);
       const { who, deny, mask, botFlag } = await identify(env, String(body.device || ''), ip, body.lang === 'bn' ? 'bn' : 'en');
