@@ -27,9 +27,21 @@ export function createCalls(d) {
   const both = (f) => { const p = perm(f); return p.mine && p.theirs && callsOn; };
 
   function setState(s) { perms = s.calls || {}; callsOn = s.callsOn !== false; quiet = s.quiet || null; d.changed(); }
-  function setPerm(f, p) { perms[f] = { mine: !!p.mine, theirs: !!p.theirs }; d.changed(); }
+  function setPerm(f, p) {
+    const was = both(f);
+    perms[f] = { mine: !!p.mine, theirs: !!p.theirs };
+    if (!was && both(f)) d.log(f, '📞 ' + t('callsOnLine'));   // both sides see it
+    d.changed();
+  }
   const allow = (friend, on) => d.send({ t: 'call_allow', to: friend, on: !!on });
   const ask = (friend) => d.send({ t: 'call_ask', to: friend });
+  /** ONE step: on for me — and, if the friend hasn't allowed yet, they get "<name> wants to turn on calls" [Allow] [Not now] */
+  function oneStep(f) {
+    const p = perm(f.friend);
+    if (p.mine) { allow(f.friend, false); return d.toast(t('callsTurnedOff', f.nick)); }
+    allow(f.friend, true);
+    if (!p.theirs) { ask(f.friend); d.toast('📞 ' + t('callsAskedToast', f.nick), 3500); }
+  }
 
   // ── the 📞 button for a friend chat header: bright when both allow, greyed with a lock (not clickable) otherwise ──
   function headerButton(f) {
@@ -40,10 +52,9 @@ export function createCalls(d) {
       const on = both(f.friend);
       b.classList.toggle('off', !on);
       lock.hidden = on;
-      b.setAttribute('aria-label', on ? t('callFriend', f.nick) : t('callsOff'));
-      if (on) { b.removeAttribute('aria-disabled'); b.tabIndex = 0; } else { b.setAttribute('aria-disabled', 'true'); b.tabIndex = -1; }
+      b.setAttribute('aria-label', on ? t('callFriend', f.nick) : t('callsOffTap'));
     };
-    b.addEventListener('click', () => { if (both(f.friend)) start(f); });
+    b.addEventListener('click', () => { if (both(f.friend)) return start(f); d.offer(f); });   // greyed: the same one-step flow
     draw();
     b.redraw = draw;
     return b;
@@ -59,12 +70,12 @@ export function createCalls(d) {
 
   // ── WebRTC ──
   async function mic() {
-    return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
+    return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1, sampleRate: 48000 }, video: false });
   }
   function makePeer() {
     const pc = new RTCPeerConnection({ iceServers: STUN });   // public STUN only — no TURN, so no media ever passes a server
     pc.onicecandidate = (e) => { if (e.candidate && active) d.send({ t: 'call_signal', to: active.friend, call: active.call, ice: { candidate: e.candidate.candidate, sdpMid: e.candidate.sdpMid, sdpMLineIndex: e.candidate.sdpMLineIndex } }); };
-    pc.ontrack = (e) => { if (active) { active.audio.srcObject = e.streams[0]; active.audio.play().catch(() => {}); } };
+    pc.ontrack = (e) => { if (active) active.audio.srcObject = e.streams[0]; };   // played only once connected (never my own mic)
     pc.onconnectionstatechange = () => {
       if (!active || active.pc !== pc) return;
       if (pc.connectionState === 'connected') connected();
@@ -72,7 +83,15 @@ export function createCalls(d) {
     };
     return pc;
   }
-  function preferOpus(sdp) { return sdp; }   // Opus is every browser's default audio codec for WebRTC
+/** Opus tuned for voice: mono, DTX (silence costs nothing), in-band FEC (survives lost packets), ~32 kb/s */
+  function preferOpus(sdp) {
+    const m = sdp.match(/a=rtpmap:(\d+) opus\/48000/i);
+    if (!m) return sdp;
+    const pt = m[1], want = { minptime: '10', useinbandfec: '1', usedtx: '1', stereo: '0', 'sprop-stereo': '0', maxaveragebitrate: '32000' };
+    const re = new RegExp('a=fmtp:' + pt + ' ([^\\r\\n]*)');
+    if (re.test(sdp)) return sdp.replace(re, (_, p) => { const kv = {}; p.split(';').forEach((x) => { const [k, v] = x.split('='); if (k) kv[k.trim()] = (v || '').trim(); }); Object.assign(kv, want); return 'a=fmtp:' + pt + ' ' + Object.entries(kv).map(([k, v]) => k + '=' + v).join(';'); });
+    return sdp.replace(m[0], m[0] + '\r\na=fmtp:' + pt + ' ' + Object.entries(want).map(([k, v]) => k + '=' + v).join(';'));
+  }
   async function addIce(c) {
     if (!active || !active.pc) return;
     if (!active.pc.remoteDescription) { active.pendingIce.push(c); return; }
@@ -185,7 +204,7 @@ export function createCalls(d) {
       await pc.setRemoteDescription(m.sdp);
       if (m.sdp.type === 'offer') {
         const ans = await pc.createAnswer();
-        await pc.setLocalDescription(ans);
+        await pc.setLocalDescription({ type: 'answer', sdp: preferOpus(ans.sdp) });
         d.send({ t: 'call_signal', to: active.friend, call: active.call, sdp: { type: 'answer', sdp: pc.localDescription.sdp } });
       }
       await flushIce();
@@ -203,6 +222,8 @@ export function createCalls(d) {
     const s = active.ui;
     s.status.textContent = t('inCall');
     s.timer.hidden = false; s.timer.textContent = '0:00';
+    active.audio.play().catch(() => {});   // the friend's voice starts now
+    if (!s.nr) { s.nr = h('p', { class: 'call-nr small', text: '🎧 ' + t('noiseReduction') }); s.timer.after(s.nr); }
     active.timers.push(setInterval(() => { if (active && active.startAt) s.timer.textContent = mmss(Date.now() - active.startAt); }, 1000));
   }
 
@@ -255,5 +276,5 @@ export function createCalls(d) {
   /** the app opened from the "Incoming call" push while it still rings */
   function pendingRing(r) { if (r && r.from && !active) incoming(r); }
 
-  return { setState, setPerm, perm, both, allow, ask, headerButton, statusLine, onFrame, pendingRing, start, end: () => active && end('hangup', { tell: true }), get active() { return active; }, get callsOn() { return callsOn; }, get quiet() { return quiet; } };
+  return { setState, setPerm, perm, both, allow, ask, oneStep, headerButton, statusLine, onFrame, pendingRing, start, end: () => active && end('hangup', { tell: true }), get active() { return active; }, get callsOn() { return callsOn; }, get quiet() { return quiet; } };
 }

@@ -106,6 +106,12 @@ export const friendChats = {
     });
   },
   async clear() { return tx('friendmsgs', 'readwrite', (s) => s.clear()); },
+  /** drop stored chats of anyone who is not (or no longer) a friend — nothing from a random chat stays behind */
+  async pruneExcept(keep) {
+    const d = await db();
+    return new Promise((res) => { const s = d.transaction('friendmsgs', 'readwrite').objectStore('friendmsgs'); const r = s.openCursor();
+      r.onsuccess = () => { const c = r.result; if (!c) return res(); if (!keep.has(c.value.friend)) c.delete(); c.continue(); }; r.onerror = () => res(); });
+  },
 };
 
 export const savedChats = {

@@ -591,3 +591,11 @@ button.you-are { border: 0; background: none; color: inherit; font: inherit; dis
 
 /* Part 4: the encryption badge */
 .e2e-badge { display: inline-block; margin: 6px 0 4px; padding: 5px 12px; border-radius: 999px; font-size: 14px; font-weight: 700; background: color-mix(in srgb, var(--accent2) 16%, var(--surface)); color: var(--text); border: 1px solid color-mix(in srgb, var(--accent2) 40%, transparent); }
+
+/* fixes from the live test: the greyed 📞 opens the one-step flow; the human-check sheet */
+.chat-bar .call-btn.off { pointer-events: auto; cursor: pointer; }
+.ts-sheet { position: fixed; inset: 0; z-index: 1200; display: flex; align-items: flex-end; justify-content: center; background: rgba(0,0,0,.45); opacity: 0; pointer-events: none; }
+.ts-sheet.show { opacity: 1; pointer-events: auto; transition: opacity .15s; }
+.ts-card { width: min(440px, 100%); background: var(--surface); color: var(--text); border-radius: 20px 20px 0 0; padding: 18px 18px max(18px, env(safe-area-inset-bottom)); }
+.ts-card h3 { margin: 0 0 4px; }
+.call-nr { color: #9fbfae; margin: 2px 0 0; }
