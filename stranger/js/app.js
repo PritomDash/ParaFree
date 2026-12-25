@@ -249,14 +249,31 @@ function loadTurnstile() {
 }
 /** one Turnstile token: invisible unless Cloudflare wants a tap (hard = always show the box) */
 async function turnstileToken(siteKey, hard) {
-  let ts; try { ts = await loadTurnstile(); } catch (_) { toast(t('connError')); return null; }
-  return modal((box, close) => {
-    const holder = h('div', { class: 'ts-holder' });
-    box.append(h('h3', { text: t('humanCheck') }), h('p', { class: 'small muted', text: t('humanCheckBody') }), holder,
-      h('div', { class: 'row' }, h('button', { class: 'btn btn-ghost', text: t('cancel'), onclick: () => close(null) })));
-    ts.render(holder, { sitekey: siteKey, appearance: hard ? 'always' : 'interaction-only', language: getLang() === 'bn' ? 'bn' : 'en',
-      callback: (tok) => close(tok), 'error-callback': () => close(null), 'timeout-callback': () => close(null) });
-  });
+  let ts = null;
+  for (let i = 0; i < 2 && !ts; i++) { try { ts = await loadTurnstile(); } catch (_) { await new Promise((r) => setTimeout(r, 1200)); } }   // one silent retry
+  for (let attempt = 0; ; attempt++) {
+    if (!ts) { if (!(await retrySheet())) return null; try { ts = await loadTurnstile(); } catch (_) { ts = null; } continue; }
+    const tok = await new Promise((resolve) => {
+      // the sheet exists from the start but stays invisible; it only appears if Cloudflare needs a tap (the tick box is inside)
+      const holder = h('div', { class: 'ts-holder' });
+      const sheet = h('div', { class: 'ts-sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('humanCheckTitle') },
+        h('div', { class: 'ts-card' }, h('h3', { text: t('humanCheckTitle') }), h('p', { class: 'small muted', text: t('humanCheckBody') }), holder,
+          h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn btn-ghost', text: t('cancel'), onclick: () => finish(null) }))));
+      let done = false;
+      const finish = (v) => { if (done) return; done = true; try { ts.remove(wid); } catch (_) {} sheet.remove(); resolve(v); };
+      if (hard) sheet.classList.add('show');
+      document.body.append(sheet);
+      const wid = ts.render(holder, { sitekey: siteKey, appearance: hard ? 'always' : 'interaction-only', language: getLang() === 'bn' ? 'bn' : 'en',
+        'before-interactive-callback': () => sheet.classList.add('show'),
+        callback: (v) => finish(v), 'error-callback': () => finish(undefined), 'timeout-callback': () => finish(undefined) });
+    });
+    if (tok !== undefined) return tok;            // a token, or null = Cancel
+    if (attempt >= 1 && !(await retrySheet())) return null;   // failed twice → "Couldn't verify — tap to try again"
+  }
+}
+function retrySheet() {
+  return modal((box, close) => box.append(h('h3', { text: t('humanCheckTitle') }), h('p', { text: t('humanRetry') }),
+    h('div', { class: 'row' }, h('button', { class: 'btn btn-ghost', text: t('cancel'), onclick: () => close(false) }), h('button', { class: 'btn btn-primary', text: t('tryAgain'), onclick: () => close(true) }))));
 }
 /** Make sure this device holds a valid human ticket (no-op when Turnstile is off). → true when it does. */
 function ensureHuman(force = false) {
@@ -266,7 +283,7 @@ function ensureHuman(force = false) {
   humanP = (async () => {
     const post = (body) => fetch((config.api || '') + '/api/human', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device: DEVICE, age: 18, lang: getLang(), ...body }) })
       .then((r) => r.json()).catch(() => ({ ok: false, error: 'net' }));
-    const save = (r) => { LS.set(HUMAN_KEY, { device: DEVICE, ticket: r.ticket, exp: r.exp }); return true; };
+    const save = (r) => { LS.set(HUMAN_KEY, { device: DEVICE, ticket: r.ticket, exp: r.exp }); setTimeout(() => { try { ensureFriendSocket(); } catch (_) {} }, 0); return true; };
     const test = LS.get('stranger_test_key');   // our own automated tests only (a private value; never in the page)
     if (test) { const r = await post({ test }); if (r.ok) return save(r); }
     const preview = /\.vercel\.app$/.test(location.hostname);
@@ -430,7 +447,7 @@ const bellBtn = () => h('button', { type: 'button', class: 'icon-btn ghost bell'
 // The bar of the main tabs: the Stranger logo + name + a live "● N online" (the tab's name is in the bottom nav), and 🔔
 const LOGO = '<svg width="30" height="30" viewBox="0 0 64 64" aria-hidden="true"><path d="M14 7h36a11 11 0 0 1 11 11v21a11 11 0 0 1-11 11H27l-12.5 9.5c-1 .8-2.5.1-2.5-1.2V50a11 11 0 0 1-9-10.8V18A11 11 0 0 1 14 7z" fill="#006A4E"/><circle cx="28.5" cy="28.5" r="11.5" fill="#F42A41"/></svg>';
 const knownConfig = () => { if (config) return config; try { const c = JSON.parse(localStorage.getItem('stranger_config') || 'null'); return c && c.configured ? c : null; } catch (_) { return null; } };
-const liveCount = () => { const c = knownConfig(); return c && c.online != null ? t('onlineShort', Number(Math.max(1, c.online)).toLocaleString(getLang() === 'bn' ? 'bn-BD' : 'en-US')) : t('connecting'); };
+const liveCount = () => { const c = knownConfig(); return c && c.online != null ? t('onlineShort', Number(c.online).toLocaleString(getLang() === 'bn' ? 'bn-BD' : 'en-US')) : t('connecting'); };
 function refreshLiveCounts() {
   document.querySelectorAll('.live-count .n').forEach((x) => { x.textContent = liveCount(); });
   document.querySelectorAll('.who-line .online .n').forEach((x) => { const c = knownConfig(); x.textContent = c ? t('online', c.online || 0) : t('connecting'); });
@@ -549,6 +566,8 @@ function openNotices() {
 function openNotice(n) {
   const d = n.data || {};
   if (n.kind === 'friend_msg') { const f = state.friends.find((x) => x.friend === d.friend); if (f) return openFriendChat(f); }
+  const fr = state.friends.find((x) => x.friend === (d.friend || d.from));
+  if ((n.kind === 'friends_now' || n.kind === 'call_missed' || n.kind === 'call_ask') && fr) return openFriendChat(fr);
   if (n.kind === 'friend_request' || n.kind === 'friends_now') return go('friends');
   if (n.kind === 'report_action') return toast(t('nReportAction'), 4000);
   if (n.kind === 'group_warning' && d.group) return openRoom({ group: d.group });
@@ -1005,6 +1024,7 @@ function createRandomChat(m) {
   function showEnded(statusText) {
     if (S.ended) return; S.ended = ended = true;
     setTimeout(() => session && session.end(), 400);   // the keys are gone with the chat
+    if (!S.mounted && view === 'chat' && !current && !state.openFriend) setTimeout(() => { if (!S.mounted && view === 'chat' && !current && !state.openFriend) go('chat', { force: true }); }, 0);   // the list drops it at once
     comp.setDisabled(true); setTyping(false); clearTimeout(typingTimer);
     header.setStatus(statusText || t('statusLeft'), 'left');
     comp.el.hidden = true;
@@ -1345,6 +1365,7 @@ function calls() {
     changed: () => { if (state.onCallPerm) state.onCallPerm(); },
     block: (f) => { blocks.add(f.friend, f.nick); state.friendSock && state.friendSock.send({ t: 'block', target: f.friend }); state.friends = state.friends.filter((x) => x.friend !== f.friend); toast(t('blockedToast')); if (state.openFriend === f.friend) { state.openFriend = null; go('chat', { force: true }); } },
     report: (f) => reportFlow((reason) => { state.friendSock && state.friendSock.send({ t: 'call_report', to: f.friend, reason }); toast(t('reported')); }),
+    offer: async (f) => { if (await confirmBox('📞 ' + t('callsTurnOn', f.nick), calls().statusLine(f), t('turnOn'), t('notNow'))) calls().oneStep(f); },
   });
   return callsApi;
 }
@@ -1357,7 +1378,8 @@ const friendSock = () => ensureFriendSocket();
 function ensureFriendSocket() {
   if (state.friendSock) return state.friendSock;
   if (!config) return null;
-  if (config.turnstile && !humanTicket()) { ensureHuman().then((ok) => { if (ok) ensureFriendSocket(); }); return null; }   // re-checked silently after expiry
+  // the human check runs on Start / joining a group; a device that already has friends re-checks silently after expiry
+  if (config.turnstile && !humanTicket()) { if (LS.get('stranger_has_friends')) ensureHuman().then((ok) => { if (ok) ensureFriendSocket(); }); return null; }
   const s = connect(wsUrl(config.friendWs || config.ws, '/ws/friend'), { reconnect: true });
   state.friendSock = s;
   s.on('open', async () => { const id = E2E.supported() ? await E2E.identity().catch(() => null) : null;   // my public identity key (the private one never leaves this device)
@@ -1374,6 +1396,7 @@ function ensureFriendSocket() {
     if (first) LS.set('stranger_known_friends', f.friends.map((x) => x.friend));
     for (const r of f.requests) notices.add('friend_request', { nick: r.nick, friend: r.friend }, 'fr:' + r.friend);
     for (const n of f.notices || []) notices.add(n.kind, n, 'nt:' + n.id);
+    friendChats.pruneExcept && friendChats.pruneExcept(new Set(f.friends.map((x) => x.friend))).catch(() => {});   // only real friends' chats stay on the device
     if (f.friends.length) { LS.set('stranger_has_friends', true); s.send({ t: 'presence', friends: f.friends.map((x) => x.friend) }); }
     if ((view === 'friends' || view === 'chat') && !current && !(rc && rc.mounted) && !state.openFriend) go(view, { force: true });
   });
@@ -1387,14 +1410,14 @@ function ensureFriendSocket() {
     if (!f.ok) toast(t('groupErr.' + f.error) === 'groupErr.' + f.error ? t('connError') : t('groupErr.' + f.error), 3500);
   });
   s.on('notice_item', (n) => { if (n.kind === 'call_missed') { const m = { id: newId(), sys: true, text: '📞 ' + t('callMissed'), at: n.at || Date.now() }; friendChats.add(n.from, m); if (state.openFriend === n.from && state.onFriendSys) state.onFriendSys(m.text); }
-    if (n.kind === 'call_ask' && state.openFriend === n.from && state.onFriendSys) state.onFriendSys('📞 ' + t('callAskIn', (state.friends.find((x) => x.friend === n.from) || {}).nick || t('friends')));
-    if (n.kind === 'call_ask') toast('📞 ' + t('callAskIn', (state.friends.find((x) => x.friend === n.from) || {}).nick || t('friends')), 4000);
+    if (n.kind === 'call_ask') { LS.set('stranger_callask_' + n.from, Date.now()); if (state.openFriend === n.from && state.onCallAsk) state.onCallAsk(); else toast('📞 ' + t('callAskCard', (state.friends.find((x) => x.friend === n.from) || {}).nick || t('friends')), 4000); }
     notices.add(n.kind, n, 'nt:' + n.id); if (n.kind === 'group_invite') toast('👥 ' + noticeText({ kind: n.kind, data: n }), 4000); if (n.kind === 'report_action') toast('🛡️ ' + t('nReportAction'), 4000); });
   s.on('presence', (f) => { state.presence = f.online || {}; state.lastSeen = f.last || {}; state.hiddenMe = !!f.hidden; refreshPresence(); });
   s.on('friend_card', (f) => { if (f.idk) pinKey(f.friend, f.idk); const x = state.friends.find((y) => y.friend === f.friend); if (x) Object.assign(x, { nick: f.nick, emoji: f.emoji, hue: f.hue }); if (view === 'friends' && !current) go('friends', { force: true }); });
   s.on('friend_req_sent', (f) => { if (f.mask) toast(t('requestSentTo', f.mask)); });
   s.on('error', (f) => { if (f && f.code === 'call_ask_wait') return toast(t('callAskWait'), 3500); if (f && f.code === 'request_wait') return toast(t('requestWait'), 4000); if (f && ['mask_not_found', 'mask_is_you', 'already_friends', 'slow_down'].includes(f.code)) toast(maskErr(f.code), 3500); });
   s.on('friend_msg', async (f0) => { const f = await openFriendMsg(f0, false); if (!f) return; await friendChats.add(f.from, { id: f.id, mine: false, text: f.text, sticker: f.sticker, re: f.re, at: f.at }); const muted = !!LS.get('stranger_mute_f_' + f.from); if (!muted) beep();
+    state.presence = { ...(state.presence || {}), [f.from]: true }; state.lastSeen = { ...(state.lastSeen || {}), [f.from]: Date.now() }; refreshPresence();   // they just wrote: active now
     if (state.openFriend === f.from && state.onFriendMsg) state.onFriendMsg(f);
     else { const nick = state.friends.find((x) => x.friend === f.from)?.nick || t('friends'); unread.add(f.from); if (!muted) { notices.add('friend_msg', { nick, friend: f.from }, 'fm:' + f.from); toast('💬 ' + nick); } refreshBadges(); } });
   s.on('friend_echo', async (f0) => { const f = await openFriendMsg(f0, true); if (!f) return; await friendChats.add(f.to, { id: f.id, mine: true, text: f.text, sticker: f.sticker, re: f.re, at: f.at }); });
@@ -1550,8 +1573,7 @@ function openFriendChat(f) {
     av: avWithDot(f, 38), name: f.nick, status: activeText(f.friend), back: () => go(from, { force: true }), extra: [callBtn],
     menu: () => [
       { icon: '🔐', label: t('verify'), onclick: () => verifySheet(f) },
-      { icon: '📞', label: (calls().perm(f.friend).mine ? '✓ ' : '') + t('allowCallsFrom', f.nick), sub: calls().statusLine(f), onclick: () => calls().allow(f.friend, !calls().perm(f.friend).mine) },
-      !calls().both(f.friend) ? { icon: '📞', label: t('canWeCall'), onclick: () => calls().ask(f.friend) } : null,
+      { icon: '📞', label: calls().perm(f.friend).mine ? t('callsTurnOff', f.nick) : t('callsTurnOn', f.nick), sub: calls().statusLine(f), onclick: () => calls().oneStep(f) },
       { icon: '➕', label: t('inviteToGroup'), onclick: () => pickGroupThen((g) => sendGroupInvite(g, { to: f.friend })) },
       { icon: '🎭', label: t('viewMaskCard'), onclick: () => maskCard({ nick: f.nick, emoji: f.emoji, hue: f.hue, pub: f.friend }) },
       { icon: LS.get('stranger_mute_f_' + f.friend) ? '🔔' : '🔕', label: LS.get('stranger_mute_f_' + f.friend) ? t('unmuteFriend') : t('muteFriend'), onclick: () => { const on = !LS.get('stranger_mute_f_' + f.friend); LS.set('stranger_mute_f_' + f.friend, on ? 1 : null); toast(on ? t('mutedFriendToast') : t('unmutedToast')); } },
@@ -1567,7 +1589,17 @@ function openFriendChat(f) {
   state.openFriend = f.friend;
   friendChats.list(f.friend).then((ms) => ms.forEach((m) => (m.sys ? list.sys(m.text) : list.add(m))));
   state.onFriendSys = (text) => list.sys(text);
-  state.onCallPerm = () => callBtn.redraw();
+  let askCard = null;
+  state.onCallAsk = () => {   // "<name> wants to turn on calls 📞" [Allow] [Not now]
+    if (askCard) askCard.remove();
+    if (!LS.get('stranger_callask_' + f.friend) || calls().perm(f.friend).mine) return;
+    const done = () => { LS.set('stranger_callask_' + f.friend, null); if (askCard) { askCard.remove(); askCard = null; } };
+    askCard = list.sys('📞 ' + t('callAskCard', f.nick), h('div', { class: 'banner' },
+      h('button', { class: 'btn btn-primary btn-sm', text: t('allow'), onclick: () => { calls().allow(f.friend, true); done(); } }),
+      h('button', { class: 'btn btn-ghost btn-sm', text: t('notNow'), onclick: done })));
+  };
+  state.onCallPerm = () => { callBtn.redraw(); if (calls().perm(f.friend).mine && askCard) { askCard.remove(); askCard = null; LS.set('stranger_callask_' + f.friend, null); } };
+  setTimeout(() => state.onCallAsk && state.openFriend === f.friend && state.onCallAsk(), 50);
   const statusText = { delivered: t('delivered'), pushed: t('alerted'), offline: t('offline') };
   s && s.on('friend_sent', (x) => { if (x.to === f.friend) { list.mark(x.id, null, statusText[x.status] || ''); friendChats.update(f.friend, x.id, { status: statusText[x.status] }); } });
   s && s.on('blocked', (x) => list.mark(x.id, 'blocked', t('blockedReason.' + x.reason)));
@@ -1790,7 +1822,7 @@ function maskCard(who, actions = {}) {
   return modal((box, close) => box.append(h('div', { class: 'mask-card' }, avatar(who, 72), h('div', { class: 'mask-id', text: who.nick }), fr ? h('span', { class: 'badge-friend', text: t('friendBadge') }) : null, bio),
     h('div', { class: 'list' },
       fr ? h('button', { class: 'item', type: 'button', onclick: () => { close(); openFriendChat(fr); } }, '💬 ', t('message')) : null,
-      fr ? h('label', { class: 'item switch call-allow' }, h('span', {}, '📞 ' + t('allowCallsFrom', fr.nick), h('small', { class: 'muted', text: ' · ' + calls().statusLine(fr) })), h('input', { type: 'checkbox', checked: calls().perm(fr.friend).mine ? true : null, onchange: (e) => calls().allow(fr.friend, e.target.checked) }))
+      fr ? h('button', { class: 'item call-allow', type: 'button', onclick: () => { close(); calls().oneStep(fr); } }, '📞 ', calls().perm(fr.friend).mine ? t('callsTurnOff', fr.nick) : t('callsTurnOn', fr.nick), h('small', { class: 'muted', text: ' · ' + calls().statusLine(fr) }))
         : null,
       fr ? null
         : h('button', { class: 'item', type: 'button', onclick: () => { const fs = ensureFriendSocket(); if (fs) fs.send({ t: 'friend_req', mask: who.nick }); close(); } }, h('span', { class: 'ic-svg', svg: ICON_PERSON_PLUS }), ' ', t('addFriend')),

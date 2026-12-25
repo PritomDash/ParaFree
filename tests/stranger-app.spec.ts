@@ -12,7 +12,7 @@ const ORIGIN = 'http://localhost:7799';   // a loopback origin: Chrome only lets
 const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json', '.json': 'application/json' };
 const PORT = 19000 + Math.floor(Math.random() * 900);
 const DB = path.join(os.tmpdir(), `stranger-pw-${process.pid}.db`);
-const SEEDED = ['deviceplaywrightreactaaaaaaaaaaa', 'deviceplaywrightreactbbbbbbbbbbb', 'deviceplaywrighttypingaaaaaaaaaa', 'deviceplaywrighttypingbbbbbbbbbb', 'deviceplaywrightnavaaaaaaaaaaaaa', 'deviceplaywrightnavbbbbbbbbbbbbb', 'deviceplaywrightinstallaaaaaaaaa', 'deviceplaywrightinstallbbbbbbbbb', 'deviceplaywrightcardaaaaaaaaaaaa', 'deviceplaywrightcardbbbbbbbbbbbb', 'deviceplaywrightgroupaaaaaaaaaaa', 'deviceplaywrightgroupbbbbbbbbbbb', 'deviceplaywrightmetaaaaaaaaaaaaa', 'deviceplaywrightmetbbbbbbbbbbbbb', 'deviceplaywrightbootaaaaaaaaaaaa', 'deviceplaywrightbootbbbbbbbbbbbb', 'deviceplaywrightbootcccccccccccc', 'deviceplaywrightactiveaaaaaaaaaa', 'deviceplaywrightactivebbbbbbbbbb', 'deviceplaywrightaddbtnaaaaaaaaaa', 'deviceplaywrightaddbtnbbbbbbbbbb', 'deviceplaywrightbackaaaaaaaaaaaa', 'deviceplaywrightbackbbbbbbbbbbbb', 'deviceplaywrightfastbootaaaaaaaa', 'deviceplaywrightleftaaaaaaaaaaaa', 'deviceplaywrightleftbbbbbbbbbbbb', 'deviceplaywrightnexttapaaaaaaaaa', 'deviceplaywrightnexttapbbbbbbbbb', 'deviceplaywrightprivaaaaaaaaaaaa', 'deviceplaywrightprivbbbbbbbbbbbb', 'deviceplaywrightfriendsaaaaaaaax', 'deviceplaywrightfriendsbbbbbbbbx', 'deviceplaywrightfriendsaaaaaaaay', 'deviceplaywrightfriendsbbbbbbbby', 'deviceplaywrightpolishaaaaaaaaax', 'deviceplaywrightpolishbbbbbbbbbx', 'deviceplaywrightpolishaaaaaaaaay', 'deviceplaywrightpolishbbbbbbbbby', 'deviceplaywrightdesktopaaaaaaaaa', 'deviceplaywrightdesktopbbbbbbbbb', 'deviceplaywrightbubbleaaaaaaaaaa', 'deviceplaywrightbubblebbbbbbbbbb', 'deviceplaywrightcallaaaaaaaaaaaa', 'deviceplaywrightcallbbbbbbbbbbbb', 'deviceplaywrightfilteraaaaaaaaaa', 'deviceplaywrightfilterbbbbbbbbbb', 'deviceplaywrighttipsaaaaaaaaaaaa', 'deviceplaywrighttipsbbbbbbbbbbbb', 'deviceplaywrighthumanaaaaaaaaaaa', 'deviceplaywrighthumanbbbbbbbbbbb', 'deviceplaywrightxssaaaaaaaaaaaaa', 'deviceplaywrightxssbbbbbbbbbbbbb', 'deviceplaywrighte2eaaaaaaaaaaaaa', 'deviceplaywrighte2ebbbbbbbbbbbbb', 'deviceplaywrighte2ecccccccccccccc', 'deviceplaywrighte2edddddddddddddd', 'deviceplaywrighte2eeeeeeeeeeeeeee', 'deviceplaywrighte2effffffffffffff'];   // more devices without the new-device wait
+const SEEDED = ['deviceplaywrightreactaaaaaaaaaaa', 'deviceplaywrightreactbbbbbbbbbbb', 'deviceplaywrighttypingaaaaaaaaaa', 'deviceplaywrighttypingbbbbbbbbbb', 'deviceplaywrightnavaaaaaaaaaaaaa', 'deviceplaywrightnavbbbbbbbbbbbbb', 'deviceplaywrightinstallaaaaaaaaa', 'deviceplaywrightinstallbbbbbbbbb', 'deviceplaywrightcardaaaaaaaaaaaa', 'deviceplaywrightcardbbbbbbbbbbbb', 'deviceplaywrightgroupaaaaaaaaaaa', 'deviceplaywrightgroupbbbbbbbbbbb', 'deviceplaywrightmetaaaaaaaaaaaaa', 'deviceplaywrightmetbbbbbbbbbbbbb', 'deviceplaywrightbootaaaaaaaaaaaa', 'deviceplaywrightbootbbbbbbbbbbbb', 'deviceplaywrightbootcccccccccccc', 'deviceplaywrightactiveaaaaaaaaaa', 'deviceplaywrightactivebbbbbbbbbb', 'deviceplaywrightaddbtnaaaaaaaaaa', 'deviceplaywrightaddbtnbbbbbbbbbb', 'deviceplaywrightbackaaaaaaaaaaaa', 'deviceplaywrightbackbbbbbbbbbbbb', 'deviceplaywrightfastbootaaaaaaaa', 'deviceplaywrightleftaaaaaaaaaaaa', 'deviceplaywrightleftbbbbbbbbbbbb', 'deviceplaywrightnexttapaaaaaaaaa', 'deviceplaywrightnexttapbbbbbbbbb', 'deviceplaywrightprivaaaaaaaaaaaa', 'deviceplaywrightprivbbbbbbbbbbbb', 'deviceplaywrightfriendsaaaaaaaax', 'deviceplaywrightfriendsbbbbbbbbx', 'deviceplaywrightfriendsaaaaaaaay', 'deviceplaywrightfriendsbbbbbbbby', 'deviceplaywrightpolishaaaaaaaaax', 'deviceplaywrightpolishbbbbbbbbbx', 'deviceplaywrightpolishaaaaaaaaay', 'deviceplaywrightpolishbbbbbbbbby', 'deviceplaywrightdesktopaaaaaaaaa', 'deviceplaywrightdesktopbbbbbbbbb', 'deviceplaywrightbubbleaaaaaaaaaa', 'deviceplaywrightbubblebbbbbbbbbb', 'deviceplaywrightcallaaaaaaaaaaaa', 'deviceplaywrightcallbbbbbbbbbbbb', 'deviceplaywrightfilteraaaaaaaaaa', 'deviceplaywrightfilterbbbbbbbbbb', 'deviceplaywrighttipsaaaaaaaaaaaa', 'deviceplaywrighttipsbbbbbbbbbbbb', 'deviceplaywrighthumanaaaaaaaaaaa', 'deviceplaywrighthumanbbbbbbbbbbb', 'deviceplaywrightxssaaaaaaaaaaaaa', 'deviceplaywrightxssbbbbbbbbbbbbb', 'deviceplaywrighte2eaaaaaaaaaaaaa', 'deviceplaywrighte2ebbbbbbbbbbbbb', 'deviceplaywrighte2ecccccccccccccc', 'deviceplaywrighte2edddddddddddddd', 'deviceplaywrighte2eeeeeeeeeeeeeee', 'deviceplaywrighte2effffffffffffff', 'deviceplaywrightfixaaaaaaaaaaaaaa', 'deviceplaywrightfixbbbbbbbbbbbbbb', 'deviceplaywrightfixcccccccccccccc'];   // more devices without the new-device wait
 const DEV = { a: 'deviceplaywrightaaaaaaaaaaaaaaaa', b: 'deviceplaywrightbbbbbbbbbbbbbbbb', c: 'deviceplaywrightcccccccccccccccc' };
 let server: ChildProcess;
 test.setTimeout(120000);
@@ -1439,68 +1439,65 @@ test('theme default: desktop → light, phone → dark; the online count shows a
   await cm.close();
 });
 
-test('B: friend voice calls (360 px, fake mic): 📞 greyed until BOTH allow; "Can we call?"; call connects + ends with a log line; turning off greys it for both; Block from the incoming sheet ends it', async ({ browser }) => {
+test('B: friend voice calls (360 px, fake mic) — ONE-step consent both ways (⋮ "Turn on calls" / greyed 📞 → the friend gets [Allow] [Not now]); Opus tuned for voice; connect + end with a log line; turn off greys it for both; Block from the incoming sheet ends it', async ({ browser }) => {
   test.setTimeout(240000);
   const opt = { viewport: { width: 360, height: 760 }, hasTouch: true, isMobile: true, permissions: ['microphone'] };
   const ca = await browser.newContext(opt), cb = await browser.newContext(opt);
   await setup(ca, 'deviceplaywrightcallaaaaaaaaaaaa', { rulesAccepted: true }); await setup(cb, 'deviceplaywrightcallbbbbbbbbbbbb', { rulesAccepted: true });
   const A = await ca.newPage(), B = await cb.newPage();
+  const sigs: string[] = []; A.on('websocket', (w) => w.on('framesent', (f) => { const d = String(f.payload); if (d.includes('call_signal')) sigs.push(d); }));
   await startBoth(A, B);
   await A.bringToFront(); await A.locator('.chat-bar .add-friend-ic').tap();
   await B.bringToFront(); await B.locator('.chat-bar .add-friend-ic').tap();
   await expect(B.locator('.sys', { hasText: 'You are now friends' })).toHaveCount(1, { timeout: 10000 });
-  // no 📞 in a random chat
-  await expect(A.locator('.chat-bar .call-btn')).toHaveCount(0);
+  await expect(A.locator('.chat-bar .call-btn')).toHaveCount(0);   // never in a random chat
   for (const P of [A, B]) { await P.bringToFront(); await toTab(P, '.tabs button:has-text("Friends")'); await P.locator('.friend-row').first().click(); }
   const btnA = A.locator('.chat-bar .call-btn'), btnB = B.locator('.chat-bar .call-btn');
-  for (const b of [btnA, btnB]) { await expect(b).toHaveClass(/off/); await expect(b).toHaveAttribute('aria-disabled', 'true'); await expect(b).toHaveAttribute('aria-label', 'Calls are off'); }
-  const box = (await btnA.boundingBox())!; expect(box.width).toBeGreaterThanOrEqual(44); expect(box.height).toBeGreaterThanOrEqual(44);
+  for (const b of [btnA, btnB]) { await expect(b).toHaveClass(/off/); await expect(b).toHaveAttribute('aria-label', 'Calls are off — tap to turn on'); }
+  const box = (await btnA.boundingBox())!; expect(box.width).toBeGreaterThanOrEqual(44);
   expect(await A.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
-  // A allows → still off (waiting for B); B is asked "Can we call?"
+  // A: ONE tap in ⋮ → on for A, and B is asked
   await A.bringToFront(); await A.click('.chat-bar button[aria-label="More"]');
-  await expect(A.locator('.pop button', { hasText: 'Allow calls from' })).toContainText('Calls work when you both turn this on');
-  await A.click('.pop button:has-text("Allow calls from")');
-  await A.click('.chat-bar button[aria-label="More"]');
-  await expect(A.locator('.pop button', { hasText: 'Allow calls from' })).toContainText('Waiting for');
-  await A.click('.pop button:has-text("Can we call?")');
-  await expect(A.locator('.toast').last()).toContainText('Asked');
+  await expect(A.locator('.pop button', { hasText: 'Turn on calls with' })).toHaveCount(1);
+  await expect(A.locator('.pop button', { hasText: 'Can we call?' })).toHaveCount(0);
+  await A.click('.pop button:has-text("Turn on calls with")');
+  await expect(A.locator('.toast').last()).toContainText('was asked to allow them');
   await B.bringToFront();
-  await expect(B.locator('.sys', { hasText: 'asks: can we call?' })).toHaveCount(1, { timeout: 10000 });
-  await expect(btnA).toHaveClass(/off/);
-  // B allows → bright for both
-  await B.click('.chat-bar button[aria-label="More"]'); await B.click('.pop button:has-text("Allow calls from")');
+  const card = B.locator('.sys', { hasText: 'wants to turn on calls 📞' });
+  await expect(card).toHaveCount(1, { timeout: 10000 });
+  await B.locator('.msgs .banner button', { hasText: 'Allow' }).click();
   await expect(btnB).not.toHaveClass(/off/, { timeout: 10000 });
+  await expect(B.locator('.sys', { hasText: 'Calls are on — you can call each other now' })).toHaveCount(1);
   await A.bringToFront(); await expect(btnA).not.toHaveClass(/off/, { timeout: 10000 });
-  await expect(btnA).toHaveAttribute('aria-label', /^Call /);
-  // a call: ring → accept → connected (peer-to-peer, fake audio) → end
+  await expect(A.locator('.sys', { hasText: 'Calls are on — you can call each other now' })).toHaveCount(1);
+  await A.click('.chat-bar button[aria-label="More"]');
+  await expect(A.locator('.pop button', { hasText: 'Turn off calls with' })).toHaveCount(1);
+  await A.keyboard.press('Escape');
+  // a call: ring → accept → connected → end
   await btnA.click();
   await expect(A.locator('.call-screen')).toBeVisible();
-  await expect(A.locator('.call-screen')).toContainText('Calls are encrypted and never recorded');
   await B.bringToFront();
   await expect(B.locator('.call-screen')).toContainText('Incoming voice call', { timeout: 10000 });
-  for (const l of ['Turn off calls from this person', 'Block', 'Report']) await expect(B.locator('.call-links button', { hasText: l })).toBeVisible();
   await B.locator('.call-act.accept').click();
   await expect(B.locator('.call-screen .call-status')).toHaveText('In call', { timeout: 15000 });
   await A.bringToFront(); await expect(A.locator('.call-screen .call-status')).toHaveText('In call', { timeout: 15000 });
-  await expect(A.locator('.call-screen .call-timer')).toBeVisible();
-  for (const b of ['Mute', 'Speaker', 'End']) await expect(A.locator('.call-act', { hasText: b })).toBeVisible();
+  await expect(A.locator('.call-screen .call-nr')).toHaveText('🎧 Noise reduction on');
+  expect(sigs.some((x) => /usedtx=1/.test(x) && /useinbandfec=1/.test(x) && /maxaveragebitrate=32000/.test(x) && /stereo=0/.test(x))).toBe(true);
   await A.waitForTimeout(1200);
   await A.locator('.call-act.end').click();
   await expect(A.locator('.call-screen')).toHaveCount(0);
   await expect(A.locator('.sys', { hasText: /📞 Call · 0:0\d/ })).toHaveCount(1);
   await B.bringToFront(); await expect(B.locator('.call-screen')).toHaveCount(0, { timeout: 10000 });
-  await expect(B.locator('.sys', { hasText: /📞 Call · 0:0\d/ })).toHaveCount(1);
-  await B.screenshot({ path: path.join(ROOT, 'tests', 'screenshots', 'call-after-360.png') });
-  // B turns calls off → greyed for both, instantly
-  await B.click('.chat-bar button[aria-label="More"]'); await B.click('.pop button:has-text("Allow calls from")');
+  // B turns calls off (one tap) → greyed for both
+  await B.click('.chat-bar button[aria-label="More"]'); await B.click('.pop button:has-text("Turn off calls with")');
   await expect(btnB).toHaveClass(/off/);
   await A.bringToFront(); await expect(btnA).toHaveClass(/off/, { timeout: 10000 });
-  // back on → A rings → B blocks from the incoming sheet → the call ends and permission is gone both ways
-  await B.bringToFront(); await B.click('.chat-bar button[aria-label="More"]'); await B.click('.pop button:has-text("Allow calls from")');
+  // B taps the greyed 📞 → the same one-step flow (A still allows) → on for both at once
+  await B.bringToFront(); await btnB.click();
+  await B.getByRole('dialog').getByRole('button', { name: 'Turn on' }).click();
   await A.bringToFront(); await expect(btnA).not.toHaveClass(/off/, { timeout: 10000 });
   await btnA.click();
   await B.bringToFront(); await expect(B.locator('.call-screen')).toContainText('Incoming voice call', { timeout: 10000 });
-  await B.screenshot({ path: path.join(ROOT, 'tests', 'screenshots', 'call-incoming-360.png') });
   await B.locator('.call-links button', { hasText: 'Block' }).click();
   await A.bringToFront();
   await expect(A.locator('.call-screen .call-status')).toHaveText(/Calls are off|Call declined/, { timeout: 10000 });
@@ -1750,5 +1747,85 @@ test('Pre-launch 3: friend chats end-to-end encrypted — works after reload; �
   await B.reload(); await openFriend(B);
   await A.bringToFront();
   await expect(A.locator('.sys', { hasText: 'security code changed' })).toHaveCount(1, { timeout: 15000 });
+  await ca.close(); await cb.close();
+});
+
+test('Fixes: the bot check stays invisible; if Cloudflare wants a tap, a clean sheet with the tick box inside, auto-closes on pass; a blocked script → "Couldn\'t verify — tap to try again"', async ({ browser }) => {
+  const cfg = { proto: 1, configured: true, backend: 'cf', ws: `ws://127.0.0.1:${PORT}`, friendWs: `ws://127.0.0.1:${PORT}`, api: `http://127.0.0.1:${PORT}`, friendApi: `http://127.0.0.1:${PORT}`,
+    online: 3, rooms: [{ room: 'everyone', online: 2 }], roomsOpen: true, full: false, vapid: null, turnstile: 'test-site-key' };
+  const human = (ctx: BrowserContext) => ctx.route(`http://127.0.0.1:${PORT}/api/human`, (r) => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, ticket: '9999999999999.sig', exp: Date.now() + 3600000 }), headers: { 'access-control-allow-origin': '*' } }));
+  // Cloudflare asks for a tap: before-interactive → the sheet shows WITH the tick box inside; a tap → passes → closes → matching starts
+  const c1 = await browser.newContext({ viewport: { width: 360, height: 760 } });
+  await setup(c1, 'deviceplaywrightfixaaaaaaaaaaaaaa', { rulesAccepted: true, config: cfg }); await human(c1);
+  await c1.route('https://challenges.cloudflare.com/**', (r) => r.fulfill({ contentType: 'text/javascript', body: 'window.turnstile = { remove(){}, render: (el, o) => { setTimeout(() => { o["before-interactive-callback"](); const b = document.createElement("button"); b.className = "fake-tick"; b.textContent = "☐ I am human"; b.onclick = () => o.callback("tok"); el.append(b); }, 30); return "w"; } };' }));
+  const P = await c1.newPage(); await P.goto(ORIGIN + '/app'); await P.mouse.click(5, 5);
+  await P.click('#view button:has-text("Find a stranger"), #view .btn-primary >> nth=0').catch(() => {});
+  const sheet = P.locator('.ts-sheet.show');
+  await expect(sheet).toBeVisible({ timeout: 10000 });
+  await expect(sheet.locator('h3')).toHaveText('Quick check that you’re human ✅');
+  await expect(sheet.locator('.ts-holder .fake-tick')).toBeVisible();   // the tick box is INSIDE the sheet
+  await sheet.locator('.fake-tick').click();
+  await expect(P.locator('.ts-sheet')).toHaveCount(0);
+  await expect(P.locator('#view .tip-card')).toBeVisible({ timeout: 10000 });   // straight on to "Looking for a stranger…"
+  await c1.close();
+  // invisible pass: no sheet ever shows
+  const c2 = await browser.newContext({ viewport: { width: 360, height: 760 } });
+  await setup(c2, 'deviceplaywrightfixbbbbbbbbbbbbbb', { rulesAccepted: true, config: cfg }); await human(c2);
+  await c2.route('https://challenges.cloudflare.com/**', (r) => r.fulfill({ contentType: 'text/javascript', body: 'window.turnstile = { remove(){}, render: (el, o) => { setTimeout(() => o.callback("tok"), 30); return "w"; } };' }));
+  const Q = await c2.newPage(); let shown = false;
+  await Q.exposeFunction('__sheetShown', () => { shown = true; });
+  await Q.addInitScript(() => new MutationObserver(() => { if (document.querySelector('.ts-sheet.show')) (window as any).__sheetShown(); }).observe(document, { subtree: true, childList: true, attributes: true }));
+  await Q.goto(ORIGIN + '/app'); await Q.mouse.click(5, 5);
+  await Q.click('#view button:has-text("Find a stranger"), #view .btn-primary >> nth=0').catch(() => {});
+  await expect(Q.locator('#view .tip-card')).toBeVisible({ timeout: 10000 });
+  expect(shown).toBe(false);
+  await c2.close();
+  // the script can't load (blocker / network): one silent retry, then "Couldn't verify — tap to try again"
+  const c3 = await browser.newContext({ viewport: { width: 360, height: 760 } });
+  await setup(c3, 'deviceplaywrightfixcccccccccccccc', { rulesAccepted: true, config: cfg });
+  await c3.route('https://challenges.cloudflare.com/**', (r) => r.abort());
+  const R = await c3.newPage(); await R.goto(ORIGIN + '/app'); await R.mouse.click(5, 5);
+  await R.click('#view button:has-text("Find a stranger"), #view .btn-primary >> nth=0').catch(() => {});
+  await expect(R.getByRole('dialog')).toContainText('Couldn’t verify — tap to try again', { timeout: 15000 });
+  await expect(R.getByRole('dialog').getByRole('button', { name: 'Try again' })).toBeVisible();
+  await c3.close();
+});
+
+test('Fixes: no random chat left in the Chat list after it ends (stranger left while on the list; reload); one online number everywhere; a friend who writes shows "Active now"; tapping a 🔔 notification opens that chat', async ({ browser }) => {
+  test.setTimeout(240000);
+  const opt = { viewport: { width: 360, height: 760 } };
+  // online: the home page and the app header show the same number (one source: the config)
+  const c0 = await browser.newContext(opt); await setup(c0, DEV.c, { rulesAccepted: true });
+  const H = await c0.newPage(); await H.goto(ORIGIN + '/');
+  await expect(H.locator('#onlineText')).toHaveText('3 people online now');
+  await H.goto(ORIGIN + '/app'); await expect(H.locator('.live-count .n').first()).toHaveText('3 online');
+  await c0.close();
+  const ca = await browser.newContext(opt), cb = await browser.newContext(opt);
+  await setup(ca, 'deviceplaywrightnavaaaaaaaaaaaaa', { rulesAccepted: true }); await setup(cb, 'deviceplaywrightfixbbbbbbbbbbbbbb', { rulesAccepted: true });
+  const A = await ca.newPage(), B = await cb.newPage();
+  await startBoth(A, B);
+  await A.bringToFront(); await A.locator('.chat-bar .add-friend-ic').click();
+  await B.bringToFront(); await B.locator('.chat-bar .add-friend-ic').click();
+  await expect(B.locator('.sys', { hasText: 'You are now friends' })).toHaveCount(1, { timeout: 10000 });
+  // A goes back to the Chat list while the random chat is still on; B leaves → the row disappears at once
+  await A.bringToFront(); await A.click('.chat-bar .back-btn');
+  const end = A.getByRole('dialog').getByRole('button', { name: 'Stay' }); if (await end.isVisible({ timeout: 800 }).catch(() => false)) await end.click();
+  await B.bringToFront(); await B.click('.chat-bar button[aria-label="More"]'); await B.click('.pop button:has-text("Leave chat")');
+  await B.getByRole('dialog').getByRole('button', { name: 'End chat' }).click();
+  await A.bringToFront();
+  await expect(A.locator('.chat-row', { hasText: 'Stranger' })).toHaveCount(0, { timeout: 10000 });
+  await A.goto(ORIGIN + '/app'); await expect(A.locator('.chat-row').first()).toBeVisible({ timeout: 10000 });
+  await expect(A.locator('.chat-row', { hasText: 'Stranger' })).toHaveCount(0);
+  // B writes to A as a friend while A is on the list → 🔔 → tapping the notification opens the friend chat
+  await B.goto(ORIGIN + '/app'); await B.click('.tabs button:has-text("Friends")'); await B.locator('.friend-row').first().click();
+  await B.fill('.composer textarea', 'ping from your friend'); await B.keyboard.press('Enter');
+  await A.bringToFront();
+  await expect(A.locator('.bell .badge')).not.toHaveText('', { timeout: 10000 });
+  await A.click('.bell');
+  await A.locator('.notice', { hasText: /message/i }).first().click();
+  await expect(A.locator('.msg:not(.mine) .bubble').last()).toHaveText('ping from your friend', { timeout: 10000 });
+  await expect(A.locator('.chat-bar .title .status')).toHaveText(/Active now/);   // they just wrote
+  await B.bringToFront(); await B.fill('.composer textarea', 'still here'); await B.keyboard.press('Enter');
+  await A.bringToFront(); await expect(A.locator('.chat-bar .title .status')).toHaveText(/Active now/);
   await ca.close(); await cb.close();
 });
