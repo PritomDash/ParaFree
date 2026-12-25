@@ -84,7 +84,7 @@ export class FriendDO extends DurableObject<Env> {
       if (!this.isFriend(m.to)) return ws.send(frame('blocked', { id: m.id, reason: 'not_friend' }));
       if (!lim.msg.take()) return ws.send(frame('blocked', { id: m.id, reason: 'slow_down' }));
       if (m.text !== undefined) {
-        const bad = checkMessage(m.text, { recent: lim.recent, extraTerms: extraTerms(this.env) });
+        const bad = checkMessage(m.text, { recent: lim.recent, extraTerms: extraTerms(this.env), contact: false });   // friends may share contacts
         if (bad) return ws.send(frame('blocked', { id: m.id, reason: bad }));
         remember(lim.recent, m.text);
       }

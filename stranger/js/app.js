@@ -10,6 +10,8 @@ import { icebreaker } from './icebreakers.js';
 import { LS, deviceId, settings, blocks, met, friendChats, savedChats, deleteEverythingOnDevice, claimStorage } from './store.js';
 import { AVATARS, COLORS, avatarSvg, isAvatar, isDancing, avatarLabel } from './avatars.js';
 import { createCalls } from './call.js';
+import { contactBlock, CONTACT_STRIKES, CONTACT_COOLDOWN_MS } from './contact-filter.js';
+import { TIPS, TIP_MS, tipOrder } from './tips.js';
 
 const PROTO = 1;
 const REACTIONS = ['❤️', '😂', '😮', '😢', '👍', '🙏'];
@@ -634,11 +636,26 @@ function messageList(opts) {
     typingRow.dataset.on = on ? '1' : '0';
     if (on) { list.append(typingRow); scroll(); } else typingRow.remove();
   }
-  return { el: list, add, addReaction, sys, mark, byId, data, seen, typing, closePicker, scroll };
+  // a static note (e.g. the safety line at the top of a random chat): looks like a system line, kept apart from them
+  const note = (text) => { list.append(h('div', { class: 'sys-note', text })); scroll(); };
+  return { el: list, add, addReaction, sys, note, mark, byId, data, seen, typing, closePicker, scroll };
 }
 
-function composer({ onSend, onTyping, onNext, extraButtons = [] }) {
+function composer({ onSend, onTyping, onNext, extraButtons = [], contactGuard = false }) {
   const ta = h('textarea', { rows: '1', maxlength: '500', placeholder: t('placeholder'), 'aria-label': t('placeholder') });
+  // Part C: with strangers (random chats, public group chats) contact details are checked on this device before sending
+  const note = h('div', { class: 'contact-note', role: 'status', hidden: true });
+  let strikes = 0, coolUntil = 0, noteTimer = null;
+  const showNote = (text, ms = 6000) => { note.textContent = text; note.hidden = false; clearTimeout(noteTimer); noteTimer = setTimeout(() => { note.hidden = true; }, ms); };
+  const contactNote = () => showNote(t('contactNote'));
+  const strike = () => {
+    contactNote();
+    if (++strikes >= CONTACT_STRIKES) {
+      strikes = 0; coolUntil = Date.now() + CONTACT_COOLDOWN_MS;
+      const tick = () => { const s = Math.ceil((coolUntil - Date.now()) / 1000); if (s <= 0) { note.hidden = true; return; } showNote(t('contactNote') + ' ' + t('contactWait', s), 1500); setTimeout(tick, 1000); };
+      tick();
+    }
+  };
   let typingOn = false, typingTimer = null, replyTo = null;
   const panel = h('div', { class: 'panel', hidden: true });
   const replyText = h('div', { class: 'rq-t' }), replyName = h('div', { class: 'rq-n' });
@@ -651,6 +668,8 @@ function composer({ onSend, onTyping, onNext, extraButtons = [] }) {
   }
   const send = (extra = {}) => {
     const text = ta.value.trim(); if (!text && !extra.sticker) return;
+    if (contactGuard && Date.now() < coolUntil) return;
+    if (contactGuard && text && !extra.sticker && contactBlock(text)) { strike(); return; }   // not sent; the text stays to edit
     const body = extra.sticker ? { sticker: extra.sticker } : { text };
     if (replyTo) body.re = replyTo.id;
     onSend(body);
@@ -684,8 +703,8 @@ function composer({ onSend, onTyping, onNext, extraButtons = [] }) {
   const sendBtn = h('button', { type: 'button', class: 'send', 'aria-label': t('send'), text: '➤', onclick: () => send() });
   const field = h('div', { class: 'field' }, h('div', { class: 'in-left' }, stickerBtn, ice, ...extraButtons), ta, sendBtn);
   const row = h('div', { class: 'composer' }, field);
-  const el = h('div', { class: 'composer-wrap' }, panel, replyBar, row);
-  const api = { el, ta, next, setReply, setDisabled(d) { ta.disabled = d; sendBtn.disabled = d; stickerBtn.disabled = d; ice.disabled = d; if (d) setReply(null); } };
+  const el = h('div', { class: 'composer-wrap' }, panel, replyBar, note, row);
+  const api = { el, ta, next, setReply, contactNote, strike, setDisabled(d) { ta.disabled = d; sendBtn.disabled = d; stickerBtn.disabled = d; ice.disabled = d; if (d) setReply(null); } };
   return api;
 }
 const newId = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
@@ -760,13 +779,33 @@ function startMatching(last) {
   const cancel = () => { sock.close(); current = null; go('chat', { force: true }); };
   v.append(bar(t('findStranger'), null, null, [h('button', { class: 'icon-btn ghost', 'aria-label': t('cancel'), text: '×', onclick: cancel })]),
     h('div', { class: 'waiting' }, h('div', { class: 'spinner', role: 'progressbar', 'aria-label': t('looking') }), status,
-      s.interests.length ? h('p', { class: 'small muted', text: t('anyoneSoon') }) : null, h('button', { class: 'btn btn-ghost', text: t('cancel'), onclick: cancel })));
+      s.interests.length ? h('p', { class: 'small muted', text: t('anyoneSoon') }) : null, tipCard(), h('button', { class: 'btn btn-ghost', text: t('cancel'), onclick: cancel })));
   current = { active: () => false, end: () => sock.close() };
   pushNav({ onBack: () => cancel() });
   sock.on('open', () => sock.send({ t: 'find', blocked: blocks.keys() }));
   sock.on('matched', (f) => { matched = true; sock.close(); current = null; ga('stranger_match', { region: q.region, interests: f.common.length ? 'shared' : 'none' }); beep('match'); openChat(f); });
   sock.on('*', (f) => { const r = refusal(f); if (r) { matched = true; sock.close(); current = null; toast(r, 5000); go('chat', { force: true }); } });
   sock.on('close', () => { if (!matched) { current = null; toast(t('connError')); go('chat', { force: true }); } });   // only a final refusal gets here
+}
+
+/** Part D: one safety / friendship tip at a time, a soft fade every 5 s, random order, never the same twice in a row */
+function tipCard() {
+  const text = h('p', { class: 'tip-text', 'aria-live': 'polite' });
+  const card = h('div', { class: 'tip-card' }, h('span', { class: 'tip-ic', 'aria-hidden': 'true', text: '💡' }), text);
+  let order = tipOrder(), i = 0, last = -1;
+  const show = () => {
+    if (i >= order.length) { order = tipOrder(TIPS.length, last); i = 0; }
+    last = order[i++];
+    text.textContent = TIPS[last][getLang() === 'bn' ? 1 : 0];
+    card.dataset.tip = String(last);
+  };
+  show();
+  const timer = setInterval(() => {
+    if (!card.isConnected) return clearInterval(timer);
+    card.classList.add('fade');
+    setTimeout(() => { show(); card.classList.remove('fade'); }, 350);
+  }, TIP_MS);
+  return card;
 }
 
 /** "Next" asks once (the first time ever), then skips straight away. */
@@ -815,6 +854,7 @@ function createRandomChat(m) {
   // the chat socket resumes after drops (same chat token); the server keeps the chat for 60 s
   const sock = connect(wsUrl(config.ws, '/ws/chat/' + m.chat, { token: m.token }), { reconnect: true, giveUpMs: 90000 });
   const comp = composer({
+    contactGuard: true,
     onSend: (body) => {
       if (ended) return;
       const id = newId(), at = Date.now();
@@ -860,6 +900,7 @@ function createRandomChat(m) {
   });
   const endPanel = h('div', { class: 'ended', hidden: true });
   let askedLine = null, pendingLine = null;
+  list.note('🔒 ' + t('noPersonalDetails'));
   list.sys(m.again ? t('againConnected') : t('connected'));
   if (m.common.length) list.sys(t('common', m.common.join(', ')));
   let typingTimer = null;
@@ -924,7 +965,7 @@ function createRandomChat(m) {
   sock.on('sent', (f) => { unacked.delete(f.id); list.mark(f.id, null, ''); });
   sock.on('reopen', () => { for (const o of unacked.values()) sock.send(o); });
   sock.on('read', (f) => list.seen(f.id));
-  sock.on('blocked', (f) => { list.mark(f.id, 'blocked', t('blockedReason.' + f.reason)); if (f.reason !== 'peer_gone' && f.reason !== 'peer_away') toast(t('blockedReason.' + f.reason)); });
+  sock.on('blocked', (f) => { list.mark(f.id, 'blocked', t('blockedReason.' + f.reason)); if (CONTACT_SERVER.includes(f.reason)) return comp.contactNote(); if (f.reason !== 'peer_gone' && f.reason !== 'peer_away') toast(t('blockedReason.' + f.reason)); });
   sock.on('typing', (f) => setTyping(!!f.on));
   sock.on('react', (f) => list.addReaction(f.id, f.emoji, false, f.off ? -1 : 1));
   sock.on('drop', () => { if (!ended) { meDown = true; refreshStatus(); } });
@@ -1086,6 +1127,7 @@ function openRoom({ room, group }) {
       h('button', { type: 'button', title: t('report'), 'aria-label': t('report'), text: '⚑', onclick: () => reportFlow((reason) => { sock.send({ t: 'report', reason, target: m.who.pub }); ga('stranger_report', { where: group ? 'private_group' : 'group_chat' }); }) }),
       isOwner ? h('button', { type: 'button', title: t('kick'), 'aria-label': t('kick'), text: '🚪', onclick: () => sock.send({ t: 'kick', target: m.who.pub }) }) : null) });
   const comp = composer({
+    contactGuard: !group,   // public group chats are filtered; private groups are not
     onSend: (body) => {
       if (Date.now() < slowUntil) return toast(t('blockedReason.slow_mode'));
       const id = newId();
@@ -1159,7 +1201,7 @@ function openRoom({ room, group }) {
   sock.on('open', () => { if (down) { down = false; status(); } });
   sock.on('msg', (f) => { if (blockedPubs.has(f.from)) return; list.add({ id: f.id, mine: false, text: f.text, sticker: f.sticker, re: f.re, who: { nick: f.nick, emoji: f.emoji, hue: f.hue, pub: f.from }, at: f.at }); if (!muted()) beep(); });
   sock.on('sent', (f) => { list.mark(f.id); if (group) slowUntil = Date.now() + 3000; });
-  sock.on('blocked', (f) => { list.mark(f.id, 'blocked', t('blockedReason.' + f.reason)); toast(t('blockedReason.' + f.reason)); });
+  sock.on('blocked', (f) => { list.mark(f.id, 'blocked', t('blockedReason.' + f.reason)); if (CONTACT_SERVER.includes(f.reason)) return comp.contactNote(); toast(t('blockedReason.' + f.reason)); });
   sock.on('room_state', (f) => { count = f.count; typingNames = f.typing.length ? t('typingNames', f.typing.join(', ') + (f.typingMore ? ` +${f.typingMore}` : '')) : ''; status(); });
   sock.on('react', (f) => list.addReaction(f.id, f.emoji, false, f.off ? -1 : 1));
   sock.on('reported', () => toast(t('reported')));
@@ -1205,6 +1247,7 @@ function calls() {
   });
   return callsApi;
 }
+const CONTACT_SERVER = ['phone', 'link', 'email', 'handle', 'contact_wait'];
 const CALL_FRAMES = ['call_perm', 'call_incoming', 'call_answer', 'call_signal', 'call_end', 'call_ringing', 'call_busy_here'];
 
 // ══════════ friends (relay only; chats stored on this device) ══════════

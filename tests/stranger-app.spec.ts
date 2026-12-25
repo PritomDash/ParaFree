@@ -12,7 +12,7 @@ const ORIGIN = 'http://localhost:7799';   // a loopback origin: Chrome only lets
 const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json', '.json': 'application/json' };
 const PORT = 19000 + Math.floor(Math.random() * 900);
 const DB = path.join(os.tmpdir(), `stranger-pw-${process.pid}.db`);
-const SEEDED = ['deviceplaywrightreactaaaaaaaaaaa', 'deviceplaywrightreactbbbbbbbbbbb', 'deviceplaywrighttypingaaaaaaaaaa', 'deviceplaywrighttypingbbbbbbbbbb', 'deviceplaywrightnavaaaaaaaaaaaaa', 'deviceplaywrightnavbbbbbbbbbbbbb', 'deviceplaywrightinstallaaaaaaaaa', 'deviceplaywrightinstallbbbbbbbbb', 'deviceplaywrightcardaaaaaaaaaaaa', 'deviceplaywrightcardbbbbbbbbbbbb', 'deviceplaywrightgroupaaaaaaaaaaa', 'deviceplaywrightgroupbbbbbbbbbbb', 'deviceplaywrightmetaaaaaaaaaaaaa', 'deviceplaywrightmetbbbbbbbbbbbbb', 'deviceplaywrightbootaaaaaaaaaaaa', 'deviceplaywrightbootbbbbbbbbbbbb', 'deviceplaywrightbootcccccccccccc', 'deviceplaywrightactiveaaaaaaaaaa', 'deviceplaywrightactivebbbbbbbbbb', 'deviceplaywrightaddbtnaaaaaaaaaa', 'deviceplaywrightaddbtnbbbbbbbbbb', 'deviceplaywrightbackaaaaaaaaaaaa', 'deviceplaywrightbackbbbbbbbbbbbb', 'deviceplaywrightfastbootaaaaaaaa', 'deviceplaywrightleftaaaaaaaaaaaa', 'deviceplaywrightleftbbbbbbbbbbbb', 'deviceplaywrightnexttapaaaaaaaaa', 'deviceplaywrightnexttapbbbbbbbbb', 'deviceplaywrightprivaaaaaaaaaaaa', 'deviceplaywrightprivbbbbbbbbbbbb', 'deviceplaywrightfriendsaaaaaaaax', 'deviceplaywrightfriendsbbbbbbbbx', 'deviceplaywrightfriendsaaaaaaaay', 'deviceplaywrightfriendsbbbbbbbby', 'deviceplaywrightpolishaaaaaaaaax', 'deviceplaywrightpolishbbbbbbbbbx', 'deviceplaywrightpolishaaaaaaaaay', 'deviceplaywrightpolishbbbbbbbbby', 'deviceplaywrightdesktopaaaaaaaaa', 'deviceplaywrightdesktopbbbbbbbbb', 'deviceplaywrightbubbleaaaaaaaaaa', 'deviceplaywrightbubblebbbbbbbbbb', 'deviceplaywrightcallaaaaaaaaaaaa', 'deviceplaywrightcallbbbbbbbbbbbb'];   // more devices without the new-device wait
+const SEEDED = ['deviceplaywrightreactaaaaaaaaaaa', 'deviceplaywrightreactbbbbbbbbbbb', 'deviceplaywrighttypingaaaaaaaaaa', 'deviceplaywrighttypingbbbbbbbbbb', 'deviceplaywrightnavaaaaaaaaaaaaa', 'deviceplaywrightnavbbbbbbbbbbbbb', 'deviceplaywrightinstallaaaaaaaaa', 'deviceplaywrightinstallbbbbbbbbb', 'deviceplaywrightcardaaaaaaaaaaaa', 'deviceplaywrightcardbbbbbbbbbbbb', 'deviceplaywrightgroupaaaaaaaaaaa', 'deviceplaywrightgroupbbbbbbbbbbb', 'deviceplaywrightmetaaaaaaaaaaaaa', 'deviceplaywrightmetbbbbbbbbbbbbb', 'deviceplaywrightbootaaaaaaaaaaaa', 'deviceplaywrightbootbbbbbbbbbbbb', 'deviceplaywrightbootcccccccccccc', 'deviceplaywrightactiveaaaaaaaaaa', 'deviceplaywrightactivebbbbbbbbbb', 'deviceplaywrightaddbtnaaaaaaaaaa', 'deviceplaywrightaddbtnbbbbbbbbbb', 'deviceplaywrightbackaaaaaaaaaaaa', 'deviceplaywrightbackbbbbbbbbbbbb', 'deviceplaywrightfastbootaaaaaaaa', 'deviceplaywrightleftaaaaaaaaaaaa', 'deviceplaywrightleftbbbbbbbbbbbb', 'deviceplaywrightnexttapaaaaaaaaa', 'deviceplaywrightnexttapbbbbbbbbb', 'deviceplaywrightprivaaaaaaaaaaaa', 'deviceplaywrightprivbbbbbbbbbbbb', 'deviceplaywrightfriendsaaaaaaaax', 'deviceplaywrightfriendsbbbbbbbbx', 'deviceplaywrightfriendsaaaaaaaay', 'deviceplaywrightfriendsbbbbbbbby', 'deviceplaywrightpolishaaaaaaaaax', 'deviceplaywrightpolishbbbbbbbbbx', 'deviceplaywrightpolishaaaaaaaaay', 'deviceplaywrightpolishbbbbbbbbby', 'deviceplaywrightdesktopaaaaaaaaa', 'deviceplaywrightdesktopbbbbbbbbb', 'deviceplaywrightbubbleaaaaaaaaaa', 'deviceplaywrightbubblebbbbbbbbbb', 'deviceplaywrightcallaaaaaaaaaaaa', 'deviceplaywrightcallbbbbbbbbbbbb', 'deviceplaywrightfilteraaaaaaaaaa', 'deviceplaywrightfilterbbbbbbbbbb', 'deviceplaywrighttipsaaaaaaaaaaaa', 'deviceplaywrighttipsbbbbbbbbbbbb'];   // more devices without the new-device wait
 const DEV = { a: 'deviceplaywrightaaaaaaaaaaaaaaaa', b: 'deviceplaywrightbbbbbbbbbbbbbbbb', c: 'deviceplaywrightcccccccccccccccc' };
 let server: ChildProcess;
 test.setTimeout(120000);
@@ -121,11 +121,11 @@ test('two browsers: rules gate → matched → text, link blocked, sticker, reac
   // tap a bubble → its time
   await B.click('.msg:not(.mine) .bubble');
   await expect(B.locator('.msg:not(.mine).show-time .time')).toBeVisible();
-  // a link is blocked on the server and never reaches B
+  // a link is stopped on this device before sending (Part C; the server checks too) and never reaches B
   await A.fill('.composer textarea', 'visit www.example.com');
   await A.keyboard.press('Enter');
-  await expect(A.locator('.msg.blocked')).toHaveCount(1);
-  await expect(A.locator('.msg.blocked .meta')).toContainText("Links aren't allowed.");
+  await expect(A.locator('.contact-note')).toContainText('Contact details can’t be shared with strangers');
+  await A.fill('.composer textarea', '');
   // sticker
   await B.click('.composer button[aria-label="Stickers"]');
   await B.click('.stickers button[aria-label="Dancing cat"]');
@@ -1519,4 +1519,61 @@ test('B: Me → Privacy has "Allow calls from friends" and quiet hours (times ap
   await q.locator('input').check();
   await expect(P.locator('.quiet-times select')).toHaveCount(2);
   await ctx.close();
+});
+
+test('C: contact filter (360 px) — a number and a WhatsApp mention are not sent (friendly note under the input), "I\'m 22" is; the third blocked try → 30 s cooldown', async ({ browser }) => {
+  const opt = { viewport: { width: 360, height: 760 }, hasTouch: true, isMobile: true };
+  const ca = await browser.newContext(opt), cb = await browser.newContext(opt);
+  await setup(ca, 'deviceplaywrightfilteraaaaaaaaaa', { rulesAccepted: true }); await setup(cb, 'deviceplaywrightfilterbbbbbbbbbb', { rulesAccepted: true });
+  const A = await ca.newPage(), B = await cb.newPage();
+  await startBoth(A, B);
+  await A.bringToFront();
+  const send = async (text) => { await A.fill('.composer textarea', text); await A.keyboard.press('Enter'); await A.waitForTimeout(1150); };
+  await send('my number 0171 234 5678');
+  await expect(A.locator('.contact-note')).toBeVisible();
+  await expect(A.locator('.contact-note')).toContainText('Contact details can’t be shared with strangers 🔒');
+  await expect(A.locator('.composer textarea')).toHaveValue('my number 0171 234 5678');   // kept, to edit
+  await expect(A.locator('.msg.mine')).toHaveCount(0);
+  await send("I'm 22 btw");
+  await B.bringToFront(); await expect(B.locator('.msg:not(.mine) .bubble')).toHaveText(["I'm 22 btw"], { timeout: 10000 });
+  await A.bringToFront();
+  await send('whatsapp e aso');
+  await send('ইনস্টা দাও');                           // the third try → cooldown
+  await expect(A.locator('.contact-note')).toContainText(/\(\d+ s\)/);
+  await send('hello');                                // ignored during the cooldown
+  await expect(A.locator('.msg.mine')).toHaveCount(1);
+  await B.bringToFront(); await expect(B.locator('.msg:not(.mine)')).toHaveCount(1);
+  expect(await A.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  await A.bringToFront(); await A.screenshot({ path: path.join(ROOT, 'tests', 'screenshots', 'contact-filter-360.png') });
+  await ca.close(); await cb.close();
+});
+
+test('D: tips rotate under "Looking for a stranger…" (5 s, fade, never the same twice in a row; Bangla follows the app); a 🔒 line tops every random chat', async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 360, height: 760 }, hasTouch: true, isMobile: true });
+  await setup(ctx, 'deviceplaywrighttipsaaaaaaaaaaaa', { rulesAccepted: true });
+  const P = await ctx.newPage();
+  await P.goto(ORIGIN + '/?start=1&region=world');
+  const card = P.locator('#view .tip-card');
+  await expect(card).toBeVisible({ timeout: 10000 });
+  const first = await card.getAttribute('data-tip'), t1 = await card.locator('.tip-text').textContent();
+  expect(t1!.length).toBeGreaterThan(20);
+  await expect(card).not.toHaveAttribute('data-tip', first!, { timeout: 7000 });
+  const seen = [first];
+  for (let k = 0; k < 2; k++) { const cur = await card.getAttribute('data-tip'); seen.push(cur); await expect(card).not.toHaveAttribute('data-tip', cur!, { timeout: 7000 }); }
+  for (let k = 1; k < seen.length; k++) expect(seen[k]).not.toBe(seen[k - 1]);
+  expect(await P.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  await P.screenshot({ path: path.join(ROOT, 'tests', 'screenshots', 'tips-360.png') });
+  await ctx.close();
+  // Bangla app → Bangla tips
+  const cbn = await browser.newContext({ viewport: { width: 360, height: 760 }, locale: 'bn-BD' });
+  await setup(cbn, 'deviceplaywrighttipsbbbbbbbbbbbb', { rulesAccepted: true });
+  await cbn.addInitScript(() => { try { localStorage.setItem('stranger_lang', 'bn'); } catch (e) {} });
+  const Q = await cbn.newPage(); await Q.goto(ORIGIN + '/?start=1&region=world');
+  await expect(Q.locator('#view .tip-card .tip-text')).toHaveText(/[ঀ-৿]/, { timeout: 10000 });
+  await cbn.close();
+  // the static safety line at the top of a new random chat
+  const { ca, cb, A, B } = await matchPair(browser);
+  await startBoth(A, B);
+  await expect(A.locator('.msgs > :first-child')).toHaveText('🔒 Don’t share personal details with strangers.');
+  await ca.close(); await cb.close();
 });

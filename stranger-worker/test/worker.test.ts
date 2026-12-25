@@ -76,12 +76,17 @@ describe('random 1-to-1 chat', () => {
   });
   it('links, phone numbers, handles and abuse are blocked and never reach the other side', async () => {
     const { ca, cb } = await pair(D[3], D[4]);
-    for (const [text, reason] of [['www.example.com', 'link'], ['01712345678', 'phone'], ['@someone', 'handle'], ['f u c k', 'language']]) {
+    for (const [text, reason] of [['f u c k', 'language'], ['www.example.com', 'link'], ['01712345678', 'phone']]) {
       ca.send({ t: 'msg', text, id: reason });
       expect(await ca.next('blocked')).toMatchObject({ id: reason, reason });
     }
-    ca.send({ t: 'msg', text: 'ok', id: 'ok' });
-    expect(await cb.next('msg')).toMatchObject({ text: 'ok' });
+    ca.send({ t: 'msg', text: "ok, I'm 22", id: 'ok' });
+    expect(await cb.next('msg')).toMatchObject({ text: "ok, I'm 22" });
+    // the third blocked contact attempt in this chat → a 30 s send cooldown for the sender (the other side sees nothing)
+    ca.send({ t: 'msg', text: 'whatsapp?', id: 'wa' });
+    expect(await ca.next('blocked')).toMatchObject({ id: 'wa', reason: 'handle' });
+    ca.send({ t: 'msg', text: 'hello', id: 'cool' });
+    expect(await ca.next('blocked')).toMatchObject({ id: 'cool', reason: 'contact_wait' });
     expect(cb.frames.filter((f) => f.t === 'msg').length).toBe(1);
   });
   it('flooding is slowed, then muted', async () => {
