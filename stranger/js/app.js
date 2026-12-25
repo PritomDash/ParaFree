@@ -1631,7 +1631,10 @@ function settingsView() {
       row('🗂️', t('savedChats'), opener(savedBox)), savedBox,
       row('🗑️', t('deleteChats'), async () => {
         if (!(await confirmBox(t('deleteChats'), '', t('deleteChats'), t('cancel')))) return; await deleteEverythingOnDevice(); toast(t('deleted')); go('settings', { force: true }); }),
-      row('🔒', t('privacy'), () => { location.href = 'privacy'; })),
+      row('🔒', t('privacy'), () => { location.href = 'privacy'; }),
+      row('📜', t('termsLink'), () => { location.href = 'terms'; }),
+      row('🛡️', t('safetyLink'), () => { location.href = 'safety'; }),
+      row('👍', t('followUs'), () => { window.open('https://www.facebook.com/profile.php?id=61597740312551', '_blank', 'noopener'); })),
     group(t('meApp'),
       ist === 'prompt' || ist === 'ios' ? row('⬇', t('installApp'), () => installApp('me')) : ist === 'installed' ? h('div', { class: 'me-row static' }, h('span', { class: 'ic', text: '⬇' }), h('span', { class: 'grow', text: t('installApp') }), h('small', { class: 'muted', text: '✓ ' + t('installed') })) : null,
       h('div', { class: 'switch' }, h('span', { text: '🌐 ' + t('language') }), h('select', { 'aria-label': t('language'), onchange: (e) => { setLang(e.target.value); go('settings', { force: true }); } },

@@ -96,7 +96,7 @@ ${p.faq.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></
 <div class="cta-box"><a class="btn btn-primary btn-big" href="${up}?start=1">${L.start}</a></div>
 <p class="small"><strong>${L.more}:</strong> ${related} · <a href="${up}safety">${L.safety}</a></p>
 </main>
-<footer class="foot"><div class="wrap"><div class="links"><a href="${up}./">Stranger</a><a href="${up}safety">${L.safety}</a><a href="${up}terms">${L.terms}</a><a href="${up}privacy">${L.privacy}</a><a href="https://parafree.app/">ParaFree</a>${bn ? `<a href="${up}talk-to-strangers" lang="en">English</a>` : `<a href="${up}bn/অচেনা-মানুষের-সাথে-চ্যাট" lang="bn">বাংলা</a>`}</div><p>© 2026 ParaFree · Stranger is free, text only and for adults (18+).</p></div></footer>
+<footer class="foot"><div class="wrap"><div class="links"><a href="${up}./">Stranger</a><a href="${up}safety">${L.safety}</a><a href="${up}terms">${L.terms}</a><a href="${up}privacy">${L.privacy}</a><a href="https://parafree.app/">ParaFree</a><a href="https://www.facebook.com/profile.php?id=61597740312551" rel="noopener" target="_blank">${bn ? 'আমাদের ফলো করুন' : 'Follow us'}</a>${bn ? `<a href="${up}talk-to-strangers" lang="en">English</a>` : `<a href="${up}bn/অচেনা-মানুষের-সাথে-চ্যাট" lang="bn">বাংলা</a>`}</div><p>© 2026 ParaFree · Stranger is free, text only and for adults (18+).</p></div></footer>
 </body>
 </html>
 `;
