@@ -686,6 +686,7 @@ export class Hub {
         if (T.testSecret && typeof body.test === 'string' && safeEqual(body.test, T.testSecret)) return give();
         const why = automationReason(body.sig), token = typeof body.token === 'string' ? body.token : '';
         const ok = T.verify ? T.verify(token) : await verifyTurnstile(body.preview === true && T.preview ? TURNSTILE_TEST.secret : T.secret || '', token, ip);
+        if (ok === null && !why) { const exp = Date.now() + HUMAN.outageTicketMs; return { status: 200, body: { ok: true, ticket: await issueTicket(this.o.secret, who.device, Date.now(), HUMAN.outageTicketMs), exp } }; }
         if (!ok) return { status: 403, body: { ok: false, error: why ? 'challenge_hard' : 'challenge' } };
         if (why === 'webdriver' || why === 'headless') return { status: 403, body: { ok: false, error: 'automation' } };
         if (why === 'no_interaction') return { status: 403, body: { ok: false, error: 'challenge_hard' } };

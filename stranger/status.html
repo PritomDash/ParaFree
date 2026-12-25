@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Status — Stranger by ParaFree</title>
+<meta name="description" content="Is Stranger up? Live status of the chat servers and uptime over the last 24 hours.">
+<meta name="robots" content="noindex">
+<link rel="canonical" href="https://stranger.parafree.app/status">
+<meta name="theme-color" content="#006A4E"><link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/stranger.css">
+<style>.st-row{display:flex;justify-content:space-between;align-items:center;padding:12px 14px;border:1px solid var(--border);border-radius:12px;margin:8px 0;background:var(--surface)}.st-ok{color:#1DB87A;font-weight:800}.st-bad{color:var(--red);font-weight:800}.st-big{font-size:28px;font-weight:800;margin:6px 0}</style>
+</head>
+<body>
+<header class="top"><div class="wrap"><a class="brand" href="./"><svg width="26" height="26" viewBox="0 0 64 64" aria-hidden="true"><path d="M14 7h36a11 11 0 0 1 11 11v21a11 11 0 0 1-11 11H27l-12.5 9.5c-1 .8-2.5.1-2.5-1.2V50a11 11 0 0 1-9-10.8V18A11 11 0 0 1 14 7z" fill="#006A4E"/><circle cx="28.5" cy="28.5" r="11.5" fill="#F42A41"/></svg>Stranger <small>by ParaFree</small></a><button type="button" class="lang-toggle" id="langToggle" lang="en">English</button></div></header>
+<main class="wrap prose">
+<h1>Status · অবস্থা</h1>
+<p class="muted small" id="stAt">Checking… · যাচাই হচ্ছে…</p>
+<div class="st-row"><span>Website · ওয়েবসাইট</span><span id="stWeb" class="st-ok">Up · চালু</span></div>
+<div class="st-row"><span>Chat servers · চ্যাট সার্ভার</span><span id="stChat">…</span></div>
+<div class="st-row"><span>New chats · নতুন চ্যাট</span><span id="stNew">…</span></div>
+<div class="st-row"><span>Group chats · গ্রুপ চ্যাট</span><span id="stGroups">…</span></div>
+<h2>Last 24 hours · গত ২৪ ঘণ্টা</h2>
+<p class="st-big" id="stUp">…</p>
+<p class="small muted" id="stUpNote">Uptime of the chat servers, from health checks made while people use the site (about every 30 seconds).</p>
+<p class="small muted">Problems? Email <a href="mailto:parafree.tool@gmail.com?subject=Stranger%20status">parafree.tool@gmail.com</a> · <a href="./">Stranger</a></p>
+</main>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  function set(id, ok, yes, no) { var e = $(id); e.textContent = ok ? yes : no; e.className = ok ? 'st-ok' : 'st-bad'; }
+  function load() {
+    fetch('/api/stranger-status', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (s) {
+      set('stChat', s.chat, 'Up · চালু', 'Down · বন্ধ');
+      set('stNew', s.newChats, 'Open · খোলা', 'Busy · ব্যস্ত');
+      set('stGroups', s.groupChats, 'Open · খোলা', 'Busy · ব্যস্ত');
+      $('stUp').textContent = s.uptime24h ? s.uptime24h.pct + '%' : '—';
+      if (s.uptime24h) $('stUpNote').textContent = 'Uptime of the chat servers from ' + s.uptime24h.checks + ' health checks since ' + new Date(s.uptime24h.since).toLocaleString() + '.';
+      $('stAt').textContent = 'Checked ' + new Date(s.at).toLocaleTimeString() + ' · এইমাত্র যাচাই করা হলো';
+    }).catch(function () { $('stAt').textContent = 'Couldn’t check right now · এখন যাচাই করা গেল না'; });
+  }
+  load(); setInterval(load, 60000);
+})();
+</script>
+</body>
+</html>

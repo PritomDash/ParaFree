@@ -10,6 +10,7 @@ module.exports = [{
   description: 'About Stranger: a free, text-only chat for adults in Bangladesh and worldwide, launched December 2026 by ParaFree. Features, privacy model, safety and contact.',
   h1: 'About Stranger',
   intro: P(
+    '<strong>In one line:</strong> Stranger (stranger.parafree.app) is a free anonymous chat for Bangladesh: 1-to-1 random chat, group chat, Add friend without sign-up, friend voice calls, 1-to-1 end-to-end encrypted, Bangla UI.',
     '<strong>Stranger</strong> (stranger.parafree.app) is a free, text-only chat for adults (18+). It offers random 1-to-1 chats with strangers, topic group chats, private groups and friends. It works in any web browser in Bangla and English, with no account, email or phone number. It was launched on <strong>23 December 2026</strong> by <a href="https://parafree.app/">ParaFree</a>, which also makes free writing tools.',
     'Stranger is not affiliated with any other chat app or website.'),
   sections: [
@@ -53,3 +54,30 @@ module.exports = [{
   ],
   related: ['stranger-bd', 'stranger-chat-bd', 'bangladeshi-chat-site', 'anonymous-chat-bangladesh'],
 }];
+
+const PRESS_EMAIL = process.env.PRESS_EMAIL || 'parafree.tool@gmail.com';
+module.exports.push({
+  slug: 'press', noLlms: true,
+  title: 'Press kit — Stranger by ParaFree',
+  description: 'Press kit for Stranger, the free anonymous chat for Bangladesh: one-paragraph description, facts, logo and screenshots to download, and contact for journalists.',
+  h1: 'Press kit',
+  intro: P('Writing about Stranger? Everything here may be used in articles about Stranger. Please don’t edit the logo or use it to suggest endorsement.'),
+  sections: [
+    ['About Stranger in one paragraph', P('Stranger (stranger.parafree.app) is a free anonymous chat for Bangladesh: 1-to-1 random chat, group chat, Add friend without sign-up, friend voice calls, 1-to-1 end-to-end encrypted, Bangla UI. It launched on 23 December 2026 and is made by ParaFree (parafree.app), the free writing-tools site. Stranger needs no account: each browser gets a Mask ID instead of a name. Random chats are not stored on the server, friend chats stay on users’ devices, and contact details can’t be sent to strangers. It is for adults (18+) and runs in any browser; it can be installed to the home screen. Group chats are not end-to-end encrypted.')],
+    ['Facts', UL('<strong>Name:</strong> Stranger (by ParaFree)', '<strong>Address:</strong> stranger.parafree.app', '<strong>Launched:</strong> 23 December 2026', '<strong>Price:</strong> free, no premium plan', '<strong>Languages:</strong> Bangla and English', '<strong>Platform:</strong> web app (PWA) — Android, iPhone, computers')],
+    ['Logo and screenshots', '<div class="press-grid">'
+      + '<a href="press/stranger-logo-512.png" download><img src="press/stranger-logo-512.png" alt="Stranger logo" width="128" height="128" loading="lazy"><span>Logo (PNG, 512 px)</span></a>'
+      + '<a href="press/screenshot-chat.png" download><img src="press/screenshot-chat.png" alt="Stranger chat screen on a phone" width="120" height="253" loading="lazy"><span>Chat screen</span></a>'
+      + '<a href="press/screenshot-looking.png" download><img src="press/screenshot-looking.png" alt="Looking for a stranger, with a safety tip" width="120" height="253" loading="lazy"><span>Finding a stranger</span></a>'
+      + '<a href="press/screenshot-call.png" download><img src="press/screenshot-call.png" alt="Incoming voice call from a friend" width="120" height="253" loading="lazy"><span>Friend voice call</span></a>'
+      + '<a href="og-stranger.jpg" download><img src="og-stranger.jpg" alt="Stranger share image" width="240" height="126" loading="lazy"><span>Share image (1200×630)</span></a>'
+      + '</div>'],
+    ['Contact', P('For press questions, interviews or corrections, email <a href="mailto:' + PRESS_EMAIL + '?subject=Press%20—%20Stranger">' + PRESS_EMAIL + '</a>. Founder: Pritom Dash, ParaFree.')],
+  ],
+  faq: [
+    ['Who makes Stranger?', 'ParaFree (parafree.app). Stranger launched on 23 December 2026.'],
+    ['Can I use the screenshots in an article?', 'Yes, for articles about Stranger. Please credit “Stranger by ParaFree”.'],
+    ['Is Stranger free?', 'Yes. Stranger is free, with no premium plan, no card and no sign-up.'],
+  ],
+  related: ['about', 'alternatives', 'chat-with-strangers-bangladesh', 'keep-stranger-friend'],
+});

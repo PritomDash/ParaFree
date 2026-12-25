@@ -13,7 +13,7 @@ function assert(label, cond, detail = '') {
 const read = (f) => fs.readFileSync(f, 'utf8');
 const SITE = 'https://stranger.parafree.app';
 const BN = SITE + '/' + encodeURI('bn/অচেনা-মানুষের-সাথে-চ্যাট');
-const LANDING = ['talk-to-strangers', 'chat-with-strangers', 'stranger-chat', 'random-chat', 'anonymous-chat', 'random-chat-bangladesh', 'bangla-chat-room',
+const LANDING = ['chat-with-strangers-bangladesh', 'stranger-chat-without-login', 'keep-stranger-friend', 'random-chat-app-bangladesh', 'talk-to-strangers', 'chat-with-strangers', 'stranger-chat', 'random-chat', 'anonymous-chat', 'random-chat-bangladesh', 'bangla-chat-room',
   'free-chat-rooms', 'group-chat-with-strangers', 'make-friends-online', 'chat-without-registration', 'alternatives'];
 const pages = [['index.html', SITE + '/'], ...LANDING.map((s) => [s + '.html', `${SITE}/${s}`]), ['bn/index.html', BN],
   ['safety.html', SITE + '/safety'], ['terms.html', SITE + '/terms'], ['privacy.html', SITE + '/privacy']];
@@ -150,7 +150,7 @@ console.log('\n── SEO §4: Bangladesh keyword pages ──');
 
 console.log('\n── SEO §6: structured data on every page ──');
 {
-  const files = ['index.html', ...fs.readdirSync(S).filter((x) => x.endsWith('.html') && !/^(index|404|privacy|terms|safety)\.html$/.test(x)), ...fs.readdirSync(path.join(S, 'bn')).map((x) => 'bn/' + x)];
+  const files = ['index.html', ...fs.readdirSync(S).filter((x) => x.endsWith('.html') && !/^(index|404|privacy|terms|safety|status)\.html$/.test(x)), ...fs.readdirSync(path.join(S, 'bn')).map((x) => 'bn/' + x)];
   for (const f of files) {
     const m = read(path.join(S, f)).match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
     let g = null; try { g = JSON.parse(m[1]); } catch (_) {}

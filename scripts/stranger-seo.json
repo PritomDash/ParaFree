@@ -1,0 +1,4 @@
+{
+  "gscToken": "",
+  "_note": "Paste the Google Search Console HTML-tag token here (content=\"\u2026\" value), then run node scripts/build-stranger-pages.js and node scripts/set-gsc-token.js"
+}

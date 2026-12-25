@@ -62,6 +62,17 @@ describe('Turnstile on', () => {
   });
 });
 
+describe('Cloudflare verify service unreachable', () => {
+  beforeAll(() => _test.turnstile(true, () => null));
+  afterAll(() => _test.turnstile(true, (token) => token === 'good-token'));
+  it('real people get a short (10 min) ticket instead of being locked out; automation still doesn’t', async () => {
+    const j: any = await (await api('/api/human', { device: D[8], token: 'any', sig: { it: true } })).json();
+    expect(j.ok).toBe(true);
+    expect(j.exp - Date.now()).toBeLessThanOrEqual(10 * 60 * 1000 + 1000);
+    expect(await (await api('/api/human', { device: D[9], token: 'any', sig: { wd: true, it: true } })).json()).toMatchObject({ ok: false });
+  });
+});
+
 describe('Turnstile off (default)', () => {
   beforeAll(() => _test.turnstile(false));
   it('sockets work without a ticket; a long pasted message from a normal user is sent fine', async () => {
