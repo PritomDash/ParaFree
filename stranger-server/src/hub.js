@@ -389,7 +389,7 @@ export class Hub {
     const limited = allowMessage(s, now);
     if (limited) return limited;
     if (m.text !== undefined) {
-      const bad = checkMessage(m.text, { recent: s.recent, now, extraTerms: this.o.extraTerms });
+      const bad = checkMessage(m.text, { recent: s.recent, now, extraTerms: this.o.extraTerms, contact: sock.meta.kind !== 'group', strikes: s });
       if (bad) return bad;
       remember(s.recent, m.text, now);
     }
@@ -511,7 +511,7 @@ export class Hub {
       if (!this.store.isFriend(me.friend, m.to)) return sock.send(frame('blocked', { id: m.id, reason: 'not_friend' }));
       if (!s.bucket.take()) return sock.send(frame('blocked', { id: m.id, reason: 'slow_down' }));
       if (m.text !== undefined) {
-        const bad = checkMessage(m.text, { recent: s.recent, extraTerms: this.o.extraTerms });
+        const bad = checkMessage(m.text, { recent: s.recent, extraTerms: this.o.extraTerms, contact: false });
         if (bad) return sock.send(frame('blocked', { id: m.id, reason: bad }));
         remember(s.recent, m.text);
       }

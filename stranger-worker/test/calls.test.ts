@@ -106,4 +106,11 @@ describe('friend calls', () => {
     A.send({ t: 'call_ring', to: 'abcdefabcdefabcdefabcdef', call: 'call000030' });
     expect(await nothing(A, 'call_ringing', 400)).toBe(true);
   });
+  it('Part C: friend chats are not contact-filtered (a number reaches the friend); abuse is still blocked', async () => {
+    const { A, B, toB } = await friends(D[9], D[10]);
+    A.send({ t: 'friend_msg', to: toB, text: 'my whatsapp 01712345678', id: 'num1' });
+    expect(await B.next('friend_msg')).toMatchObject({ text: 'my whatsapp 01712345678' });
+    A.send({ t: 'friend_msg', to: toB, text: 'f u c k', id: 'bad1' });
+    expect(await A.next('blocked')).toMatchObject({ id: 'bad1', reason: 'language' });
+  });
 });

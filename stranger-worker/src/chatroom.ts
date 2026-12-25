@@ -330,7 +330,7 @@ export class ChatRoomDO extends DurableObject<Env> {
     const limited = allowMessage(s, now);
     if (limited) return ws.send(frame('blocked', { id: m.id, reason: limited }));
     if (m.text !== undefined) {
-      const bad = checkMessage(m.text, { recent: s.recent, now, extraTerms: extraTerms(this.env) });
+      const bad = checkMessage(m.text, { recent: s.recent, now, extraTerms: extraTerms(this.env), contact: this.kind !== 'g', strikes: s });   // private groups may share contacts
       if (bad) return ws.send(frame('blocked', { id: m.id, reason: bad }));
       remember(s.recent, m.text, now);
     }
