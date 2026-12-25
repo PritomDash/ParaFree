@@ -7,7 +7,7 @@ import { checkMessage, remember } from '../../stranger-core/filters.js';
 import { Bucket, NEW_DEVICE_MS } from '../../stranger-core/limits.js';
 import { randomId, friendKey } from '../../stranger-core/identity.js';
 import { parseMaskId } from '../../stranger-core/masks.js';
-import { pushEmpty, pushKind } from './push';
+import { pushEmpty, pushKind, pushData } from './push';
 import { CALL, callPerm, setMine, setTheirs, dropPerm, bothAllow, inQuiet, attemptOk, askOk, okCallId, cleanSignal, cleanQuiet, callState, END_REASONS } from '../../stranger-core/calls.js';
 import { whoFrom, extraTerms, type Env, type Who } from './env';
 
@@ -33,6 +33,16 @@ export class FriendDO extends DurableObject<Env> {
   sockets() { return this.ctx.getWebSockets().filter((w) => w.readyState === WebSocket.OPEN); }
   card(): FriendCard { const c = JSON.parse(this.kv('card') || '{}'); return { friend: this.kv('me') || '', nick: c.nick || '', emoji: c.emoji || '', hue: c.hue || 0, idk: this.kv('idk') || '' } as any; }
   other(f: string) { return this.env.FRIEND.get(this.env.FRIEND.idFromName(f)); }
+  /** a friend's Mask name as I know it (for "New message from …" pushes) */
+  nickOf(f: string) { return (this.sql.exec('SELECT nick FROM friends WHERE friend = ?', f).toArray()[0]?.nick as string) || ''; }
+  /** a push that says what happened and from whom (no message text) — only when no tab is open */
+  async pushTo(data: { k: string; n?: string; f?: string; c?: string }, ttl = 3600, urgency = 'normal') {
+    const sub = this.kv('push');
+    if (!sub) return 'offline';
+    const r = await pushData(JSON.parse(sub), this.env, data, ttl, urgency);
+    if (r === 'gone') this.setKv('push', null);
+    return r === 'sent' ? 'pushed' : 'offline';
+  }
   get = (k: string) => this.kv(k);
   set = (k: string, v: string | null) => this.setKv(k, v);
   /** The ring waiting for this person (shown when a tab opens within the 30 s, e.g. from the "Incoming call" push). */
@@ -227,11 +237,7 @@ export class FriendDO extends DurableObject<Env> {
     if (!this.isFriend(m.from)) return 'not_friend';
     const socks = this.sockets();
     if (socks.length) { for (const o of socks) o.send(frame('friend_msg', m)); return 'delivered'; }
-    const sub = this.kv('push');
-    if (!sub) return 'offline';
-    const r = await pushEmpty(JSON.parse(sub), this.env);
-    if (r === 'gone') this.setKv('push', null);
-    return r === 'sent' ? 'pushed' : 'offline';
+    return this.pushTo({ k: 'msg', n: this.nickOf(m.from), f: m.from });   // "New message from Prit#5094" — no text
   }
   reaction(r: { from: string; id: string; emoji: string; off?: boolean }) { if (this.isFriend(r.from)) for (const o of this.sockets()) o.send(frame('react', r)); }
   receipt(r: { from: string; id: string }) { if (this.isFriend(r.from)) for (const o of this.sockets()) o.send(frame('read', r)); }
@@ -239,7 +245,9 @@ export class FriendDO extends DurableObject<Env> {
     if (this.isFriend(c.friend)) return;
     if (this.kv('metReq') === '0') return;   // "Allow friend requests from people I met" is off (the sender isn't told)
     this.sql.exec('INSERT INTO requests (sender, nick, emoji, hue, at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(sender) DO UPDATE SET at = excluded.at', c.friend, c.nick, c.emoji, c.hue, Date.now());
-    for (const o of this.sockets()) o.send(frame('friend_request', { ...c }));
+    const socks = this.sockets();
+    for (const o of socks) o.send(frame('friend_request', { ...c }));
+    if (!socks.length) this.ctx.waitUntil(this.pushTo({ k: 'req', n: c.nick, f: c.friend }).catch(() => 'offline'));
   }
   addFriend(c: FriendCard) {
     this.sql.exec('INSERT INTO friends (friend, nick, emoji, hue, since) VALUES (?, ?, ?, ?, ?) ON CONFLICT(friend) DO UPDATE SET nick = excluded.nick', c.friend, c.nick, c.emoji, c.hue, Date.now());
@@ -253,8 +261,9 @@ export class FriendDO extends DurableObject<Env> {
     const socks = this.sockets();
     if (socks.length) { for (const o of socks) o.send(frame('notice_item', item)); return 'delivered'; }
     this.sql.exec('INSERT INTO notices (id, data, at) VALUES (?, ?, ?)', item.id, JSON.stringify(item), item.at);
-    const sub = this.kv('push');
-    if (sub) { const r = await pushEmpty(JSON.parse(sub), this.env); if (r === 'gone') this.setKv('push', null); }
+    const from = typeof n.from === 'string' ? n.from : '';
+    const kind = n.kind === 'call_missed' ? 'missed' : n.kind === 'call_ask' ? 'call_ask' : 'notice';
+    await this.pushTo({ k: kind, n: from ? this.nickOf(from) : '', f: from, c: typeof n.call === 'string' ? n.call : '' }).catch(() => 'offline');
     return 'stored';
   }
   /** One identity everywhere: friends added before Mask IDs (or whose rename never reached us) are re-read from their own
@@ -304,11 +313,8 @@ export class FriendDO extends DurableObject<Env> {
     this.setKv('ring', JSON.stringify({ from: r.from, call: r.call, until: Date.now() + CALL.ringMs }));
     const socks = this.sockets();
     if (socks.length) { for (const o of socks) o.send(frame('call_incoming', r)); return 'ringing'; }
-    const sub = this.kv('push');
-    if (!sub) return 'ringing';
-    const p = await pushKind(JSON.parse(sub), this.env, 'call', 30);   // "Incoming call" — no name, no content
-    if (p === 'gone') this.setKv('push', null);
-    return p === 'sent' ? 'pushed' : 'ringing';
+    const p = await this.pushTo({ k: 'call', n: this.nickOf(r.from), f: r.from, c: r.call }, 30, 'high');   // "📞 Prit#5094 is calling…" (30 s)
+    return p === 'pushed' ? 'pushed' : 'ringing';
   }
   async callRelay(t: string, d: any) {
     if (!this.isFriend(d.from)) return;

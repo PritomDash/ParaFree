@@ -247,11 +247,20 @@ export function createCalls(d) {
       setTimeout(() => a.ui.el.remove(), 4000);
     } else if (a.ui) a.ui.el.remove();
   }
-  let tone = null;
+  let tone = null, actx = null;
+  /** a phone-like ring: two tones (440 + 480 Hz) 1.2 s on, 1.8 s off, until answered (max 30 s) */
   function ringTone(on) {
-    if (!on) { if (tone) { clearInterval(tone); tone = null; } return; }
-    if (d.beep) { d.beep(); tone = setInterval(() => d.beep(), 1500); }
-    try { navigator.vibrate && navigator.vibrate([400, 200, 400]); } catch (_) {}
+    if (!on) { if (tone) { clearInterval(tone); tone = null; } try { actx && actx.close(); } catch (_) {} actx = null; try { navigator.vibrate && navigator.vibrate(0); } catch (_) {} return; }
+    const ring = () => {
+      try {
+        actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+        const g = actx.createGain(); g.gain.value = 0.0001; g.connect(actx.destination);
+        for (const f of [440, 480]) { const o = actx.createOscillator(); o.frequency.value = f; o.connect(g); o.start(); o.stop(actx.currentTime + 1.25); }
+        g.gain.exponentialRampToValueAtTime(0.18, actx.currentTime + 0.05); g.gain.setValueAtTime(0.18, actx.currentTime + 1.1); g.gain.exponentialRampToValueAtTime(0.0001, actx.currentTime + 1.2);
+      } catch (_) { if (d.beep) d.beep(); }
+      try { navigator.vibrate && navigator.vibrate([500, 300, 500]); } catch (_) {}
+    };
+    ring(); tone = setInterval(ring, 3000);
   }
 
   // ── frames from the friend socket ──

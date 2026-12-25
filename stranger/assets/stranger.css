@@ -599,3 +599,8 @@ button.you-are { border: 0; background: none; color: inherit; font: inherit; dis
 .ts-card { width: min(440px, 100%); background: var(--surface); color: var(--text); border-radius: 20px 20px 0 0; padding: 18px 18px max(18px, env(safe-area-inset-bottom)); }
 .ts-card h3 { margin: 0 0 4px; }
 .call-nr { color: #9fbfae; margin: 2px 0 0; }
+
+/* notifications card */
+.push-card { margin: 8px 0; padding: 12px 14px; border-radius: 16px; background: color-mix(in srgb, var(--accent2) 12%, var(--surface)); border: 1px solid color-mix(in srgb, var(--accent2) 30%, transparent); }
+.push-card p { margin: 0 0 8px; font-weight: 600; }
+.push-card .row { display: flex; gap: 8px; justify-content: flex-end; }

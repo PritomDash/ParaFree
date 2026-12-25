@@ -24,17 +24,36 @@ self.addEventListener('fetch', (e) => {
   e.respondWith(fresh ? fetch(e.request).then(save).catch(() => caches.match(e.request))
     : caches.match(e.request).then((hit) => hit || fetch(e.request).then(save)));
 });
+// ── push: Messenger-style notifications. The push is encrypted (RFC 8291) and says only what happened and who
+// ({ k, n: Mask name, f: friend, c: call }); never message text — friend chats are end-to-end encrypted. ──
+const NOTE = {
+  msg: (d) => ({ title: d.n ? 'New message from ' + d.n : 'New message', body: d.n ? d.n + '-এর নতুন মেসেজ' : 'নতুন মেসেজ', tag: 'msg-' + (d.f || ''), open: d.f ? 'app#friend=' + d.f : 'app' }),
+  req: (d) => ({ title: (d.n || 'Someone') + ' wants to be friends', body: (d.n || 'কেউ') + ' বন্ধু হতে চান', tag: 'req-' + (d.f || ''), open: 'app#friends' }),
+  call_ask: (d) => ({ title: (d.n || 'A friend') + ' wants to turn on calls 📞', body: 'কল চালু করার অনুরোধ', tag: 'ask-' + (d.f || ''), open: d.f ? 'app#friend=' + d.f : 'app' }),
+  missed: (d) => ({ title: 'Missed call' + (d.n ? ' from ' + d.n : ''), body: 'মিসড কল', tag: 'call-' + (d.c || d.f || ''), open: d.f ? 'app#friend=' + d.f : 'app' }),
+  call: (d) => ({ title: '📞 ' + (d.n || 'A friend') + ' is calling…', body: 'Tap to answer · ধরতে ট্যাপ করুন', tag: 'call-' + (d.c || ''), open: 'app#call=' + (d.c || '') + '&from=' + (d.f || ''),
+    requireInteraction: true, vibrate: [500, 300, 500, 300, 500], actions: [{ action: 'answer', title: 'Answer' }, { action: 'decline', title: 'Decline' }] }),
+};
 self.addEventListener('push', (e) => {
-  let kind = null;
-  try { kind = e.data ? e.data.json().k : null; } catch (_) {}   // an encrypted push carries only a kind, never a name or text
+  let d = null;
+  try { d = e.data ? e.data.json() : null; } catch (_) {}
   const icon = new URL('icons/icon-192.png', self.registration.scope).toString();
-  if (kind === 'call') return e.waitUntil(self.registration.showNotification('Stranger', { body: 'Incoming call · ইনকামিং কল', icon, tag: 'stranger-call', renotify: true, requireInteraction: true, vibrate: [400, 200, 400], data: { open: 'app' } }));
-  e.waitUntil(self.registration.showNotification('Stranger', { body: 'Something new for you · আপনার জন্য নতুন কিছু', icon, tag: 'stranger-new', renotify: true }));
+  const make = d && NOTE[d.k];
+  if (!make) return e.waitUntil(self.registration.showNotification('Stranger', { body: 'Something new for you · আপনার জন্য নতুন কিছু', icon, tag: 'stranger-new', renotify: true, data: { open: 'app#notifications' } }));
+  const n = make(d);
+  e.waitUntil(self.registration.showNotification(n.title, { body: n.body, icon, badge: icon, tag: n.tag, renotify: true, requireInteraction: !!n.requireInteraction,
+    vibrate: n.vibrate || [200], actions: n.actions || [], data: { open: n.open, kind: d.k, at: Date.now() } }));
 });
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
-  e.waitUntil(self.clients.matchAll({ type: 'window' }).then((list) => {
-    for (const c of list) if ('focus' in c) return c.focus();
-    return self.clients.openWindow(new URL(e.notification.tag === 'stranger-call' ? 'app' : 'app#notifications', self.registration.scope).toString());
+  if (e.action === 'decline') return;   // the call just rings out on the caller's side (shown as missed)
+  const d = e.notification.data || {};
+  let open = d.open || 'app#notifications';
+  if (d.kind === 'call' && Date.now() - (d.at || 0) > 30000) open = open.replace(/^app#call=[^&]*&from=/, 'app#missed=');   // no longer ringing → "Missed call"
+  const url = new URL(open, self.registration.scope).toString();
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+    for (const c of list) if ('focus' in c) { c.postMessage({ t: 'open', url }); return c.focus(); }
+    return self.clients.openWindow(url);
   }));
 });
+

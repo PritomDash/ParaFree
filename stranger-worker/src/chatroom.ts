@@ -270,6 +270,7 @@ export class ChatRoomDO extends DurableObject<Env> {
   }
 
   async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer) {
+    if (ws.readyState !== WebSocket.OPEN) return;   // closed by us a moment ago (honeypot / challenge): frames still in flight are ignored
     const p = parseClient(raw);
     if (!p.ok) return ws.send(frame('error', { code: p.code }));
     const m = p.msg, me = this.att(ws);
@@ -323,6 +324,7 @@ export class ChatRoomDO extends DurableObject<Env> {
   }
 
   async onMsg(ws: WebSocket, me: Who & { owner?: boolean }, m: any) {
+    if (ws.readyState !== WebSocket.OPEN) return;
     const s: any = this.st(ws), now = Date.now();
     if (m.hp) { try { ws.close(1000, 'bye'); } catch (_) {} return; }   // Part E: the hidden honeypot was filled → silently dropped
     if (machineRhythm(noteSend(s.times || (s.times = []), now))) { ws.send(frame('challenge', { why: 'rhythm' })); try { ws.close(4401, 'challenge'); } catch (_) {} return; }
