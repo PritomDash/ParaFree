@@ -12,7 +12,7 @@ export const HUMAN = {
   flaggedTicketMs: 10 * 60 * 1000, // a device flagged by bot reports: a fresh challenge every 10 minutes
   matchesPer10Min: 20,             // more matches than this from one device in 10 minutes → refused
   rhythmCount: 10,                 // 10+ messages …
-  rhythmJitterMs: 40,              // … whose gaps are all within 40 ms of each other = a machine
+  rhythmJitterMs: 80,              // … whose gaps are all within 80 ms of each other = a machine (network jitter included)
   rhythmMinGapMs: 300,             // (only for gaps ≥ 0.3 s: two quick taps are not a rhythm)
   botReports: 3,                   // bot reports from different devices within 24 h → hard challenge; again → 24 h block
 };

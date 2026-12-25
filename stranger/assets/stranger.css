@@ -582,3 +582,6 @@ button.you-are { border: 0; background: none; color: inherit; font: inherit; dis
 /* Part E: the honeypot (never seen, never focusable) and the Turnstile box */
 .hp-field { position: absolute !important; left: -9999px !important; width: 1px !important; height: 1px !important; opacity: 0 !important; pointer-events: none !important; }
 .ts-holder { min-height: 70px; display: flex; justify-content: center; margin: 8px 0; }
+
+/* Part 2: user text keeps its own direction and can't reorder what's around it */
+.msgs .bubble, .chat-bar .title b, .call-name, .mask-id { unicode-bidi: plaintext; }

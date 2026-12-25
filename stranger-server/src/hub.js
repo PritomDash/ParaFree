@@ -29,7 +29,8 @@ export class Hub {
     this.again = new Map();       // chat id → Set<sock> ("Talk again": both within 60 s)
     this.ipConnects = new Window(o.ipConnectsPerMin || 60, 60000);   // like the worker: 60 new sockets per IP per minute
     this.ipApi = new Window(60, 60000);
-    this.deviceMatches = new Window(HUMAN.matchesPer10Min, 600000);   // Part E: > 20 matches per device in 10 min → refused
+    this.deviceMatches = new Window(HUMAN.matchesPer10Min, 600000);
+    this.deviceJoins = new Window(30, 600000);   // group chat joins per device in 10 minutes   // Part E: > 20 matches per device in 10 min → refused
     this.turnstile = o.turnstile || { enabled: false };              // { enabled, siteKey, secret, preview, testSecret, verify? }
     this.timer = setInterval(() => this.sweepAll(), 1000);
     this.timer.unref?.();
@@ -71,6 +72,7 @@ export class Hub {
     // Part E: every socket needs this device's human ticket (the worker answers 403; here the socket is already open)
     if (this.turnstile.enabled && !(await verifyTicket(this.o.secret, who.device, q.get('ticket') || ''))) return this.say(sock, 'error', { code: 'human_required' }, 4401);
     if (path === '/ws/match' && !q.get('again') && !this.deviceMatches.hit(who.device)) return this.say(sock, 'error', { code: 'slow_down' });
+    if ((path.startsWith('/ws/room/') || path.startsWith('/ws/group/')) && !this.deviceJoins.hit(who.device)) return this.say(sock, 'error', { code: 'slow_down' });
     sock.meta = { who, kind: '', key: '', st: null };
     let m;
     if (path === '/ws/match' && q.get('again')) return this.openAgain(sock, who, q.get('again'), q.get('token') || '');
