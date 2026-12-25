@@ -1614,3 +1614,38 @@ test('E: no bots — Start runs Turnstile once → a human ticket on every socke
   await expect(A.getByRole('dialog').getByRole('button', { name: 'This is a bot 🤖' })).toBeVisible();
   await ca.close(); await cb.close();
 });
+
+test('Pre-launch 1: legal pages Bangla first with an English toggle (privacy: kept-for table, never sold/AI line, GA4, contact); rules screen "I\'m 18+ and agree to the Terms" with links; Follow us; Me links', async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 360, height: 760 } });
+  await setup(ctx, DEV.c);
+  const P = await ctx.newPage();
+  await P.goto(ORIGIN + '/privacy');
+  await expect(P.locator('h1')).toHaveText('গোপনীয়তা');
+  await expect(P.locator('#bn')).toContainText('আমরা কখনো আপনার চ্যাট বিক্রি করি না');
+  await expect(P.locator('#en')).toBeHidden();
+  await P.click('#langToggle');
+  await expect(P.locator('#en')).toBeVisible();
+  for (const t of ['We never sell your chats and never use them to train AI.', 'Random 1-to-1 chats:', 'gone when the chat ends', 'Friend chats:', 'only on your device', 'Group chats:', '24 hours', 'Reported chats:', '30 days', 'Google Analytics 4', 'parafree.tool@gmail.com', 'No name, email, phone number or password'])
+    await expect(P.locator('#en')).toContainText(t);
+  await P.goto(ORIGIN + '/terms');   // English is remembered
+  await expect(P.locator('#en')).toBeVisible();
+  for (const t of ['18 or older', 'harass', 'nudity', 'scam', 'hate', "other people's private information", 'block or ban', '"as is"']) await expect(P.locator('#en')).toContainText(t);
+  await P.click('#langToggle'); await expect(P.locator('#bn')).toBeVisible();
+  await P.goto(ORIGIN + '/safety');
+  await expect(P.locator('#bn')).toContainText('রিপোর্ট');
+  await expect(P.locator('footer a', { hasText: 'আমাদের ফলো করুন' })).toHaveAttribute('href', 'https://www.facebook.com/profile.php?id=61597740312551');
+  // home footer + the first-run rules screen
+  await P.goto(ORIGIN + '/');
+  await expect(P.locator('footer a[href*="facebook.com/profile.php?id=61597740312551"]')).toHaveCount(1);
+  await P.click('#startBtn');
+  await expect(P.locator('#rules label.check')).toContainText(/(18|১৮)\+/);
+  for (const h of ['terms', 'privacy', 'safety']) await expect(P.locator(`#rules .rules-links a[href="${h}"]`)).toHaveCount(1);
+  await ctx.close();
+  // Me → Privacy / Terms / Safety / Follow us
+  const c2 = await browser.newContext({ viewport: { width: 360, height: 760 } });
+  await setup(c2, DEV.c, { rulesAccepted: true });
+  const Q = await c2.newPage(); await Q.goto(ORIGIN + '/app');
+  await Q.click('.tabs button[data-tab="settings"]');
+  for (const l of ['Privacy', 'Terms', 'Safety', 'Follow us on Facebook']) await expect(Q.locator('.me-row', { hasText: l }).first()).toBeVisible();
+  await c2.close();
+});
