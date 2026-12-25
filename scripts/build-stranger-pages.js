@@ -32,7 +32,7 @@ const LASTMOD = '2026-12-25';
 // structured data shared by every page (SEO §6)
 const ORG = { '@type': 'Organization', '@id': 'https://parafree.app/#org', name: 'ParaFree', url: 'https://parafree.app/', logo: 'https://parafree.app/logo.svg',
   sameAs: ["https://threads.net/@parafree", "https://www.facebook.com/profile.php?id=61591705310162", "https://www.instagram.com/parafree.ai", "https://x.com/parafree"] };
-const APP = { '@type': 'WebApplication', '@id': SITE + '/#app', name: 'Stranger', alternateName: ['Stranger BD', 'Stranger chat', 'অচেনা চ্যাট'], url: SITE + '/',
+const APP = { '@type': 'WebApplication', '@id': SITE + '/#app', name: 'Stranger', description: 'Free anonymous chat for Bangladesh. 1-to-1 chats end-to-end encrypted. No sign-up, no bots.', alternateName: ['Stranger BD', 'Stranger chat', 'অচেনা চ্যাট'], url: SITE + '/',
   applicationCategory: 'SocialNetworkingApplication', applicationSubCategory: 'Anonymous text chat', operatingSystem: 'Any (web browser)', browserRequirements: 'Requires JavaScript',
   inLanguage: ['bn', 'en'], areaServed: { '@type': 'Country', name: 'Bangladesh' }, isAccessibleForFree: true,
   offers: { '@type': 'Offer', price: '0', priceCurrency: 'BDT' }, publisher: { '@id': 'https://parafree.app/#org' } };
@@ -134,7 +134,9 @@ const FACTS = `## Facts (verified ${LASTMOD})
 - Account: none. Each browser gets a Mask ID (e.g. SilentTiger#4821) and an avatar. No email, phone number or password.
 - Format: text chats — own stickers and emoji reactions; no photo, voice-message, video or file uploads. Friends can make peer-to-peer voice calls only when both turn calls on (encrypted, never recorded; strangers can never call).
 - Safety: links, phone numbers, emails and social handles are blocked in messages; abuse is filtered in Bangla, English and Banglish; Block and Report in every chat; 3 reports from different people within 24 h pause an account for 24 h.
-- Privacy: random 1-to-1 chats are not stored on the server; group chat messages are kept 24 h inside the group; friend chats are stored only on users' devices; a report keeps that chat's messages for 30 days.
+- Encryption: 1-to-1 chats (random chats and friend chats) are end-to-end encrypted in the browser (WebCrypto: ECDH P-256 + AES-256-GCM); the servers relay only ciphertext, so not even Stranger can read them. Group chats are not end-to-end encrypted.
+- Bots: automated clients are kept out (Cloudflare Turnstile check + a signed ticket on every connection).
+- Privacy: random 1-to-1 chats are not stored on the server; group chat messages are kept 24 h inside the group; friend chats are stored only on users' devices; a report of a 1-to-1 chat carries recent messages only if the reporter chooses to send them (kept 30 days). Stranger never sells chats or uses them to train AI.
 - Contact: parafree.tool@gmail.com
 
 ## Q&A
@@ -145,6 +147,7 @@ const FACTS = `## Facts (verified ${LASTMOD})
 `;
 fs.writeFileSync(path.join(OUT, 'llms.txt'), `# Stranger (by ParaFree)
 
+> Free anonymous chat for Bangladesh. 1-to-1 chats end-to-end encrypted. No sign-up, no bots.
 > Stranger (https://stranger.parafree.app/) is a free, text-only chat for adults (18+) in Bangladesh and worldwide:
 > random 1-to-1 chat with strangers, group chats and friends. No account, no sign-up. Bangla and English.
 

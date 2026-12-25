@@ -1625,7 +1625,7 @@ test('Pre-launch 1: legal pages Bangla first with an English toggle (privacy: ke
   await expect(P.locator('#en')).toBeHidden();
   await P.click('#langToggle');
   await expect(P.locator('#en')).toBeVisible();
-  for (const t of ['We never sell your chats and never use them to train AI.', 'Random 1-to-1 chats:', 'gone when the chat ends', 'Friend chats:', 'only on your device', 'Group chats:', '24 hours', 'Reported chats:', '30 days', 'Google Analytics 4', 'parafree.tool@gmail.com', 'No name, email, phone number or password'])
+  for (const t of ['We never sell your chats and never use them to train AI.', 'Random 1-to-1 chats:', 'end-to-end encrypted', 'when the chat ends', 'not end-to-end encrypted', 'Friend chats:', 'only on your device', 'Group chats:', '24 hours', 'Reported chats:', '30 days', 'Google Analytics 4', 'parafree.tool@gmail.com', 'No name, email, phone number or password'])
     await expect(P.locator('#en')).toContainText(t);
   await P.goto(ORIGIN + '/terms');   // English is remembered
   await expect(P.locator('#en')).toBeVisible();
