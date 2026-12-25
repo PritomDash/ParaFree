@@ -19,7 +19,7 @@ module.exports = [{
     '<strong>Stranger is not affiliated with, endorsed by or connected to any of the services named on this page.</strong> Names belong to their owners. Details change — always check a service’s own site or store listing before you use it. Facts below were checked in December 2026.'),
   sections: [
     ['At a glance', TABLE(['Service', 'Format', 'Sign-up', 'Cost', 'Notes (from its own listing or news)'], [
-      ['<strong>Stranger</strong> (this site)', 'Text only (own stickers, emoji reactions)', 'None — a Mask ID on your device', 'Free', '18+. Bangla + English. “Only Bangladesh” option. Links and contact details blocked. Random chats not stored.'],
+      ['<strong>Stranger</strong> (this site)', 'Text chats (own stickers, emoji reactions); voice calls only between friends who both allow them', 'None — a Mask ID on your device', 'Free', '18+. Bangla + English. “Only Bangladesh” option. Links and contact details blocked. Random chats not stored.'],
       ['Two Strangers BD: Random Chat (Android app)', 'Text, photos and voice messages (per its Google Play listing)', 'None needed to start; optional Google profile for friends/sync (per listing)', 'Free (per listing)', 'The Play listing shows a minimum age of 13. Several unrelated websites also use the “Two Strangers” name.'],
       ['Omegle', 'Video and text', 'None', 'Was free', 'Closed in November 2023, as announced by its founder and reported by major news outlets.'],
       ['Chatib-style chat-room sites', 'Text chat rooms by topic or location', 'Varies (sources disagree; check the site)', 'Usually free', 'Public topic chats and private messages; some allow photos.'],
@@ -33,7 +33,7 @@ module.exports = [{
       '<strong>Contact details stay private:</strong> phone numbers, links, emails and social handles are blocked in messages.',
       '<strong>No account:</strong> no email or phone number — a Mask ID like SilentTiger#4821.',
       '<strong>Little stored:</strong> random chats aren’t stored on the server; group messages are deleted after 24 hours; friend chats stay on your device.')],
-    ['Why someone might choose something else', P('If you want photos, voice or video, or you are under 18, Stranger is not for you — it is text only and adults only.')],
+    ['Why someone might choose something else', P('If you want photos or video, voice calls with strangers, or you are under 18, Stranger is not for you — chats with strangers are text only, and it is adults only.')],
     ['বাংলায় সংক্ষেপে', P(
       'অনেকে “Two Strangers” বা এমন নামের চ্যাট খোঁজেন। মনে রাখবেন, এই নামে একাধিক আলাদা ওয়েবসাইট ও অ্যাপ আছে, আর Stranger তাদের কোনোটির সাথে যুক্ত নয়। আপনি যদি বাংলাদেশের মানুষের সাথে ফ্রি, শুধু-টেক্সট, সাইন-আপ ছাড়া চ্যাট চান — Stranger একটি বিকল্প: বাংলা ইন্টারফেস, “শুধু বাংলাদেশ” অপশন, মেসেজে ফোন নম্বর ও লিংক ব্লক, শুধু ১৮+।')],
     ['How we wrote this page', P(

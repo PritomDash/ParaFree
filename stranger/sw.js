@@ -2,7 +2,7 @@
 // "New message" — the push carries no content at all, so the notification can't say who or what.
 // The app shell only — never API answers or WebSockets (sockets don't go through fetch at all).
 const VERSION = 'stranger-v4';   // replaced per deploy with the commit (api/stranger-sw.js)
-const SHELL = ['./', 'app', 'assets/stranger.css', 'js/app.js', 'js/i18n.js', 'js/store.js', 'js/stickers.js', 'js/icebreakers.js', 'icons/icon.svg', 'icons/icon-192.png', 'manifest.webmanifest'];
+const SHELL = ['./', 'app', 'assets/stranger.css', 'js/app.js', 'js/call.js', 'js/i18n.js', 'js/store.js', 'js/stickers.js', 'js/icebreakers.js', 'icons/icon.svg', 'icons/icon-192.png', 'manifest.webmanifest'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL.map((p) => new URL(p, self.registration.scope).toString()))).then(() => self.skipWaiting()));
@@ -25,12 +25,16 @@ self.addEventListener('fetch', (e) => {
     : caches.match(e.request).then((hit) => hit || fetch(e.request).then(save)));
 });
 self.addEventListener('push', (e) => {
-  e.waitUntil(self.registration.showNotification('Stranger', { body: 'Something new for you · আপনার জন্য নতুন কিছু', icon: new URL('icons/icon-192.png', self.registration.scope).toString(), tag: 'stranger-new', renotify: true }));
+  let kind = null;
+  try { kind = e.data ? e.data.json().k : null; } catch (_) {}   // an encrypted push carries only a kind, never a name or text
+  const icon = new URL('icons/icon-192.png', self.registration.scope).toString();
+  if (kind === 'call') return e.waitUntil(self.registration.showNotification('Stranger', { body: 'Incoming call · ইনকামিং কল', icon, tag: 'stranger-call', renotify: true, requireInteraction: true, vibrate: [400, 200, 400], data: { open: 'app' } }));
+  e.waitUntil(self.registration.showNotification('Stranger', { body: 'Something new for you · আপনার জন্য নতুন কিছু', icon, tag: 'stranger-new', renotify: true }));
 });
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
   e.waitUntil(self.clients.matchAll({ type: 'window' }).then((list) => {
     for (const c of list) if ('focus' in c) return c.focus();
-    return self.clients.openWindow(new URL('app#notifications', self.registration.scope).toString());
+    return self.clients.openWindow(new URL(e.notification.tag === 'stranger-call' ? 'app' : 'app#notifications', self.registration.scope).toString());
   }));
 });

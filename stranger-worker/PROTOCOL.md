@@ -93,3 +93,27 @@ flooding), `new_device` (the first 10 s of a new device), `slow_mode`, `peer_gon
 
 A breaking change bumps `PROTO` in `stranger-core/protocol.js`. The config endpoint returns `proto`, and the app
 refuses a backend whose `proto` it does not know.
+
+## Friend voice calls (friend socket `/ws/friend`)
+
+Voice only, friends only, consent-first. Audio is peer-to-peer WebRTC (DTLS-SRTP, Opus, public STUN only, no TURN);
+the server relays signalling and never receives audio. Shared rules: `stranger-core/calls.js` (worker + hub).
+
+Client → server:
+
+| frame | fields | notes |
+|---|---|---|
+| `call_allow` | `to`, `on` | "📞 Allow calls from <friend>". Off by default. |
+| `call_ask` | `to` | "Can we call?" — one per friend per 24 h (`error` `call_ask_wait`). |
+| `call_ring` | `to`, `call` | Only when both allow (else `call_end` `reason:'off'`). > 30 attempts/hour are ignored. |
+| `call_answer` | `to`, `call`, `accept` | |
+| `call_signal` | `to`, `call`, `sdp` \| `ice` | The only frame type allowed above 4 KB (max 16 KB). |
+| `call_end` | `to`, `call`, `reason` | `hangup`, `declined`, `missed`, `busy`, `failed`, `off`. |
+| `call_report` | `to`, `reason` | Admin queue, metadata only. |
+| `settings` | `calls`, `quiet` | Master "Allow calls from friends"; quiet hours `{on, from, to, tz}` (silently declined → missed). |
+
+Server → client: `call_perm {friend, mine, theirs}`, `call_incoming {from, call}`, `call_ringing {to, call, push}`,
+`call_answer {from, call, accept}`, `call_signal {from, call, sdp|ice}`, `call_end {from, call, reason}` (`call:'*'` = any
+call with that friend), `call_ask_sent`, `call_reported`, `notice_item` kinds `call_ask` / `call_missed`. The `friends`
+frame carries `calls`, `callsOn`, `quiet` and `ring` (a call still ringing when the app opens from the push).
+An offline callee gets an encrypted web push (RFC 8291) whose payload is only `{ "k": "call" }` → "Incoming call".

@@ -119,6 +119,17 @@ export class ModerationDO extends DurableObject<Env> {
     return { banned: !!active, until: active ? active.until : null, kind: active ? active.kind : null, firstSeen: first, mask };
   }
 
+  /** A call report: metadata only (when, why, the two friend keys) — calls are peer-to-peer, there is no audio to keep. */
+  callReport(r: { reporter: string; target: string; reason: string }) {
+    this.sql.exec('CREATE TABLE IF NOT EXISTS call_reports (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, reporter TEXT, target TEXT, reason TEXT)');
+    const dup = this.sql.exec('SELECT 1 FROM call_reports WHERE reporter = ? AND target = ? AND at > ?', r.reporter, r.target, Date.now() - 600000).toArray().length;
+    if (!dup) this.sql.exec('INSERT INTO call_reports (at, reporter, target, reason) VALUES (?, ?, ?, ?)', Date.now(), r.reporter, r.target, r.reason);
+    return { saved: !dup };
+  }
+  listCallReports(limit = 100) {
+    this.sql.exec('CREATE TABLE IF NOT EXISTS call_reports (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, reporter TEXT, target TEXT, reason TEXT)');
+    return this.sql.exec('SELECT id, at, reporter, target, reason FROM call_reports WHERE at > ? ORDER BY at DESC LIMIT ?', Date.now() - 30 * 86400000, limit).toArray();
+  }
   /** A report → saved with its transcript; suspends the target when 3 different people reported it within 24 h. */
   report(r: ReportIn) {
     const now = Date.now();

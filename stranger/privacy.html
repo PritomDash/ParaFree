@@ -29,6 +29,8 @@
   <li>Settings → "Delete my chats on this device" removes friend chats, saved chats and "people you met today" from your device.</li>
 </ul>
 
+<h2>Voice calls (friends only)</h2>
+<p>Friends can call each other only after <strong>both</strong> turn on “Allow calls” for each other. A call goes directly between the two devices (WebRTC, encrypted with DTLS-SRTP). Our server only passes the short connection messages that set the call up (ring, accept, network details) and never receives, hears or records any audio. We keep who allowed calls for whom, so the 📞 button works; a call report keeps only when, why and the two friend addresses. To connect directly, each device's network address is shared with the other device during a call (and with public STUN servers that help find it).</p>
 <h2>What our server stores</h2>
 <ul>
   <li><strong>Reports:</strong> the reason and that one chat's messages (for a group chat, its last 50), kept 30 days, then deleted.</li>

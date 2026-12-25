@@ -195,7 +195,7 @@ module.exports = [
     ],
     faq: [
       ['Is Omegle still available?', 'No. Omegle closed in November 2023. Stranger is an independent free text chat run by ParaFree and is not affiliated with Omegle.'],
-      ['Does Stranger have video chat?', 'No. Stranger is text only — no video, voice, photos or files — with stickers and emoji reactions instead.'],
+      ['Does Stranger have video chat?', 'No. There is no video. Chats are text — no photos or files — and friends can make voice calls only if both turn calls on.'],
       ['Is Stranger free like Omegle was?', 'Yes, free with no account. There are no paid filters or upgrades.'],
     ],
     related: ['talk-to-strangers', 'random-chat', 'chat-with-strangers', 'stranger-chat'],

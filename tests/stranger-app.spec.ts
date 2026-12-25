@@ -12,13 +12,14 @@ const ORIGIN = 'http://localhost:7799';   // a loopback origin: Chrome only lets
 const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json', '.json': 'application/json' };
 const PORT = 19000 + Math.floor(Math.random() * 900);
 const DB = path.join(os.tmpdir(), `stranger-pw-${process.pid}.db`);
-const SEEDED = ['deviceplaywrightreactaaaaaaaaaaa', 'deviceplaywrightreactbbbbbbbbbbb', 'deviceplaywrighttypingaaaaaaaaaa', 'deviceplaywrighttypingbbbbbbbbbb', 'deviceplaywrightnavaaaaaaaaaaaaa', 'deviceplaywrightnavbbbbbbbbbbbbb', 'deviceplaywrightinstallaaaaaaaaa', 'deviceplaywrightinstallbbbbbbbbb', 'deviceplaywrightcardaaaaaaaaaaaa', 'deviceplaywrightcardbbbbbbbbbbbb', 'deviceplaywrightgroupaaaaaaaaaaa', 'deviceplaywrightgroupbbbbbbbbbbb', 'deviceplaywrightmetaaaaaaaaaaaaa', 'deviceplaywrightmetbbbbbbbbbbbbb', 'deviceplaywrightbootaaaaaaaaaaaa', 'deviceplaywrightbootbbbbbbbbbbbb', 'deviceplaywrightbootcccccccccccc', 'deviceplaywrightactiveaaaaaaaaaa', 'deviceplaywrightactivebbbbbbbbbb', 'deviceplaywrightaddbtnaaaaaaaaaa', 'deviceplaywrightaddbtnbbbbbbbbbb', 'deviceplaywrightbackaaaaaaaaaaaa', 'deviceplaywrightbackbbbbbbbbbbbb', 'deviceplaywrightfastbootaaaaaaaa', 'deviceplaywrightleftaaaaaaaaaaaa', 'deviceplaywrightleftbbbbbbbbbbbb', 'deviceplaywrightnexttapaaaaaaaaa', 'deviceplaywrightnexttapbbbbbbbbb', 'deviceplaywrightprivaaaaaaaaaaaa', 'deviceplaywrightprivbbbbbbbbbbbb', 'deviceplaywrightfriendsaaaaaaaax', 'deviceplaywrightfriendsbbbbbbbbx', 'deviceplaywrightfriendsaaaaaaaay', 'deviceplaywrightfriendsbbbbbbbby', 'deviceplaywrightpolishaaaaaaaaax', 'deviceplaywrightpolishbbbbbbbbbx', 'deviceplaywrightpolishaaaaaaaaay', 'deviceplaywrightpolishbbbbbbbbby', 'deviceplaywrightdesktopaaaaaaaaa', 'deviceplaywrightdesktopbbbbbbbbb', 'deviceplaywrightbubbleaaaaaaaaaa', 'deviceplaywrightbubblebbbbbbbbbb'];   // more devices without the new-device wait
+const SEEDED = ['deviceplaywrightreactaaaaaaaaaaa', 'deviceplaywrightreactbbbbbbbbbbb', 'deviceplaywrighttypingaaaaaaaaaa', 'deviceplaywrighttypingbbbbbbbbbb', 'deviceplaywrightnavaaaaaaaaaaaaa', 'deviceplaywrightnavbbbbbbbbbbbbb', 'deviceplaywrightinstallaaaaaaaaa', 'deviceplaywrightinstallbbbbbbbbb', 'deviceplaywrightcardaaaaaaaaaaaa', 'deviceplaywrightcardbbbbbbbbbbbb', 'deviceplaywrightgroupaaaaaaaaaaa', 'deviceplaywrightgroupbbbbbbbbbbb', 'deviceplaywrightmetaaaaaaaaaaaaa', 'deviceplaywrightmetbbbbbbbbbbbbb', 'deviceplaywrightbootaaaaaaaaaaaa', 'deviceplaywrightbootbbbbbbbbbbbb', 'deviceplaywrightbootcccccccccccc', 'deviceplaywrightactiveaaaaaaaaaa', 'deviceplaywrightactivebbbbbbbbbb', 'deviceplaywrightaddbtnaaaaaaaaaa', 'deviceplaywrightaddbtnbbbbbbbbbb', 'deviceplaywrightbackaaaaaaaaaaaa', 'deviceplaywrightbackbbbbbbbbbbbb', 'deviceplaywrightfastbootaaaaaaaa', 'deviceplaywrightleftaaaaaaaaaaaa', 'deviceplaywrightleftbbbbbbbbbbbb', 'deviceplaywrightnexttapaaaaaaaaa', 'deviceplaywrightnexttapbbbbbbbbb', 'deviceplaywrightprivaaaaaaaaaaaa', 'deviceplaywrightprivbbbbbbbbbbbb', 'deviceplaywrightfriendsaaaaaaaax', 'deviceplaywrightfriendsbbbbbbbbx', 'deviceplaywrightfriendsaaaaaaaay', 'deviceplaywrightfriendsbbbbbbbby', 'deviceplaywrightpolishaaaaaaaaax', 'deviceplaywrightpolishbbbbbbbbbx', 'deviceplaywrightpolishaaaaaaaaay', 'deviceplaywrightpolishbbbbbbbbby', 'deviceplaywrightdesktopaaaaaaaaa', 'deviceplaywrightdesktopbbbbbbbbb', 'deviceplaywrightbubbleaaaaaaaaaa', 'deviceplaywrightbubblebbbbbbbbbb', 'deviceplaywrightcallaaaaaaaaaaaa', 'deviceplaywrightcallbbbbbbbbbbbb'];   // more devices without the new-device wait
 const DEV = { a: 'deviceplaywrightaaaaaaaaaaaaaaaa', b: 'deviceplaywrightbbbbbbbbbbbbbbbb', c: 'deviceplaywrightcccccccccccccccc' };
 let server: ChildProcess;
 test.setTimeout(120000);
 // The page is served by route interception (no real address), so Chrome treats it as public and its local-network
 // checks would block the socket to the local test backend. Test harness only — production pages and backends are public.
-test.use({ launchOptions: { args: ['--disable-features=LocalNetworkAccessChecks,BlockInsecurePrivateNetworkRequests,PrivateNetworkAccessPermissionPrompt'] } });
+// (fake microphone for the friend-call tests: --use-fake-device-for-media-stream / --use-fake-ui-for-media-stream)
+test.use({ launchOptions: { args: ['--disable-features=LocalNetworkAccessChecks,BlockInsecurePrivateNetworkRequests,PrivateNetworkAccessPermissionPrompt', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] } });
 
 test.beforeAll(async () => {
   // devices "seen an hour ago" (no new-device 10 s wait in these tests)
@@ -1313,7 +1314,8 @@ test('combined items 8 + 9 (320 + 390 px): 17 px Bangla-friendly bubbles (mine b
   await expect(P.locator('html')).toHaveAttribute('data-wall', 'doodles');
   await P.reload(); await expect(P.locator('html')).toHaveAttribute('data-wall', 'doodles');
   const css = await P.evaluate(async () => (await (await fetch('/assets/stranger.css')).text()));
-  const wall = css.slice(css.indexOf('/* item 9'));
+  const from = css.indexOf('/* item 9'), next = css.indexOf(String.fromCharCode(10) + '/* ', from + 10);
+  const wall = css.slice(from, next > 0 ? next : undefined);   // the wallpaper section only
   expect(new TextEncoder().encode(wall).length).toBeLessThan(15000);
   await c.close();
 });
@@ -1435,4 +1437,86 @@ test('theme default: desktop → light, phone → dark; the online count shows a
   await expect(M.locator('.live-count .n').first()).toBeVisible();
   await expect(M.locator('.live-count .n').first()).not.toHaveText(/Connecting/);
   await cm.close();
+});
+
+test('B: friend voice calls (360 px, fake mic): 📞 greyed until BOTH allow; "Can we call?"; call connects + ends with a log line; turning off greys it for both; Block from the incoming sheet ends it', async ({ browser }) => {
+  test.setTimeout(240000);
+  const opt = { viewport: { width: 360, height: 760 }, hasTouch: true, isMobile: true, permissions: ['microphone'] };
+  const ca = await browser.newContext(opt), cb = await browser.newContext(opt);
+  await setup(ca, 'deviceplaywrightcallaaaaaaaaaaaa', { rulesAccepted: true }); await setup(cb, 'deviceplaywrightcallbbbbbbbbbbbb', { rulesAccepted: true });
+  const A = await ca.newPage(), B = await cb.newPage();
+  await startBoth(A, B);
+  await A.bringToFront(); await A.locator('.chat-bar .add-friend-ic').tap();
+  await B.bringToFront(); await B.locator('.chat-bar .add-friend-ic').tap();
+  await expect(B.locator('.sys', { hasText: 'You are now friends' })).toHaveCount(1, { timeout: 10000 });
+  // no 📞 in a random chat
+  await expect(A.locator('.chat-bar .call-btn')).toHaveCount(0);
+  for (const P of [A, B]) { await P.bringToFront(); await toTab(P, '.tabs button:has-text("Friends")'); await P.locator('.friend-row').first().click(); }
+  const btnA = A.locator('.chat-bar .call-btn'), btnB = B.locator('.chat-bar .call-btn');
+  for (const b of [btnA, btnB]) { await expect(b).toHaveClass(/off/); await expect(b).toHaveAttribute('aria-disabled', 'true'); await expect(b).toHaveAttribute('aria-label', 'Calls are off'); }
+  const box = (await btnA.boundingBox())!; expect(box.width).toBeGreaterThanOrEqual(44); expect(box.height).toBeGreaterThanOrEqual(44);
+  expect(await A.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  // A allows → still off (waiting for B); B is asked "Can we call?"
+  await A.bringToFront(); await A.click('.chat-bar button[aria-label="More"]');
+  await expect(A.locator('.pop button', { hasText: 'Allow calls from' })).toContainText('Calls work when you both turn this on');
+  await A.click('.pop button:has-text("Allow calls from")');
+  await A.click('.chat-bar button[aria-label="More"]');
+  await expect(A.locator('.pop button', { hasText: 'Allow calls from' })).toContainText('Waiting for');
+  await A.click('.pop button:has-text("Can we call?")');
+  await expect(A.locator('.toast').last()).toContainText('Asked');
+  await B.bringToFront();
+  await expect(B.locator('.sys', { hasText: 'asks: can we call?' })).toHaveCount(1, { timeout: 10000 });
+  await expect(btnA).toHaveClass(/off/);
+  // B allows → bright for both
+  await B.click('.chat-bar button[aria-label="More"]'); await B.click('.pop button:has-text("Allow calls from")');
+  await expect(btnB).not.toHaveClass(/off/, { timeout: 10000 });
+  await A.bringToFront(); await expect(btnA).not.toHaveClass(/off/, { timeout: 10000 });
+  await expect(btnA).toHaveAttribute('aria-label', /^Call /);
+  // a call: ring → accept → connected (peer-to-peer, fake audio) → end
+  await btnA.click();
+  await expect(A.locator('.call-screen')).toBeVisible();
+  await expect(A.locator('.call-screen')).toContainText('Calls are encrypted and never recorded');
+  await B.bringToFront();
+  await expect(B.locator('.call-screen')).toContainText('Incoming voice call', { timeout: 10000 });
+  for (const l of ['Turn off calls from this person', 'Block', 'Report']) await expect(B.locator('.call-links button', { hasText: l })).toBeVisible();
+  await B.locator('.call-act.accept').click();
+  await expect(B.locator('.call-screen .call-status')).toHaveText('In call', { timeout: 15000 });
+  await A.bringToFront(); await expect(A.locator('.call-screen .call-status')).toHaveText('In call', { timeout: 15000 });
+  await expect(A.locator('.call-screen .call-timer')).toBeVisible();
+  for (const b of ['Mute', 'Speaker', 'End']) await expect(A.locator('.call-act', { hasText: b })).toBeVisible();
+  await A.waitForTimeout(1200);
+  await A.locator('.call-act.end').click();
+  await expect(A.locator('.call-screen')).toHaveCount(0);
+  await expect(A.locator('.sys', { hasText: /📞 Call · 0:0\d/ })).toHaveCount(1);
+  await B.bringToFront(); await expect(B.locator('.call-screen')).toHaveCount(0, { timeout: 10000 });
+  await expect(B.locator('.sys', { hasText: /📞 Call · 0:0\d/ })).toHaveCount(1);
+  await B.screenshot({ path: path.join(ROOT, 'tests', 'screenshots', 'call-after-360.png') });
+  // B turns calls off → greyed for both, instantly
+  await B.click('.chat-bar button[aria-label="More"]'); await B.click('.pop button:has-text("Allow calls from")');
+  await expect(btnB).toHaveClass(/off/);
+  await A.bringToFront(); await expect(btnA).toHaveClass(/off/, { timeout: 10000 });
+  // back on → A rings → B blocks from the incoming sheet → the call ends and permission is gone both ways
+  await B.bringToFront(); await B.click('.chat-bar button[aria-label="More"]'); await B.click('.pop button:has-text("Allow calls from")');
+  await A.bringToFront(); await expect(btnA).not.toHaveClass(/off/, { timeout: 10000 });
+  await btnA.click();
+  await B.bringToFront(); await expect(B.locator('.call-screen')).toContainText('Incoming voice call', { timeout: 10000 });
+  await B.screenshot({ path: path.join(ROOT, 'tests', 'screenshots', 'call-incoming-360.png') });
+  await B.locator('.call-links button', { hasText: 'Block' }).click();
+  await A.bringToFront();
+  await expect(A.locator('.call-screen .call-status')).toHaveText(/Calls are off|Call declined/, { timeout: 10000 });
+  await expect(btnA).toHaveClass(/off/, { timeout: 10000 });
+  await ca.close(); await cb.close();
+});
+
+test('B: Me → Privacy has "Allow calls from friends" and quiet hours (times appear when on)', async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 360, height: 760 } });
+  await setup(ctx, DEV.c, { rulesAccepted: true });
+  const P = await ctx.newPage(); await P.goto(ORIGIN + '/app');
+  await P.click('.tabs button[data-tab="settings"]');
+  await expect(P.locator('label.switch', { hasText: 'Allow calls from friends' }).locator('input')).toBeChecked();
+  const q = P.locator('label.switch', { hasText: 'Quiet hours' });
+  await expect(P.locator('.quiet-times')).toBeHidden();
+  await q.locator('input').check();
+  await expect(P.locator('.quiet-times select')).toHaveCount(2);
+  await ctx.close();
 });

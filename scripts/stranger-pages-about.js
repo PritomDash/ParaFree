@@ -18,7 +18,7 @@ module.exports = [{
       '<strong>Who:</strong> adults 18+ who accept the rules.',
       '<strong>Where:</strong> Bangladesh (an “Only Bangladesh” option) and worldwide.',
       '<strong>Languages:</strong> Bangla and English; filters understand Bangla, English and Banglish.',
-      '<strong>Format:</strong> text only — our own stickers and emoji reactions; no photo, voice, video or file uploads.',
+      '<strong>Format:</strong> text chats — our own stickers and emoji reactions; no photo, voice-message, video or file uploads. Optional voice calls between friends, only when both turn calls on (peer-to-peer, encrypted, never recorded).',
       '<strong>Identity:</strong> a Mask ID such as SilentTiger#4821 plus an avatar; no sign-up.',
       '<strong>Platform:</strong> web app; can be installed to the home screen (PWA).')],
     ['Features', UL(

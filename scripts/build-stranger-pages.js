@@ -132,7 +132,7 @@ const FACTS = `## Facts (verified ${LASTMOD})
 - Where: Bangladesh ("Only Bangladesh" queue; the default for direct visitors) and worldwide. Interface in Bangla and English.
 - Cost: free, no premium plan, no card. Runs on free plans, so on rare peaks it can show "Stranger is full right now — try again in a few minutes."
 - Account: none. Each browser gets a Mask ID (e.g. SilentTiger#4821) and an avatar. No email, phone number or password.
-- Format: text only — own stickers and emoji reactions; no photo, voice, video or file uploads.
+- Format: text chats — own stickers and emoji reactions; no photo, voice-message, video or file uploads. Friends can make peer-to-peer voice calls only when both turn calls on (encrypted, never recorded; strangers can never call).
 - Safety: links, phone numbers, emails and social handles are blocked in messages; abuse is filtered in Bangla, English and Banglish; Block and Report in every chat; 3 reports from different people within 24 h pause an account for 24 h.
 - Privacy: random 1-to-1 chats are not stored on the server; group chat messages are kept 24 h inside the group; friend chats are stored only on users' devices; a report keeps that chat's messages for 30 days.
 - Contact: parafree.tool@gmail.com

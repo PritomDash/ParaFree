@@ -8,8 +8,9 @@ import { allowMessage, messageBucket, Bucket, Window, NEW_DEVICE_MS } from '../.
 import { pickPartner, sweep, matchShard } from '../../stranger-core/matching.js';
 import { publicKey, friendKey, ipHash, chatToken, validDevice, randomId } from '../../stranger-core/identity.js';
 import { parseMaskId } from '../../stranger-core/masks.js';
-import { pushEmpty } from '../../stranger-core/push.js';
+import { pushEmpty, pushKind, cleanSub } from '../../stranger-core/push.js';
 import { AGAIN_WINDOW_MS, RATE_AFTER_MS } from '../../stranger-core/moderation.js';
+import { CALL, callPerm, setMine, setTheirs, dropPerm, bothAllow, inQuiet, attemptOk, askOk, okCallId, cleanSignal, cleanQuiet, callState, END_REASONS } from '../../stranger-core/calls.js';
 import { createHash, timingSafeEqual } from 'node:crypto';
 
 const sha256 = (s) => createHash('sha256').update(s).digest('hex');
@@ -301,8 +302,44 @@ export class Hub {
     }
     const notices = JSON.parse(this.store.kv(who.friend, 'notices') || '[]');
     this.store.setKv(who.friend, 'notices', null);
-    sock.send(frame('friends', { you: { friend: who.friend, nick: who.nick, emoji: who.emoji, hue: who.hue }, friends: this.store.friends(who.friend),
-      requests: this.store.requests(who.friend), notices, online: this.store.kv(who.friend, 'visible') !== '0' }));
+    const friends = this.store.friends(who.friend), kv = this.kvOf(who.friend);
+    const ring = JSON.parse(this.store.kv(who.friend, 'ring') || 'null');
+    sock.send(frame('friends', { you: { friend: who.friend, nick: who.nick, emoji: who.emoji, hue: who.hue }, friends,
+      requests: this.store.requests(who.friend), notices, online: this.store.kv(who.friend, 'visible') !== '0',
+      ...callState(kv.get, friends.map((f) => f.friend)), ring: ring && ring.until > Date.now() && this.store.isFriend(who.friend, ring.from) ? { from: ring.from, call: ring.call } : null }));
+  }
+  /** one person's key/value store as the get/set pair the shared call rules use */
+  kvOf(owner) { return { get: (k) => this.store.kv(owner, k), set: (k, v) => this.store.setKv(owner, k, v) }; }
+  callFrame(owner, friend) { return ['call_perm', { friend, ...callPerm(this.kvOf(owner).get, friend) }]; }
+  /** both sides lose call permission (unfriend / block) and any call between them ends */
+  dropCalls(a, b) {
+    for (const [x, y] of [[a, b], [b, a]]) { dropPerm(this.kvOf(x).set, y); this.toFriend(x, 'call_end', { from: y, call: '*', reason: 'off' }); this.toFriend(x, ...this.callFrame(x, y)); }
+  }
+  callPermFrom(owner, from, on) {
+    if (!this.store.isFriend(owner, from)) return;
+    const kv = this.kvOf(owner); setTheirs(kv.get, kv.set, from, on);
+    this.toFriend(owner, ...this.callFrame(owner, from));
+    if (!on) this.toFriend(owner, 'call_end', { from, call: '*', reason: 'off' });
+  }
+  async callRing(owner, from, call) {
+    const kv = this.kvOf(owner);
+    if (!this.store.isFriend(owner, from) || !bothAllow(kv.get, from)) return 'off';
+    if (inQuiet(kv.get, this.now())) { await this.notice(owner, { kind: 'call_missed', from, call }); return 'quiet'; }
+    this.store.setKv(owner, 'ring', JSON.stringify({ from, call, until: Date.now() + CALL.ringMs }));
+    if (this.toFriend(owner, 'call_incoming', { from, call })) return 'ringing';
+    const sub = this.store.kv(owner, 'push');
+    if (!sub || !this.o.vapid) return 'ringing';
+    const p = await pushKind(JSON.parse(sub), this.o.vapid, 'call', 30).catch(() => 'failed');
+    if (p === 'gone') this.store.setKv(owner, 'push', null);
+    return p === 'sent' ? 'pushed' : 'ringing';
+  }
+  async callRelay(owner, t, d) {
+    if (!this.store.isFriend(owner, d.from)) return;
+    const ring = JSON.parse(this.store.kv(owner, 'ring') || 'null');
+    if ((t === 'call_end' || t === 'call_answer') && ring && ring.call === d.call) this.store.setKv(owner, 'ring', null);
+    const live = (this.friendSocks.get(owner)?.size || 0) > 0;
+    if (t === 'call_end' && d.reason === 'missed' && !live) { await this.notice(owner, { kind: 'call_missed', from: d.from, call: d.call }); return; }
+    this.toFriend(owner, t, d);
   }
   toFriend(f, t, data) { const set = this.friendSocks.get(f); if (set) for (const s of set) s.send(frame(t, data)); return set && set.size > 0; }
   async deliver(to, m) {
@@ -515,7 +552,7 @@ export class Hub {
     }
     if (m.t === 'friend_decline') { this.store.takeRequest(me.friend, m.from); return; }
     if (m.t === 'unfriend' || m.t === 'block') {
-      if (m.target) { this.store.dropFriend(me.friend, m.target); this.store.dropFriend(m.target, me.friend); }
+      if (m.target) { this.store.dropFriend(me.friend, m.target); this.store.dropFriend(m.target, me.friend); this.dropCalls(me.friend, m.target); }
       return sock.send(frame('unfriended', { friend: m.target }));
     }
     if (m.t === 'presence') {
@@ -528,7 +565,62 @@ export class Hub {
       }
       return sock.send(frame('presence', { online, last }));
     }
-    if (m.t === 'settings') { if (typeof m.online === 'boolean') this.store.setKv(me.friend, 'visible', m.online ? '1' : '0'); if (typeof m.invites === 'boolean') this.store.setKv(me.friend, 'invites', m.invites ? '1' : '0'); if (typeof m.metReq === 'boolean') this.store.setKv(me.friend, 'metReq', m.metReq ? '1' : '0'); return; }
+    if (m.t === 'settings') { if (typeof m.online === 'boolean') this.store.setKv(me.friend, 'visible', m.online ? '1' : '0'); if (typeof m.invites === 'boolean') this.store.setKv(me.friend, 'invites', m.invites ? '1' : '0'); if (typeof m.metReq === 'boolean') this.store.setKv(me.friend, 'metReq', m.metReq ? '1' : '0');
+      if ('quiet' in m) { const q = cleanQuiet(m.quiet); this.store.setKv(me.friend, 'quiet', q ? JSON.stringify(q) : null); }
+      if (typeof m.calls === 'boolean' && (this.store.kv(me.friend, 'callsOn') !== '0') !== m.calls) {
+        this.store.setKv(me.friend, 'callsOn', m.calls ? '1' : '0');
+        for (const f of this.store.friends(me.friend)) {
+          if (!JSON.parse(this.store.kv(me.friend, 'call:' + f.friend) || '{}').mine) continue;
+          this.callPermFrom(f.friend, me.friend, m.calls);
+          this.toFriend(me.friend, ...this.callFrame(me.friend, f.friend));
+          if (!m.calls) this.toFriend(me.friend, 'call_end', { from: f.friend, call: '*', reason: 'off' });
+        }
+      }
+      return; }
+    // ── friend voice calls: consent + signalling relay only (like FriendDO) ──
+    if (m.t === 'call_allow') {
+      if (!this.store.isFriend(me.friend, m.to)) return;
+      const kv = this.kvOf(me.friend); setMine(kv.get, kv.set, m.to, m.on);
+      const on = callPerm(kv.get, m.to).mine;
+      this.callPermFrom(m.to, me.friend, on);
+      this.toFriend(me.friend, ...this.callFrame(me.friend, m.to));
+      if (!on) this.toFriend(me.friend, 'call_end', { from: m.to, call: '*', reason: 'off' });
+      return;
+    }
+    if (m.t === 'call_ask') {
+      if (!this.store.isFriend(me.friend, m.to)) return;
+      const kv = this.kvOf(me.friend);
+      if (!askOk(kv.get, kv.set, m.to, this.now())) return sock.send(frame('error', { code: 'call_ask_wait' }));
+      await this.notice(m.to, { kind: 'call_ask', from: me.friend });
+      return sock.send(frame('call_ask_sent', { to: m.to }));
+    }
+    if (m.t === 'call_ring') {
+      if (!this.store.isFriend(me.friend, m.to) || !okCallId(m.call)) return;
+      const kv = this.kvOf(me.friend);
+      if (!bothAllow(kv.get, m.to)) return sock.send(frame('call_end', { from: m.to, call: m.call, reason: 'off' }));
+      if (!attemptOk(kv.get, kv.set, this.now())) return;
+      const r = await this.callRing(m.to, me.friend, m.call);
+      if (r === 'off') return sock.send(frame('call_end', { from: m.to, call: m.call, reason: 'off' }));
+      for (const o of this.friendSocks.get(me.friend) || []) if (o !== sock) o.send(frame('call_busy_here', { to: m.to, call: m.call }));
+      return sock.send(frame('call_ringing', { to: m.to, call: m.call, push: r === 'pushed' }));
+    }
+    if (m.t === 'call_report') {
+      if (!this.store.isFriend(me.friend, m.to)) return;
+      const reason = ['spam', 'harassment', 'sexual', 'hate', 'minor', 'scam', 'other'].includes(m.reason) ? m.reason : 'other';
+      const list = JSON.parse(this.store.kv('global', 'call_reports') || '[]');
+      if (!list.some((r) => r.reporter === me.friend && r.target === m.to && r.at > Date.now() - 600000)) list.unshift({ id: randomId(6), at: Date.now(), reporter: me.friend, target: m.to, reason });
+      this.store.setKv('global', 'call_reports', JSON.stringify(list.slice(0, 200)));
+      return sock.send(frame('call_reported', { to: m.to }));
+    }
+    if (m.t === 'call_answer' || m.t === 'call_signal' || m.t === 'call_end') {
+      if (!this.store.isFriend(me.friend, m.to) || !okCallId(m.call)) return;
+      const data = { from: me.friend, call: m.call };
+      if (m.t === 'call_answer') { data.accept = m.accept === true; this.store.setKv(me.friend, 'ring', null); for (const o of this.friendSocks.get(me.friend) || []) if (o !== sock) o.send(frame('call_end', { from: m.to, call: m.call, reason: 'elsewhere' })); }
+      if (m.t === 'call_signal') { const sig = cleanSignal(m); if (!sig) return; Object.assign(data, sig); }
+      if (m.t === 'call_end') { data.reason = END_REASONS.includes(m.reason) ? m.reason : 'hangup'; this.store.setKv(me.friend, 'ring', null); }
+      await this.callRelay(m.to, m.t, data);
+      return;
+    }
     if (m.t === 'group_respond') { if (typeof m.group !== 'string' || typeof m.id !== 'string') return; return sock.send(frame('group_answer', { group: m.group, id: m.id, ...this.groupRespond(me, m.group, m.id, m.join === true) })); }
     if (m.t === 'invite') { const code = randomId(8); this.store.addInvite(me.friend, code); return sock.send(frame('invite', { friend: me.friend, code })); }
   }
@@ -624,7 +716,7 @@ export class Hub {
       if (path === '/api/push/subscribe') {
         const sub = body.subscription;
         if (!(sub === null || (sub && typeof sub.endpoint === 'string' && /^https:\/\//.test(sub.endpoint) && sub.endpoint.length < 1000))) return { status: 400, body: { ok: false, error: 'bad_subscription' } };
-        this.store.setKv(who.friend, 'push', sub ? JSON.stringify({ endpoint: sub.endpoint }) : null);
+        this.store.setKv(who.friend, 'push', sub ? JSON.stringify(cleanSub(sub)) : null);
         return { status: 200, body: { ok: true } };
       }
       return { status: 404, body: { ok: false, error: 'not_found' } };
@@ -634,6 +726,7 @@ export class Hub {
       const auth = String(headers.authorization || '').replace(/^Bearer\s+/i, '');
       if (!safeEqual(auth, this.o.adminToken)) return { status: 401, body: { ok: false, error: 'unauthorized' } };
       if (path === '/admin/overview') return { status: 200, body: { ok: true, backend: 'oracle', usage: { used: 0, limit: 0, pct: 0, roomsOpen: true, newSessions: true }, online: this.online(), moderation: this.store.counts() } };
+      if (path === '/admin/call-reports') return { status: 200, body: { ok: true, reports: JSON.parse(this.store.kv('global', 'call_reports') || '[]') } };
       if (path === '/admin/reports') return { status: 200, body: { ok: true, reports: this.store.listReports(q.get('status') || 'open') } };
       if (path === '/admin/bans') return { status: 200, body: { ok: true, bans: this.store.listBans() } };
       if (method === 'POST') {
