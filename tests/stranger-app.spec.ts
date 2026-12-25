@@ -12,7 +12,7 @@ const ORIGIN = 'http://localhost:7799';   // a loopback origin: Chrome only lets
 const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json', '.json': 'application/json' };
 const PORT = 19000 + Math.floor(Math.random() * 900);
 const DB = path.join(os.tmpdir(), `stranger-pw-${process.pid}.db`);
-const SEEDED = ['deviceplaywrightreactaaaaaaaaaaa', 'deviceplaywrightreactbbbbbbbbbbb', 'deviceplaywrighttypingaaaaaaaaaa', 'deviceplaywrighttypingbbbbbbbbbb', 'deviceplaywrightnavaaaaaaaaaaaaa', 'deviceplaywrightnavbbbbbbbbbbbbb', 'deviceplaywrightinstallaaaaaaaaa', 'deviceplaywrightinstallbbbbbbbbb', 'deviceplaywrightcardaaaaaaaaaaaa', 'deviceplaywrightcardbbbbbbbbbbbb', 'deviceplaywrightgroupaaaaaaaaaaa', 'deviceplaywrightgroupbbbbbbbbbbb', 'deviceplaywrightmetaaaaaaaaaaaaa', 'deviceplaywrightmetbbbbbbbbbbbbb', 'deviceplaywrightbootaaaaaaaaaaaa', 'deviceplaywrightbootbbbbbbbbbbbb', 'deviceplaywrightbootcccccccccccc', 'deviceplaywrightactiveaaaaaaaaaa', 'deviceplaywrightactivebbbbbbbbbb', 'deviceplaywrightaddbtnaaaaaaaaaa', 'deviceplaywrightaddbtnbbbbbbbbbb', 'deviceplaywrightbackaaaaaaaaaaaa', 'deviceplaywrightbackbbbbbbbbbbbb', 'deviceplaywrightfastbootaaaaaaaa', 'deviceplaywrightleftaaaaaaaaaaaa', 'deviceplaywrightleftbbbbbbbbbbbb', 'deviceplaywrightnexttapaaaaaaaaa', 'deviceplaywrightnexttapbbbbbbbbb', 'deviceplaywrightprivaaaaaaaaaaaa', 'deviceplaywrightprivbbbbbbbbbbbb', 'deviceplaywrightfriendsaaaaaaaax', 'deviceplaywrightfriendsbbbbbbbbx', 'deviceplaywrightfriendsaaaaaaaay', 'deviceplaywrightfriendsbbbbbbbby', 'deviceplaywrightpolishaaaaaaaaax', 'deviceplaywrightpolishbbbbbbbbbx', 'deviceplaywrightpolishaaaaaaaaay', 'deviceplaywrightpolishbbbbbbbbby', 'deviceplaywrightdesktopaaaaaaaaa', 'deviceplaywrightdesktopbbbbbbbbb', 'deviceplaywrightbubbleaaaaaaaaaa', 'deviceplaywrightbubblebbbbbbbbbb', 'deviceplaywrightcallaaaaaaaaaaaa', 'deviceplaywrightcallbbbbbbbbbbbb', 'deviceplaywrightfilteraaaaaaaaaa', 'deviceplaywrightfilterbbbbbbbbbb', 'deviceplaywrighttipsaaaaaaaaaaaa', 'deviceplaywrighttipsbbbbbbbbbbbb', 'deviceplaywrighthumanaaaaaaaaaaa', 'deviceplaywrighthumanbbbbbbbbbbb', 'deviceplaywrightxssaaaaaaaaaaaaa', 'deviceplaywrightxssbbbbbbbbbbbbb'];   // more devices without the new-device wait
+const SEEDED = ['deviceplaywrightreactaaaaaaaaaaa', 'deviceplaywrightreactbbbbbbbbbbb', 'deviceplaywrighttypingaaaaaaaaaa', 'deviceplaywrighttypingbbbbbbbbbb', 'deviceplaywrightnavaaaaaaaaaaaaa', 'deviceplaywrightnavbbbbbbbbbbbbb', 'deviceplaywrightinstallaaaaaaaaa', 'deviceplaywrightinstallbbbbbbbbb', 'deviceplaywrightcardaaaaaaaaaaaa', 'deviceplaywrightcardbbbbbbbbbbbb', 'deviceplaywrightgroupaaaaaaaaaaa', 'deviceplaywrightgroupbbbbbbbbbbb', 'deviceplaywrightmetaaaaaaaaaaaaa', 'deviceplaywrightmetbbbbbbbbbbbbb', 'deviceplaywrightbootaaaaaaaaaaaa', 'deviceplaywrightbootbbbbbbbbbbbb', 'deviceplaywrightbootcccccccccccc', 'deviceplaywrightactiveaaaaaaaaaa', 'deviceplaywrightactivebbbbbbbbbb', 'deviceplaywrightaddbtnaaaaaaaaaa', 'deviceplaywrightaddbtnbbbbbbbbbb', 'deviceplaywrightbackaaaaaaaaaaaa', 'deviceplaywrightbackbbbbbbbbbbbb', 'deviceplaywrightfastbootaaaaaaaa', 'deviceplaywrightleftaaaaaaaaaaaa', 'deviceplaywrightleftbbbbbbbbbbbb', 'deviceplaywrightnexttapaaaaaaaaa', 'deviceplaywrightnexttapbbbbbbbbb', 'deviceplaywrightprivaaaaaaaaaaaa', 'deviceplaywrightprivbbbbbbbbbbbb', 'deviceplaywrightfriendsaaaaaaaax', 'deviceplaywrightfriendsbbbbbbbbx', 'deviceplaywrightfriendsaaaaaaaay', 'deviceplaywrightfriendsbbbbbbbby', 'deviceplaywrightpolishaaaaaaaaax', 'deviceplaywrightpolishbbbbbbbbbx', 'deviceplaywrightpolishaaaaaaaaay', 'deviceplaywrightpolishbbbbbbbbby', 'deviceplaywrightdesktopaaaaaaaaa', 'deviceplaywrightdesktopbbbbbbbbb', 'deviceplaywrightbubbleaaaaaaaaaa', 'deviceplaywrightbubblebbbbbbbbbb', 'deviceplaywrightcallaaaaaaaaaaaa', 'deviceplaywrightcallbbbbbbbbbbbb', 'deviceplaywrightfilteraaaaaaaaaa', 'deviceplaywrightfilterbbbbbbbbbb', 'deviceplaywrighttipsaaaaaaaaaaaa', 'deviceplaywrighttipsbbbbbbbbbbbb', 'deviceplaywrighthumanaaaaaaaaaaa', 'deviceplaywrighthumanbbbbbbbbbbb', 'deviceplaywrightxssaaaaaaaaaaaaa', 'deviceplaywrightxssbbbbbbbbbbbbb', 'deviceplaywrighte2eaaaaaaaaaaaaa', 'deviceplaywrighte2ebbbbbbbbbbbbb', 'deviceplaywrighte2ecccccccccccccc', 'deviceplaywrighte2edddddddddddddd', 'deviceplaywrighte2eeeeeeeeeeeeeee', 'deviceplaywrighte2effffffffffffff'];   // more devices without the new-device wait
 const DEV = { a: 'deviceplaywrightaaaaaaaaaaaaaaaa', b: 'deviceplaywrightbbbbbbbbbbbbbbbb', c: 'deviceplaywrightcccccccccccccccc' };
 let server: ChildProcess;
 test.setTimeout(120000);
@@ -1574,7 +1574,7 @@ test('D: tips rotate under "Looking for a stranger…" (5 s, fade, never the sam
   // the static safety line at the top of a new random chat
   const { ca, cb, A, B } = await matchPair(browser);
   await startBoth(A, B);
-  await expect(A.locator('.msgs > :first-child')).toHaveText('🔒 Don’t share personal details with strangers.');
+  await expect(A.locator('.msgs .sys-note')).toHaveText(['🔒 Messages are end-to-end encrypted. Not even Stranger can read them.', '🔒 Don’t share personal details with strangers.']);   // (E2EE label first)
   await ca.close(); await cb.close();
 });
 
@@ -1671,5 +1671,84 @@ test('Pre-launch 2: XSS — <script>, <img onerror>, javascript: links and RTL /
   expect(await A.evaluate(() => (window as any).__xss)).toBeUndefined();
   expect(dialogs).toEqual([]);
   expect(await B.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  await ca.close(); await cb.close();
+});
+
+
+test('Pre-launch 3 (360 px): 1-to-1 chats end-to-end encrypted — only ciphertext on the wire, labels, tampered message rejected, keys gone after the end, report sends messages only after consent', async ({ browser }) => {
+  test.setTimeout(240000);
+  const opt = { viewport: { width: 360, height: 760 }, hasTouch: true, isMobile: true };
+  const ca = await browser.newContext(opt), cb = await browser.newContext(opt);
+  await setup(ca, 'deviceplaywrighte2eaaaaaaaaaaaaa', { rulesAccepted: true }); await setup(cb, 'deviceplaywrighte2ebbbbbbbbbbbbb', { rulesAccepted: true });
+  const A = await ca.newPage(), B = await cb.newPage();
+  const wire: string[] = [];
+  A.on('websocket', (w) => w.on('framesent', (f) => wire.push(String(f.payload))));
+  // B's socket: the 3rd message from A gets one byte flipped on the way (someone tampering)
+  let n = 0;
+  await B.routeWebSocket(/\/ws\/chat\//, (ws) => { const server = ws.connectToServer(); server.onMessage((m) => { const s = String(m); if (s.includes('"t":"msg"') && ++n === 3) { const f = JSON.parse(s); f.e = (f.e[5] === 'A' ? 'B' : 'A') + f.e.slice(1); f.e = f.e.slice(0, 5) + (f.e[5] === 'A' ? 'B' : 'A') + f.e.slice(6); ws.send(JSON.stringify(f)); } else ws.send(m); }); ws.onMessage((m) => server.send(m)); });
+  await startBoth(A, B);
+  await expect(A.locator('.msgs .sys-note').first()).toHaveText('🔒 Messages are end-to-end encrypted. Not even Stranger can read them.');
+  await A.bringToFront();
+  for (const m of ['secret hello', 'second line', 'tampered one', 'fourth line']) { await A.fill('.composer textarea', m); await A.keyboard.press('Enter'); await A.waitForTimeout(1150 + Math.round(Math.random() * 300)); }
+  expect(wire.filter((s) => s.includes('"t":"msg"')).every((s) => !/secret hello|second line|fourth/.test(s) && /"e":"[A-Za-z0-9_-]{40,}"/.test(s))).toBe(true);
+  await B.bringToFront();
+  await expect(B.locator('.msg:not(.mine) .bubble')).toHaveText(['secret hello', 'second line', 'fourth line'], { timeout: 10000 });
+  await expect(B.locator('.sys', { hasText: 'couldn’t be decrypted' })).toHaveCount(1);
+  expect(await B.evaluate(() => (window as any).__strangerE2E.live())).toBe(1);
+  // report: the reporter chooses to send recent messages → they reach the admin queue; the chat ends and the keys are gone
+  await B.click('.chat-bar button[aria-label="More"]'); await B.click('.pop button:has-text("Report")');
+  await B.getByRole('dialog').getByRole('button', { name: 'Spam or ads' }).click();
+  await expect(B.getByRole('dialog')).toContainText('Send recent messages with this report?');
+  await B.getByRole('dialog').getByRole('button', { name: 'Send messages' }).click();
+  await expect.poll(() => B.evaluate(() => (window as any).__strangerE2E.live()), { timeout: 5000 }).toBe(0);
+  await A.bringToFront(); await expect.poll(() => A.evaluate(() => (window as any).__strangerE2E.live()), { timeout: 10000 }).toBe(0);
+  const reps = async () => (await (await fetch(`http://127.0.0.1:${PORT}/admin/reports`, { headers: { authorization: 'Bearer pw-admin' } })).json()).reports;
+  await expect.poll(async () => (await reps()).some((r: any) => r.reason === 'spam' && r.transcript.some((l: any) => l.text === 'secret hello')), { timeout: 5000 }).toBe(true);
+  expect(await B.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  await ca.close(); await cb.close();
+  // a report WITHOUT consent carries no messages at all
+  const cc = await browser.newContext(opt), cd = await browser.newContext(opt);
+  await setup(cc, 'deviceplaywrighte2ecccccccccccccc', { rulesAccepted: true }); await setup(cd, 'deviceplaywrighte2edddddddddddddd', { rulesAccepted: true });
+  const C = await cc.newPage(), D = await cd.newPage();
+  await startBoth(C, D);
+  await C.bringToFront(); await C.fill('.composer textarea', 'not for the admins'); await C.keyboard.press('Enter');
+  await D.bringToFront(); await expect(D.locator('.msg:not(.mine) .bubble')).toHaveText(['not for the admins'], { timeout: 10000 });
+  await D.click('.chat-bar button[aria-label="More"]'); await D.click('.pop button:has-text("Report")');
+  await D.getByRole('dialog').getByRole('button', { name: 'Scam or asking for money' }).click().catch(async () => { await D.getByRole('dialog').locator('button.item').nth(5).click(); });
+  await D.getByRole('dialog').getByRole('button', { name: 'Report without messages' }).click();
+  await D.waitForTimeout(800);
+  const all = await reps();
+  expect(all.some((r: any) => r.transcript.some((l: any) => l.text === 'not for the admins'))).toBe(false);
+  await cc.close(); await cd.close();
+});
+
+test('Pre-launch 3: friend chats end-to-end encrypted — works after reload; ⋮ Verify shows the same 12-digit code on both phones; a changed key warns', async ({ browser }) => {
+  test.setTimeout(240000);
+  const opt = { viewport: { width: 360, height: 760 }, hasTouch: true, isMobile: true };
+  const ca = await browser.newContext(opt), cb = await browser.newContext(opt);
+  await setup(ca, 'deviceplaywrighte2eeeeeeeeeeeeeee', { rulesAccepted: true }); await setup(cb, 'deviceplaywrighte2effffffffffffff', { rulesAccepted: true });
+  const A = await ca.newPage(), B = await cb.newPage();
+  await startBoth(A, B);
+  await A.bringToFront(); await A.locator('.chat-bar .add-friend-ic').tap();
+  await B.bringToFront(); await B.locator('.chat-bar .add-friend-ic').tap();
+  await expect(B.locator('.sys', { hasText: 'You are now friends' })).toHaveCount(1, { timeout: 10000 });
+  const openFriend = async (P: Page) => { await P.goto(ORIGIN + '/app'); await P.click('.tabs button:has-text("Friends")'); await P.locator('.friend-row').first().click(); };
+  await openFriend(A); await openFriend(B);
+  await expect(A.locator('.msgs .sys-note').first()).toHaveText('🔒 Messages are end-to-end encrypted. Not even Stranger can read them.');
+  await A.bringToFront(); await A.fill('.composer textarea', 'hi friend, encrypted'); await A.keyboard.press('Enter');
+  await B.bringToFront(); await expect(B.locator('.msg:not(.mine) .bubble').last()).toHaveText('hi friend, encrypted', { timeout: 10000 });
+  // after a reload (the identity key is in IndexedDB) it still works both ways
+  await B.reload(); await openFriend(B);
+  await B.fill('.composer textarea', 'after reload'); await B.keyboard.press('Enter');
+  await A.bringToFront(); await expect(A.locator('.msg:not(.mine) .bubble').last()).toHaveText('after reload', { timeout: 10000 });
+  // Verify: the same code on both phones
+  const code = async (P: Page) => { await P.click('.chat-bar button[aria-label="More"]'); await P.click('.pop button:has-text("Verify")'); const c = await P.locator('.safety-code').textContent(); await P.getByRole('dialog').getByRole('button', { name: 'Done' }).click(); return c; };
+  const cA = await code(A); await B.bringToFront(); const cB = await code(B);
+  expect(cA).toMatch(/^\d{4} \d{4} \d{4}$/); expect(cA).toBe(cB);
+  // B's key changes (data cleared / new phone) → A is warned
+  await B.evaluate(() => new Promise((r) => { const q = indexedDB.deleteDatabase('stranger_keys'); q.onsuccess = q.onerror = q.onblocked = () => r(null); }));
+  await B.reload(); await openFriend(B);
+  await A.bringToFront();
+  await expect(A.locator('.sys', { hasText: 'security code changed' })).toHaveCount(1, { timeout: 15000 });
   await ca.close(); await cb.close();
 });

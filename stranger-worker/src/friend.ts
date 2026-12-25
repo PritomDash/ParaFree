@@ -31,7 +31,7 @@ export class FriendDO extends DurableObject<Env> {
   setKv(k: string, v: string | null) { if (v === null) this.sql.exec('DELETE FROM kv WHERE k = ?', k); else this.sql.exec('INSERT INTO kv (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v', k, v); }
   isFriend(f: string) { return this.sql.exec('SELECT 1 FROM friends WHERE friend = ?', f).toArray().length > 0; }
   sockets() { return this.ctx.getWebSockets().filter((w) => w.readyState === WebSocket.OPEN); }
-  card(): FriendCard { const c = JSON.parse(this.kv('card') || '{}'); return { friend: this.kv('me') || '', nick: c.nick || '', emoji: c.emoji || '', hue: c.hue || 0 }; }
+  card(): FriendCard { const c = JSON.parse(this.kv('card') || '{}'); return { friend: this.kv('me') || '', nick: c.nick || '', emoji: c.emoji || '', hue: c.hue || 0, idk: this.kv('idk') || '' } as any; }
   other(f: string) { return this.env.FRIEND.get(this.env.FRIEND.idFromName(f)); }
   get = (k: string) => this.kv(k);
   set = (k: string, v: string | null) => this.setKv(k, v);
@@ -84,12 +84,9 @@ export class FriendDO extends DurableObject<Env> {
       if (m.hp) { try { ws.close(1000, 'bye'); } catch (_) {} return; }   // the honeypot (Part E)
       if (!this.isFriend(m.to)) return ws.send(frame('blocked', { id: m.id, reason: 'not_friend' }));
       if (!lim.msg.take()) return ws.send(frame('blocked', { id: m.id, reason: 'slow_down' }));
-      if (m.text !== undefined) {
-        const bad = checkMessage(m.text, { recent: lim.recent, extraTerms: extraTerms(this.env), contact: false });   // friends may share contacts
-        if (bad) return ws.send(frame('blocked', { id: m.id, reason: bad }));
-        remember(lim.recent, m.text);
-      }
-      const body: any = m.sticker ? { sticker: m.sticker } : { text: m.text };
+      // friend chats are end-to-end encrypted: the server only relays ciphertext (filters run on the sender's device)
+      if (m.e === undefined && this.env.E2E_REQUIRED === '1') return ws.send(frame('blocked', { id: m.id, reason: 'encryption_required' }));
+      const body: any = m.e !== undefined ? { e: m.e, n: m.n, s: m.s } : m.sticker ? { sticker: m.sticker } : { text: m.text };   // (plaintext only while E2E_REQUIRED is off: the old app)
       if (m.re) body.re = m.re;
       const status = await this.other(m.to).deliver({ from: me.friend, ...body, id: m.id, at: Date.now() });
       for (const o of this.sockets()) if (o !== ws) o.send(frame('friend_echo', { to: m.to, id: m.id, ...body, at: Date.now() }));   // your other tabs
@@ -150,6 +147,10 @@ export class FriendDO extends DurableObject<Env> {
       if (typeof m.online === 'boolean') this.setKv('visible', m.online ? '1' : '0');
       if (typeof m.invites === 'boolean') this.setKv('invites', m.invites ? '1' : '0');   // "Allow group invites"
       if (typeof m.metReq === 'boolean') this.setKv('metReq', m.metReq ? '1' : '0');      // "Allow friend requests from people I met"
+      if (typeof m.idk === 'string' && m.idk !== this.kv('idk')) {   // a new identity key (new device data): friends are told, their app warns
+        const had = !!this.kv('idk'); this.setKv('idk', m.idk);
+        if (had) { const mine = this.card(); for (const r of this.sql.exec('SELECT friend FROM friends').toArray() as any[]) this.ctx.waitUntil(this.other(r.friend).updateCard(mine).catch(() => {})); }
+      }
       if ('quiet' in m) this.setKv('quiet', cleanQuiet(m.quiet) ? JSON.stringify(cleanQuiet(m.quiet)) : null);   // quiet hours
       if (typeof m.calls === 'boolean' && (this.kv('callsOn') !== '0') !== m.calls) {   // the master "Allow calls from friends"
         this.setKv('callsOn', m.calls ? '1' : '0');
@@ -186,6 +187,11 @@ export class FriendDO extends DurableObject<Env> {
       if (r === 'off') return ws.send(frame('call_end', { from: m.to, call: m.call, reason: 'off' }));
       for (const o of this.sockets()) if (o !== ws) o.send(frame('call_busy_here', { to: m.to, call: m.call }));
       return ws.send(frame('call_ringing', { to: m.to, call: m.call, push: r === 'pushed' }));   // (quiet hours: looks the same — it just rings out)
+    }
+    if (m.t === 'keys') {   // friends' public identity keys (never private keys — those never leave a device)
+      const mine = m.friends.filter((f: string) => this.isFriend(f)).slice(0, 50);
+      const cards: any[] = await Promise.all(mine.map((f: string) => (this.other(f) as any).card().catch(() => null)));
+      return ws.send(frame('keys', { keys: Object.fromEntries(mine.map((f: string, i: number) => [f, (cards[i] && cards[i].idk) || null])) }));
     }
     if (m.t === 'call_report') {
       if (!this.isFriend(m.to)) return;
@@ -265,7 +271,7 @@ export class FriendDO extends DurableObject<Env> {
       } catch (_) { /* that friend's object is busy: next time */ }
     }));
   }
-  updateCard(c: FriendCard) {
+  updateCard(c: FriendCard & { idk?: string }) {
     if (!this.isFriend(c.friend)) return;
     this.sql.exec('UPDATE friends SET nick = ?, emoji = ?, hue = ? WHERE friend = ?', c.nick, c.emoji, c.hue, c.friend);
     for (const o of this.sockets()) o.send(frame('friend_card', { ...c }));

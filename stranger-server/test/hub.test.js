@@ -10,9 +10,15 @@ test.after(() => hub.stop());
 const dev = (n) => ('device-srv-' + String(n).padStart(6, '0') + '-xxxxxxx').slice(0, 30);
 const old = (d) => store.db.prepare('INSERT OR REPLACE INTO devices (device, first_seen) VALUES (?, ?)').run(d, Date.now() - 3600000);
 
+// 1-to-1 and friend chats are end-to-end encrypted: the test client wraps a body into opaque "ciphertext" (base64url JSON —
+// the server never looks inside) and unwraps what it receives, like the app. { raw: true } sends plaintext as written.
+let ctr = 0;
+const seal = (o, friend) => { const { text, sticker, re, raw, ...rest } = o; const b = { pad: 'x'.repeat(24) }; if (text !== undefined) b.text = text; if (sticker !== undefined) b.sticker = sticker; if (re !== undefined) b.re = re;
+  return { ...rest, e: Buffer.from(JSON.stringify(b)).toString('base64url'), n: Date.now() * 1000 + (++ctr), ...(friend ? { s: 'c2FsdHNhbHRzYWx0c2FsdA' } : {}) }; };
+const unseal = (f) => { if (typeof f.e !== 'string') return f; try { const b = JSON.parse(Buffer.from(f.e, 'base64url').toString()); delete b.pad; const { e, n, s, ...rest } = f; return { ...rest, ...b }; } catch (_) { return f; } };
 function sock() {
   const s = { frames: [], closed: null, meta: null };
-  s.send = (t) => s.frames.push(JSON.parse(t));
+  s.send = (t) => s.frames.push(unseal(JSON.parse(t)));
   s.close = (code) => { if (s.closed === null) { s.closed = code; hub.close(s); } };
   s.last = (t) => [...s.frames].reverse().find((f) => f.t === t);
   return s;
@@ -24,7 +30,13 @@ async function open(path, params) {
   await hub.open(path, new URLSearchParams({ age: '18', ...params }), ipFor(params.device || ''), s);
   return s;
 }
-const msg = (s, o) => hub.message(s, JSON.stringify(o));
+const msg = (s, o) => {
+  let x = o;
+  if (o.raw) { const { raw, ...r } = o; x = r; }
+  else if (o.t === 'msg' && s.meta && s.meta.kind === 'chat' && (o.text !== undefined || o.sticker !== undefined)) x = seal(o);
+  else if (o.t === 'friend_msg' && (o.text !== undefined || o.sticker !== undefined)) x = seal(o, true);
+  return hub.message(s, JSON.stringify(x));
+};
 async function pair(a, b) {
   old(a); old(b);
   const ma = await open('/ws/match', { device: a }), mb = await open('/ws/match', { device: b });
@@ -49,8 +61,8 @@ test('matched pair: relay, filters, stickers, reactions, peer_left', async () =>
   assert.equal(fa.peer.device, undefined);
   await msg(ca, { t: 'msg', text: 'hello', id: 'm1' });
   assert.equal(cb.last('msg').text, 'hello');
-  await msg(ca, { t: 'msg', text: 'www.example.com', id: 'm2' });
-  assert.equal(ca.last('blocked').reason, 'link');
+  await msg(ca, { t: 'msg', text: 'www.example.com', id: 'm2', raw: true });   // 1-to-1 is end-to-end encrypted: plaintext is refused
+  assert.equal(ca.last('blocked').reason, 'encryption_required');                 // (filters run on the device; group chats on the server)
   await msg(ca, { t: 'msg', sticker: 'cat-wave', id: 'm3' });
   assert.equal(cb.last('msg').sticker, 'cat-wave');
   await msg(cb, { t: 'react', id: 'm1', emoji: '❤️' });
@@ -79,7 +91,7 @@ test('3 reports from different people suspend; the suspended device is refused',
   for (const r of [dev(7), dev(8), dev(9)]) {
     const { ca, cb } = await pair(target, r);
     await msg(ca, { t: 'msg', text: 'rude ' + r.slice(-3), id: 'x' });
-    await msg(cb, { t: 'report', reason: 'harassment' });
+    await msg(cb, { t: 'report', reason: 'harassment', transcript: [{ mine: false, text: 'rude ' + r.slice(-3), at: Date.now() }] });   // sent by the reporter's device
     assert.equal(cb.last('reported').saved, true);
   }
   const again = await open('/ws/match', { device: target });

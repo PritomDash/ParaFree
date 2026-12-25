@@ -7,7 +7,7 @@ export default defineConfig({
     cloudflareTest({
       wrangler: { configPath: './wrangler.jsonc' },
       miniflare: {
-        bindings: { HMAC_SECRET: 'test-hmac-secret', ADMIN_TOKEN: 'test-admin-token', DAILY_REQUEST_LIMIT: '100000', VAPID_PUBLIC_KEY: '', TURNSTILE_ENABLED: '0' },   // (human.test.ts turns it on itself)
+        bindings: { HMAC_SECRET: 'test-hmac-secret', ADMIN_TOKEN: 'test-admin-token', DAILY_REQUEST_LIMIT: '100000', VAPID_PUBLIC_KEY: '', TURNSTILE_ENABLED: '0', E2E_REQUIRED: '1' },   // (human.test.ts turns it on itself)
       },
     }),
   ],

@@ -73,7 +73,7 @@ export class Hub {
     if (this.turnstile.enabled && !(await verifyTicket(this.o.secret, who.device, q.get('ticket') || ''))) return this.say(sock, 'error', { code: 'human_required' }, 4401);
     if (path === '/ws/match' && !q.get('again') && !this.deviceMatches.hit(who.device)) return this.say(sock, 'error', { code: 'slow_down' });
     if ((path.startsWith('/ws/room/') || path.startsWith('/ws/group/')) && !this.deviceJoins.hit(who.device)) return this.say(sock, 'error', { code: 'slow_down' });
-    sock.meta = { who, kind: '', key: '', st: null };
+    sock.meta = { who, kind: '', key: '', st: null, pk: /^[A-Za-z0-9_-]{80,100}$/.test(q.get('pk') || '') ? q.get('pk') : '' };   // this search's public key (end-to-end encryption)
     let m;
     if (path === '/ws/match' && q.get('again')) return this.openAgain(sock, who, q.get('again'), q.get('token') || '');
     if (path === '/ws/match') return this.openMatch(sock, who, q);
@@ -141,7 +141,7 @@ export class Hub {
     const peer = (w) => ({ emoji: w.emoji, hue: w.hue, pub: w.pub, friend: w.friend });
     for (const [me, other] of [[a, b], [b, a]]) {
       const token = await chatToken(this.o.secret, id, me.meta.who.device);
-      try { me.send(frame('matched', { chat: id, token, peer: peer(other.meta.who), common, again })); me.meta.kind = 'matched'; me.close(1000, 'matched'); } catch (_) {}
+      try { me.send(frame('matched', { chat: id, token, peer: peer(other.meta.who), common, again, peerPk: other.meta.pk || '' })); me.meta.kind = 'matched'; me.close(1000, 'matched'); } catch (_) {}
     }
   }
 
@@ -412,9 +412,10 @@ export class Hub {
     const peer = chat.members.find((x) => x.device !== me.device), peerSock = chat.socks.get(peer.device);
     if (m.t === 'msg') {
       if (!peerSock && chat.ended) return sock.send(frame('blocked', { id: m.id, reason: 'peer_gone' }));
+      if (m.e === undefined) return sock.send(frame('blocked', { id: m.id, reason: 'encryption_required' }));   // 1-to-1: end-to-end encrypted only
       const bad = this.checkSend(sock, m);
       if (bad) return sock.send(frame('blocked', { id: m.id, reason: bad }));
-      const at = this.now(), body = m.sticker ? { sticker: m.sticker } : { text: m.text };
+      const at = this.now(), body = { e: m.e, n: m.n };
       if (m.re) body.re = m.re;
       chat.history.push({ from: me.pub, id: m.id, ...body, at });
       if (chat.history.length > LIMITS.reportTranscriptMax) chat.history.shift();
@@ -443,7 +444,7 @@ export class Hub {
       return;
     }
     if (m.t === 'report') {
-      const transcript = chat.history.map((l) => ({ from: l.from === peer.pub ? 'reported' : 'reporter', text: l.text ?? `[sticker: ${l.sticker}]`, at: l.at }));
+      const transcript = (m.transcript || []).map((x) => ({ from: x.mine ? 'reporter' : 'reported', text: x.text, at: x.at, sentBy: 'reporter device' }));   // only what the reporter chose to send
       const r = this.store.report({ reporter: me.device, target: peer.device, targetPub: peer.pub, targetIph: peer.iph, targetMask: peer.nick, context: '1-to-1 chat', reason: m.reason, transcript });
       sock.send(frame('reported', { saved: r.saved }));
       if (r.suspended && peerSock) { peerSock.send(frame('suspended')); peerSock.close(4003, 'suspended'); }
@@ -520,12 +521,8 @@ export class Hub {
     if (m.t === 'friend_msg') {
       if (!this.store.isFriend(me.friend, m.to)) return sock.send(frame('blocked', { id: m.id, reason: 'not_friend' }));
       if (!s.bucket.take()) return sock.send(frame('blocked', { id: m.id, reason: 'slow_down' }));
-      if (m.text !== undefined) {
-        const bad = checkMessage(m.text, { recent: s.recent, extraTerms: this.o.extraTerms, contact: false });
-        if (bad) return sock.send(frame('blocked', { id: m.id, reason: bad }));
-        remember(s.recent, m.text);
-      }
-      const body = m.sticker ? { sticker: m.sticker } : { text: m.text };
+      if (m.e === undefined) return sock.send(frame('blocked', { id: m.id, reason: 'encryption_required' }));   // ciphertext only
+      const body = { e: m.e, n: m.n, s: m.s };
       if (m.re) body.re = m.re;
       const status = await this.deliver(m.to, { from: me.friend, ...body, id: m.id, at: this.now() });
       for (const o of this.friendSocks.get(me.friend) || []) if (o !== sock) o.send(frame('friend_echo', { to: m.to, id: m.id, ...body, at: this.now() }));
@@ -576,6 +573,10 @@ export class Hub {
       return sock.send(frame('presence', { online, last }));
     }
     if (m.t === 'settings') { if (typeof m.online === 'boolean') this.store.setKv(me.friend, 'visible', m.online ? '1' : '0'); if (typeof m.invites === 'boolean') this.store.setKv(me.friend, 'invites', m.invites ? '1' : '0'); if (typeof m.metReq === 'boolean') this.store.setKv(me.friend, 'metReq', m.metReq ? '1' : '0');
+      if (typeof m.idk === 'string' && m.idk !== this.store.kv(me.friend, 'idk')) {
+        const had = !!this.store.kv(me.friend, 'idk'); this.store.setKv(me.friend, 'idk', m.idk);
+        if (had) for (const owner of this.store.friendOwners(me.friend)) this.toFriend(owner, 'friend_card', { friend: me.friend, nick: me.nick, emoji: me.emoji, hue: me.hue, idk: m.idk });
+      }
       if ('quiet' in m) { const q = cleanQuiet(m.quiet); this.store.setKv(me.friend, 'quiet', q ? JSON.stringify(q) : null); }
       if (typeof m.calls === 'boolean' && (this.store.kv(me.friend, 'callsOn') !== '0') !== m.calls) {
         this.store.setKv(me.friend, 'callsOn', m.calls ? '1' : '0');
@@ -613,6 +614,11 @@ export class Hub {
       if (r === 'off') return sock.send(frame('call_end', { from: m.to, call: m.call, reason: 'off' }));
       for (const o of this.friendSocks.get(me.friend) || []) if (o !== sock) o.send(frame('call_busy_here', { to: m.to, call: m.call }));
       return sock.send(frame('call_ringing', { to: m.to, call: m.call, push: r === 'pushed' }));
+    }
+    if (m.t === 'keys') {
+      const keys = {};
+      for (const f of m.friends.filter((f) => this.store.isFriend(me.friend, f)).slice(0, 50)) keys[f] = this.store.kv(f, 'idk') || null;
+      return sock.send(frame('keys', { keys }));
     }
     if (m.t === 'call_report') {
       if (!this.store.isFriend(me.friend, m.to)) return;

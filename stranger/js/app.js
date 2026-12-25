@@ -12,6 +12,10 @@ import { AVATARS, COLORS, avatarSvg, isAvatar, isDancing, avatarLabel } from './
 import { createCalls } from './call.js';
 import { contactBlock, CONTACT_STRIKES, CONTACT_COOLDOWN_MS } from './contact-filter.js';
 import { TIPS, TIP_MS, tipOrder } from './tips.js';
+import * as E2E from './e2e.js';
+import { abuseReason } from './filters.js';
+// for tests: how many random-chat key sessions are alive right now (a count only — never keys)
+try { window.__strangerE2E = { live: () => E2E.liveSessions() }; } catch (_) {}
 
 const PROTO = 1;
 const REACTIONS = ['❤️', '😂', '😮', '😢', '👍', '🙏'];
@@ -699,7 +703,7 @@ function messageList(opts) {
   return { el: list, add, addReaction, sys, note, mark, byId, data, seen, typing, closePicker, scroll };
 }
 
-function composer({ onSend, onTyping, onNext, extraButtons = [], contactGuard = false }) {
+function composer({ onSend, onTyping, onNext, extraButtons = [], contactGuard = false, abuseGuard = false }) {
   const ta = h('textarea', { rows: '1', maxlength: '500', placeholder: t('placeholder'), 'aria-label': t('placeholder') });
   // Part C: with strangers (random chats, public group chats) contact details are checked on this device before sending
   const note = h('div', { class: 'contact-note', role: 'status', hidden: true });
@@ -727,10 +731,11 @@ function composer({ onSend, onTyping, onNext, extraButtons = [], contactGuard = 
     if (m) { replyName.textContent = t('replyingTo', label || (m.mine ? t('you') : (m.who && m.who.nick) || t('stranger'))); replyText.textContent = snippet(m); ta.focus(); }
   }
   const send = (extra = {}) => {
-    const text = ta.value.trim(); if (!text && !extra.sticker) return;
+    const text = noBidi(ta.value).trim(); if (!text && !extra.sticker) return;
     if (config && config.turnstile && !humanInteracted) return;   // no tap / key / focus ever on this page = not a person
     if (contactGuard && Date.now() < coolUntil) return;
     if (contactGuard && text && !extra.sticker && contactBlock(text)) { strike(); return; }   // not sent; the text stays to edit
+    if (abuseGuard && text && !extra.sticker && abuseReason(text)) { showNote(t('abuseNote')); return; }   // encrypted chats: checked here, the server can't read them
     const body = extra.sticker ? { sticker: extra.sticker } : { text };
     if (replyTo) body.re = replyTo.id;
     if (hp.value) body.hp = 1;
@@ -769,6 +774,8 @@ function composer({ onSend, onTyping, onNext, extraButtons = [], contactGuard = 
   const api = { el, ta, next, setReply, contactNote, strike, setDisabled(d) { ta.disabled = d; sendBtn.disabled = d; stickerBtn.disabled = d; ice.disabled = d; if (d) setReply(null); } };
   return api;
 }
+/** direction overrides / isolates are removed from message text (they can make text read differently than it is) */
+const noBidi = (x) => (typeof x === 'string' ? x.replace(/[\u202a-\u202e\u2066-\u2069]/g, '') : x);
 const newId = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 
 // ══════════ the Chat tab: an inbox ══════════
@@ -825,7 +832,14 @@ const showSaved = (c) => modal((box, close) => box.append(h('h3', { text: c.peer
 
 // ══════════ random 1-to-1 ══════════
 /** Searching never times out: a dropped queue socket reconnects and re-enters the queue silently, same region. */
+/** End-to-end encryption needs WebCrypto: a browser without it is told to update — never a plaintext fallback. */
+function secureOk() {
+  if (E2E.supported()) return true;
+  modal((box, close) => box.append(h('h3', { text: t('tooOldTitle') }), h('p', { text: t('tooOld') }), h('div', { class: 'row' }, h('button', { class: 'btn btn-primary', text: t('done'), onclick: () => close() }))));
+  return false;
+}
 async function startMatching(last) {
+  if (!secureOk()) return go('chat', { force: true });
   if (config && config.turnstile && !(await ensureHuman())) return go('chat', { force: true });
   if (!config || !config.ws) return toast(t('connError'));
   if (config.full) { ga('stranger_full'); return toast(t('full'), 4000); }
@@ -835,7 +849,8 @@ async function startMatching(last) {
   view = 'chat'; shell();
   const v = viewEl();
   const s = settings.all();
-  const q = { region: s.region, interests: s.interests.join(','), last };   // fixed for this search, also after reconnects
+  const keys = await E2E.randomKeys();   // a fresh key pair for this match (memory only)
+  const q = { region: s.region, interests: s.interests.join(','), last, pk: keys.pub };   // fixed for this search, also after reconnects
   const status = h('p', { class: 'muted', text: s.interests.length ? t('lookingInterests', s.interests.join(', ')) : t('looking') });
   const sock = connect(wsUrl(config.ws, '/ws/match', q), { reconnect: true });
   let matched = false;
@@ -846,7 +861,9 @@ async function startMatching(last) {
   current = { active: () => false, end: () => sock.close() };
   pushNav({ onBack: () => cancel() });
   sock.on('open', () => sock.send({ t: 'find', blocked: blocks.keys() }));
-  sock.on('matched', (f) => { matched = true; sock.close(); current = null; ga('stranger_match', { region: q.region, interests: f.common.length ? 'shared' : 'none' }); beep('match'); openChat(f); });
+  sock.on('matched', async (f) => { matched = true; sock.close(); current = null; ga('stranger_match', { region: q.region, interests: f.common.length ? 'shared' : 'none' });
+    try { f.session = await keys.finish(f.peerPk, f.chat); } catch (_) { toast(t('secureFail'), 3500); return startMatching(last); }
+    beep('match'); openChat(f); });
   sock.on('*', (f) => { const r = refusal(f); if (r) { matched = true; sock.close(); current = null; toast(r, 5000); go('chat', { force: true }); } });
   sock.on('close', () => { if (!matched) { current = null; toast(t('connError')); go('chat', { force: true }); } });   // only a final refusal gets here
 }
@@ -910,6 +927,8 @@ function createRandomChat(m) {
   // noAgain: no "Talk again" after a skip, block or report (by either side)
   let ended = false, friendState = 'none', noAgain = false, saveOn = false, againSock = null, lastPeerMsg = null, peerAway = false, meDown = false;
   const transcript = [];
+  const session = m.session;   // end-to-end keys for this chat (memory only)
+  let sendQ = Promise.resolve(), recvQ = Promise.resolve(), badShown = false;
   const unacked = new Map();   // my messages the server hasn't confirmed yet → sent again after a reconnect (ids make it safe)
   const S = { id: m.chat, peer, mounted: false, unread: 0, lastAt: Date.now(), ended: false, lastLine: null };
   const peerName = () => (friendState === 'friends' && peer.mask ? peer.mask : t('stranger'));
@@ -917,15 +936,15 @@ function createRandomChat(m) {
   // the chat socket resumes after drops (same chat token); the server keeps the chat for 60 s
   const sock = connect(wsUrl(config.ws, '/ws/chat/' + m.chat, { token: m.token }), { reconnect: true, giveUpMs: 90000 });
   const comp = composer({
-    contactGuard: true,
+    contactGuard: true, abuseGuard: true,
     onSend: (body) => {
       if (ended) return;
       const id = newId(), at = Date.now();
       list.add({ id, mine: true, ...body, at, status: sock.up ? undefined : t('sending') });
       transcript.push({ mine: true, ...body, at });
       S.lastLine = { mine: true, ...body }; S.lastAt = at;
-      sock.send({ t: 'msg', id, ...body });
-      unacked.set(id, { t: 'msg', id, ...body });
+      // encrypted on this device; the server only relays the ciphertext (the reply id travels inside it too)
+      sendQ = sendQ.then(async () => { if (!session || session.ended) return; const c = await session.encrypt(body); const out = { t: 'msg', id, e: c.e, n: c.n }; sock.send(out); unacked.set(id, out); }).catch(() => list.mark(id, 'blocked', t('secureFail')));
       if (body.re) ga('stranger_reply', { where: 'chat' });
     },
     onTyping: (on) => sock.send({ t: 'typing', on }),
@@ -955,7 +974,11 @@ function createRandomChat(m) {
     menu: () => [
       friendState !== 'friends' && !ended ? { svg: ICON_PERSON_PLUS, label: t('addFriend'), onclick: () => addBtn.click() } : null,
       !ended ? { icon: '➕', label: t('inviteToGroup'), onclick: () => pickGroupThen((g) => sendGroupInvite(g, { chat: m.chat, token: m.token })) } : null,
-      { icon: '⚑', label: t('report'), onclick: () => reportFlow((reason) => { sock.send({ t: 'report', reason }); noAgain = true; ga('stranger_report', { where: 'chat' }); }) },
+      { icon: '⚑', label: t('report'), onclick: () => reportFlow(async (reason) => {
+        // the chat is end-to-end encrypted: our team can only see messages if the reporter chooses to send them
+        const share = await confirmBox(t('reportShareTitle'), t('reportShareBody'), t('reportShareYes'), t('reportShareNo'));
+        const recent = share ? transcript.slice(-30).map((x) => ({ mine: !!x.mine, text: x.text !== undefined ? String(x.text) : '[sticker: ' + x.sticker + ']', at: x.at })) : [];
+        sock.send({ t: 'report', reason, transcript: recent }); noAgain = true; ga('stranger_report', { where: 'chat', shared: share ? 'yes' : 'no' }); }) },
       { icon: '⛔', label: t('block'), danger: true, onclick: () => { blocks.add(peer.pub, peer.nick); sock.send({ t: 'block' }); toast(t('blockedToast')); noAgain = true; ended = true; showEnded(t('youEnded')); } },
       { icon: '💾', label: t('saveChat'), onclick: () => { saveOn = true; saveTranscript(true); toast(t('savedToast')); ga('stranger_save_chat'); } },
       ended ? { icon: '←', label: t('backToChats'), onclick: () => go('chat', { force: true }) } : { icon: '🚪', label: t('leaveChat'), danger: true, onclick: leave },
@@ -963,6 +986,7 @@ function createRandomChat(m) {
   });
   const endPanel = h('div', { class: 'ended', hidden: true });
   let askedLine = null, pendingLine = null;
+  list.note('🔒 ' + t('e2eNote'));
   list.note('🔒 ' + t('noPersonalDetails'));
   list.sys(m.again ? t('againConnected') : t('connected'));
   if (m.common.length) list.sys(t('common', m.common.join(', ')));
@@ -980,6 +1004,7 @@ function createRandomChat(m) {
 
   function showEnded(statusText) {
     if (S.ended) return; S.ended = ended = true;
+    setTimeout(() => session && session.end(), 400);   // the keys are gone with the chat
     comp.setDisabled(true); setTyping(false); clearTimeout(typingTimer);
     header.setStatus(statusText || t('statusLeft'), 'left');
     comp.el.hidden = true;
@@ -1010,21 +1035,32 @@ function createRandomChat(m) {
     btn.disabled = true;
     let left = 60, timer = null;
     const tick = () => { btn.textContent = t('talkWaiting', left); if (--left < 0) clearInterval(timer); };
-    againSock = connect(wsUrl(config.ws, '/ws/match', { again: m.chat, token: m.token }), { reconnect: true, giveUpMs: 60000 });
+    const againKeys = E2E.randomKeys();
+    againKeys.then((k) => { againSock = connect(wsUrl(config.ws, '/ws/match', { again: m.chat, token: m.token, pk: k.pub }), { reconnect: true, giveUpMs: 60000 }); wireAgain(); });
+    function wireAgain() {
     againSock.on('again_waiting', () => { if (!timer) { tick(); timer = setInterval(tick, 1000); } });
-    againSock.on('matched', (f) => { clearInterval(timer); ga('stranger_talk_again', { result: 'matched' }); beep('match'); againSock.close(); againSock = null; openChat(f); });
+    againSock.on('matched', async (f) => { clearInterval(timer); ga('stranger_talk_again', { result: 'matched' }); againSock.close(); againSock = null;
+      try { f.session = await (await againKeys).finish(f.peerPk, f.chat); } catch (_) { return toast(t('secureFail'), 3500); }
+      beep('match'); openChat(f); });
     againSock.on('again_timeout', () => { clearInterval(timer); btn.textContent = t('talkTimeout'); ga('stranger_talk_again', { result: 'timeout' }); if (note) note.hidden = true; });
     againSock.on('*', (f) => { if (f.t === 'error') { clearInterval(timer); btn.textContent = t('talkTimeout'); } });
+    }
   }
   function saveTranscript(force) {
     if (!(force || saveOn || settings.get('saveRandom')) || !transcript.length) return;
     savedChats.save({ id: m.chat, at: Date.now(), peer: { nick: peerName(), emoji: peer.emoji, hue: peer.hue }, lines: transcript }).catch(() => {});
   }
-  function finish(how) { if (!ended) { sock.send({ t: how }); ended = true; } saveTranscript(); setTimeout(() => sock.close(), 300); document.removeEventListener('visibilitychange', onVis); }
+  function finish(how) { if (!ended) { sock.send({ t: how }); ended = true; } saveTranscript(); setTimeout(() => session && session.end(), 400); setTimeout(() => sock.close(), 300); document.removeEventListener('visibilitychange', onVis); }
   const gotLine = (at) => { S.lastAt = at || Date.now(); if (!S.mounted) { S.unread++; refreshBadges(); } };
 
-  sock.on('msg', (f) => { list.add({ id: f.id, mine: false, text: f.text, sticker: f.sticker, re: f.re, at: f.at }); transcript.push({ mine: false, text: f.text, sticker: f.sticker, at: f.at }); S.lastLine = { mine: false, text: f.text, sticker: f.sticker }; setTyping(false); beep();
-    lastPeerMsg = f.id; sendRead(); gotLine(f.at); });
+  sock.on('msg', (f0) => { recvQ = recvQ.then(async () => {
+    if (list.byId && list.byId.has(f0.id)) return;   // already have it (sent again after a reconnect)
+    const body = session && f0.e ? await session.decrypt(f0.e, f0.n) : null;
+    if (!body) { if (!badShown) { badShown = true; list.sys('⚠️ ' + t('undecryptable')); } return; }
+    const f = { id: f0.id, at: f0.at, text: typeof body.text === 'string' ? noBidi(body.text) : undefined, sticker: typeof body.sticker === 'string' && STICKERS[body.sticker] ? body.sticker : undefined, re: typeof body.re === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(body.re) ? body.re : undefined };
+    if (f.text === undefined && f.sticker === undefined) return;
+    list.add({ id: f.id, mine: false, text: f.text, sticker: f.sticker, re: f.re, at: f.at }); transcript.push({ mine: false, text: f.text, sticker: f.sticker, at: f.at }); S.lastLine = { mine: false, text: f.text, sticker: f.sticker }; setTyping(false); beep();
+    lastPeerMsg = f.id; sendRead(); gotLine(f.at); }).catch(() => {}); });
   sock.on('sent', (f) => { unacked.delete(f.id); list.mark(f.id, null, ''); });
   sock.on('reopen', () => { for (const o of unacked.values()) sock.send(o); });
   sock.on('read', (f) => list.seen(f.id));
@@ -1190,6 +1226,7 @@ async function openRoom({ room, group }) {
     extraActions: (m) => m.mine || !m.who ? null : h('span', { class: 'xa' },
       h('button', { type: 'button', title: t('report'), 'aria-label': t('report'), text: '⚑', onclick: () => reportFlow((reason) => { sock.send({ t: 'report', reason, target: m.who.pub }); ga('stranger_report', { where: group ? 'private_group' : 'group_chat' }); }) }),
       isOwner ? h('button', { type: 'button', title: t('kick'), 'aria-label': t('kick'), text: '🚪', onclick: () => sock.send({ t: 'kick', target: m.who.pub }) }) : null) });
+  list.note(t('groupNotE2e'));   // honest: group chats are not end-to-end encrypted
   const comp = composer({
     contactGuard: !group,   // public group chats are filtered; private groups are not
     onSend: (body) => {
@@ -1323,7 +1360,9 @@ function ensureFriendSocket() {
   if (config.turnstile && !humanTicket()) { ensureHuman().then((ok) => { if (ok) ensureFriendSocket(); }); return null; }   // re-checked silently after expiry
   const s = connect(wsUrl(config.friendWs || config.ws, '/ws/friend'), { reconnect: true });
   state.friendSock = s;
-  s.on('open', () => s.send({ t: 'settings', online: !!settings.get('onlineStatus'), invites: settings.get('groupInvites') !== false, metReq: settings.get('metRequests') !== false, calls: settings.get('callsFromFriends') !== false, quiet: quietSettings() }));
+  s.on('open', async () => { const id = E2E.supported() ? await E2E.identity().catch(() => null) : null;   // my public identity key (the private one never leaves this device)
+    s.send({ t: 'settings', online: !!settings.get('onlineStatus'), invites: settings.get('groupInvites') !== false, metReq: settings.get('metRequests') !== false, calls: settings.get('callsFromFriends') !== false, quiet: quietSettings(), ...(id ? { idk: id.pub } : {}) }); });
+  s.on('keys', (k) => { for (const [f, pub] of Object.entries(k.keys || {})) if (pub) pinKey(f, pub); keyWaiters.splice(0).forEach((w) => w()); });
   for (const ty of CALL_FRAMES) s.on(ty, (m) => calls().onFrame(ty, m));
   s.on('call_ask_sent', () => toast('📞 ' + t('callAskSent')));
   s.on('friends', (f) => {
@@ -1352,13 +1391,13 @@ function ensureFriendSocket() {
     if (n.kind === 'call_ask') toast('📞 ' + t('callAskIn', (state.friends.find((x) => x.friend === n.from) || {}).nick || t('friends')), 4000);
     notices.add(n.kind, n, 'nt:' + n.id); if (n.kind === 'group_invite') toast('👥 ' + noticeText({ kind: n.kind, data: n }), 4000); if (n.kind === 'report_action') toast('🛡️ ' + t('nReportAction'), 4000); });
   s.on('presence', (f) => { state.presence = f.online || {}; state.lastSeen = f.last || {}; state.hiddenMe = !!f.hidden; refreshPresence(); });
-  s.on('friend_card', (f) => { const x = state.friends.find((y) => y.friend === f.friend); if (x) Object.assign(x, { nick: f.nick, emoji: f.emoji, hue: f.hue }); if (view === 'friends' && !current) go('friends', { force: true }); });
+  s.on('friend_card', (f) => { if (f.idk) pinKey(f.friend, f.idk); const x = state.friends.find((y) => y.friend === f.friend); if (x) Object.assign(x, { nick: f.nick, emoji: f.emoji, hue: f.hue }); if (view === 'friends' && !current) go('friends', { force: true }); });
   s.on('friend_req_sent', (f) => { if (f.mask) toast(t('requestSentTo', f.mask)); });
   s.on('error', (f) => { if (f && f.code === 'call_ask_wait') return toast(t('callAskWait'), 3500); if (f && f.code === 'request_wait') return toast(t('requestWait'), 4000); if (f && ['mask_not_found', 'mask_is_you', 'already_friends', 'slow_down'].includes(f.code)) toast(maskErr(f.code), 3500); });
-  s.on('friend_msg', async (f) => { await friendChats.add(f.from, { id: f.id, mine: false, text: f.text, sticker: f.sticker, re: f.re, at: f.at }); const muted = !!LS.get('stranger_mute_f_' + f.from); if (!muted) beep();
+  s.on('friend_msg', async (f0) => { const f = await openFriendMsg(f0, false); if (!f) return; await friendChats.add(f.from, { id: f.id, mine: false, text: f.text, sticker: f.sticker, re: f.re, at: f.at }); const muted = !!LS.get('stranger_mute_f_' + f.from); if (!muted) beep();
     if (state.openFriend === f.from && state.onFriendMsg) state.onFriendMsg(f);
     else { const nick = state.friends.find((x) => x.friend === f.from)?.nick || t('friends'); unread.add(f.from); if (!muted) { notices.add('friend_msg', { nick, friend: f.from }, 'fm:' + f.from); toast('💬 ' + nick); } refreshBadges(); } });
-  s.on('friend_echo', async (f) => { await friendChats.add(f.to, { id: f.id, mine: true, text: f.text, sticker: f.sticker, re: f.re, at: f.at }); });
+  s.on('friend_echo', async (f0) => { const f = await openFriendMsg(f0, true); if (!f) return; await friendChats.add(f.to, { id: f.id, mine: true, text: f.text, sticker: f.sticker, re: f.re, at: f.at }); });
   s.on('close', () => { if (state.friendSock === s) state.friendSock = null; });
   return s;
 }
@@ -1435,7 +1474,53 @@ function friendsView() {
   }
 }
 
+// ── friend-chat keys: each friend's public identity key, pinned on first sight; a change shows a warning ──
+const keyWaiters = [];
+const pins = () => LS.get('stranger_fkeys', {});
+function pinKey(friend, pub) {
+  const p = pins(), before = p[friend];
+  if (before === pub) return;
+  p[friend] = pub; LS.set('stranger_fkeys', p);
+  if (before) {   // the friend's security code changed (new phone / cleared data — or someone in the middle): say so
+    const nick = (state.friends.find((x) => x.friend === friend) || {}).nick || t('friends');
+    const text = '⚠️ ' + t('keyChanged', nick);
+    friendChats.add(friend, { id: newId(), sys: true, text, at: Date.now() });
+    if (state.openFriend === friend && state.onFriendSys) state.onFriendSys(text); else toast(text, 5000);
+  }
+}
+async function friendKey(friend) {
+  if (pins()[friend]) return pins()[friend];
+  const s = state.friendSock;
+  if (!s) return null;
+  await new Promise((res) => { keyWaiters.push(res); s.send({ t: 'keys', friends: [friend] }); setTimeout(res, 4000); });
+  return pins()[friend] || null;
+}
+const lastSeenN = (friend) => Number(LS.get('stranger_fn_' + friend, 0)) || 0;
+/** decrypt one friend frame → a message with text / sticker, or null (shown once as "couldn't be decrypted") */
+async function openFriendMsg(f, mine) {
+  const who = mine ? f.to : f.from;
+  if (typeof f.e !== 'string') return null;
+  const pub = await friendKey(who);
+  let body = pub ? await E2E.friendDecrypt(pub, f, mine ? 0 : lastSeenN(who), mine) : null;
+  if (!body && !mine) {   // maybe their key changed: ask once more, then try again
+    await new Promise((res) => { keyWaiters.push(res); state.friendSock && state.friendSock.send({ t: 'keys', friends: [who] }); setTimeout(res, 4000); });
+    const p2 = pins()[who]; if (p2 && p2 !== pub) body = await E2E.friendDecrypt(p2, f, lastSeenN(who), false);
+  }
+  if (!body) { if (!mine) { const text = '⚠️ ' + t('undecryptable'); friendChats.add(who, { id: newId(), sys: true, text, at: Date.now() }); if (state.openFriend === who && state.onFriendSys) state.onFriendSys(text); } return null; }
+  if (!mine) LS.set('stranger_fn_' + who, f.n);
+  return { ...f, text: typeof body.text === 'string' ? noBidi(body.text) : undefined, sticker: typeof body.sticker === 'string' && STICKERS[body.sticker] ? body.sticker : undefined, re: typeof body.re === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(body.re) ? body.re : undefined };
+}
+/** Friend chat ⋮ → Verify: a 12-digit safety code both friends compare (in person or another way). */
+async function verifySheet(f) {
+  const me = await E2E.identity().catch(() => null), pub = await friendKey(f.friend);
+  const code = me && pub ? await E2E.safetyCode(me.pub, pub) : null;
+  modal((box, close) => box.append(h('h3', { text: '🔐 ' + t('verifyTitle') }),
+    code ? h('p', { class: 'safety-code', text: code }) : h('p', { class: 'muted', text: t('verifyNoKey', f.nick) }),
+    h('p', { class: 'small muted', text: t('verifyBody', f.nick) }),
+    h('div', { class: 'row' }, h('button', { class: 'btn btn-primary', text: t('done'), onclick: () => close() }))));
+}
 function openFriendChat(f) {
+  if (!secureOk()) return;   // friend chats are end-to-end encrypted: no WebCrypto, no chat
   if (current) { try { current.end(); } catch (_) {} current = null; }
   if (rc) rc.unmount();
   const from = view === 'friends' ? 'friends' : 'chat';   // ← goes back where you came from
@@ -1446,11 +1531,16 @@ function openFriendChat(f) {
   unread.clear(f.friend); notices.remove('fm:' + f.friend); refreshBadges();
   const list = messageList({ onReact: (m, e, off) => s && s.send({ t: 'react', id: m.id, emoji: e, to: f.friend, ...(off ? { off: true } : {}) }), onReply: (m) => comp.setReply(m, m.mine ? t('you') : f.nick), nameOf: () => f.nick });
   const comp = composer({
+    abuseGuard: true,
     onSend: async (body) => {
       const id = newId(), at = Date.now();
       list.add({ id, mine: true, ...body, at, status: '…' });
       await friendChats.add(f.friend, { id, mine: true, ...body, at });
-      s ? s.send({ t: 'friend_msg', to: f.friend, id, ...body }) : toast(t('connError'));
+      if (!s) return toast(t('connError'));
+      const pub = await friendKey(f.friend);
+      if (!pub) { list.mark(id, 'blocked', t('friendNoKey')); return; }   // never plaintext: wait until their app has a key
+      const c = await E2E.friendEncrypt(pub, body);
+      s.send({ t: 'friend_msg', to: f.friend, id, e: c.e, n: c.n, s: c.s });
       if (body.re) ga('stranger_reply', { where: 'friend' });
     },
   });
@@ -1459,6 +1549,7 @@ function openFriendChat(f) {
   const header = chatBar({
     av: avWithDot(f, 38), name: f.nick, status: activeText(f.friend), back: () => go(from, { force: true }), extra: [callBtn],
     menu: () => [
+      { icon: '🔐', label: t('verify'), onclick: () => verifySheet(f) },
       { icon: '📞', label: (calls().perm(f.friend).mine ? '✓ ' : '') + t('allowCallsFrom', f.nick), sub: calls().statusLine(f), onclick: () => calls().allow(f.friend, !calls().perm(f.friend).mine) },
       !calls().both(f.friend) ? { icon: '📞', label: t('canWeCall'), onclick: () => calls().ask(f.friend) } : null,
       { icon: '➕', label: t('inviteToGroup'), onclick: () => pickGroupThen((g) => sendGroupInvite(g, { to: f.friend })) },
@@ -1469,7 +1560,8 @@ function openFriendChat(f) {
       { icon: '←', label: t('backToChats'), onclick: () => go('chat', { force: true }) },
     ],
   });
-  v.append(header.el, h('p', { class: 'small muted hint', text: t('friendChatHint') }), list.el, comp.el);
+  v.append(header.el, list.el, comp.el);
+  list.note('🔒 ' + t('e2eNote'));
   v.style.display = 'flex'; v.style.flexDirection = 'column';
   activeComposer = comp;
   state.openFriend = f.friend;

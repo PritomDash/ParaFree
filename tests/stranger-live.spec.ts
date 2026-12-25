@@ -113,6 +113,8 @@ test('live: two devices match → message → link & phone blocked → friends b
   await B.click('.chat-bar button[aria-label="More"]');
   await B.click('.pop button:has-text("Report")');
   await B.getByRole('dialog').locator('.list .item').first().click();
+  // the chat is end-to-end encrypted: the reporter decides whether recent messages go with the report (here: no)
+  await B.getByRole('dialog').getByRole('button', { name: 'Report without messages' }).click();
   await expect(B.locator('.toast').filter({ hasText: 'The report was sent.' })).toBeVisible({ timeout: 15000 });
 
   // QA 10 / 11 / 8 / 6: A makes a group and adds B from the friends list (no link); B joins from the bell; mask card; tabs

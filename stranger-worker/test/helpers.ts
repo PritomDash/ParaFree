@@ -14,6 +14,21 @@ export function ipFor(device: string) {
 }
 
 /** Connect to a /ws/… path (age=18 added unless noAge). The socket records every frame. */
+// 1-to-1 and friend chats are end-to-end encrypted: like a real app, the test client wraps a message's body into an opaque
+// "ciphertext" (here: base64url JSON — the server can't tell and never looks inside) and unwraps what it receives.
+// { raw: true } sends a frame exactly as written (to test that plaintext is refused).
+let ctr = 0;
+const b64u = (s: string) => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64u = (s: string) => decodeURIComponent(escape(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4))));
+export function seal(o: any, friend = false) {
+  const { text, sticker, re, ...rest } = o;
+  const body: any = { pad: 'x'.repeat(24) }; if (text !== undefined) body.text = text; if (sticker !== undefined) body.sticker = sticker; if (re !== undefined) body.re = re;
+  return { ...rest, e: b64u(JSON.stringify(body)), n: Date.now() * 1000 + (++ctr), ...(friend ? { s: 'c2FsdHNhbHRzYWx0c2FsdA' } : {}) };
+}
+export function unseal(f: any) {
+  if (typeof f.e !== 'string') return f;
+  try { const b = JSON.parse(unb64u(f.e)); delete b.pad; const { e, n, s, ...rest } = f; return { ...rest, ...b }; } catch (_) { return f; }
+}
 export async function connect(path: string, params: Record<string, string> = {}, opts: { noAge?: boolean; ip?: string; origin?: string | null } = {}): Promise<Sock> {
   const u = new URL('https://stranger.test' + path);
   if (!opts.noAge) u.searchParams.set('age', '18');
@@ -28,7 +43,7 @@ export async function connect(path: string, params: Record<string, string> = {},
   const closed = new Promise<number>((r) => (closeResolve = r));
   let seen = 0;
   ws.addEventListener('message', (e) => {
-    const f = JSON.parse(e.data as string);
+    const f = unseal(JSON.parse(e.data as string));
     frames.push(f);
     for (let i = 0; i < waiters.length; i++) if (!waiters[i].t || waiters[i].t === f.t) { waiters.splice(i, 1)[0].resolve(f); break; }
   });
@@ -39,7 +54,13 @@ export async function connect(path: string, params: Record<string, string> = {},
     const timer = setTimeout(() => reject(new Error(`timeout waiting for ${t || 'a frame'}; got ${JSON.stringify(frames.map((f) => f.t))}`)), ms);
     waiters.push({ t, resolve: (f) => { clearTimeout(timer); seen = frames.indexOf(f) + 1; resolve(f); } });
   });
-  return { ws, frames, next, send: (o) => ws.send(JSON.stringify(o)), closed };
+  const wrap = (o: any) => {
+    if (o.raw) { const { raw, ...x } = o; return x; }
+    if (o.t === 'msg' && path.startsWith('/ws/chat/') && (o.text !== undefined || o.sticker !== undefined)) return seal(o);
+    if (o.t === 'friend_msg' && (o.text !== undefined || o.sticker !== undefined)) return seal(o, true);
+    return o;
+  };
+  return { ws, frames, next, send: (o) => ws.send(JSON.stringify(wrap(o))), closed };
 }
 
 /** Two devices matched and both joined their private chat. */

@@ -248,7 +248,7 @@ export class ChatRoomDO extends DurableObject<Env> {
       const seen = new Set(pending.map((p) => p.id));
       const lines: Line[] = (await this.ctx.storage.get<Line[]>('recent')) || this.history;
       const recent = lines.filter((l) => l.from !== who.pub && l.id && !seen.has(l.id) && Date.now() - l.at < 90000)
-        .map((l) => ({ id: l.id, ...(l.sticker ? { sticker: l.sticker } : { text: l.text }), ...(l.re ? { re: l.re } : {}), at: l.at }));
+        .map((l: any) => ({ id: l.id, ...(l.e !== undefined ? { e: l.e, n: l.n } : l.sticker ? { sticker: l.sticker } : { text: l.text }), ...(l.re ? { re: l.re } : {}), at: l.at }));
       for (const p of [...recent, ...pending].sort((a, b) => a.at - b.at)) ws.send(frame('msg', p));
       if (pending.length) await this.ctx.storage.delete('pending');
       for (const o of others) if (this.att(o).device !== who.device) try { o.send(frame('peer_here')); } catch (_) {}   // never the replaced socket
@@ -332,13 +332,14 @@ export class ChatRoomDO extends DurableObject<Env> {
     if (this.kind === 'g' && now - s.lastSent < LIMITS.groupSlowModeMs) return ws.send(frame('blocked', { id: m.id, reason: 'slow_mode', waitMs: LIMITS.groupSlowModeMs - (now - s.lastSent) }));
     const limited = allowMessage(s, now);
     if (limited) return ws.send(frame('blocked', { id: m.id, reason: limited }));
-    if (m.text !== undefined) {
+    if (this.kind === 'p' && m.e === undefined && this.env.E2E_REQUIRED === '1') return ws.send(frame('blocked', { id: m.id, reason: 'encryption_required' }));   // 1-to-1 chats are end-to-end encrypted: never plaintext
+    if (m.text !== undefined) {   // group chats only (not end-to-end encrypted): filtered here
       const bad = checkMessage(m.text, { recent: s.recent, now, extraTerms: extraTerms(this.env), contact: this.kind !== 'g', strikes: s });   // private groups may share contacts
       if (bad) return ws.send(frame('blocked', { id: m.id, reason: bad }));
       remember(s.recent, m.text, now);
     }
     s.lastSent = now;
-    const body: any = m.sticker ? { sticker: m.sticker } : { text: m.text };
+    const body: any = m.e !== undefined ? { e: m.e, n: m.n } : m.sticker ? { sticker: m.sticker } : { text: m.text };   // ciphertext is relayed as it is
     if (m.re) body.re = m.re;   // a reply: only the quoted message's id travels
     const line: Line = { from: me.pub, nick: me.nick, emoji: me.emoji, hue: me.hue, ...body, at: now, id: m.id };
     this.history.push(line);
@@ -424,7 +425,10 @@ export class ChatRoomDO extends DurableObject<Env> {
     }
     if (!target) return ws.send(frame('error', { code: 'report_target_gone' }));
     // only this chat's lines: for a 1-to-1 chat both sides, for a room the last 50 messages
-    const transcript = (this.kind === 'p' ? ((await this.ctx.storage.get<Line[]>('recent')) || this.history) : this.lines(50)).map((l) => ({ from: l.from === target!.pub ? 'reported' : l.from === me.pub ? 'reporter' : (l.nick || 'member'), text: l.text ?? `[sticker: ${l.sticker}]`, at: l.at }));
+    // 1-to-1 chats are end-to-end encrypted: the server can't read them, so a report carries only what the reporter's device
+    // chose to send after asking them ("Send recent messages with this report?"); group chats: the last 50 lines
+    const transcript = this.kind === 'p' ? (m.transcript || []).map((x: any) => ({ from: x.mine ? 'reporter' : 'reported', text: x.text, at: x.at, sentBy: 'reporter device' }))
+      : this.lines(50).map((l: any) => ({ from: l.from === target!.pub ? 'reported' : l.from === me.pub ? 'reporter' : (l.nick || 'member'), text: l.text ?? `[sticker: ${l.sticker}]`, at: l.at }));
     const mod = this.env.MODERATION.get(this.env.MODERATION.idFromName('global'));
     const res = await mod.report({ reporter: me.device, reporterIph: me.iph, target: target.device, targetPub: target.pub, targetIph: target.iph || '', room: this.kind === 'p' ? '' : this.name,
       targetMask: target.nick, context: this.kind === 'p' ? '1-to-1 chat' : this.name.startsWith('g:') ? 'private group chat' : 'group chat: ' + this.name.slice(2), reason: m.reason, transcript });
