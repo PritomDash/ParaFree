@@ -50,7 +50,7 @@ export class MatchmakerDO extends DurableObject<Env> {
   }
 
   waiting(except?: WebSocket) {
-    return this.ctx.getWebSockets().filter((w) => w !== except && w.readyState === WebSocket.OPEN).map((w) => ({ ws: w, a: w.deserializeAttachment() as Att })).filter((x) => x.a && x.a.ready);
+    return this.ctx.getWebSockets().filter((w) => w !== except && w.readyState === WebSocket.OPEN).map((w) => ({ ws: w, a: w.deserializeAttachment() as Att })).filter((x) => x.a && x.a.ready && !(x.a as any).taken);   // (taken = being paired right now)
   }
   toW(x: { ws: WebSocket; a: Att }) { return { id: x.a.device, key: x.a.pub, interests: x.a.interests, since: x.a.since, blocked: x.a.blocked, last: x.a.last, ws: x.ws, a: x.a }; }
 
@@ -107,9 +107,17 @@ export class MatchmakerDO extends DurableObject<Env> {
   }
 
   async pair(x: { ws: WebSocket; a: Att }, y: { ws: WebSocket; a: Att }, common: string[]) {
+    // Claim both people BEFORE any await: setting up the chat is a call to another object, and while it runs this object
+    // takes new events — another search could otherwise pick one of these two again (a double match: one partner left
+    // alone in an empty chat). Re-read from the sockets: the copies in x / y may be stale.
+    const ax = x.ws.deserializeAttachment() as any, ay = y.ws.deserializeAttachment() as any;
+    if (!ax || !ay || ax.taken || ay.taken || x.ws.readyState !== WebSocket.OPEN || y.ws.readyState !== WebSocket.OPEN) return false;
+    ax.taken = ay.taken = true; x.ws.serializeAttachment(ax); y.ws.serializeAttachment(ay);
+    x = { ws: x.ws, a: ax }; y = { ws: y.ws, a: ay };
     const chat = randomId(12);
     const room = this.env.CHATROOM.get(this.env.CHATROOM.idFromName('p:' + chat));
-    await room.initPrivate(chat, [x.a, y.a], common);
+    try { await room.initPrivate(chat, [x.a, y.a], common); }
+    catch (e) { for (const z of [x, y]) { try { const a = z.ws.deserializeAttachment() as any; a.taken = false; z.ws.serializeAttachment(a); } catch (_) {} } throw e; }
     // a random stranger stays "Stranger" (avatar only) until both tap Add friend — then their Mask ID is shown
     const peer = (a: Att) => ({ emoji: a.emoji, hue: a.hue, pub: a.pub, friend: a.friend });
     for (const [me, other] of [[x, y], [y, x]] as const) {

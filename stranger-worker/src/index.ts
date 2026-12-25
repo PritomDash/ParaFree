@@ -37,7 +37,7 @@ const ipConnects = new Window(60, 60000);         // 60 new sockets per IP per m
 const ipApi = new Window(60, 60000);               // 60 API calls per IP per minute
 const deviceMatches = new Window(HUMAN.matchesPer10Min, 600000);
 const deviceJoins = new Window(30, 600000);   // group chat joins (public + private) per device in 10 minutes   // > 20 matches from one device in 10 minutes → refused (a bot)
-let turnstileForce: boolean | null = null, turnstileVerify: null | ((token: string) => boolean) = null;   // tests only
+let turnstileForce: boolean | null = null, turnstileVerify: null | ((token: string) => boolean | null) = null;   // tests only
 const turnstileOn = (env: Env) => (turnstileForce ?? env.TURNSTILE_ENABLED === '1');
 const modCache = new Map<string, { at: number; v: any }>();
 let pending = 0, lastFlush = 0;
@@ -119,7 +119,7 @@ async function readJson(req: Request) { try { return await req.json() as any; } 
 
 /** tests only: forget the per-isolate caches (quota stage, ban checks) */
 export const _test = { reset() { stageAt = 0; pending = 0; lastFlush = 0; modCache.clear(); deviceMatches.map.clear(); deviceJoins.map.clear(); },
-  turnstile(on: boolean | null, verify: null | ((token: string) => boolean) = null) { turnstileForce = on; turnstileVerify = verify; } };
+  turnstile(on: boolean | null, verify: null | ((token: string) => boolean | null) = null) { turnstileForce = on; turnstileVerify = verify; } };
 
 export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
@@ -228,6 +228,7 @@ export default {
         const preview = body.preview === true && env.TURNSTILE_PREVIEW === '1';
         const token = typeof body.token === 'string' ? body.token : '';
         const ok = turnstileVerify ? turnstileVerify(token) : await verifyTurnstile(preview ? TURNSTILE_TEST.secret : env.TURNSTILE_SECRET || '', token, ip);
+        if (ok === null && !why) { ctx.waitUntil(guard(env).count('human_outage')); const ticket = await issueTicket(env.HMAC_SECRET, who!.device, Date.now(), HUMAN.outageTicketMs); return json({ ok: true, ticket, exp: Date.now() + HUMAN.outageTicketMs }, 200, h); }
         if (!ok) { ctx.waitUntil(guard(env).count('human_fail')); return json({ ok: false, error: why ? 'challenge_hard' : 'challenge' }, 403, h); }
         if (why === 'webdriver' || why === 'headless') { ctx.waitUntil(guard(env).count('human_automation')); return json({ ok: false, error: 'automation' }, 403, h); }
         if (why === 'no_interaction') return json({ ok: false, error: 'challenge_hard' }, 403, h);   // show the widget; a tap on it counts

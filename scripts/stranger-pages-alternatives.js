@@ -1,49 +1,53 @@
-// Stranger — the ONE honest alternatives page (SEO §8): the only place other services are named.
-// Neutral, verifiable facts only (format, sign-up, cost, status), sourced from each service's own listing or major news
-// coverage, with the date checked. No logos, no lookalike design, no unverifiable negative claims. Stranger is not
-// affiliated with any service named here. (This file and stranger/alternatives.html are the only exemptions from the
-// banned-name test.)
+// Stranger — the ONE honest comparison page (/alternatives): the only place other services are named.
+// Neutral facts only, each taken from the service's own public page (checked 25 December 2026); where a page doesn't say,
+// the table says "Not stated" — never a guess. No logos, no lookalike design, no insults, no "best". Each name links
+// to the page the facts came from. Stranger is not affiliated with any service named here. (This file and
+// stranger/alternatives.html are the only exemptions from the banned-name test.)
 'use strict';
 const P = (...a) => a.map((x) => `<p>${x}</p>`).join('\n');
 const UL = (...a) => '<ul>' + a.map((x) => `<li>${x}</li>`).join('') + '</ul>';
+const A = (href, text) => `<a href="${href}" rel="nofollow noopener" target="_blank">${text}</a>`;
 const TABLE = (head, rows) => `<div class="tbl-wrap"><table class="cmp"><thead><tr>${head.map((h) => `<th scope="col">${h}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c, i) => i ? `<td>${c}</td>` : `<th scope="row">${c}</th>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+const NS = '<span class="muted">Not stated</span>';
 
 module.exports = [{
   slug: 'alternatives',
   noLlms: true,
-  title: 'Two Strangers Alternative — Stranger Chat Sites Compared',
-  description: 'Looking for a Two Strangers alternative in Bangladesh? How free stranger chat sites compare: text or video, sign-up, cost. Stranger is not affiliated with any of them.',
-  h1: 'Free stranger chat sites: how they compare',
+  title: 'Random chat alternatives in Bangladesh (2026)',
+  description: 'How random chat sites used in Bangladesh compare, as of December 2026: Two Strangers, ChatDesh, Tochato, MeetYou and Stranger — sign-up, groups, calls, encryption.',
+  h1: 'Random chat alternatives in Bangladesh (2026)',
   intro: P(
-    'Many people in Bangladesh search for <strong>Two Strangers</strong>, <strong>Omegle-style</strong> sites or <strong>Chatib-style</strong> chat rooms when they want to talk with someone new. This page compares a few of them using facts we could check — text or video, sign-up, cost — and explains how Stranger is different.',
-    '<strong>Stranger is not affiliated with, endorsed by or connected to any of the services named on this page.</strong> Names belong to their owners. Details change — always check a service’s own site or store listing before you use it. Facts below were checked in December 2026.'),
+    'Choosing where to talk to strangers in Bangladesh? This page compares a few options side by side, using only what each service says on its own public page. <strong>As of December 2026</strong> (checked 25 December 2026).',
+    '<strong>Stranger is not affiliated with any other service on this page.</strong> Names belong to their owners. Features change — check each site yourself. Something wrong? Email <a href="mailto:parafree.tool@gmail.com">parafree.tool@gmail.com</a> and we will fix it.'),
   sections: [
-    ['At a glance', TABLE(['Service', 'Format', 'Sign-up', 'Cost', 'Notes (from its own listing or news)'], [
-      ['<strong>Stranger</strong> (this site)', 'Text chats (own stickers, emoji reactions); voice calls only between friends who both allow them', 'None — a Mask ID on your device', 'Free', '18+. Bangla + English. “Only Bangladesh” option. Links and contact details blocked. Random chats not stored.'],
-      ['Two Strangers BD: Random Chat (Android app)', 'Text, photos and voice messages (per its Google Play listing)', 'None needed to start; optional Google profile for friends/sync (per listing)', 'Free (per listing)', 'The Play listing shows a minimum age of 13. Several unrelated websites also use the “Two Strangers” name.'],
-      ['Omegle', 'Video and text', 'None', 'Was free', 'Closed in November 2023, as announced by its founder and reported by major news outlets.'],
-      ['Chatib-style chat-room sites', 'Text chat rooms by topic or location', 'Varies (sources disagree; check the site)', 'Usually free', 'Public topic chats and private messages; some allow photos.'],
+    ['At a glance (as of December 2026)', TABLE(['Service', 'Sign-up needed to keep friends', 'Group chat', 'Voice calls with friends', '1-to-1 end-to-end encryption', 'Bangla interface', 'Free'], [
+      [A('https://twostrangers.bd/', 'Two Strangers') + '<br><small>twostrangers.bd</small>', 'Optional: “Want to keep your friends? Sign up free”; without it, a few friends stay in one browser', NS + ' (one-to-one random chat)', NS + ' (“Text only”)', NS, 'Yes', 'Yes'],
+      [A('https://www.producthunt.com/products/chatdesh-free-chatroom-app', 'ChatDesh') + '<br><small>Android app (Product Hunt listing)</small>', NS, 'Public language-based group chats', NS, NS, NS + ' (aimed at users in India)', 'Yes (listing)'],
+      [A('https://chat-match-app.firebaseapp.com/tochato', 'Tochato'), NS + ' (no account needed to chat)', 'Yes — group chats with text, voice or video', NS + ' (voice in group chats)', NS, NS, 'Yes'],
+      [A('https://meetyou.me/', 'MeetYou') + '<br><small>meetyou.me</small>', NS + ' (no sign-up to start; friends added with a profile invite card)', 'Yes', NS + ' (random video and voice chat)', NS, NS, 'Yes'],
+      ['<strong>Stranger</strong> (this site)', 'No — both tap Add friend; friends stay on this phone/browser', 'Yes — topic groups and private groups', 'Yes — only when both turn calls on', 'Yes — random and friend chats', 'Yes', 'Yes'],
     ])],
-    ['“Two Strangers” is more than one service', P(
-      'The name “Two Strangers” is used by several unrelated websites and apps, each with its own rules — some are text-only, some allow photos. If you are looking for one of them, make sure you are on the one you mean. If what you want is simply a free, text-only stranger chat for Bangladesh, Stranger is one option; it is a separate service made by <a href="https://parafree.app/">ParaFree</a>.')],
-    ['Why someone might choose Stranger', UL(
-      '<strong>Bangla first:</strong> the interface is in Bangla and English, and abuse filters understand Bangla, English and Banglish.',
-      '<strong>Text only, by design:</strong> no photos or video, so nobody can send you unwanted images, and it works on slow mobile data.',
-      '<strong>Adults only:</strong> 18+ with rules you accept before chatting.',
-      '<strong>Contact details stay private:</strong> phone numbers, links, emails and social handles are blocked in messages.',
-      '<strong>No account:</strong> no email or phone number — a Mask ID like SilentTiger#4821.',
-      '<strong>Little stored:</strong> random chats aren’t stored on the server; group messages are deleted after 24 hours; friend chats stay on your device.')],
-    ['Why someone might choose something else', P('If you want photos or video, voice calls with strangers, or you are under 18, Stranger is not for you — chats with strangers are text only, and it is adults only.')],
+    ['What each one is, in a line', UL(
+      '<strong>Two Strangers</strong> (twostrangers.bd): a text-only random chat for Bangladesh and worldwide, with an “Only Bangladesh” option; its site says its own Android app is offered at twostrangers.bd/download and is not on Google Play yet.',
+      '<strong>ChatDesh</strong>: an Android chatroom app listed on Product Hunt, with public language-based group chats and private messages, aimed at users in India.',
+      '<strong>Tochato</strong>: mainly one-on-one random video chat in the browser, with group chats for text, voice or video.',
+      '<strong>MeetYou</strong> (meetyou.me): random text, video and voice chat with group chats, no sign-up to start; an international site with no Bangladesh option stated.')],
+    ['How Stranger is different', UL(
+      '<strong>Keep the person without an account:</strong> both tap Add friend and you can talk again later. Honest trade-off: with no account, friends are tied to this phone or browser.',
+      '<strong>1-to-1 chats end-to-end encrypted:</strong> random and friend chats are locked on your phone; not even Stranger can read them. Group chats are not end-to-end encrypted.',
+      '<strong>Calls only by consent:</strong> voice calls exist only between friends who both turned calls on — strangers can never call you.',
+      '<strong>Bangla first:</strong> Bangla and English interface; filters understand Bangla, English and Banglish.',
+      '<strong>No bots:</strong> a quick human check keeps automated accounts out.',
+      '<strong>Not for you if</strong> you want video or photos with strangers — chats with strangers are text only, adults (18+) only.')],
     ['বাংলায় সংক্ষেপে', P(
-      'অনেকে “Two Strangers” বা এমন নামের চ্যাট খোঁজেন। মনে রাখবেন, এই নামে একাধিক আলাদা ওয়েবসাইট ও অ্যাপ আছে, আর Stranger তাদের কোনোটির সাথে যুক্ত নয়। আপনি যদি বাংলাদেশের মানুষের সাথে ফ্রি, শুধু-টেক্সট, সাইন-আপ ছাড়া চ্যাট চান — Stranger একটি বিকল্প: বাংলা ইন্টারফেস, “শুধু বাংলাদেশ” অপশন, মেসেজে ফোন নম্বর ও লিংক ব্লক, শুধু ১৮+।')],
-    ['How we wrote this page', P(
-      'We only list facts that a service states about itself (its website or app-store listing) or that were widely reported in the news, and we say where information is unclear. We don’t use other services’ logos or designs. If something here is out of date, email <a href="mailto:parafree.tool@gmail.com">parafree.tool@gmail.com</a> and we will correct it.')],
+      'বাংলাদেশে এখন অনেকে র‍্যান্ডম চ্যাট খোঁজেন। ওপরের তুলনায় প্রতিটি সেবার নিজের পাতায় যা লেখা আছে শুধু সেটুকুই দেওয়া হয়েছে (ডিসেম্বর ২০২৬ অনুযায়ী); যেখানে কিছু লেখা নেই, সেখানে “Not stated”। Stranger অন্য কোনো সেবার সাথে যুক্ত নয়। Stranger-এ সাইন-আপ ছাড়াই Add friend, বন্ধুদের ভয়েস কল (দুজনেই চালু করলে), ১-টু-১ চ্যাট এন্ড-টু-এন্ড এনক্রিপ্টেড, আর পুরো ইন্টারফেস বাংলায়।')],
+    ['How we made this table', P(
+      'Each row uses only the service’s own page (linked from its name), read on 25 December 2026 — no logos, no copied text, no unverified numbers. “Not stated” means the page doesn’t say, not that the feature is missing.')],
   ],
   faq: [
-    ['Is Stranger the same as Two Strangers?', 'No. Stranger (stranger.parafree.app) is a separate service made by ParaFree and is not affiliated with any service called Two Strangers.'],
-    ['Is there a free Two Strangers alternative for Bangladesh?', 'Stranger is one free, text-only option with a Bangla interface and an “Only Bangladesh” choice. Other services exist; compare them on their own sites.'],
-    ['Is Omegle still available?', 'No. Omegle closed in November 2023.'],
-    ['Does Stranger allow photos or video?', 'No. Stranger is text only, with its own stickers and emoji reactions.'],
+    ['Is Stranger the same as Two Strangers?', 'No. Stranger (stranger.parafree.app) is a separate service made by ParaFree and is not affiliated with Two Strangers (twostrangers.bd) or any other service named here.'],
+    ['Which random chat sites have a Bangla interface?', 'As of December 2026, Two Strangers and Stranger state a Bangla interface on their own pages; for the others it is not stated.'],
+    ['Can I keep a stranger as a friend without signing up?', 'On Stranger, yes: both tap Add friend, no account needed (friends stay on that phone or browser). Two Strangers says signing up is how you keep friends; without it, a few friends stay in one browser.'],
   ],
-  related: ['stranger-bd', 'stranger-chat-bd', 'about', 'chat-without-login'],
+  related: ['chat-with-strangers-bangladesh', 'keep-stranger-friend', 'stranger-chat-without-login', 'about'],
 }];

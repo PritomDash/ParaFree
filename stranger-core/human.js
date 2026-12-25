@@ -8,6 +8,7 @@
 // silently. Scripts that skip the website and talk to the server directly have no ticket → 403.
 
 export const HUMAN = {
+  outageTicketMs: 10 * 60 * 1000, // Cloudflare's verify service unreachable: a 10-minute ticket (never block real people for their outage)
   ticketMs: 12 * 3600 * 1000,      // a normal ticket
   flaggedTicketMs: 10 * 60 * 1000, // a device flagged by bot reports: a fresh challenge every 10 minutes
   matchesPer10Min: 20,             // more matches than this from one device in 10 minutes → refused
@@ -66,7 +67,8 @@ export function machineRhythm(times) {
 /** keep the last few send times for machineRhythm */
 export function noteSend(times, now = Date.now()) { times.push(now); while (times.length > HUMAN.rhythmCount + 1) times.shift(); return times; }
 
-/** Cloudflare Turnstile server-side verification → true | false. */
+/** Cloudflare Turnstile server-side verification → true | false, or null when Cloudflare's verify service can't be
+ *  reached (then the server gives a short ticket rather than locking real people out). */
 export async function verifyTurnstile(secret, token, ip) {
   if (!secret || typeof token !== 'string' || !token || token.length > 2048) return false;
   try {
@@ -74,7 +76,8 @@ export async function verifyTurnstile(secret, token, ip) {
     body.append('secret', secret); body.append('response', token);
     if (ip) body.append('remoteip', ip);
     const r = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', body });
+    if (r.status >= 500) return null;
     const j = await r.json();
     return j && j.success === true;
-  } catch (_) { return false; }
+  } catch (_) { return null; }
 }

@@ -38,6 +38,11 @@ async function save(v) {
   if (redis) { try { await redis.set(STATE_KEY, v, { ex: 3 * 86400 }); } catch (_) {} }
 }
 
+const PROBES_KEY = 'pf_stranger_probes';   // the last 24 h of health checks (one every ≥ 30 s, while people use the site)
+async function recordProbe(t, ok) {
+  if (!redis) return;
+  try { await redis.lpush(PROBES_KEY, JSON.stringify({ t, ok })); await redis.ltrim(PROBES_KEY, 0, 2879); } catch (_) {}
+}
 async function config(now = Date.now()) {
   const cf = httpBase(process.env.STRANGER_CF_URL), oracle = httpBase(process.env.ORACLE_WS_URL);
   if (!cf) return { proto: 1, configured: false, backend: null, full: true, online: 0, rooms: [] };
@@ -46,6 +51,7 @@ async function config(now = Date.now()) {
 
   const { decideBackend } = await import('../stranger-core/routing.js');
   const [cfCfg, orHealth] = await Promise.all([getJson(cf + '/config'), oracle ? getJson(oracle + '/health') : Promise.resolve(null)]);
+  await recordProbe(now, !!cfCfg);   // the public /status page: uptime from these checks
   const decided = decideBackend(prev && prev.state, {
     cf: cfCfg ? { ok: true, usagePct: cfCfg.usagePct, newSessions: cfCfg.newSessions !== false } : { ok: false },
     oracle: oracle ? { ok: !!(orHealth && orHealth.ok) } : null,
@@ -88,3 +94,4 @@ module.exports = async function handler(req, res) {
   }
 };
 module.exports._config = config;   // tests
+module.exports._probesKey = PROBES_KEY;

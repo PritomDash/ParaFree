@@ -36,7 +36,23 @@
 - Me: Mask ID (3 renames a day), 44 built-in avatars, 60-character bio, wallpaper, language, theme, delete chats on this device.
 - App: works in any browser, installable (PWA), Android back button stays inside the app, desktop window layout.
 
-## Pages (30)
+## Pages (35)
+### বাংলাদেশে অচেনা মানুষের সাথে চ্যাট — ফ্রি, লগইন ছাড়া
+URL: https://stranger.parafree.app/chat-with-strangers-bangladesh
+অচেনা মানুষের সাথে ফ্রি চ্যাট, লগইন ছাড়া। Chat with strangers in Bangladesh online, free: 1-to-1 random chat (end-to-end encrypted), group chats, Add friend. 18+.
+
+### অচেনা চ্যাট লগইন ছাড়া — সাইন-আপ ছাড়াই Add friend
+URL: https://stranger.parafree.app/stranger-chat-without-login
+অচেনা চ্যাট লগইন ছাড়া: সাইন-আপ নেই, নম্বর নেই। Stranger chat without login — chat, then Add friend without an account. Free, Bangla, 18+.
+
+### চ্যাট কেটে গেলে মানুষটাকে হারাবেন না
+URL: https://stranger.parafree.app/keep-stranger-friend
+চ্যাট কেটে গেলে মানুষটাকে হারাবেন না: Stranger-এ দুজনেই Add friend চাপলে আবার কথা বলা যায় — অ্যাকাউন্ট ছাড়াই। Keep a stranger as a friend, free.
+
+### র‍্যান্ডম চ্যাট অ্যাপ — প্লে স্টোর ছাড়াই ইনস্টল
+URL: https://stranger.parafree.app/random-chat-app-bangladesh
+র‍্যান্ডম চ্যাট অ্যাপ — প্লে স্টোর ছাড়াই ইনস্টল করুন: Android বা iPhone-এ Stranger হোম স্ক্রিনে যোগ করুন। Random chat app for Bangladesh, free, no login.
+
 ### Talk to Strangers Online, Free
 URL: https://stranger.parafree.app/talk-to-strangers
 Talk to strangers online in a free text chat. Random 1-to-1 chats, group chats and anonymous friends — no account, 18+, random chats are never stored.
@@ -69,7 +85,7 @@ A free Bangla group chat: join the Bangladesh group, make a private Bangla group
 URL: https://stranger.parafree.app/free-chat-rooms
 Free online group chats with no sign-up: Everyone, Study, Bangladesh, Tech, Music, Movies, Gaming and Random — plus private groups by invite link. 18+, text only.
 
-### Group Chat With Strangers
+### অচেনা মানুষের সাথে গ্রুপ চ্যাট
 URL: https://stranger.parafree.app/group-chat-with-strangers
 Group chat with strangers in topic group chats, or create an anonymous group chat and invite people from the app (up to 20 people, owner controls, slow mode). Free, 18+.
 

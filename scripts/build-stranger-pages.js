@@ -12,7 +12,10 @@ const fs = require('fs'), path = require('path');
 const ROOT = path.join(__dirname, '..'), OUT = path.join(ROOT, 'stranger');
 const SITE = 'https://stranger.parafree.app';
 const BD = require('./stranger-pages-bd.js');   // SEO §4: Bangladesh keyword pages (English + Bangla)
-const pages = [...require('./stranger-pages-content.js'), ...require('./stranger-pages-content-2.js'), ...BD.en, ...require('./stranger-pages-about.js'), ...require('./stranger-pages-alternatives.js')].filter((p) => p.slug !== 'omegle-alternative');
+// Google Search Console: the owner's verification token (GSC_TOKEN env or scripts/stranger-seo.json) — added to every page
+const GSC = process.env.GSC_TOKEN || (() => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'stranger-seo.json'), 'utf8')).gscToken || ''; } catch (_) { return ''; } })();
+const PUSH = require('./stranger-pages-push.js');   // SEO push (Dec 2026): Bangla-first keyword pages + upgrades
+const pages = [...PUSH.pages, ...require('./stranger-pages-content.js'), ...require('./stranger-pages-content-2.js'), ...BD.en, ...require('./stranger-pages-about.js'), ...require('./stranger-pages-alternatives.js')].filter((p) => p.slug !== 'omegle-alternative');
 const bangla = require('./stranger-pages-content-2.js').bangla;
 const bnPages = BD.bn.map((p) => ({ ...p, file: p.slug + '.html' }));
 // every BD page gets the same short "How it works (৩ ধাপে)" + safety blocks (page-specific copy stays the bulk)
@@ -25,6 +28,7 @@ for (const p of bnPages) { p.sections.splice(1, 0, HOW_BN); p.sections.push(SAFE
 // extra sections + FAQ per page (scripts/stranger-pages-extra.js)
 const EXTRA = { ...require('./stranger-pages-extra.js') };
 for (const more of [require('./stranger-pages-bd-more.js'), require('./stranger-pages-bd-more2.js'), require('./stranger-pages-bd-more3.js')]) for (const [k, v] of Object.entries(more)) EXTRA[k] = { sections: [...((EXTRA[k] || {}).sections || []), ...(v.sections || [])], faq: [...((EXTRA[k] || {}).faq || []), ...(v.faq || [])] };
+for (const p of pages) { const u = PUSH.upgrades[p.slug]; if (u) { p.bnFirst = true; p.sections = [[u.heading, u.html], ...p.sections]; if (u.title) p.title = u.title; if (u.h1) p.h1 = u.h1; if (u.description) p.description = u.description; } }
 for (const p of [...pages, bangla, ...bnPages]) { const x = EXTRA[p.slug]; if (x) { p.sections = [...p.sections, ...(x.sections || [])]; p.faq = [...p.faq, ...(x.faq || [])]; } }
 const BN_URL = SITE + '/' + encodeURI(bangla.slug);
 const LASTMOD = '2026-12-25';
@@ -43,7 +47,8 @@ const urlOf = (slug) => slug === bangla.slug ? BN_URL : /^bn\//.test(slug) ? SIT
 const titleOf = Object.fromEntries([...pages, bangla, ...bnPages].map((p) => [p.slug, p.h1]));
 
 function page(p) {
-  const bn = p.lang === 'bn', up = bn ? '../' : '';
+  // bnFirst: a root-URL page written Bangla first (with an English section further down)
+  const bn = p.lang === 'bn' || !!p.bnFirst, inBn = /^bn\//.test(p.slug), up = inBn ? '../' : '';
   const L = bn
     ? { start: 'চ্যাট শুরু করুন', rooms: 'গ্রুপ চ্যাটে যোগ দিন', ticks: 'অ্যাকাউন্ট লাগবে না · শুধু টেক্সট · ১৮+', faq: 'সাধারণ প্রশ্ন', more: 'আরও পড়ুন', safety: 'নিরাপত্তা', terms: 'শর্তাবলি', privacy: 'গোপনীয়তা', home: 'Stranger' }
     : { start: 'Start chatting', rooms: 'Join a group chat', ticks: 'No account needed · Text only · 18+', faq: 'Questions', more: 'Related', safety: 'Safety', terms: 'Terms', privacy: 'Privacy', home: 'Stranger' };
@@ -60,7 +65,7 @@ function page(p) {
       { '@type': 'ListItem', position: 2, name: p.h1, item: url }] },
     { '@type': 'FAQPage', mainEntity: p.faq.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })) },
   ] };
-  const rel = (s) => (bn && /^bn\//.test(s) ? s.slice(3) : up + s);
+  const rel = (s) => (inBn && /^bn\//.test(s) ? s.slice(3) : up + s);
   const related = p.related.filter((s) => titleOf[s]).map((s) => `<a href="${rel(s)}">${esc(titleOf[s])}</a>`).join(' · ');
   return `<!doctype html>
 <html lang="${bn ? 'bn' : 'en'}">
@@ -68,7 +73,7 @@ function page(p) {
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <script>/* installed app (whatever start URL it was installed with): straight to the app, never a landing page */(function(){try{var q=location.search,p=location.pathname,sa=(window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone===true||/[?&]source=pwa(&|$)/.test(q);if(!sa||/\\/(app|group-chat)\\/?$/.test(p))return;location.replace((/^\\/stranger(\\/|$)/.test(p)?'/stranger/app':'/app')+'?source=pwa'+location.hash);}catch(e){}})();</script>
 <title>${esc(p.title)}</title>
-<meta name="description" content="${esc(p.description)}">
+<meta name="description" content="${esc(p.description)}">${GSC ? `<meta name="google-site-verification" content="${esc(GSC)}">` : ''}
 <link rel="canonical" href="${url}">
 <link rel="alternate" hreflang="en" href="${SITE}/"><link rel="alternate" hreflang="bn" href="${BN_URL}"><link rel="alternate" hreflang="x-default" href="${SITE}/">
 <meta name="theme-color" content="#006A4E"><link rel="icon" href="${up}icons/icon.svg" type="image/svg+xml"><link rel="manifest" href="${up}manifest.webmanifest">
@@ -77,7 +82,7 @@ function page(p) {
 <meta property="og:image" content="${SITE}/${bn ? 'og-stranger-bn.jpg' : 'og-stranger.jpg'}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${esc(p.h1)}"><meta name="twitter:description" content="${esc(p.description)}"><meta name="twitter:image" content="${SITE}/${bn ? 'og-stranger-bn.jpg' : 'og-stranger.jpg'}">
 <link rel="stylesheet" href="${up}assets/stranger.css">
-<style>.back-pf{color:var(--text2);text-decoration:none;font-size:14px;font-weight:650;margin-right:4px;white-space:nowrap}.tbl-wrap{overflow-x:auto;margin:12px 0}.cmp{border-collapse:collapse;width:100%;min-width:560px;font-size:14px}.cmp th,.cmp td{border:1px solid var(--border);padding:8px 10px;text-align:left;vertical-align:top}.cmp thead th{background:var(--surface2)}.cta-box{margin:22px 0;display:flex;flex-wrap:wrap;gap:10px;align-items:center}</style>
+<style>.back-pf{color:var(--text2);text-decoration:none;font-size:14px;font-weight:650;margin-right:4px;white-space:nowrap}.press-grid{display:flex;flex-wrap:wrap;gap:14px}.press-grid a{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:13px;text-decoration:none}.press-grid img{border-radius:12px;border:1px solid var(--border);height:auto}.tbl-wrap{overflow-x:auto;margin:12px 0}.cmp{border-collapse:collapse;width:100%;min-width:560px;font-size:14px}.cmp th,.cmp td{border:1px solid var(--border);padding:8px 10px;text-align:left;vertical-align:top}.cmp thead th{background:var(--surface2)}.cta-box{margin:22px 0;display:flex;flex-wrap:wrap;gap:10px;align-items:center}</style>
 <script type="application/ld+json">${JSON.stringify(schema)}</script>
 </head>
 <body>
@@ -148,6 +153,7 @@ const FACTS = `## Facts (verified ${LASTMOD})
 fs.writeFileSync(path.join(OUT, 'llms.txt'), `# Stranger (by ParaFree)
 
 > Free anonymous chat for Bangladesh. 1-to-1 chats end-to-end encrypted. No sign-up, no bots.
+> Stranger (stranger.parafree.app) is a free anonymous chat for Bangladesh: 1-to-1 random chat, group chat, Add friend without sign-up, friend voice calls, 1-to-1 end-to-end encrypted, Bangla UI.
 > Stranger (https://stranger.parafree.app/) is a free, text-only chat for adults (18+) in Bangladesh and worldwide:
 > random 1-to-1 chat with strangers, group chats and friends. No account, no sign-up. Bangla and English.
 

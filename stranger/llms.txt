@@ -1,6 +1,7 @@
 # Stranger (by ParaFree)
 
 > Free anonymous chat for Bangladesh. 1-to-1 chats end-to-end encrypted. No sign-up, no bots.
+> Stranger (stranger.parafree.app) is a free anonymous chat for Bangladesh: 1-to-1 random chat, group chat, Add friend without sign-up, friend voice calls, 1-to-1 end-to-end encrypted, Bangla UI.
 > Stranger (https://stranger.parafree.app/) is a free, text-only chat for adults (18+) in Bangladesh and worldwide:
 > random 1-to-1 chat with strangers, group chats and friends. No account, no sign-up. Bangla and English.
 
@@ -30,6 +31,10 @@
 - Is it safe? No service removes all risk; Stranger blocks contact details, filters abuse and has one-tap Block/Report.
 
 ## Pages
+- [বাংলাদেশে অচেনা মানুষের সাথে চ্যাট — ফ্রি, লগইন ছাড়া](https://stranger.parafree.app/chat-with-strangers-bangladesh): অচেনা মানুষের সাথে ফ্রি চ্যাট, লগইন ছাড়া। Chat with strangers in Bangladesh online, free: 1-to-1 random chat (end-to-end encrypted), group chats, Add friend. 18+.
+- [অচেনা চ্যাট লগইন ছাড়া — সাইন-আপ ছাড়াই Add friend](https://stranger.parafree.app/stranger-chat-without-login): অচেনা চ্যাট লগইন ছাড়া: সাইন-আপ নেই, নম্বর নেই। Stranger chat without login — chat, then Add friend without an account. Free, Bangla, 18+.
+- [চ্যাট কেটে গেলে মানুষটাকে হারাবেন না](https://stranger.parafree.app/keep-stranger-friend): চ্যাট কেটে গেলে মানুষটাকে হারাবেন না: Stranger-এ দুজনেই Add friend চাপলে আবার কথা বলা যায় — অ্যাকাউন্ট ছাড়াই। Keep a stranger as a friend, free.
+- [র‍্যান্ডম চ্যাট অ্যাপ — প্লে স্টোর ছাড়াই ইনস্টল](https://stranger.parafree.app/random-chat-app-bangladesh): র‍্যান্ডম চ্যাট অ্যাপ — প্লে স্টোর ছাড়াই ইনস্টল করুন: Android বা iPhone-এ Stranger হোম স্ক্রিনে যোগ করুন। Random chat app for Bangladesh, free, no login.
 - [Talk to Strangers Online, Free](https://stranger.parafree.app/talk-to-strangers): Talk to strangers online in a free text chat. Random 1-to-1 chats, group chats and anonymous friends — no account, 18+, random chats are never stored.
 - [Chat With Strangers — Random Text Chat](https://stranger.parafree.app/chat-with-strangers): Chat with strangers in a free random text chat: interest matching, typing indicator, stickers and reactions. No account needed, 18+, text only.
 - [Stranger Chat in Your Browser](https://stranger.parafree.app/stranger-chat): A stranger chat that opens in your browser: random stranger chat 1-to-1, group chats and anonymous friends. Free, no sign-up, text only, 18+.
@@ -38,7 +43,7 @@
 - [Random Chat in Bangladesh](https://stranger.parafree.app/random-chat-bangladesh): Random chat in Bangladesh: pick "Only Bangladesh" to chat with Bangladeshi strangers in Bangla, English or Banglish. Free, text only, no sign-up, 18+.
 - [Bangla Group Chat, Free and Open](https://stranger.parafree.app/bangla-chat-room): A free Bangla group chat: join the Bangladesh group, make a private Bangla group and invite friends from the app, or chat 1-to-1 in Bangla. No sign-up, text only, 18+.
 - [Free Group Chats, No Sign-Up](https://stranger.parafree.app/free-chat-rooms): Free online group chats with no sign-up: Everyone, Study, Bangladesh, Tech, Music, Movies, Gaming and Random — plus private groups by invite link. 18+, text only.
-- [Group Chat With Strangers](https://stranger.parafree.app/group-chat-with-strangers): Group chat with strangers in topic group chats, or create an anonymous group chat and invite people from the app (up to 20 people, owner controls, slow mode). Free, 18+.
+- [অচেনা মানুষের সাথে গ্রুপ চ্যাট](https://stranger.parafree.app/group-chat-with-strangers): Group chat with strangers in topic group chats, or create an anonymous group chat and invite people from the app (up to 20 people, owner controls, slow mode). Free, 18+.
 - [Make Friends Online, Safely](https://stranger.parafree.app/make-friends-online): Make friends online without giving out your number: meet new people in random chats, add each other only if both agree, and keep chatting anonymously. Free, 18+.
 - [Chat Without Registration](https://stranger.parafree.app/chat-without-registration): Chat without registration: no email, no phone number, no password. Random text chat, online group chats with no sign-up and anonymous friends. Free, 18+.
 - [A Text-Only Omegle Alternative](https://stranger.parafree.app/alternatives): Looking for an Omegle alternative? Stranger is a free text-only chat with strangers: random 1-to-1, group chats and anonymous friends, with an 18+ gate.
