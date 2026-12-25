@@ -15,11 +15,11 @@ const ok = (name, c) => { if (c) pass++; else { fail++; console.log('  ❌ FAIL:
     email: ['me@mail.com', 'me (at) mail (dot) com', 'me [at] gmail [dot] com'],
     handle: ['@rahim_22', 'follow @abc', 'hi (@xy)'],
     app: ['whatsapp?', 'WhatsApp e aso', 'whatsap', 'watsap', 'wp te aso', 'wapp', 'হোয়াটসঅ্যাপ নাম্বার', 'insta', 'instagram e', 'ig te', 'ইনস্টা দাও', 'facebook e add dao', 'fb id', 'ফেসবুক', 'messenger e',
-      'imo te', 'ইমো', 'telegram', 'tg te', 'টেলিগ্রাম', 'snapchat', 'snap e', 'tiktok', 'tik tok', 'viber', 'signal', 'discord', 'my id dao', 'amar id nao', 'number dao', 'নাম্বার দাও', 'id dao', 'w h a t s a p p', 'i.n.s.t.a', 'WHATSAPP'],
+      'imo te', 'ইমো', 'telegram', 'tg te', 'টেলিগ্রাম', 'snapchat', 'snap id', 'sc id dao', 'tiktok', 'tik tok', 'viber', 'signal app e aso', 'signal id', 'signal number dao', 'discord', 'wp', 'my id dao', 'amar id nao', 'number dao', 'নাম্বার দাও', 'id dao', 'w h a t s a p p', 'i.n.s.t.a', 'WHATSAPP'],
   };
   for (const [why, list] of Object.entries(BLOCK)) for (const m of list) ok(`blocks (${why}): ${m}`, contactBlock(m) !== null);
   const ALLOW = ["I'm 22", 'i am 22 years old', '2 ghonta', '100 taka', '৫০০ টাকা', 'at 10:30', 'class 10', '2024 te', 'call me later', 'i have 3 cats and 2 dogs',
-    'signals are weak', 'snapped my fingers', 'imogen', 'facebooking', 'wpm 80', 'figma', 'big', 'tiger', 'instant noodles', 'telegraph', 'my idea', 'amar idea', 'ki khobor?',
+    'signals are weak', 'bad signal here', 'no signal in my area', 'snapped my fingers', 'oh snap', 'snap decision', 'snap e', 'signal', 'imogen', 'facebooking', 'wpm 80', 'figma', 'big', 'tiger', 'instant noodles', 'telegraph', 'my idea', 'amar idea', 'ki khobor?',
     'haha 😂😂', '🙂🙃🙂', 'ok ok ok', 'আমি ভালো আছি', 'kemon acho', 'bangladesh vs india', 'score 245/6', 'room 12', 'gg wp?'.replace('wp', 'well played'), '9.5/10', 'm.sc student', 'e.g. this', 'i.e. that', 'a.m.', 'u.s.a', 'version 2.0', 'it costs 1,500', 'meet at 7.30'];
   for (const m of ALLOW) ok(`allows: ${m}`, contactBlock(m) === null);
   ok('the app copy is identical to stranger-core', fs.readFileSync(path.join(ROOT, 'stranger', 'js', 'contact-filter.js'), 'utf8') === fs.readFileSync(path.join(ROOT, 'stranger-core', 'contact-filter.js'), 'utf8'));

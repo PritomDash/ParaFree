@@ -33,7 +33,7 @@
     // Part E — no bots: Cloudflare Turnstile (Managed, hostname stranger.parafree.app). TURNSTILE_SECRET is a secret set by the owner.
     // "1" = every WebSocket needs a human ticket. TURNSTILE_PREVIEW "1" would let Vercel previews use Cloudflare's test keys
     // (off: a script could pretend to be a preview and skip the check).
-    "TURNSTILE_ENABLED": "0",
+    "TURNSTILE_ENABLED": "1",
     "TURNSTILE_SITE_KEY": "0x4AAAAAAHAZKsFtKeNjWg6r",
     "TURNSTILE_PREVIEW": "0"
   }

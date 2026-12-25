@@ -3,7 +3,8 @@
 // stranger/js/contact-filter.js must stay byte-identical — a test checks it).
 // Blocks phone numbers (English + Bangla digits, +880/880/01X), links, emails, @handles and app names / "give me your
 // id" phrases as WHOLE words (English, Bangla, Banglish). Never blocks short numbers ("I'm 22", "100 taka", "2 ghonta")
-// or words that merely contain those letters ("signals" ≠ "signal", "snapped" ≠ "snap", "imogen" ≠ "imo").
+// or words that merely contain those letters ("imogen" ≠ "imo"); "signal" / "snap" only as "signal app|id|number",
+// "snapchat", "snap id", "sc id".
 
 const BN_DIGITS = { '০': '0', '১': '1', '২': '2', '৩': '3', '৪': '4', '৫': '5', '৬': '6', '৭': '7', '৮': '8', '৯': '9' };
 /** lower-case, NFKC, zero-width characters removed, Bangla digits → 0-9 */
@@ -40,9 +41,10 @@ export const APP_WORDS = [
   'insta', 'instagram', 'ig', 'ইনস্টা', 'ইনস্টাগ্রাম',
   'facebook', 'fb', 'ফেসবুক', 'messenger', 'মেসেঞ্জার',
   'imo', 'ইমো', 'telegram', 'tg', 'টেলিগ্রাম',
-  'snapchat', 'snap', 'tiktok', 'tik tok', 'viber', 'signal', 'discord',
+  'snapchat', 'tiktok', 'tik tok', 'viber', 'discord',
 ];
-export const ASK_PHRASES = ['my id', 'amar id', 'number dao', 'number daw', 'number den', 'id dao', 'id daw', 'নাম্বার দাও', 'নাম্বার দেন', 'নম্বর দাও', 'আইডি দাও'];
+// "signal" and "snap" are everyday words ("bad signal here", "oh snap"): only these phrases count
+export const ASK_PHRASES = ['signal app', 'signal id', 'signal number', 'snap id', 'sc id', 'my id', 'amar id', 'number dao', 'number daw', 'number den', 'id dao', 'id daw', 'নাম্বার দাও', 'নাম্বার দেন', 'নম্বর দাও', 'আইডি দাও'];
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+');
 const WHOLE = new RegExp(`(?<![\\p{L}\\p{M}\\p{N}_])(${[...APP_WORDS, ...ASK_PHRASES].map(esc).join('|')})(?![\\p{L}\\p{M}\\p{N}_])`, 'u');
 const SQUASH_SET = new Set(APP_WORDS.filter((w) => /^[a-z]+$/.test(w) && w.length >= 4));
