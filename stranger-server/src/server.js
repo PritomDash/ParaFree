@@ -25,7 +25,7 @@ const ipOf = (res, req) => req.getHeader('cf-connecting-ip') || Buffer.from(res.
 
 app.ws('/ws/*', {
   compression: uWS.DISABLED,
-  maxPayloadLength: 4096,
+  maxPayloadLength: 16384,   // (only call_signal frames may exceed 4 KB — parseClient enforces it)
   idleTimeout: 75,            // the app pings every 25 s
   maxBackpressure: 256 * 1024,
   sendPingsAutomatically: true,

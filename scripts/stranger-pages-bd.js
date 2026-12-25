@@ -93,7 +93,7 @@ const en = [
     faq: [
       ['Is it OK to talk to strangers online?', 'It can be a good experience with sensible precautions: don’t share contact details, leave chats that feel wrong, and report abuse. Stranger blocks contact details in messages to help.'],
       ['Can I talk to strangers from Dhaka only?', 'Not by city — the choices are “Only Bangladesh” and “Worldwide”. Interests help you meet people with the same hobbies.'],
-      ['Is voice or video available?', 'No. Stranger is text only on purpose: it is lighter on data and keeps out unwanted images.'],
+      ['Is voice or video available?', 'No video, and chats with strangers are text only on purpose: lighter on data, no unwanted images. Friends can make voice calls if both turn calls on.'],
       ['Do I need to be 18?', 'Yes. Stranger is for adults 18 and older only.'],
     ],
     related: ['stranger-bd', 'online-friends-bangladesh', 'anonymous-chat-bangladesh', 'ochena-chat'],

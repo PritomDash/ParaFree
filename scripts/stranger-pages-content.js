@@ -60,7 +60,7 @@ module.exports = [
     ],
     faq: [
       ['How long does it take to find someone to chat with?', 'Usually a few seconds. With interests set, Stranger first looks for someone who shares one, then matches you with anyone after about eight seconds.'],
-      ['Can I send photos when I chat with strangers?', 'No. Stranger is text only — no photos, voice, video or files — with stickers and emoji reactions instead.'],
+      ['Can I send photos when I chat with strangers?', 'No. Chats are text only — no photos, voice messages, video or files — with stickers and emoji reactions instead.'],
       ['What if someone is rude?', 'Tap Report or Block. A report saves only that chat\'s messages for review. Three reports from different people within 24 hours pause that person automatically.'],
     ],
     related: ['talk-to-strangers', 'stranger-chat', 'free-chat-rooms', 'chat-without-registration'],

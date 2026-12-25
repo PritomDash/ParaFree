@@ -7,7 +7,8 @@ import { checkMessage, remember } from '../../stranger-core/filters.js';
 import { Bucket, NEW_DEVICE_MS } from '../../stranger-core/limits.js';
 import { randomId, friendKey } from '../../stranger-core/identity.js';
 import { parseMaskId } from '../../stranger-core/masks.js';
-import { pushEmpty } from './push';
+import { pushEmpty, pushKind } from './push';
+import { CALL, callPerm, setMine, setTheirs, dropPerm, bothAllow, inQuiet, attemptOk, askOk, okCallId, cleanSignal, cleanQuiet, callState, END_REASONS } from '../../stranger-core/calls.js';
 import { whoFrom, extraTerms, type Env, type Who } from './env';
 
 export interface FriendCard { friend: string; nick: string; emoji: string; hue: number }
@@ -32,6 +33,11 @@ export class FriendDO extends DurableObject<Env> {
   sockets() { return this.ctx.getWebSockets().filter((w) => w.readyState === WebSocket.OPEN); }
   card(): FriendCard { const c = JSON.parse(this.kv('card') || '{}'); return { friend: this.kv('me') || '', nick: c.nick || '', emoji: c.emoji || '', hue: c.hue || 0 }; }
   other(f: string) { return this.env.FRIEND.get(this.env.FRIEND.idFromName(f)); }
+  get = (k: string) => this.kv(k);
+  set = (k: string, v: string | null) => this.setKv(k, v);
+  /** The ring waiting for this person (shown when a tab opens within the 30 s, e.g. from the "Incoming call" push). */
+  activeRing() { const r = JSON.parse(this.kv('ring') || 'null'); return r && r.until > Date.now() && this.isFriend(r.from) ? { from: r.from, call: r.call } : null; }
+  callFrame(friend: string) { return frame('call_perm', { friend, ...callPerm(this.get, friend) }); }
   b(ws: WebSocket) {
     let x = this.buckets.get(ws);
     if (!x) {
@@ -64,7 +70,8 @@ export class FriendDO extends DurableObject<Env> {
     this.sql.exec('DELETE FROM notices WHERE at < ?', Date.now() - 30 * 86400000);
     const notices = this.sql.exec('SELECT data FROM notices ORDER BY at').toArray().map((r: any) => JSON.parse(r.data));
     this.sql.exec('DELETE FROM notices');
-    pair[1].send(frame('friends', { you: { friend: who.friend, nick: who.nick, emoji: who.emoji, hue: who.hue }, friends, requests, notices, online: this.kv('visible') !== '0', invites: this.kv('invites') !== '0' }));
+    pair[1].send(frame('friends', { you: { friend: who.friend, nick: who.nick, emoji: who.emoji, hue: who.hue }, friends, requests, notices, online: this.kv('visible') !== '0', invites: this.kv('invites') !== '0',
+      ...callState(this.get, friends.map((f: any) => f.friend)), ring: this.activeRing() }));
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
 
@@ -125,7 +132,11 @@ export class FriendDO extends DurableObject<Env> {
     }
     if (m.t === 'friend_decline') { this.sql.exec('DELETE FROM requests WHERE sender = ?', m.from); return; }
     if (m.t === 'unfriend' || m.t === 'block') {
-      if (m.target) { this.sql.exec('DELETE FROM friends WHERE friend = ?', m.target); await this.other(m.target).dropFriend(me.friend); }
+      if (m.target) {
+        this.sql.exec('DELETE FROM friends WHERE friend = ?', m.target); dropPerm(this.set, m.target);
+        for (const o of this.sockets()) { o.send(frame('call_end', { from: m.target, call: '*', reason: 'off' })); o.send(this.callFrame(m.target)); }
+        await this.other(m.target).dropFriend(me.friend);
+      }
       return ws.send(frame('unfriended', { friend: m.target }));
     }
     if (m.t === 'presence') {
@@ -138,6 +149,56 @@ export class FriendDO extends DurableObject<Env> {
       if (typeof m.online === 'boolean') this.setKv('visible', m.online ? '1' : '0');
       if (typeof m.invites === 'boolean') this.setKv('invites', m.invites ? '1' : '0');   // "Allow group invites"
       if (typeof m.metReq === 'boolean') this.setKv('metReq', m.metReq ? '1' : '0');      // "Allow friend requests from people I met"
+      if ('quiet' in m) this.setKv('quiet', cleanQuiet(m.quiet) ? JSON.stringify(cleanQuiet(m.quiet)) : null);   // quiet hours
+      if (typeof m.calls === 'boolean' && (this.kv('callsOn') !== '0') !== m.calls) {   // the master "Allow calls from friends"
+        this.setKv('callsOn', m.calls ? '1' : '0');
+        const rows = this.sql.exec('SELECT friend FROM friends').toArray() as any[];
+        for (const r of rows) {
+          const raw = JSON.parse(this.kv('call:' + r.friend) || '{}');
+          if (!raw.mine) continue;
+          this.ctx.waitUntil(this.other(r.friend).callPermFrom({ from: me.friend, on: m.calls }).catch(() => {}));
+          for (const o of this.sockets()) { o.send(this.callFrame(r.friend)); if (!m.calls) o.send(frame('call_end', { from: r.friend, call: '*', reason: 'off' })); }
+        }
+      }
+      return;
+    }
+    // ── friend voice calls: consent + signalling relay only (audio is peer-to-peer, DTLS-SRTP; never here) ──
+    if (m.t === 'call_allow') {
+      if (!this.isFriend(m.to)) return;
+      setMine(this.get, this.set, m.to, m.on);
+      const on = callPerm(this.get, m.to).mine;
+      await this.other(m.to).callPermFrom({ from: me.friend, on });
+      for (const o of this.sockets()) { o.send(this.callFrame(m.to)); if (!on) o.send(frame('call_end', { from: m.to, call: '*', reason: 'off' })); }
+      return;
+    }
+    if (m.t === 'call_ask') {
+      if (!this.isFriend(m.to)) return;
+      if (!askOk(this.get, this.set, m.to)) return ws.send(frame('error', { code: 'call_ask_wait' }));
+      await this.other(m.to).notice({ kind: 'call_ask', from: me.friend });
+      return ws.send(frame('call_ask_sent', { to: m.to }));
+    }
+    if (m.t === 'call_ring') {
+      if (!this.isFriend(m.to) || !okCallId(m.call)) return;
+      if (!bothAllow(this.get, m.to)) return ws.send(frame('call_end', { from: m.to, call: m.call, reason: 'off' }));
+      if (!attemptOk(this.get, this.set)) return;   // the invisible bot guard: ignored (the caller's ring just times out)
+      const r = await this.other(m.to).callRing({ from: me.friend, call: m.call });
+      if (r === 'off') return ws.send(frame('call_end', { from: m.to, call: m.call, reason: 'off' }));
+      for (const o of this.sockets()) if (o !== ws) o.send(frame('call_busy_here', { to: m.to, call: m.call }));
+      return ws.send(frame('call_ringing', { to: m.to, call: m.call, push: r === 'pushed' }));   // (quiet hours: looks the same — it just rings out)
+    }
+    if (m.t === 'call_report') {
+      if (!this.isFriend(m.to)) return;
+      const reason = ['spam', 'harassment', 'sexual', 'hate', 'minor', 'scam', 'other'].includes(m.reason) ? m.reason : 'other';
+      await (this.env.MODERATION.get(this.env.MODERATION.idFromName('global')) as any).callReport({ reporter: me.friend, target: m.to, reason });
+      return ws.send(frame('call_reported', { to: m.to }));
+    }
+    if (m.t === 'call_answer' || m.t === 'call_signal' || m.t === 'call_end') {
+      if (!this.isFriend(m.to) || !okCallId(m.call)) return;
+      const data: any = { from: me.friend, call: m.call };
+      if (m.t === 'call_answer') { data.accept = m.accept === true; this.setKv('ring', null); for (const o of this.sockets()) if (o !== ws) o.send(frame('call_end', { from: m.to, call: m.call, reason: 'elsewhere' })); }
+      if (m.t === 'call_signal') { const sig = cleanSignal(m); if (!sig) return; Object.assign(data, sig); }
+      if (m.t === 'call_end') { data.reason = END_REASONS.includes(m.reason) ? m.reason : 'hangup'; this.setKv('ring', null); }
+      await this.other(m.to).callRelay(m.t, data);
       return;
     }
     if (m.t === 'group_respond') {
@@ -220,7 +281,36 @@ export class FriendDO extends DurableObject<Env> {
     return !r || Date.now() - r.at > 7 * 86400000;
   }
   markSent(to: string) { this.sql.exec('INSERT INTO sent_req (to_friend, at) VALUES (?, ?) ON CONFLICT(to_friend) DO UPDATE SET at = excluded.at', to, Date.now()); }
-  dropFriend(f: string) { this.sql.exec('DELETE FROM friends WHERE friend = ?', f); }
+  dropFriend(f: string) {
+    this.sql.exec('DELETE FROM friends WHERE friend = ?', f); dropPerm(this.set, f);
+    for (const o of this.sockets()) { o.send(frame('call_end', { from: f, call: '*', reason: 'off' })); o.send(this.callFrame(f)); }
+  }
+  // ── calls (RPC from the friend's object) ──
+  callPermFrom(p: { from: string; on: boolean }) {
+    if (!this.isFriend(p.from)) return;
+    setTheirs(this.get, this.set, p.from, p.on);
+    for (const o of this.sockets()) { o.send(this.callFrame(p.from)); if (!p.on) o.send(frame('call_end', { from: p.from, call: '*', reason: 'off' })); }
+  }
+  async callRing(r: { from: string; call: string }) {
+    if (!this.isFriend(r.from) || !bothAllow(this.get, r.from)) return 'off';
+    if (inQuiet(this.get)) { await this.notice({ kind: 'call_missed', from: r.from, call: r.call }); return 'quiet'; }   // silently declined → "Missed call"
+    this.setKv('ring', JSON.stringify({ from: r.from, call: r.call, until: Date.now() + CALL.ringMs }));
+    const socks = this.sockets();
+    if (socks.length) { for (const o of socks) o.send(frame('call_incoming', r)); return 'ringing'; }
+    const sub = this.kv('push');
+    if (!sub) return 'ringing';
+    const p = await pushKind(JSON.parse(sub), this.env, 'call', 30);   // "Incoming call" — no name, no content
+    if (p === 'gone') this.setKv('push', null);
+    return p === 'sent' ? 'pushed' : 'ringing';
+  }
+  async callRelay(t: string, d: any) {
+    if (!this.isFriend(d.from)) return;
+    const ring = JSON.parse(this.kv('ring') || 'null');
+    if ((t === 'call_end' || t === 'call_answer') && ring && ring.call === d.call) this.setKv('ring', null);
+    const socks = this.sockets();
+    if (t === 'call_end' && d.reason === 'missed' && !socks.length) { await this.notice({ kind: 'call_missed', from: d.from, call: d.call }); return; }
+    for (const o of socks) o.send(frame(t, d));
+  }
   isOnline() { return this.sockets().length > 0 && this.kv('visible') !== '0'; }
   /** For friends: online now, or when last active (minutes) — nothing at all for someone who hides it. */
   status() { if (this.kv('visible') === '0') return { online: false, last: null }; return { online: this.sockets().length > 0, last: Number(this.kv('seen')) || null }; }

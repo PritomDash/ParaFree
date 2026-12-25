@@ -54,7 +54,7 @@ const CLIENT = {
   friend_req: ['to', 'nick', 'mask'],            // mask = "SilentTiger#4821" (Add by Mask ID)
   presence: ['friends'],
   unfriend: ['target'],
-  settings: ['online', 'invites', 'metReq'],   // metReq = "Allow friend requests from people I met"             // invites = "Allow group invites"
+  settings: ['online', 'invites', 'metReq', 'calls', 'quiet'],   // calls = "Allow calls from friends" (master); quiet = quiet hours   // metReq = "Allow friend requests from people I met"             // invites = "Allow group invites"
   invite: [],
   kick: ['target'],
   close_group: [],
@@ -66,6 +66,14 @@ const CLIENT = {
   transfer: ['target'],                          // owner: make another member the owner
   leave_group: [],                               // leave a private group for good (switching tabs never does)
   group_respond: ['group', 'id', 'join'],        // friend socket: answer a group invite                                    // group chats: who is here (avatar + Mask ID; online first)                            // group chats: older messages (scrolling up), before = a time
+  // friend voice calls (friend socket only; signalling relay — audio is peer-to-peer and never reaches a server)
+  call_allow: ['to', 'on'],                      // "📞 Allow calls from <friend>"
+  call_ask: ['to'],                              // "📞 Can we call?" (one per 24 h)
+  call_ring: ['to', 'call'],
+  call_answer: ['to', 'call', 'accept'],
+  call_signal: ['to', 'call', 'sdp', 'ice'],
+  call_end: ['to', 'call', 'reason'],
+  call_report: ['to', 'reason'],                 // a report about calls → admin queue, metadata only (no audio exists anywhere)
   ping: [],
 };
 
@@ -95,7 +103,8 @@ export function cleanInterests(list) {
  */
 export function parseClient(raw) {
   if (typeof raw !== 'string') return { ok: false, code: 'text_only' };   // binary frames: never (text only)
-  if (raw.length > 4096) return { ok: false, code: 'too_big' };
+  // (a WebRTC offer/answer is a few KB: only call_signal frames may be larger, up to 16 KB)
+  if (raw.length > 4096 && !(raw.length <= 16384 && raw.startsWith('{"t":"call_signal"'))) return { ok: false, code: 'too_big' };
   let m;
   try { m = JSON.parse(raw); } catch (_) { return { ok: false, code: 'bad_json' }; }
   if (!m || typeof m !== 'object' || typeof m.t !== 'string' || !(m.t in CLIENT)) return { ok: false, code: 'bad_type' };
@@ -130,6 +139,10 @@ export function parseClient(raw) {
   if (msg.t === 'report' && !REPORT_REASONS.includes(msg.reason)) msg.reason = 'other';
   if (msg.t === 'typing') msg.on = !!msg.on;
   if (msg.t === 'settings' && 'online' in msg) msg.online = !!msg.online;
+  if (msg.t === 'settings' && 'calls' in msg) msg.calls = !!msg.calls;
+  if (msg.t.startsWith('call_') && typeof msg.to !== 'string') return { ok: false, code: 'bad_call' };
+  if ('on' in msg && msg.t === 'call_allow') msg.on = msg.on === true;
+  if (msg.t === 'call_answer') msg.accept = msg.accept === true;
   if (msg.t === 'presence') msg.friends = Array.isArray(msg.friends) ? msg.friends.filter((x) => typeof x === 'string').slice(0, 100) : [];
   return { ok: true, msg };
 }

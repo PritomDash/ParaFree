@@ -18,6 +18,7 @@
 import { PROTO, TOPIC_ROOMS, REGIONS, frame, cleanNick, cleanInterests } from '../../stranger-core/protocol.js';
 import { publicKey, friendKey, ipHash, chatToken, validDevice, randomId } from '../../stranger-core/identity.js';
 import { matchShard } from '../../stranger-core/matching.js';
+import { cleanSub } from '../../stranger-core/push.js';
 import { abuseReason } from '../../stranger-core/filters.js';
 import { Window } from '../../stranger-core/limits.js';
 import { usageStage, RATE_AFTER_MS } from '../../stranger-core/moderation.js';
@@ -259,7 +260,7 @@ export default {
         const sub = body.subscription;
         const ok = sub === null || (sub && typeof sub.endpoint === 'string' && /^https:\/\//.test(sub.endpoint) && sub.endpoint.length < 1000);
         if (!ok) return json({ ok: false, error: 'bad_subscription' }, 400, h);
-        await env.FRIEND.get(env.FRIEND.idFromName(who!.friend)).setPush(sub ? { endpoint: sub.endpoint } : null);
+        await env.FRIEND.get(env.FRIEND.idFromName(who!.friend)).setPush(sub ? cleanSub(sub) : null);
         return json({ ok: true }, 200, h);
       }
       return json({ ok: false, error: 'not_found' }, 404, h);
@@ -276,6 +277,7 @@ export default {
         return json({ ok: true, backend: 'cf', usage: { used: g.used, limit: g.limit, pct: g.pct, roomsOpen: g.stage.roomsOpen, newSessions: g.stage.newSessions },
           online: g.online, today: g.today, moderation: c, overflowConfigured: !!env.ORACLE_WS_URL }, 200, h);
       }
+      if (path === '/admin/call-reports') return json({ ok: true, reports: await (mod as any).listCallReports() }, 200, h);
       if (path === '/admin/reports') return json({ ok: true, reports: await mod.listReports(url.searchParams.get('status') || 'open') }, 200, h);
       if (path === '/admin/bans') return json({ ok: true, bans: await mod.listBans() }, 200, h);
       if (req.method === 'POST') {

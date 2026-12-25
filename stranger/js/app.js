@@ -1,5 +1,6 @@
 // Stranger — the chat app. Loaded only after "Start chatting" (the home page itself ships no chat code).
-// Text only: no images, voice, video or files anywhere — stickers are our own inline SVGs sent as ids.
+// Text only in chats: no images, video or files — stickers are our own inline SVGs sent as ids. Friends can opt in to
+// peer-to-peer voice calls (js/call.js): both must allow it; audio never reaches our servers.
 // Messenger-style: the Chat tab is an inbox (current random chat, friend chats, private group chats, saved chats);
 // chats keep running while you look at other tabs; every socket reconnects by itself (phones lock, apps switch,
 // networks blink) and a 1-to-1 chat resumes instead of ending; a 🔔 panel collects notifications.
@@ -8,6 +9,7 @@ import { STICKERS, stickerSvg } from './stickers.js';
 import { icebreaker } from './icebreakers.js';
 import { LS, deviceId, settings, blocks, met, friendChats, savedChats, deleteEverythingOnDevice, claimStorage } from './store.js';
 import { AVATARS, COLORS, avatarSvg, isAvatar, isDancing, avatarLabel } from './avatars.js';
+import { createCalls } from './call.js';
 
 const PROTO = 1;
 const REACTIONS = ['❤️', '😂', '😮', '😢', '👍', '🙏'];
@@ -107,7 +109,7 @@ const navBack = () => { if (navStack.length) history.back(); else go(view === 'c
 function popMenu(anchor, items) {
   document.querySelectorAll('.pop').forEach((p) => p.remove());
   const menu = h('div', { class: 'pop', role: 'menu' }, ...items.filter(Boolean).map((it) => h('button', { type: 'button', role: 'menuitem', class: it.danger ? 'danger' : null,
-    onclick: () => { close(); it.onclick(); } }, it.svg ? h('span', { class: 'ic ic-svg', svg: it.svg }) : h('span', { class: 'ic', text: it.icon || '' }), it.label)));
+    onclick: () => { close(); it.onclick(); } }, it.svg ? h('span', { class: 'ic ic-svg', svg: it.svg }) : h('span', { class: 'ic', text: it.icon || '' }), it.sub ? h('span', { class: 'pm-l' }, it.label, h('small', { class: 'pm-sub', text: it.sub })) : it.label)));
   const r = anchor.getBoundingClientRect();
   menu.style.top = Math.round(r.bottom + 6) + 'px';
   menu.style.right = Math.max(8, Math.round(window.innerWidth - r.right)) + 'px';
@@ -447,6 +449,8 @@ function noticeText(n) {
   if (n.kind === 'friend_msg') return t('nFriendMsg', { nick: d.nick || t('friends'), n: n.count || 1 });
   if (n.kind === 'friends_now') return t('nFriendsNow', d.nick || t('stranger'));
   if (n.kind === 'report_action') return t('nReportAction');
+  if (n.kind === 'call_missed') return '📞 ' + t('nCallMissed', (state.friends.find((x) => x.friend === d.from) || {}).nick || t('friends'));
+  if (n.kind === 'call_ask') return '📞 ' + t('callAskIn', (state.friends.find((x) => x.friend === d.from) || {}).nick || t('friends'));
   if (n.kind === 'group_invite') return t('nGroupInvite', { nick: (d.from && d.from.nick) || t('stranger'), title: d.title || t('privateGroup') });
   if (n.kind === 'group_warning') return t('nGroupWarning', { title: d.title || t('privateGroup'), date: new Date(d.deleteAt || Date.now()).toLocaleDateString() });
   return t('nGeneric');
@@ -1186,6 +1190,23 @@ function openRoom({ room, group }) {
   sock.on('close', () => out(t('connError')));
 }
 
+// ══════════ friend voice calls (consent-first; js/call.js) ══════════
+let callsApi = null;
+const quietSettings = () => ({ on: !!settings.get('quietOn'), from: Number(settings.get('quietFrom') ?? 23), to: Number(settings.get('quietTo') ?? 7), tz: new Date().getTimezoneOffset() });
+function calls() {
+  if (callsApi) return callsApi;
+  callsApi = createCalls({ h, t, toast, avatar, LS, beep: () => beep('msg'), ga,
+    send: (o) => { const s = state.friendSock; if (!s) { toast(t('connError')); return false; } s.send(o); return true; },
+    friend: (k) => state.friends.find((x) => x.friend === k),
+    log: (friend, text) => { const m = { id: newId(), sys: true, text, at: Date.now() }; friendChats.add(friend, m); if (state.openFriend === friend && state.onFriendSys) state.onFriendSys(text); },
+    changed: () => { if (state.onCallPerm) state.onCallPerm(); },
+    block: (f) => { blocks.add(f.friend, f.nick); state.friendSock && state.friendSock.send({ t: 'block', target: f.friend }); state.friends = state.friends.filter((x) => x.friend !== f.friend); toast(t('blockedToast')); if (state.openFriend === f.friend) { state.openFriend = null; go('chat', { force: true }); } },
+    report: (f) => reportFlow((reason) => { state.friendSock && state.friendSock.send({ t: 'call_report', to: f.friend, reason }); toast(t('reported')); }),
+  });
+  return callsApi;
+}
+const CALL_FRAMES = ['call_perm', 'call_incoming', 'call_answer', 'call_signal', 'call_end', 'call_ringing', 'call_busy_here'];
+
 // ══════════ friends (relay only; chats stored on this device) ══════════
 const knownFriends = { get: () => new Set(LS.get('stranger_known_friends', [])), add(f) { const s = this.get(); s.add(f); LS.set('stranger_known_friends', [...s].slice(-500)); } };
 const friendSock = () => ensureFriendSocket();
@@ -1194,11 +1215,14 @@ function ensureFriendSocket() {
   if (!config) return null;
   const s = connect(wsUrl(config.friendWs || config.ws, '/ws/friend'), { reconnect: true });
   state.friendSock = s;
-  s.on('open', () => s.send({ t: 'settings', online: !!settings.get('onlineStatus'), invites: settings.get('groupInvites') !== false, metReq: settings.get('metRequests') !== false }));
+  s.on('open', () => s.send({ t: 'settings', online: !!settings.get('onlineStatus'), invites: settings.get('groupInvites') !== false, metReq: settings.get('metRequests') !== false, calls: settings.get('callsFromFriends') !== false, quiet: quietSettings() }));
+  for (const ty of CALL_FRAMES) s.on(ty, (m) => calls().onFrame(ty, m));
+  s.on('call_ask_sent', () => toast('📞 ' + t('callAskSent')));
   s.on('friends', (f) => {
     const first = LS.get('stranger_known_friends') === null;
     const known = knownFriends.get();
     state.you = f.you; state.friends = f.friends; state.requests = f.requests;
+    calls().setState(f); if (f.ring) setTimeout(() => calls().pendingRing(f.ring), 0);
     for (const fr of f.friends) if (!known.has(fr.friend)) { if (!first) notices.add('friends_now', { nick: fr.nick, friend: fr.friend }, 'fn:' + fr.friend); knownFriends.add(fr.friend); }
     if (first) LS.set('stranger_known_friends', f.friends.map((x) => x.friend));
     for (const r of f.requests) notices.add('friend_request', { nick: r.nick, friend: r.friend }, 'fr:' + r.friend);
@@ -1215,11 +1239,14 @@ function ensureFriendSocket() {
     if (f.ok && f.joined) { keepGroup(f.group, { title: f.title, code: f.code }); ga('stranger_group_join_invite'); return openRoom({ group: f.group }); }
     if (!f.ok) toast(t('groupErr.' + f.error) === 'groupErr.' + f.error ? t('connError') : t('groupErr.' + f.error), 3500);
   });
-  s.on('notice_item', (n) => { notices.add(n.kind, n, 'nt:' + n.id); if (n.kind === 'group_invite') toast('👥 ' + noticeText({ kind: n.kind, data: n }), 4000); if (n.kind === 'report_action') toast('🛡️ ' + t('nReportAction'), 4000); });
+  s.on('notice_item', (n) => { if (n.kind === 'call_missed') { const m = { id: newId(), sys: true, text: '📞 ' + t('callMissed'), at: n.at || Date.now() }; friendChats.add(n.from, m); if (state.openFriend === n.from && state.onFriendSys) state.onFriendSys(m.text); }
+    if (n.kind === 'call_ask' && state.openFriend === n.from && state.onFriendSys) state.onFriendSys('📞 ' + t('callAskIn', (state.friends.find((x) => x.friend === n.from) || {}).nick || t('friends')));
+    if (n.kind === 'call_ask') toast('📞 ' + t('callAskIn', (state.friends.find((x) => x.friend === n.from) || {}).nick || t('friends')), 4000);
+    notices.add(n.kind, n, 'nt:' + n.id); if (n.kind === 'group_invite') toast('👥 ' + noticeText({ kind: n.kind, data: n }), 4000); if (n.kind === 'report_action') toast('🛡️ ' + t('nReportAction'), 4000); });
   s.on('presence', (f) => { state.presence = f.online || {}; state.lastSeen = f.last || {}; state.hiddenMe = !!f.hidden; refreshPresence(); });
   s.on('friend_card', (f) => { const x = state.friends.find((y) => y.friend === f.friend); if (x) Object.assign(x, { nick: f.nick, emoji: f.emoji, hue: f.hue }); if (view === 'friends' && !current) go('friends', { force: true }); });
   s.on('friend_req_sent', (f) => { if (f.mask) toast(t('requestSentTo', f.mask)); });
-  s.on('error', (f) => { if (f && f.code === 'request_wait') return toast(t('requestWait'), 4000); if (f && ['mask_not_found', 'mask_is_you', 'already_friends', 'slow_down'].includes(f.code)) toast(maskErr(f.code), 3500); });
+  s.on('error', (f) => { if (f && f.code === 'call_ask_wait') return toast(t('callAskWait'), 3500); if (f && f.code === 'request_wait') return toast(t('requestWait'), 4000); if (f && ['mask_not_found', 'mask_is_you', 'already_friends', 'slow_down'].includes(f.code)) toast(maskErr(f.code), 3500); });
   s.on('friend_msg', async (f) => { await friendChats.add(f.from, { id: f.id, mine: false, text: f.text, sticker: f.sticker, re: f.re, at: f.at }); const muted = !!LS.get('stranger_mute_f_' + f.from); if (!muted) beep();
     if (state.openFriend === f.from && state.onFriendMsg) state.onFriendMsg(f);
     else { const nick = state.friends.find((x) => x.friend === f.from)?.nick || t('friends'); unread.add(f.from); if (!muted) { notices.add('friend_msg', { nick, friend: f.from }, 'fm:' + f.from); toast('💬 ' + nick); } refreshBadges(); } });
@@ -1320,9 +1347,12 @@ function openFriendChat(f) {
     },
   });
   const unfriend = () => { blocks.add(f.friend, f.nick); s && s.send({ t: 'unfriend', target: f.friend }); state.friends = state.friends.filter((x) => x !== f); toast(t('blockedToast')); state.openFriend = null; go('chat', { force: true }); };
+  const callBtn = calls().headerButton(f);
   const header = chatBar({
-    av: avWithDot(f, 38), name: f.nick, status: activeText(f.friend), back: () => go(from, { force: true }),
+    av: avWithDot(f, 38), name: f.nick, status: activeText(f.friend), back: () => go(from, { force: true }), extra: [callBtn],
     menu: () => [
+      { icon: '📞', label: (calls().perm(f.friend).mine ? '✓ ' : '') + t('allowCallsFrom', f.nick), sub: calls().statusLine(f), onclick: () => calls().allow(f.friend, !calls().perm(f.friend).mine) },
+      !calls().both(f.friend) ? { icon: '📞', label: t('canWeCall'), onclick: () => calls().ask(f.friend) } : null,
       { icon: '➕', label: t('inviteToGroup'), onclick: () => pickGroupThen((g) => sendGroupInvite(g, { to: f.friend })) },
       { icon: '🎭', label: t('viewMaskCard'), onclick: () => maskCard({ nick: f.nick, emoji: f.emoji, hue: f.hue, pub: f.friend }) },
       { icon: LS.get('stranger_mute_f_' + f.friend) ? '🔔' : '🔕', label: LS.get('stranger_mute_f_' + f.friend) ? t('unmuteFriend') : t('muteFriend'), onclick: () => { const on = !LS.get('stranger_mute_f_' + f.friend); LS.set('stranger_mute_f_' + f.friend, on ? 1 : null); toast(on ? t('mutedFriendToast') : t('unmutedToast')); } },
@@ -1335,7 +1365,9 @@ function openFriendChat(f) {
   v.style.display = 'flex'; v.style.flexDirection = 'column';
   activeComposer = comp;
   state.openFriend = f.friend;
-  friendChats.list(f.friend).then((ms) => ms.forEach((m) => list.add(m)));
+  friendChats.list(f.friend).then((ms) => ms.forEach((m) => (m.sys ? list.sys(m.text) : list.add(m))));
+  state.onFriendSys = (text) => list.sys(text);
+  state.onCallPerm = () => callBtn.redraw();
   const statusText = { delivered: t('delivered'), pushed: t('alerted'), offline: t('offline') };
   s && s.on('friend_sent', (x) => { if (x.to === f.friend) { list.mark(x.id, null, statusText[x.status] || ''); friendChats.update(f.friend, x.id, { status: statusText[x.status] }); } });
   s && s.on('blocked', (x) => list.mark(x.id, 'blocked', t('blockedReason.' + x.reason)));
@@ -1350,7 +1382,7 @@ async function enablePush() {
     const reg = await navigator.serviceWorker.ready;
     const key = Uint8Array.from(atob(config.vapid.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((config.vapid.length + 3) % 4)), (c) => c.charCodeAt(0));
     const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
-    await fetch((config.friendApi || config.api) + '/api/push/subscribe', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device: DEVICE, age: 18, subscription: { endpoint: sub.endpoint } }) });
+    await fetch((config.friendApi || config.api) + '/api/push/subscribe', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device: DEVICE, age: 18, subscription: (() => { const j = sub.toJSON(); return { endpoint: j.endpoint, keys: j.keys }; })() }) });
     toast('🔔 ✓');
   } catch (_) { toast(t('connError')); }
 }
@@ -1416,6 +1448,16 @@ function shareSheet(where) {
 async function copyText(text) { try { await navigator.clipboard.writeText(text); toast(t('copied')); } catch (_) { toast(text, 5000); } }
 
 // ══════════ Me: my Mask card + settings, grouped (CHAT / PRIVACY / YOUR DATA / APP) ══════════
+/** Me → Privacy: optional quiet hours (calls are silently declined and shown as missed) */
+function quietRow() {
+  const send = () => state.friendSock && state.friendSock.send({ t: 'settings', quiet: quietSettings() });
+  const hours = (key, dflt) => h('select', { 'aria-label': key === 'quietFrom' ? t('quietFrom') : t('quietTo'), onchange: (e) => { settings.set(key, Number(e.target.value)); send(); } },
+    ...Array.from({ length: 24 }, (_, i) => h('option', { value: String(i), selected: Number(settings.get(key) ?? dflt) === i ? true : null, text: String(i).padStart(2, '0') + ':00' })));
+  const times = h('div', { class: 'quiet-times', hidden: !settings.get('quietOn') }, h('span', { text: t('quietFrom') }), hours('quietFrom', 23), h('span', { text: t('quietTo') }), hours('quietTo', 7));
+  return h('div', { class: 'quiet-row' },
+    h('label', { class: 'switch' }, h('span', { text: '🌙 ' + t('quietHours') }), h('input', { type: 'checkbox', checked: settings.get('quietOn') ? true : null, onchange: (e) => { settings.set('quietOn', e.target.checked); times.hidden = !e.target.checked; send(); } })),
+    times);
+}
 function settingsView() {
   const v = viewEl(), s = settings.all();
   const toggle = (key, label, after) => h('label', { class: 'switch' }, h('span', { text: label }),
@@ -1473,6 +1515,8 @@ function settingsView() {
       toggle('onlineStatus', '🟢 ' + t('onlineStatus'), (on) => { if (state.friendSock) { state.friendSock.send({ t: 'settings', online: on }); state.friendSock.send({ t: 'presence', friends: state.friends.map((x) => x.friend) }); } refreshMeTab(); const ms = document.querySelector('.my-status'); if (ms) { ms.classList.toggle('on', on); ms.lastChild.textContent = on ? t('youActive') : t('youHidden'); } }),
       toggle('groupInvites', '👥 ' + t('allowGroupInvites'), (on) => state.friendSock && state.friendSock.send({ t: 'settings', invites: on })),
       toggle('metRequests', '🤝 ' + t('allowMetRequests'), (on) => state.friendSock && state.friendSock.send({ t: 'settings', metReq: on })),
+      h('label', { class: 'switch' }, h('span', { text: '📞 ' + t('allowCallsMaster') }), h('input', { type: 'checkbox', checked: settings.get('callsFromFriends') !== false ? true : null, onchange: (e) => { settings.set('callsFromFriends', e.target.checked); state.friendSock && state.friendSock.send({ t: 'settings', calls: e.target.checked }); } })),
+      quietRow(),
       row('⛔', t('blockList') + (blocked.length ? ` (${blocked.length})` : ''), opener(blockedBox)), blockedBox,
       row('🛡️', t('safety'), () => { location.href = 'safety'; })),
     group(t('meData'),
@@ -1542,7 +1586,10 @@ function maskCard(who, actions = {}) {
     .then((r) => r.json()).then((r) => { if (r && r.ok && r.card && r.card.bio) bio.textContent = '“' + r.card.bio + '”'; }).catch(() => {});
   return modal((box, close) => box.append(h('div', { class: 'mask-card' }, avatar(who, 72), h('div', { class: 'mask-id', text: who.nick }), fr ? h('span', { class: 'badge-friend', text: t('friendBadge') }) : null, bio),
     h('div', { class: 'list' },
-      fr ? h('button', { class: 'item', type: 'button', onclick: () => { close(); openFriendChat(fr); } }, '💬 ', t('message'))
+      fr ? h('button', { class: 'item', type: 'button', onclick: () => { close(); openFriendChat(fr); } }, '💬 ', t('message')) : null,
+      fr ? h('label', { class: 'item switch call-allow' }, h('span', {}, '📞 ' + t('allowCallsFrom', fr.nick), h('small', { class: 'muted', text: ' · ' + calls().statusLine(fr) })), h('input', { type: 'checkbox', checked: calls().perm(fr.friend).mine ? true : null, onchange: (e) => calls().allow(fr.friend, e.target.checked) }))
+        : null,
+      fr ? null
         : h('button', { class: 'item', type: 'button', onclick: () => { const fs = ensureFriendSocket(); if (fs) fs.send({ t: 'friend_req', mask: who.nick }); close(); } }, h('span', { class: 'ic-svg', svg: ICON_PERSON_PLUS }), ' ', t('addFriend')),
       h('button', { class: 'item', type: 'button', onclick: () => { close(); (actions.invite || (() => pickGroupThen((g) => sendGroupInvite(g, { mask: who.nick }))))(); } }, '➕ ', t('inviteToGroup')),
       actions.makeOwner ? h('button', { class: 'item', type: 'button', onclick: () => { close(); actions.makeOwner(); } }, '👑 ', t('makeOwner')) : null,

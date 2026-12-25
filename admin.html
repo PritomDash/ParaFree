@@ -71,6 +71,7 @@
   <p id="sstatus" role="status"></p>
   <div class="grid" id="sout"></div>
   <section style="margin-top:12px"><h2>Open reports</h2><div id="sreports"><p class="empty">—</p></div></section>
+  <section style="margin-top:12px"><h2>Call reports (friend voice calls · metadata only)</h2><div id="scallreports"><p class="empty">—</p></div></section>
   <section style="margin-top:12px"><h2>Active bans</h2><div id="sbans"><p class="empty">—</p></div></section>
   </div>
 </main>
@@ -156,7 +157,7 @@
       out.appendChild(table('Online now', { total: o.total || 0, 'waiting to match': o.match || 0, '1-to-1 chats': o.chat || 0, 'group chats': o.room || 0, 'private groups': o.group || 0 }));
       out.appendChild(table('Moderation', ov.moderation || {}));
       if (ov.today) out.appendChild(table('Today', ov.today));
-      await sreports(); await sbans();
+      await sreports(); await sbans(); await scallreports().catch(() => {});
       $('sstatus').textContent = 'Updated ' + new Date().toLocaleTimeString();
     } catch (e) { $('sstatus').className = 'err'; $('sstatus').textContent = 'Could not load: ' + e.message; }
   }
@@ -175,6 +176,12 @@
       act('Dismiss', () => sapi('/admin/dismiss', { report: r.id }), 'btn2');
       d.appendChild(acts); box.appendChild(d);
     }
+  }
+  async function scallreports() {
+    const box = $('scallreports'); if (!box) return; box.textContent = '';
+    const { reports } = await sapi('/admin/call-reports');
+    if (!reports || !reports.length) { box.appendChild(el('p', 'empty', 'No call reports.')); return; }
+    for (const r of reports) box.appendChild(el('div', 'rep', new Date(r.at).toLocaleString() + ' · ' + r.reason + ' · reporter ' + String(r.reporter).slice(0, 8) + ' → friend ' + String(r.target).slice(0, 8) + ' (metadata only — calls are never recorded)'));
   }
   async function sbans() {
     const box = $('sbans'); box.textContent = '';
