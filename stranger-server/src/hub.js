@@ -10,6 +10,7 @@ import { publicKey, friendKey, ipHash, chatToken, validDevice, randomId } from '
 import { parseMaskId } from '../../stranger-core/masks.js';
 import { pushEmpty, pushKind, cleanSub } from '../../stranger-core/push.js';
 import { AGAIN_WINDOW_MS, RATE_AFTER_MS } from '../../stranger-core/moderation.js';
+import { HUMAN, TURNSTILE_TEST, issueTicket, verifyTicket, verifyTurnstile, automationReason, machineRhythm, noteSend } from '../../stranger-core/human.js';
 import { CALL, callPerm, setMine, setTheirs, dropPerm, bothAllow, inQuiet, attemptOk, askOk, okCallId, cleanSignal, cleanQuiet, callState, END_REASONS } from '../../stranger-core/calls.js';
 import { createHash, timingSafeEqual } from 'node:crypto';
 
@@ -28,6 +29,8 @@ export class Hub {
     this.again = new Map();       // chat id → Set<sock> ("Talk again": both within 60 s)
     this.ipConnects = new Window(o.ipConnectsPerMin || 60, 60000);   // like the worker: 60 new sockets per IP per minute
     this.ipApi = new Window(60, 60000);
+    this.deviceMatches = new Window(HUMAN.matchesPer10Min, 600000);   // Part E: > 20 matches per device in 10 min → refused
+    this.turnstile = o.turnstile || { enabled: false };              // { enabled, siteKey, secret, preview, testSecret, verify? }
     this.timer = setInterval(() => this.sweepAll(), 1000);
     this.timer.unref?.();
     this.typingTimer = setInterval(() => this.flushRooms(), LIMITS.typingEveryMs);
@@ -55,7 +58,7 @@ export class Hub {
     const c = this.store.check(device, iph, lang === 'bn' ? 'bn' : 'en');
     if (c.banned) return { deny: ['banned', { until: c.until }] };
     const m = c.mask;
-    return { who: { device, pub, friend, iph, firstSeen: c.firstSeen, nick: m.id, emoji: m.avatar, hue: m.color }, mask: m };
+    return { who: { device, pub, friend, iph, firstSeen: c.firstSeen, nick: m.id, emoji: m.avatar, hue: m.color }, mask: m, botFlag: !!c.botFlag };
   }
   say(sock, t, data = {}, code = 4000) { try { sock.send(frame(t, data)); sock.close(code, t); } catch (_) {} }
 
@@ -65,6 +68,9 @@ export class Hub {
     if (!this.ipConnects.hit(ip)) return this.say(sock, 'error', { code: 'slow_down' });
     const { who, deny } = await this.identify(q.get('device') || '', ip, q.get('lang') || 'en');
     if (deny) return this.say(sock, deny[0], deny[1], deny[0] === 'banned' ? 4003 : 4000);
+    // Part E: every socket needs this device's human ticket (the worker answers 403; here the socket is already open)
+    if (this.turnstile.enabled && !(await verifyTicket(this.o.secret, who.device, q.get('ticket') || ''))) return this.say(sock, 'error', { code: 'human_required' }, 4401);
+    if (path === '/ws/match' && !q.get('again') && !this.deviceMatches.hit(who.device)) return this.say(sock, 'error', { code: 'slow_down' });
     sock.meta = { who, kind: '', key: '', st: null };
     let m;
     if (path === '/ws/match' && q.get('again')) return this.openAgain(sock, who, q.get('again'), q.get('token') || '');
@@ -379,6 +385,8 @@ export class Hub {
       return;
     }
     if (meta.kind === 'again') return;
+    if ((m.t === 'msg' || m.t === 'friend_msg') && m.hp) { try { sock.close(1000, 'bye'); } catch (_) {} return; }   // the honeypot (Part E)
+    if (m.t === 'msg' && meta.kind !== 'friend') { const st = this.limits(sock); if (machineRhythm(noteSend(st.times || (st.times = []), this.now()))) { sock.send(frame('challenge', { why: 'rhythm' })); try { sock.close(4401, 'challenge'); } catch (_) {} return; } }
     if (meta.kind === 'chat') return this.chatMessage(sock, m);
     if (meta.kind === 'room' || meta.kind === 'group') return this.roomMessage(sock, m);
     if (meta.kind === 'friend') return this.friendMessage(sock, m);
@@ -655,14 +663,26 @@ export class Hub {
     if (path === '/config' || path === '/stats') {
       const o = this.online();
       return { status: 200, body: { proto: PROTO, backend: 'oracle', ws: `wss://${host}`, online: o.total, rooms: TOPIC_ROOMS.map((r) => ({ room: r, online: o.rooms[r] || 0 })),
-        regions: REGIONS, roomsOpen: true, full: false, overflow: false, vapid: this.o.vapid?.VAPID_PUBLIC_KEY || null } };
+        regions: REGIONS, roomsOpen: true, full: false, overflow: false, vapid: this.o.vapid?.VAPID_PUBLIC_KEY || null, turnstile: this.turnstile.enabled ? this.turnstile.siteKey || null : null } };
     }
     if (path.startsWith('/api/')) {
       if (method !== 'POST') return { status: 405, body: { ok: false, error: 'POST only' } };
       if (!this.ipApi.hit(ip)) return { status: 429, body: { ok: false, error: 'slow_down' } };
       if (String(body.age) !== '18') return { status: 403, body: { ok: false, error: 'rules_required' } };
-      const { who, deny, mask } = await this.identify(String(body.device || ''), ip, body.lang === 'bn' ? 'bn' : 'en');
+      const { who, deny, mask, botFlag } = await this.identify(String(body.device || ''), ip, body.lang === 'bn' ? 'bn' : 'en');
       if (deny) return { status: 403, body: { ok: false, error: 'not_allowed' } };
+      if (path === '/api/human') {   // Part E (same answers as the worker)
+        const T = this.turnstile, ttl = botFlag ? HUMAN.flaggedTicketMs : HUMAN.ticketMs;
+        const give = async () => ({ status: 200, body: { ok: true, ticket: await issueTicket(this.o.secret, who.device, Date.now(), ttl), exp: Date.now() + ttl } });
+        if (!T.enabled) return give();
+        if (T.testSecret && typeof body.test === 'string' && safeEqual(body.test, T.testSecret)) return give();
+        const why = automationReason(body.sig), token = typeof body.token === 'string' ? body.token : '';
+        const ok = T.verify ? T.verify(token) : await verifyTurnstile(body.preview === true && T.preview ? TURNSTILE_TEST.secret : T.secret || '', token, ip);
+        if (!ok) return { status: 403, body: { ok: false, error: why ? 'challenge_hard' : 'challenge' } };
+        if (why === 'webdriver' || why === 'headless') return { status: 403, body: { ok: false, error: 'automation' } };
+        if (why === 'no_interaction') return { status: 403, body: { ok: false, error: 'challenge_hard' } };
+        return give();
+      }
       if (path === '/api/mask') return { status: 200, body: { ok: true, mask } };
       if (path === '/api/mask/peek') {
         const p = parseMaskId(String(body.mask || ''));

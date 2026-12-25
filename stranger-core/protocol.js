@@ -29,7 +29,7 @@ export const LIMITS = {
 
 export const REGIONS = ['world', 'bd'];
 export const TOPIC_ROOMS = ['everyone', 'study', 'bangladesh', 'tech', 'music', 'movies', 'gaming', 'random'];
-export const REPORT_REASONS = ['spam', 'harassment', 'sexual', 'hate', 'minor', 'scam', 'other'];
+export const REPORT_REASONS = ['spam', 'harassment', 'sexual', 'hate', 'minor', 'scam', 'bot', 'other'];   // bot = "This is a bot 🤖"
 // Our own sticker pack (inline SVG in the app — only the id travels; there are no uploads of any kind)
 export const STICKERS = ['cat-dance', 'cat-dance-2', 'cat-wave', 'cat-love', 'cat-laugh', 'cat-sleepy', 'cat-study', 'cat-party',
   'hi', 'thanks', 'lol', 'gg', 'wow', 'sorry', 'bye', 'tea'];
@@ -39,7 +39,7 @@ export const REACTIONS = ['❤️', '😂', '😮', '😢', '👍', '🙏'];
 // Client → server message types and their allowed fields
 const CLIENT = {
   find: ['region', 'interests', 'blocked'],
-  msg: ['text', 'sticker', 'id', 're'],          // re = the id of the message this one replies to
+  msg: ['text', 'sticker', 'id', 're', 'hp'],    // re = the id of the message this one replies to; hp = the hidden honeypot field was filled (a bot)
   react: ['id', 'emoji', 'to', 'off'],          // off = take my reaction back
   typing: ['on'],
   read: ['id', 'to'],
@@ -50,7 +50,7 @@ const CLIENT = {
   friend_add: [],
   friend_accept: ['from'],
   friend_decline: ['from'],
-  friend_msg: ['to', 'text', 'sticker', 'id', 're'],
+  friend_msg: ['to', 'text', 'sticker', 'id', 're', 'hp'],
   friend_req: ['to', 'nick', 'mask'],            // mask = "SilentTiger#4821" (Add by Mask ID)
   presence: ['friends'],
   unfriend: ['target'],
@@ -112,6 +112,7 @@ export function parseClient(raw) {
   for (const k of CLIENT[m.t]) if (k in m) msg[k] = m[k];
   if ('re' in msg && !(typeof msg.re === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(msg.re))) delete msg.re;
   if ('mask' in msg && (typeof msg.mask !== 'string' || msg.mask.length > 40)) delete msg.mask;
+  if ('hp' in msg) msg.hp = !!msg.hp && msg.hp !== '0';
   if ((msg.t === 'msg' || msg.t === 'friend_msg') && 'sticker' in msg) {   // a sticker message: a known id, no text
     if (!STICKERS.includes(msg.sticker)) return { ok: false, code: 'bad_sticker' };
     delete msg.text;

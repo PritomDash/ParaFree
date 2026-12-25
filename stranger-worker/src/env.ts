@@ -22,6 +22,12 @@ export interface Env {
   ALLOWED_ORIGIN_PATTERN?: string;
   BLOCKED_TERMS?: string;
   ORACLE_WS_URL?: string;
+  // Part E — no bots (Cloudflare Turnstile → a signed "human ticket" on every WebSocket)
+  TURNSTILE_ENABLED?: string;   // "1" = every WebSocket needs a valid human ticket
+  TURNSTILE_SITE_KEY?: string;  // public
+  TURNSTILE_SECRET?: string;    // secret (set by the owner with `wrangler secret put TURNSTILE_SECRET`)
+  TURNSTILE_PREVIEW?: string;   // "1" = Vercel previews may use Cloudflare's test keys (off: anyone could claim to be a preview)
+  TEST_TICKET_SECRET?: string;  // secret — our own automated tests (headless browsers) get a ticket with it
 }
 
 /** Who a socket belongs to — set by the worker after its checks, read by every Durable Object (headers). */

@@ -12,7 +12,7 @@ const ORIGIN = 'http://localhost:7799';   // a loopback origin: Chrome only lets
 const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json', '.json': 'application/json' };
 const PORT = 19000 + Math.floor(Math.random() * 900);
 const DB = path.join(os.tmpdir(), `stranger-pw-${process.pid}.db`);
-const SEEDED = ['deviceplaywrightreactaaaaaaaaaaa', 'deviceplaywrightreactbbbbbbbbbbb', 'deviceplaywrighttypingaaaaaaaaaa', 'deviceplaywrighttypingbbbbbbbbbb', 'deviceplaywrightnavaaaaaaaaaaaaa', 'deviceplaywrightnavbbbbbbbbbbbbb', 'deviceplaywrightinstallaaaaaaaaa', 'deviceplaywrightinstallbbbbbbbbb', 'deviceplaywrightcardaaaaaaaaaaaa', 'deviceplaywrightcardbbbbbbbbbbbb', 'deviceplaywrightgroupaaaaaaaaaaa', 'deviceplaywrightgroupbbbbbbbbbbb', 'deviceplaywrightmetaaaaaaaaaaaaa', 'deviceplaywrightmetbbbbbbbbbbbbb', 'deviceplaywrightbootaaaaaaaaaaaa', 'deviceplaywrightbootbbbbbbbbbbbb', 'deviceplaywrightbootcccccccccccc', 'deviceplaywrightactiveaaaaaaaaaa', 'deviceplaywrightactivebbbbbbbbbb', 'deviceplaywrightaddbtnaaaaaaaaaa', 'deviceplaywrightaddbtnbbbbbbbbbb', 'deviceplaywrightbackaaaaaaaaaaaa', 'deviceplaywrightbackbbbbbbbbbbbb', 'deviceplaywrightfastbootaaaaaaaa', 'deviceplaywrightleftaaaaaaaaaaaa', 'deviceplaywrightleftbbbbbbbbbbbb', 'deviceplaywrightnexttapaaaaaaaaa', 'deviceplaywrightnexttapbbbbbbbbb', 'deviceplaywrightprivaaaaaaaaaaaa', 'deviceplaywrightprivbbbbbbbbbbbb', 'deviceplaywrightfriendsaaaaaaaax', 'deviceplaywrightfriendsbbbbbbbbx', 'deviceplaywrightfriendsaaaaaaaay', 'deviceplaywrightfriendsbbbbbbbby', 'deviceplaywrightpolishaaaaaaaaax', 'deviceplaywrightpolishbbbbbbbbbx', 'deviceplaywrightpolishaaaaaaaaay', 'deviceplaywrightpolishbbbbbbbbby', 'deviceplaywrightdesktopaaaaaaaaa', 'deviceplaywrightdesktopbbbbbbbbb', 'deviceplaywrightbubbleaaaaaaaaaa', 'deviceplaywrightbubblebbbbbbbbbb', 'deviceplaywrightcallaaaaaaaaaaaa', 'deviceplaywrightcallbbbbbbbbbbbb', 'deviceplaywrightfilteraaaaaaaaaa', 'deviceplaywrightfilterbbbbbbbbbb', 'deviceplaywrighttipsaaaaaaaaaaaa', 'deviceplaywrighttipsbbbbbbbbbbbb'];   // more devices without the new-device wait
+const SEEDED = ['deviceplaywrightreactaaaaaaaaaaa', 'deviceplaywrightreactbbbbbbbbbbb', 'deviceplaywrighttypingaaaaaaaaaa', 'deviceplaywrighttypingbbbbbbbbbb', 'deviceplaywrightnavaaaaaaaaaaaaa', 'deviceplaywrightnavbbbbbbbbbbbbb', 'deviceplaywrightinstallaaaaaaaaa', 'deviceplaywrightinstallbbbbbbbbb', 'deviceplaywrightcardaaaaaaaaaaaa', 'deviceplaywrightcardbbbbbbbbbbbb', 'deviceplaywrightgroupaaaaaaaaaaa', 'deviceplaywrightgroupbbbbbbbbbbb', 'deviceplaywrightmetaaaaaaaaaaaaa', 'deviceplaywrightmetbbbbbbbbbbbbb', 'deviceplaywrightbootaaaaaaaaaaaa', 'deviceplaywrightbootbbbbbbbbbbbb', 'deviceplaywrightbootcccccccccccc', 'deviceplaywrightactiveaaaaaaaaaa', 'deviceplaywrightactivebbbbbbbbbb', 'deviceplaywrightaddbtnaaaaaaaaaa', 'deviceplaywrightaddbtnbbbbbbbbbb', 'deviceplaywrightbackaaaaaaaaaaaa', 'deviceplaywrightbackbbbbbbbbbbbb', 'deviceplaywrightfastbootaaaaaaaa', 'deviceplaywrightleftaaaaaaaaaaaa', 'deviceplaywrightleftbbbbbbbbbbbb', 'deviceplaywrightnexttapaaaaaaaaa', 'deviceplaywrightnexttapbbbbbbbbb', 'deviceplaywrightprivaaaaaaaaaaaa', 'deviceplaywrightprivbbbbbbbbbbbb', 'deviceplaywrightfriendsaaaaaaaax', 'deviceplaywrightfriendsbbbbbbbbx', 'deviceplaywrightfriendsaaaaaaaay', 'deviceplaywrightfriendsbbbbbbbby', 'deviceplaywrightpolishaaaaaaaaax', 'deviceplaywrightpolishbbbbbbbbbx', 'deviceplaywrightpolishaaaaaaaaay', 'deviceplaywrightpolishbbbbbbbbby', 'deviceplaywrightdesktopaaaaaaaaa', 'deviceplaywrightdesktopbbbbbbbbb', 'deviceplaywrightbubbleaaaaaaaaaa', 'deviceplaywrightbubblebbbbbbbbbb', 'deviceplaywrightcallaaaaaaaaaaaa', 'deviceplaywrightcallbbbbbbbbbbbb', 'deviceplaywrightfilteraaaaaaaaaa', 'deviceplaywrightfilterbbbbbbbbbb', 'deviceplaywrighttipsaaaaaaaaaaaa', 'deviceplaywrighttipsbbbbbbbbbbbb', 'deviceplaywrighthumanaaaaaaaaaaa', 'deviceplaywrighthumanbbbbbbbbbbb'];   // more devices without the new-device wait
 const DEV = { a: 'deviceplaywrightaaaaaaaaaaaaaaaa', b: 'deviceplaywrightbbbbbbbbbbbbbbbb', c: 'deviceplaywrightcccccccccccccccc' };
 let server: ChildProcess;
 test.setTimeout(120000);
@@ -1575,5 +1575,42 @@ test('D: tips rotate under "Looking for a stranger…" (5 s, fade, never the sam
   const { ca, cb, A, B } = await matchPair(browser);
   await startBoth(A, B);
   await expect(A.locator('.msgs > :first-child')).toHaveText('🔒 Don’t share personal details with strangers.');
+  await ca.close(); await cb.close();
+});
+
+test('E: no bots — Start runs Turnstile once → a human ticket on every socket; navigator.webdriver is reported (automation → refused, with a clear note); honeypot hidden + unreachable; "This is a bot 🤖" in Report', async ({ browser }) => {
+  const cfg = { proto: 1, configured: true, backend: 'cf', ws: `ws://127.0.0.1:${PORT}`, friendWs: `ws://127.0.0.1:${PORT}`, api: `http://127.0.0.1:${PORT}`, friendApi: `http://127.0.0.1:${PORT}`,
+    online: 3, rooms: [{ room: 'everyone', online: 2 }], roomsOpen: true, full: false, vapid: null, turnstile: 'test-site-key' };
+  const stub = (ctx: BrowserContext) => ctx.route('https://challenges.cloudflare.com/**', (r) => r.fulfill({ contentType: 'text/javascript', body: 'window.turnstile = { render: (el, o) => { window.__tsOpts = o; setTimeout(() => o.callback("tok-123"), 50); return "w1"; } };' }));
+  // 1) automation (navigator.webdriver is true in this test browser) → refused with a clear note, no chat
+  const c1 = await browser.newContext({ viewport: { width: 360, height: 760 } });
+  await setup(c1, 'deviceplaywrighthumanaaaaaaaaaaa', { rulesAccepted: true, config: cfg }); await stub(c1);
+  const bodies: any[] = [];
+  await c1.route(`http://127.0.0.1:${PORT}/api/human`, async (r) => { bodies.push(JSON.parse(r.request().postData() || '{}')); await r.fulfill({ status: 403, contentType: 'application/json', body: '{"ok":false,"error":"automation"}', headers: { 'access-control-allow-origin': '*' } }); });
+  const P = await c1.newPage(); await P.goto(ORIGIN + '/app');
+  await P.mouse.click(5, 5);
+  await P.click('#view button:has-text("Find a stranger"), #view .btn-primary >> nth=0').catch(() => {});
+  await expect(P.locator('.toast').last()).toContainText('Automated browsers can’t chat here.', { timeout: 10000 });
+  expect(bodies[0]).toMatchObject({ token: 'tok-123', sig: { wd: true } });
+  await c1.close();
+  // 2) a person: token → ticket → the socket URL carries it
+  const c2 = await browser.newContext({ viewport: { width: 360, height: 760 } });
+  await setup(c2, 'deviceplaywrighthumanbbbbbbbbbbb', { rulesAccepted: true, config: cfg }); await stub(c2);
+  await c2.route(`http://127.0.0.1:${PORT}/api/human`, (r) => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, ticket: '9999999999999.sig', exp: Date.now() + 3600000 }), headers: { 'access-control-allow-origin': '*' } }));
+  const Q = await c2.newPage();
+  const urls: string[] = []; Q.on('websocket', (w) => urls.push(w.url()));
+  await Q.goto(ORIGIN + '/app'); await Q.mouse.click(5, 5);
+  await Q.click('#view button:has-text("Find a stranger"), #view .btn-primary >> nth=0').catch(() => {});
+  await expect.poll(() => urls.some((u) => u.includes('/ws/match') && u.includes('ticket=9999999999999.sig')), { timeout: 10000 }).toBe(true);
+  expect(await Q.evaluate(() => JSON.parse(localStorage.getItem('stranger_human') || '{}').ticket)).toBe('9999999999999.sig');
+  await c2.close();
+  // 3) honeypot + the bot report reason (Turnstile off: the default test config)
+  const { ca, cb, A, B } = await matchPair(browser);
+  await startBoth(A, B);
+  const hp = A.locator('.composer-wrap .hp-field');
+  await expect(hp).toHaveAttribute('tabindex', '-1'); await expect(hp).toHaveAttribute('aria-hidden', 'true');
+  const box = (await hp.boundingBox())!; expect(box.x).toBeLessThan(0);
+  await A.click('.chat-bar button[aria-label="More"]'); await A.click('.pop button:has-text("Report")');
+  await expect(A.getByRole('dialog').getByRole('button', { name: 'This is a bot 🤖' })).toBeVisible();
   await ca.close(); await cb.close();
 });

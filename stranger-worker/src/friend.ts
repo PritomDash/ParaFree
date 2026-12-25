@@ -81,6 +81,7 @@ export class FriendDO extends DurableObject<Env> {
     const m = p.msg, me = ws.deserializeAttachment() as Who, lim = this.b(ws);
     this.touchSeen();
     if (m.t === 'friend_msg') {
+      if (m.hp) { try { ws.close(1000, 'bye'); } catch (_) {} return; }   // the honeypot (Part E)
       if (!this.isFriend(m.to)) return ws.send(frame('blocked', { id: m.id, reason: 'not_friend' }));
       if (!lim.msg.take()) return ws.send(frame('blocked', { id: m.id, reason: 'slow_down' }));
       if (m.text !== undefined) {

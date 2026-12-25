@@ -20,8 +20,20 @@ function bypassSecret(): string {
   } catch { return ''; }
 }
 
+/** Part E: when Turnstile is on, our own headless tests need the owner's test key (STRANGER_TEST_KEY, same value as the
+ *  worker secret TEST_TICKET_SECRET, both set by the owner). Read from the environment or .env.local; never printed. */
+function testKey(): string {
+  if (process.env.STRANGER_TEST_KEY) return process.env.STRANGER_TEST_KEY;
+  try {
+    const line = fs.readFileSync(path.join(process.cwd(), '.env.local'), 'utf8').split(String.fromCharCode(10)).find((l) => l.startsWith('STRANGER_TEST_KEY='));
+    return line ? line.slice(18).trim().replace(/^["']|["']$/g, '') : '';
+  } catch { return ''; }
+}
+
 async function liveContext(browser: any, opts: any = {}): Promise<BrowserContext> {
   const ctx: BrowserContext = await browser.newContext(opts);
+  const key = testKey();
+  if (key) await ctx.addInitScript((k) => { try { localStorage.setItem('stranger_test_key', JSON.stringify(k)); } catch (e) {} }, key);
   const origin = new URL(LIVE).origin, secret = bypassSecret();
   await ctx.route(/googletagmanager|google-analytics|doubleclick|googlesyndication/, (r) => r.abort());
   // the bypass header goes to the preview host only (not to the worker or anything else)

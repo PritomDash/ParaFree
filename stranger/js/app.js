@@ -225,9 +225,65 @@ async function loadConfig() {
   }
   return config;
 }
+// ══════════ Part E — no bots: Cloudflare Turnstile once → a signed "human ticket" (12 h) on every socket ══════════
+// Real people are never punished for pasting or typing fast. Scripts that skip the website have no ticket.
+const HUMAN_KEY = 'stranger_human';
+let humanInteracted = false;
+for (const ev of ['pointerdown', 'keydown', 'touchstart', 'focusin']) window.addEventListener(ev, () => { humanInteracted = true; }, { capture: true, passive: true });
+const humanTicket = () => { const x = LS.get(HUMAN_KEY); return x && x.device === DEVICE && x.exp > Date.now() + 60000 ? x.ticket : null; };
+const humanSignals = () => ({ wd: navigator.webdriver === true, hl: /HeadlessChrome/.test(navigator.userAgent), it: humanInteracted });
+let turnstileScript = null, humanP = null;
+function loadTurnstile() {
+  if (window.turnstile) return Promise.resolve(window.turnstile);
+  if (!turnstileScript) turnstileScript = new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'; s.async = true;
+    s.onload = () => res(window.turnstile); s.onerror = () => { turnstileScript = null; rej(new Error('turnstile')); };
+    document.head.append(s);
+  });
+  return turnstileScript;
+}
+/** one Turnstile token: invisible unless Cloudflare wants a tap (hard = always show the box) */
+async function turnstileToken(siteKey, hard) {
+  let ts; try { ts = await loadTurnstile(); } catch (_) { toast(t('connError')); return null; }
+  return modal((box, close) => {
+    const holder = h('div', { class: 'ts-holder' });
+    box.append(h('h3', { text: t('humanCheck') }), h('p', { class: 'small muted', text: t('humanCheckBody') }), holder,
+      h('div', { class: 'row' }, h('button', { class: 'btn btn-ghost', text: t('cancel'), onclick: () => close(null) })));
+    ts.render(holder, { sitekey: siteKey, appearance: hard ? 'always' : 'interaction-only', language: getLang() === 'bn' ? 'bn' : 'en',
+      callback: (tok) => close(tok), 'error-callback': () => close(null), 'timeout-callback': () => close(null) });
+  });
+}
+/** Make sure this device holds a valid human ticket (no-op when Turnstile is off). → true when it does. */
+function ensureHuman(force = false) {
+  if (!config || !config.turnstile) return Promise.resolve(true);
+  if (!force && humanTicket()) return Promise.resolve(true);
+  if (humanP) return humanP;
+  humanP = (async () => {
+    const post = (body) => fetch((config.api || '') + '/api/human', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device: DEVICE, age: 18, lang: getLang(), ...body }) })
+      .then((r) => r.json()).catch(() => ({ ok: false, error: 'net' }));
+    const save = (r) => { LS.set(HUMAN_KEY, { device: DEVICE, ticket: r.ticket, exp: r.exp }); return true; };
+    const test = LS.get('stranger_test_key');   // our own automated tests only (a private value; never in the page)
+    if (test) { const r = await post({ test }); if (r.ok) return save(r); }
+    const preview = /\.vercel\.app$/.test(location.hostname);
+    const siteKey = preview ? '1x00000000000000000000AA' : config.turnstile;   // Cloudflare's official test key on previews
+    for (let tries = 0, hard = false; tries < 3; tries++) {
+      const token = await turnstileToken(siteKey, hard);
+      if (!token) return false;
+      const r = await post({ token, preview, sig: humanSignals() });
+      if (r.ok) { ga('stranger_human_ok'); return save(r); }
+      if (r.error === 'automation' || r.error === 'not_allowed') { toast(t('humanFailed'), 4000); return false; }
+      hard = true;
+    }
+    return false;
+  })().finally(() => { humanP = null; });
+  return humanP;
+}
+
 const wsUrl = (base, path, params = {}) => {
   const u = new URL(base + path);
   u.searchParams.set('device', DEVICE); u.searchParams.set('age', '18');
+  if (humanTicket()) u.searchParams.set('ticket', humanTicket());
   u.searchParams.set('lang', getLang());
   for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null && v !== '') u.searchParams.set(k, v);
   return u.toString();
@@ -280,6 +336,7 @@ function connect(url, opts = {}) {
   function open() {
     timer = null;
     lastSeen = Date.now();
+    if (humanTicket()) { try { const u = new URL(url); u.searchParams.set('ticket', humanTicket()); url = u.toString(); } catch (_) {} }
     ws = new WebSocket(url);
     ws.onopen = () => {
       const again = tries > 0; tries = 0; downSince = 0;
@@ -294,6 +351,7 @@ function connect(url, opts = {}) {
       let f; try { f = JSON.parse(e.data); } catch (_) { return; }
       if (f.v && f.v !== PROTO) return;
       if (opts.reconnect && f.t === 'error' && f.code === 'slow_down') { slowDown = true; return; }   // too many new sockets from this network: wait, then retry
+      if (f.t === 'challenge' || (f.t === 'error' && f.code === 'human_required')) { LS.set(HUMAN_KEY, null); ensureHuman(true); }
       emit(f.t, f); emit('*', f);
     };
     ws.onclose = (e) => {
@@ -645,6 +703,8 @@ function composer({ onSend, onTyping, onNext, extraButtons = [], contactGuard = 
   const ta = h('textarea', { rows: '1', maxlength: '500', placeholder: t('placeholder'), 'aria-label': t('placeholder') });
   // Part C: with strangers (random chats, public group chats) contact details are checked on this device before sending
   const note = h('div', { class: 'contact-note', role: 'status', hidden: true });
+  // Part E: a hidden field people never see or reach; only a bot filling every input fills it
+  const hp = h('input', { type: 'text', name: 'website', class: 'hp-field', tabindex: '-1', autocomplete: 'off', 'aria-hidden': 'true' });
   let strikes = 0, coolUntil = 0, noteTimer = null;
   const showNote = (text, ms = 6000) => { note.textContent = text; note.hidden = false; clearTimeout(noteTimer); noteTimer = setTimeout(() => { note.hidden = true; }, ms); };
   const contactNote = () => showNote(t('contactNote'));
@@ -668,10 +728,12 @@ function composer({ onSend, onTyping, onNext, extraButtons = [], contactGuard = 
   }
   const send = (extra = {}) => {
     const text = ta.value.trim(); if (!text && !extra.sticker) return;
+    if (config && config.turnstile && !humanInteracted) return;   // no tap / key / focus ever on this page = not a person
     if (contactGuard && Date.now() < coolUntil) return;
     if (contactGuard && text && !extra.sticker && contactBlock(text)) { strike(); return; }   // not sent; the text stays to edit
     const body = extra.sticker ? { sticker: extra.sticker } : { text };
     if (replyTo) body.re = replyTo.id;
+    if (hp.value) body.hp = 1;
     onSend(body);
     if (!extra.sticker) { ta.value = ''; ta.style.height = ''; ta.classList.remove('full'); }
     setReply(null);
@@ -703,7 +765,7 @@ function composer({ onSend, onTyping, onNext, extraButtons = [], contactGuard = 
   const sendBtn = h('button', { type: 'button', class: 'send', 'aria-label': t('send'), text: '➤', onclick: () => send() });
   const field = h('div', { class: 'field' }, h('div', { class: 'in-left' }, stickerBtn, ice, ...extraButtons), ta, sendBtn);
   const row = h('div', { class: 'composer' }, field);
-  const el = h('div', { class: 'composer-wrap' }, panel, replyBar, note, row);
+  const el = h('div', { class: 'composer-wrap' }, panel, replyBar, note, row, hp);
   const api = { el, ta, next, setReply, contactNote, strike, setDisabled(d) { ta.disabled = d; sendBtn.disabled = d; stickerBtn.disabled = d; ice.disabled = d; if (d) setReply(null); } };
   return api;
 }
@@ -763,7 +825,8 @@ const showSaved = (c) => modal((box, close) => box.append(h('h3', { text: c.peer
 
 // ══════════ random 1-to-1 ══════════
 /** Searching never times out: a dropped queue socket reconnects and re-enters the queue silently, same region. */
-function startMatching(last) {
+async function startMatching(last) {
+  if (config && config.turnstile && !(await ensureHuman())) return go('chat', { force: true });
   if (!config || !config.ws) return toast(t('connError'));
   if (config.full) { ga('stranger_full'); return toast(t('full'), 4000); }
   if (rc && !rc.active()) rc = null;
@@ -1004,7 +1067,7 @@ function createRandomChat(m) {
 }
 
 function reportFlow(onReport) {
-  const reasons = ['spam', 'harassment', 'sexual', 'hate', 'minor', 'scam', 'other'];
+  const reasons = ['spam', 'harassment', 'sexual', 'hate', 'minor', 'scam', 'bot', 'other'];
   return modal((box, close) => box.append(h('h3', { text: t('reportTitle') }), h('p', { class: 'small muted', text: t('reportBody') }),
     h('div', { class: 'list' }, ...reasons.map((r) => h('button', { class: 'item', type: 'button', text: t('reasons.' + r), onclick: () => { onReport(r); close(r); } }))),
     h('div', { class: 'row' }, h('button', { class: 'btn btn-ghost', text: t('cancel'), onclick: () => close(null) }))));
@@ -1102,8 +1165,9 @@ function roomsView() {
     ));
 }
 
-function openRoom({ room, group }) {
+async function openRoom({ room, group }) {
   if (!config || !config.ws) return toast(t('connError'));
+  if (config.turnstile && !(await ensureHuman())) return;
   if (current) { try { current.end(); } catch (_) {} current = null; }
   if (rc) rc.unmount();
   view = group ? 'chat' : 'rooms'; shell(); root.classList.add('in-convo');
@@ -1256,6 +1320,7 @@ const friendSock = () => ensureFriendSocket();
 function ensureFriendSocket() {
   if (state.friendSock) return state.friendSock;
   if (!config) return null;
+  if (config.turnstile && !humanTicket()) { ensureHuman().then((ok) => { if (ok) ensureFriendSocket(); }); return null; }   // re-checked silently after expiry
   const s = connect(wsUrl(config.friendWs || config.ws, '/ws/friend'), { reconnect: true });
   state.friendSock = s;
   s.on('open', () => s.send({ t: 'settings', online: !!settings.get('onlineStatus'), invites: settings.get('groupInvites') !== false, metReq: settings.get('metRequests') !== false, calls: settings.get('callsFromFriends') !== false, quiet: quietSettings() }));

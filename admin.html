@@ -71,6 +71,7 @@
   <p id="sstatus" role="status"></p>
   <div class="grid" id="sout"></div>
   <section style="margin-top:12px"><h2>Open reports</h2><div id="sreports"><p class="empty">—</p></div></section>
+  <section style="margin-top:12px"><h2>Bot reports (“This is a bot 🤖”)</h2><div id="sbotreports"><p class="empty">—</p></div></section>
   <section style="margin-top:12px"><h2>Call reports (friend voice calls · metadata only)</h2><div id="scallreports"><p class="empty">—</p></div></section>
   <section style="margin-top:12px"><h2>Active bans</h2><div id="sbans"><p class="empty">—</p></div></section>
   </div>
@@ -163,8 +164,12 @@
   }
   async function sreports() {
     const box = $('sreports'); box.textContent = '';
-    const { reports } = await sapi('/admin/reports?status=open');
-    if (!reports || !reports.length) { box.appendChild(el('p', 'empty', 'No open reports.')); return; }
+    const { reports: all } = await sapi('/admin/reports?status=open');
+    // "This is a bot 🤖" reports are listed on their own (3 from different devices in 24 h → hard human check; again → 24 h block)
+    const bots = (all || []).filter((r) => r.reason === 'bot'), reports = (all || []).filter((r) => r.reason !== 'bot');
+    const bbox = $('sbotreports');
+    if (bbox) { bbox.textContent = ''; if (!bots.length) bbox.appendChild(el('p', 'empty', 'No bot reports.')); for (const r of bots) bbox.appendChild(el('div', 'rep', new Date(r.at).toLocaleString() + ' · bot report · ' + r.context + ' · person ' + (r.target_pub || '?') + (r.reporters ? ' · ' + r.reporters + ' reporter(s) in 24 h' : ''))); }
+    if (!reports.length) { box.appendChild(el('p', 'empty', 'No open reports.')); return; }
     for (const r of reports) {
       const d = el('div', 'rep');
       d.appendChild(el('div', 't', new Date(r.at).toLocaleString() + ' · ' + r.reason + ' · ' + r.context + ' · person ' + (r.target_pub || '?') + (r.reporters ? ' · ' + r.reporters + ' reporter(s) in 24 h' : '')));

@@ -23,6 +23,7 @@ import { abuseReason } from '../../stranger-core/filters.js';
 import { Window } from '../../stranger-core/limits.js';
 import { usageStage, RATE_AFTER_MS } from '../../stranger-core/moderation.js';
 import { parseMaskId } from '../../stranger-core/masks.js';
+import { HUMAN, TURNSTILE_TEST, issueTicket, verifyTicket, verifyTurnstile, automationReason } from '../../stranger-core/human.js';
 import { json, safeEqual, whoHeaders, extraTerms, type Env, type Who } from './env';
 
 export { MatchmakerDO } from './matchmaker';
@@ -34,6 +35,9 @@ export { GuardDO } from './guard';
 // ── per-isolate state (approximate on purpose; Durable Objects hold the real state) ──
 const ipConnects = new Window(60, 60000);         // 60 new sockets per IP per minute (homes / campuses share one IP; sockets reconnect)
 const ipApi = new Window(60, 60000);               // 60 API calls per IP per minute
+const deviceMatches = new Window(HUMAN.matchesPer10Min, 600000);   // > 20 matches from one device in 10 minutes → refused (a bot)
+let turnstileForce: boolean | null = null, turnstileVerify: null | ((token: string) => boolean) = null;   // tests only
+const turnstileOn = (env: Env) => (turnstileForce ?? env.TURNSTILE_ENABLED === '1');
 const modCache = new Map<string, { at: number; v: any }>();
 let pending = 0, lastFlush = 0;
 let stage = usageStage(0, 100000), stageAt = 0;
@@ -91,7 +95,7 @@ const sha256 = async (s: string) => Array.from(new Uint8Array(await crypto.subtl
 /** Who is this device (keys derived with the server secret, plus its Mask) — or why it may not connect.
  *  On the wire the Mask travels in the existing fields: nick = Mask ID ("SilentTiger#4821"), emoji = avatar id,
  *  hue = colour index. */
-async function identify(env: Env, device: string, ip: string, lang = 'en'): Promise<{ who?: Who; deny?: Response; mask?: any }> {
+async function identify(env: Env, device: string, ip: string, lang = 'en'): Promise<{ who?: Who; deny?: Response; mask?: any; botFlag?: boolean }> {
   if (!validDevice(device)) return { deny: wsSay('error', { code: 'bad_device' }) };
   const [pub, friend, iph] = await Promise.all([publicKey(env.HMAC_SECRET, device), friendKey(env.HMAC_SECRET, device), ipHash(env.HMAC_SECRET, ip)]);
   const key = device + '|' + iph;
@@ -103,14 +107,15 @@ async function identify(env: Env, device: string, ip: string, lang = 'en'): Prom
   }
   if (c.v.banned) return { deny: wsSay('banned', { until: c.v.until }, 4003) };
   const m = c.v.mask;
-  return { who: { device, pub, friend, iph, firstSeen: c.v.firstSeen, nick: m.id, emoji: m.avatar, hue: m.color }, mask: m };
+  return { who: { device, pub, friend, iph, firstSeen: c.v.firstSeen, nick: m.id, emoji: m.avatar, hue: m.color }, mask: m, botFlag: !!c.v.botFlag } as any;
 }
 const forgetDevice = (device: string) => { for (const k of modCache.keys()) if (k.startsWith(device + '|')) modCache.delete(k); };
 
 async function readJson(req: Request) { try { return await req.json() as any; } catch (_) { return {}; } }
 
 /** tests only: forget the per-isolate caches (quota stage, ban checks) */
-export const _test = { reset() { stageAt = 0; pending = 0; lastFlush = 0; modCache.clear(); } };
+export const _test = { reset() { stageAt = 0; pending = 0; lastFlush = 0; modCache.clear(); deviceMatches.map.clear(); },
+  turnstile(on: boolean | null, verify: null | ((token: string) => boolean) = null) { turnstileForce = on; turnstileVerify = verify; } };
 
 export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
@@ -130,7 +135,8 @@ export default {
       const s = await guard(env).status();
       const base = `wss://${url.host}`;
       return json({ proto: PROTO, backend: 'cf', ws: base, online: s.online.total, rooms: TOPIC_ROOMS.map((r) => ({ room: r, online: s.online.rooms[r] || 0 })),
-        regions: REGIONS, roomsOpen: s.stage.roomsOpen, full: !s.stage.newSessions, newSessions: s.stage.newSessions, usagePct: s.pct, overflow: !!env.ORACLE_WS_URL, vapid: env.VAPID_PUBLIC_KEY || null },
+        regions: REGIONS, roomsOpen: s.stage.roomsOpen, full: !s.stage.newSessions, newSessions: s.stage.newSessions, usagePct: s.pct, overflow: !!env.ORACLE_WS_URL, vapid: env.VAPID_PUBLIC_KEY || null,
+        turnstile: turnstileOn(env) ? (env.TURNSTILE_SITE_KEY || null) : null },
         200, { ...h, 'cache-control': 'public, max-age=30' });
     }
 
@@ -151,6 +157,11 @@ export default {
       if (isRoom && !st.roomsOpen) return wsSay('rooms_full');
       const { who, deny } = await identify(env, url.searchParams.get('device') || '', ip, url.searchParams.get('lang') || 'en');
       if (deny) return deny;
+      // Part E: every socket needs this device's human ticket (scripts that skip the website have none)
+      if (turnstileOn(env) && !(await verifyTicket(env.HMAC_SECRET, who!.device, url.searchParams.get('ticket') || ''))) {
+        ctx.waitUntil(guard(env).count('ws_no_ticket'));
+        return new Response('human ticket required', { status: 403 });
+      }
       const fwd = (stub: { fetch: (r: Request) => Promise<Response> }, params: Record<string, string>) => {
         const u = new URL('https://do/' + path);
         for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v);
@@ -163,6 +174,7 @@ export default {
         return fwd(env.MATCHMAKER.get(env.MATCHMAKER.idFromName('again')), { shard: 'again', again: chat });
       }
       if (path === '/ws/match') {
+        if (!deviceMatches.hit(who!.device)) { ctx.waitUntil(guard(env).count('match_flood')); return wsSay('error', { code: 'slow_down' }); }
         const region = REGIONS.includes(url.searchParams.get('region') || '') ? url.searchParams.get('region')! : 'world';
         const interests = cleanInterests((url.searchParams.get('interests') || '').split(','));
         const shard = matchShard(region, interests, Number(env.MATCH_BUCKETS) || 1);
@@ -197,8 +209,24 @@ export default {
       if (!ipApi.hit(ip)) return json({ ok: false, error: 'slow_down' }, 429, h);
       const body = await readJson(req);
       if (String(body.age) !== '18') return json({ ok: false, error: 'rules_required' }, 403, h);
-      const { who, deny, mask } = await identify(env, String(body.device || ''), ip, body.lang === 'bn' ? 'bn' : 'en');
+      const { who, deny, mask, botFlag } = await identify(env, String(body.device || ''), ip, body.lang === 'bn' ? 'bn' : 'en');
       if (deny) return json({ ok: false, error: 'not_allowed' }, 403, h);
+      // Part E: Turnstile token → a short-lived signed human ticket bound to this device
+      if (path === '/api/human') {
+        const ttl = botFlag ? HUMAN.flaggedTicketMs : HUMAN.ticketMs;
+        const give = async () => { const ticket = await issueTicket(env.HMAC_SECRET, who!.device, Date.now(), ttl); return json({ ok: true, ticket, exp: Date.now() + ttl }, 200, h); };
+        if (!turnstileOn(env)) return give();
+        if (env.TEST_TICKET_SECRET && typeof body.test === 'string' && safeEqual(body.test, env.TEST_TICKET_SECRET)) return give();   // our own automated tests
+        const why = automationReason(body.sig);
+        const preview = body.preview === true && env.TURNSTILE_PREVIEW === '1';
+        const token = typeof body.token === 'string' ? body.token : '';
+        const ok = turnstileVerify ? turnstileVerify(token) : await verifyTurnstile(preview ? TURNSTILE_TEST.secret : env.TURNSTILE_SECRET || '', token, ip);
+        if (!ok) { ctx.waitUntil(guard(env).count('human_fail')); return json({ ok: false, error: why ? 'challenge_hard' : 'challenge' }, 403, h); }
+        if (why === 'webdriver' || why === 'headless') { ctx.waitUntil(guard(env).count('human_automation')); return json({ ok: false, error: 'automation' }, 403, h); }
+        if (why === 'no_interaction') return json({ ok: false, error: 'challenge_hard' }, 403, h);   // show the widget; a tap on it counts
+        ctx.waitUntil(guard(env).count('human_ok'));
+        return give();
+      }
       if (path === '/api/mask') return json({ ok: true, mask }, 200, h);
       if (path === '/api/mask/peek') {
         const p = parseMaskId(String(body.mask || ''));
