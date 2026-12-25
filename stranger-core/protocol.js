@@ -39,22 +39,22 @@ export const REACTIONS = ['❤️', '😂', '😮', '😢', '👍', '🙏'];
 // Client → server message types and their allowed fields
 const CLIENT = {
   find: ['region', 'interests', 'blocked'],
-  msg: ['text', 'sticker', 'id', 're', 'hp'],    // re = the id of the message this one replies to; hp = the hidden honeypot field was filled (a bot)
+  msg: ['text', 'sticker', 'id', 're', 'hp', 'e', 'n'],   // e + n = an end-to-end encrypted 1-to-1 message (ciphertext + counter)    // re = the id of the message this one replies to; hp = the hidden honeypot field was filled (a bot)
   react: ['id', 'emoji', 'to', 'off'],          // off = take my reaction back
   typing: ['on'],
   read: ['id', 'to'],
   skip: [],
   leave: [],
-  report: ['reason', 'target'],
+  report: ['reason', 'target', 'transcript'],    // transcript = recent messages the reporter chose to send (1-to-1 chats are end-to-end encrypted)
   block: ['target'],
   friend_add: [],
   friend_accept: ['from'],
   friend_decline: ['from'],
-  friend_msg: ['to', 'text', 'sticker', 'id', 're', 'hp'],
+  friend_msg: ['to', 'text', 'sticker', 'id', 're', 'hp', 'e', 'n', 's'],   // e + n + s = end-to-end encrypted (s = the per-message salt)
   friend_req: ['to', 'nick', 'mask'],            // mask = "SilentTiger#4821" (Add by Mask ID)
   presence: ['friends'],
   unfriend: ['target'],
-  settings: ['online', 'invites', 'metReq', 'calls', 'quiet'],   // calls = "Allow calls from friends" (master); quiet = quiet hours   // metReq = "Allow friend requests from people I met"             // invites = "Allow group invites"
+  settings: ['online', 'invites', 'metReq', 'calls', 'quiet', 'idk'],   // idk = this device's public identity key (friend-chat encryption)   // calls = "Allow calls from friends" (master); quiet = quiet hours   // metReq = "Allow friend requests from people I met"             // invites = "Allow group invites"
   invite: [],
   kick: ['target'],
   close_group: [],
@@ -73,7 +73,8 @@ const CLIENT = {
   call_answer: ['to', 'call', 'accept'],
   call_signal: ['to', 'call', 'sdp', 'ice'],
   call_end: ['to', 'call', 'reason'],
-  call_report: ['to', 'reason'],                 // a report about calls → admin queue, metadata only (no audio exists anywhere)
+  call_report: ['to', 'reason'],
+  keys: ['friends'],                             // friends' public identity keys (friend-chat encryption)                 // a report about calls → admin queue, metadata only (no audio exists anywhere)
   ping: [],
 };
 
@@ -113,6 +114,13 @@ export function parseClient(raw) {
   if ('re' in msg && !(typeof msg.re === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(msg.re))) delete msg.re;
   if ('mask' in msg && (typeof msg.mask !== 'string' || msg.mask.length > 40)) delete msg.mask;
   if ('hp' in msg) msg.hp = !!msg.hp && msg.hp !== '0';
+  if ((msg.t === 'msg' || msg.t === 'friend_msg') && 'e' in msg) {   // end-to-end encrypted: opaque to the server
+    if (typeof msg.e !== 'string' || !/^[A-Za-z0-9_-]{40,3000}$/.test(msg.e) || !Number.isSafeInteger(msg.n) || msg.n <= 0) return { ok: false, code: 'bad_cipher' };
+    if (msg.t === 'friend_msg' && !(typeof msg.s === 'string' && /^[A-Za-z0-9_-]{16,32}$/.test(msg.s))) return { ok: false, code: 'bad_cipher' };
+    delete msg.text; delete msg.sticker; if (msg.t === 'msg') delete msg.s;
+    msg.id = typeof msg.id === 'string' ? msg.id.slice(0, 40) : undefined;
+    return { ok: true, msg };
+  }
   if ((msg.t === 'msg' || msg.t === 'friend_msg') && 'sticker' in msg) {   // a sticker message: a known id, no text
     if (!STICKERS.includes(msg.sticker)) return { ok: false, code: 'bad_sticker' };
     delete msg.text;
@@ -139,6 +147,9 @@ export function parseClient(raw) {
     msg.blocked = Array.isArray(msg.blocked) ? msg.blocked.filter((x) => typeof x === 'string').slice(0, 500) : [];
   }
   if (msg.t === 'report' && !REPORT_REASONS.includes(msg.reason)) msg.reason = 'other';
+  if (msg.t === 'report') msg.transcript = Array.isArray(msg.transcript) ? msg.transcript.slice(-30).filter((x) => x && typeof x.text === 'string').map((x) => ({ mine: x.mine === true, text: x.text.slice(0, LIMITS.textMax), at: Number(x.at) || 0 })) : [];
+  if (msg.t === 'settings' && 'idk' in msg && !(typeof msg.idk === 'string' && /^[A-Za-z0-9_-]{80,100}$/.test(msg.idk))) delete msg.idk;
+  if (msg.t === 'keys') msg.friends = Array.isArray(msg.friends) ? msg.friends.filter((x) => typeof x === 'string').slice(0, 100) : [];
   if (msg.t === 'typing') msg.on = !!msg.on;
   if (msg.t === 'settings' && 'online' in msg) msg.online = !!msg.online;
   if (msg.t === 'settings' && 'calls' in msg) msg.calls = !!msg.calls;

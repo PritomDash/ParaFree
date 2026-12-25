@@ -29,7 +29,7 @@ export class MatchmakerDO extends DurableObject<Env> {
     await this.ctx.storage.put('shard', this.shard);
     const pair = new WebSocketPair();
     const att: Att = { ...who, interests: (u.searchParams.get('interests') || '').split(',').filter(Boolean), since: Date.now(), blocked: [],
-      last: u.searchParams.get('last') || undefined, ready: false, region: u.searchParams.get('region') || 'world' };
+      last: u.searchParams.get('last') || undefined, ready: false, region: u.searchParams.get('region') || 'world', pk: u.searchParams.get('pk') || '' } as any;
     const again = u.searchParams.get('again') || '';
     if (again) {   // "Talk again": wait (max 60 s) for the other person of that chat; the same device tapping twice → newer wins
       att.again = again;
@@ -115,7 +115,7 @@ export class MatchmakerDO extends DurableObject<Env> {
     for (const [me, other] of [[x, y], [y, x]] as const) {
       const token = await chatToken(this.env.HMAC_SECRET, chat, me.a.device);
       try {
-        me.ws.send(frame('matched', { chat, token, peer: peer(other.a), common, again: !!x.a.again }));
+        me.ws.send(frame('matched', { chat, token, peer: peer(other.a), common, again: !!x.a.again, peerPk: (other.a as any).pk || '' }));   // the peer's key for this chat only
         me.ws.close(1000, 'matched');
       } catch (_) {}
     }

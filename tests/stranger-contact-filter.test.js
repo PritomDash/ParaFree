@@ -22,6 +22,7 @@ const ok = (name, c) => { if (c) pass++; else { fail++; console.log('  ❌ FAIL:
     'signals are weak', 'bad signal here', 'no signal in my area', 'snapped my fingers', 'oh snap', 'snap decision', 'snap e', 'signal', 'imogen', 'facebooking', 'wpm 80', 'figma', 'big', 'tiger', 'instant noodles', 'telegraph', 'my idea', 'amar idea', 'ki khobor?',
     'haha 😂😂', '🙂🙃🙂', 'ok ok ok', 'আমি ভালো আছি', 'kemon acho', 'bangladesh vs india', 'score 245/6', 'room 12', 'gg wp?'.replace('wp', 'well played'), '9.5/10', 'm.sc student', 'e.g. this', 'i.e. that', 'a.m.', 'u.s.a', 'version 2.0', 'it costs 1,500', 'meet at 7.30'];
   for (const m of ALLOW) ok(`allows: ${m}`, contactBlock(m) === null);
+  ok('the app copy of filters.js is identical to stranger-core (abuse filter on the device for encrypted chats)', fs.readFileSync(path.join(ROOT, 'stranger', 'js', 'filters.js'), 'utf8') === fs.readFileSync(path.join(ROOT, 'stranger-core', 'filters.js'), 'utf8'));
   ok('the app copy is identical to stranger-core', fs.readFileSync(path.join(ROOT, 'stranger', 'js', 'contact-filter.js'), 'utf8') === fs.readFileSync(path.join(ROOT, 'stranger-core', 'contact-filter.js'), 'utf8'));
   console.log(`${pass} passed, ${fail} failed`);
   if (fail) process.exit(1);

@@ -53,7 +53,7 @@ test('two clients match and exchange a message over uWebSockets.js', async () =>
   await ca.next('pong');
   ca.send({ t: 'typing', on: true });                       // relayed through the server
   assert.equal((await cb.next('typing')).on, true);
-  ca.send({ t: 'msg', text: 'too early', id: 't' });        // a brand-new device waits 10 s before its first message
+  ca.send({ t: 'msg', e: 'A'.repeat(48), n: 1, id: 't' });   // (1-to-1 is end-to-end encrypted) a brand-new device waits 10 s before its first message
   assert.equal((await ca.next('blocked')).reason, 'new_device');
   for (const c of [a, b, ca, cb]) c.ws.close();
 });

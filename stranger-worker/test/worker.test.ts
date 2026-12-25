@@ -74,20 +74,31 @@ describe('random 1-to-1 chat', () => {
     cb.send({ t: 'typing', on: true });
     expect(await ca.next('typing')).toMatchObject({ on: true });
   });
-  it('links, phone numbers, handles and abuse are blocked and never reach the other side', async () => {
+  it('1-to-1 chats are end-to-end encrypted: plaintext is refused, ciphertext is relayed untouched', async () => {
     const { ca, cb } = await pair(D[3], D[4]);
-    for (const [text, reason] of [['f u c k', 'language'], ['www.example.com', 'link'], ['01712345678', 'phone']]) {
-      ca.send({ t: 'msg', text, id: reason });
-      expect(await ca.next('blocked')).toMatchObject({ id: reason, reason });
-    }
-    ca.send({ t: 'msg', text: "ok, I'm 22", id: 'ok' });
+    ca.send({ t: 'msg', text: 'plain words', id: 'p1', raw: true });
+    expect(await ca.next('blocked')).toMatchObject({ id: 'p1', reason: 'encryption_required' });
+    ca.send({ t: 'msg', text: "ok, I'm 22", id: 'ok' });                 // (the test client wraps it like the app)
     expect(await cb.next('msg')).toMatchObject({ text: "ok, I'm 22" });
-    // the third blocked contact attempt in this chat → a 30 s send cooldown for the sender (the other side sees nothing)
-    ca.send({ t: 'msg', text: 'whatsapp?', id: 'wa' });
-    expect(await ca.next('blocked')).toMatchObject({ id: 'wa', reason: 'handle' });
-    ca.send({ t: 'msg', text: 'hello', id: 'cool' });
-    expect(await ca.next('blocked')).toMatchObject({ id: 'cool', reason: 'contact_wait' });
+    ca.send({ t: 'msg', e: 'short', n: 1, id: 'bad', raw: true });
+    expect(await ca.next('error')).toMatchObject({ code: 'bad_cipher' });
     expect(cb.frames.filter((f) => f.t === 'msg').length).toBe(1);
+  });
+  it('group chats (not end-to-end encrypted) are filtered on the server: links, numbers, abuse; 3 contact tries → 30 s cooldown', async () => {
+    const A = await connect('/ws/room/study', { device: D[3] }), B = await connect('/ws/room/study', { device: D[4] });
+    await A.next('joined'); await B.next('joined');
+    for (const [text, reason] of [['f u c k', 'language'], ['www.example.com', 'link'], ['01712345678', 'phone']]) {
+      A.send({ t: 'msg', text, id: reason });
+      expect(await A.next('blocked')).toMatchObject({ id: reason, reason });
+    }
+    A.send({ t: 'msg', text: "ok, I'm 22", id: 'ok' });
+    expect((await B.next('msg')).text).toBe("ok, I'm 22");
+    A.send({ t: 'msg', text: 'whatsapp?', id: 'wa' });
+    expect(await A.next('blocked')).toMatchObject({ id: 'wa', reason: 'handle' });
+    A.send({ t: 'msg', text: 'hello', id: 'cool' });
+    expect(await A.next('blocked')).toMatchObject({ id: 'cool', reason: 'contact_wait' });
+    A.send({ t: 'msg', text: 'abc' + String.fromCharCode(0x202E) + 'gnp.exe', id: 'bidi' });   // (still cooling down → blocked; checked in security.test.ts)
+    expect(B.frames.filter((f) => f.t === 'msg').length).toBe(1);
   });
   it('flooding is slowed, then muted', async () => {
     const { ca } = await pair(D[5], D[6]);
@@ -165,13 +176,13 @@ describe('reports and bans', () => {
       const { ca, cb } = await pair(target, reporter);
       ca.send({ t: 'msg', text: 'a rude line ' + reporter.slice(-3), id: 'r' });
       await cb.next('msg');
-      cb.send({ t: 'report', reason: 'harassment' });
+      cb.send({ t: 'report', reason: 'harassment', transcript: [{ mine: false, text: 'a rude line ' + reporter.slice(-3), at: Date.now() }] });
       expect(await cb.next('reported')).toMatchObject({ saved: true });
       await sleep(100);
     }
     const res = await SELF.fetch('https://stranger.test/admin/reports', { headers: { authorization: 'Bearer test-admin-token' } });
     const { reports } = await res.json() as any;
-    const mine = reports.filter((r: any) => r.transcript.some((l: any) => l.text.startsWith('a rude line')));
+    const mine = reports.filter((r: any) => r.transcript.some((l: any) => l.text.startsWith('a rude line')));   // sent by each reporter's device (they agreed)
     expect(mine.length).toBe(3);
     expect(mine[0].transcript.every((l: any) => ['reported', 'reporter'].includes(l.from))).toBe(true);
     expect(JSON.stringify(reports)).not.toContain(target);   // admin sees the public key, never the device id
@@ -243,8 +254,11 @@ describe('stickers and reactions (no uploads of any kind)', () => {
     const got = await cb.next('msg');
     expect(got).toMatchObject({ sticker: 'cat-dance', id: 's1' });
     expect(got.text).toBeUndefined();
-    ca.send({ t: 'msg', sticker: 'https://evil.example/x.png', id: 's2' });
-    expect(await ca.next('error')).toMatchObject({ code: 'bad_sticker' });
+    // inside an encrypted 1-to-1 chat the server can't see the sticker id — the app draws only ids from our own pack;
+    // in group chats the server refuses anything else
+    const R = await connect('/ws/room/music', { device: D[26] }); await R.next('joined');
+    R.send({ t: 'msg', sticker: 'https://evil.example/x.png', id: 's2' });
+    expect(await R.next('error')).toMatchObject({ code: 'bad_sticker' });
     ca.send({ t: 'image', data: 'xxx' });
     expect(await ca.next('error')).toMatchObject({ code: 'bad_type' });
   });
@@ -275,8 +289,11 @@ describe('chat UI protocol: replies, Seen, Talk again, ratings', () => {
     ca.send({ t: 'msg', text: 'first', id: 'q1' }); await cb.next('msg');
     cb.send({ t: 'msg', text: 'answer', id: 'q2', re: 'q1' });
     expect(await ca.next('msg')).toMatchObject({ text: 'answer', re: 'q1' });
-    cb.send({ t: 'msg', text: 'bad ref', id: 'q3', re: 'not a valid id!' });
-    expect((await ca.next('msg')).re).toBeUndefined();
+    // (a bad reply id inside an encrypted message is the app's to ignore; on the server it is dropped in group chats)
+    const G1 = await connect('/ws/room/movies', { device: D[32] }), G2 = await connect('/ws/room/movies', { device: D[33] });
+    await G1.next('joined'); await G2.next('joined');
+    G1.send({ t: 'msg', text: 'bad ref', id: 'q3', re: 'not a valid id!' });
+    expect((await G2.next('msg')).re).toBeUndefined();
     ca.send({ t: 'read', id: 'q2' });
     expect(await cb.next('read')).toMatchObject({ id: 'q2' });
   });
@@ -354,7 +371,7 @@ describe('dropped connections resume (phones locking, app switching, network bli
     const target = D[4], reporter = D[5];
     const { ca, cb } = await pair(target, reporter);
     ca.send({ t: 'msg', text: 'something rude', id: 'x' }); await cb.next('msg');
-    cb.send({ t: 'report', reason: 'harassment' }); await cb.next('reported');
+    cb.send({ t: 'report', reason: 'harassment', transcript: [{ mine: false, text: 'something rude', at: Date.now() }] }); await cb.next('reported');
     const R = await connect('/ws/friend', { device: reporter });
     await R.next('friends');
     const auth = { authorization: 'Bearer test-admin-token' };

@@ -35,6 +35,8 @@
     // (off: a script could pretend to be a preview and skip the check).
     "TURNSTILE_ENABLED": "1",
     "TURNSTILE_SITE_KEY": "0x4AAAAAAHAZKsFtKeNjWg6r",
-    "TURNSTILE_PREVIEW": "0"
+    "TURNSTILE_PREVIEW": "0",
+    // end-to-end encryption rollout: "1" = 1-to-1 + friend chats accept ciphertext only
+    "E2E_REQUIRED": "0"
   }
 }

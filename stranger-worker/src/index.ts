@@ -112,6 +112,9 @@ async function identify(env: Env, device: string, ip: string, lang = 'en'): Prom
 }
 const forgetDevice = (device: string) => { for (const k of modCache.keys()) if (k.startsWith(device + '|')) modCache.delete(k); };
 
+/** this search's public key for the end-to-end encrypted chat (a raw P-256 key, base64url); handed to the matched peer */
+const matchPk = (url: URL) => { const p = url.searchParams.get('pk') || ''; return /^[A-Za-z0-9_-]{80,100}$/.test(p) ? p : ''; };
+
 async function readJson(req: Request) { try { return await req.json() as any; } catch (_) { return {}; } }
 
 /** tests only: forget the per-isolate caches (quota stage, ban checks) */
@@ -172,14 +175,14 @@ export default {
       if (path === '/ws/match' && url.searchParams.get('again')) {   // "Talk again": only the two people of that chat, both within 60 s
         const chat = url.searchParams.get('again')!;
         if (!/^[a-z0-9]{8,32}$/.test(chat) || !safeEqual(await chatToken(env.HMAC_SECRET, chat, who!.device), url.searchParams.get('token') || '')) return wsSay('error', { code: 'bad_token' });
-        return fwd(env.MATCHMAKER.get(env.MATCHMAKER.idFromName('again')), { shard: 'again', again: chat });
+        return fwd(env.MATCHMAKER.get(env.MATCHMAKER.idFromName('again')), { shard: 'again', again: chat, pk: matchPk(url) });
       }
       if (path === '/ws/match') {
         if (!deviceMatches.hit(who!.device)) { ctx.waitUntil(guard(env).count('match_flood')); return wsSay('error', { code: 'slow_down' }); }
         const region = REGIONS.includes(url.searchParams.get('region') || '') ? url.searchParams.get('region')! : 'world';
         const interests = cleanInterests((url.searchParams.get('interests') || '').split(','));
         const shard = matchShard(region, interests, Number(env.MATCH_BUCKETS) || 1);
-        return fwd(env.MATCHMAKER.get(env.MATCHMAKER.idFromName(shard)), { shard, region, interests: interests.join(','), last: url.searchParams.get('last') || '' });
+        return fwd(env.MATCHMAKER.get(env.MATCHMAKER.idFromName(shard)), { shard, region, interests: interests.join(','), last: url.searchParams.get('last') || '', pk: matchPk(url) });
       }
       let m = path.match(/^\/ws\/chat\/([a-z0-9]{8,32})$/);
       if (m) {

@@ -27,7 +27,8 @@ export interface Env {
   TURNSTILE_SITE_KEY?: string;  // public
   TURNSTILE_SECRET?: string;    // secret (set by the owner with `wrangler secret put TURNSTILE_SECRET`)
   TURNSTILE_PREVIEW?: string;   // "1" = Vercel previews may use Cloudflare's test keys (off: anyone could claim to be a preview)
-  TEST_TICKET_SECRET?: string;  // secret — our own automated tests (headless browsers) get a ticket with it
+  TEST_TICKET_SECRET?: string;
+  E2E_REQUIRED?: string;        // "1" = 1-to-1 + friend chats accept ciphertext only (rollout switch; "0" also accepts the old app's plaintext)  // secret — our own automated tests (headless browsers) get a ticket with it
 }
 
 /** Who a socket belongs to — set by the worker after its checks, read by every Durable Object (headers). */
