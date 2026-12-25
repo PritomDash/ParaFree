@@ -41,7 +41,7 @@ async function pair(a, b) {
   old(a); old(b);
   const ma = await open('/ws/match', { device: a }), mb = await open('/ws/match', { device: b });
   await msg(ma, { t: 'find', blocked: [] }); await msg(mb, { t: 'find', blocked: [] });
-  await new Promise((r) => setTimeout(r, 20));
+  for (let i = 0; i < 200 && !(ma.last('matched') && mb.last('matched')); i++) await new Promise((r) => setTimeout(r, 10));   // (a busy machine needs longer than a fixed 20 ms)
   const fa = ma.last('matched'), fb = mb.last('matched');
   const ca = await open('/ws/chat/' + fa.chat, { device: a, token: fa.token });
   const cb = await open('/ws/chat/' + fb.chat, { device: b, token: fb.token });
@@ -225,4 +225,36 @@ test('private groups (same as the worker): invite a friend → bell → Join →
   let ok = 0;
   for (let i = 0; i < 12; i++) if ((await api('/api/group/invite', { device: dev(60), group: g.id, mask: 'Ghost' + i + '#1234' })).body.error !== 'invite_limit') ok++;
   assert.equal(ok, 9);   // 1 invite already sent above
+});
+
+test('"My anonymous link" (same as the worker): off by default, accept → normal match, decline, off sends visitors away, a note when away', async () => {
+  const api = (path, body) => hub.http('POST', path, new URLSearchParams(), { age: 18, ...body }, {}, '8.8.4.5', 'h');
+  const PK = 'B' + 'a'.repeat(86), O = dev(80), V = dev(81), W = dev(82);
+  for (const d of [O, V, W]) old(d);
+  const mask = (await api('/api/mask', { device: O })).body.mask.id, link = mask.replace('#', '-');
+  const F = await open('/ws/friend', { device: O });
+  const ask = (d, kid) => open('/ws/match', { device: d, knock: link, kid, pk: PK });
+  assert.equal((await ask(V, 'knockid0001')).frames[0].t, 'knock_off');
+  await msg(F, { t: 'settings', link: true });
+  assert.equal((await ask(O, 'knockid0002')).last('error').code, 'mask_is_you');
+  const v = await ask(V, 'knockid0003');
+  assert.ok(v.last('knock_waiting').ms > 0);
+  assert.equal(F.last('knock').id, 'knockid0003'); assert.equal(F.last('knock').nick, undefined);
+  assert.equal((await open('/ws/match', { device: W, answer: 'knockid0003', pk: PK })).last('knock_gone').t, 'knock_gone');   // not their door
+  const a = await open('/ws/match', { device: O, answer: 'knockid0003', pk: PK });
+  assert.equal(a.last('matched').chat, v.last('matched').chat); assert.equal(v.last('matched').knock, true); assert.equal(v.last('matched').peerPk, PK);
+  assert.ok((await ask(V, 'knockid0004')).last('knock_wait').ms > 0);
+  const w = await ask(W, 'knockid0005');
+  await msg(F, { t: 'knock_decline', id: 'knockid0005' });
+  assert.ok(w.last('knock_no'));
+  old(dev(83)); old(dev(84));
+  const x = await ask(dev(83), 'knockid0006');
+  await msg(F, { t: 'settings', link: false });
+  assert.ok(x.last('knock_off'));
+  await msg(F, { t: 'settings', link: true });
+  F.close(1000);
+  const y = await ask(dev(84), 'knockid0007'); y.close(1000);
+  const back = (await open('/ws/friend', { device: O })).last('friends');
+  assert.equal(back.link, true); assert.deepEqual(back.knocks, []);
+  assert.deepEqual(back.notices.map((n) => n.kind), ['knock_missed']);
 });

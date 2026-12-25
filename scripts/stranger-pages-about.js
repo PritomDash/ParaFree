@@ -24,10 +24,13 @@ module.exports = [{
       '<strong>Platform:</strong> web app; can be installed to the home screen (PWA).')],
     ['Features', UL(
       'Random 1-to-1 chat with Next, Talk again (both must agree within 60 s), replies, emoji reactions, “Seen”, typing dots and a 👍/👎 rating after a chat.',
-      'Group chats by topic (Everyone, Bangladesh, Study, Tech, Music, Movies, Gaming, Random) with the last 24 hours visible to newcomers.',
+      'Group chats by topic (Everyone, Bangladesh, Study, Cricket, Tech, Music, Movies, Gaming, Late Night, Random) with the last 24 hours visible to newcomers.',
       'Private groups of up to 20 members, invited from the app (friends or people met today); deleted after 30 days without messages.',
+      '“My anonymous link”: off by default; when switched on, adults who open it can ask to chat without showing who they are, and the owner accepts or declines.',
       'Friends when both people agree; friend chats are stored only on the user’s device.',
       'Notifications in a 🔔 bell; optional push alerts for friend messages (the push carries no content).')],
+    ['Who made this', P(
+      'Stranger is made by <strong>ParaFree</strong>, a small Bangladesh-founded project. Its founder, <strong>Pritom Dash</strong>, is a student from Bangladesh studying IT in Australia. ParaFree also makes <a href="https://parafree.app/">free writing, CV and PDF tools</a>. It runs on free hosting plans. What changes, and when, is listed in the <a href="changelog">changelog</a>.')],
     ['Privacy model', UL(
       'Random 1-to-1 chats are not written to a database.',
       'Group chat messages are kept 24 hours inside that group, then deleted.',
@@ -52,7 +55,7 @@ module.exports = [{
     ['Is Stranger free?', 'Yes, with no premium plan.'],
     ['Is Stranger affiliated with other stranger-chat apps?', 'No.'],
   ],
-  related: ['stranger-bd', 'stranger-chat-bd', 'bangladeshi-chat-site', 'anonymous-chat-bangladesh'],
+  related: ['changelog', 'how-to-talk-to-strangers-online-safely', 'stranger-bd', 'stranger-chat-bd', 'bangladeshi-chat-site', 'anonymous-chat-bangladesh'],
 }];
 
 const PRESS_EMAIL = process.env.PRESS_EMAIL || 'parafree.tool@gmail.com';

@@ -13,9 +13,12 @@ function assert(label, cond, detail = '') {
 const read = (f) => fs.readFileSync(f, 'utf8');
 const SITE = 'https://stranger.parafree.app';
 const BN = SITE + '/' + encodeURI('bn/অচেনা-মানুষের-সাথে-চ্যাট');
-const LANDING = ['chat-with-strangers-bangladesh', 'stranger-chat-without-login', 'keep-stranger-friend', 'random-chat-app-bangladesh', 'talk-to-strangers', 'chat-with-strangers', 'stranger-chat', 'random-chat', 'anonymous-chat', 'random-chat-bangladesh', 'bangla-chat-room',
+const GROWTH = ['omegle-alternative', 'text-chat-with-strangers', 'talk-to-strangers-online', 'anonymous-chat-no-signup', 'chat-rooms-without-registration', 'how-to-talk-to-strangers-online-safely',
+  'chat-with-strangers-india', 'chat-with-strangers-pakistan', 'chat-with-bangladeshi-abroad'];
+const TOPICS = { 'chat/cricket': 'cricket', 'chat/movies': 'movies', 'chat/music': 'music', 'chat/study': 'study', 'chat/gaming': 'gaming', 'chat/late-night': 'latenight' };
+const LANDING = [...GROWTH, ...Object.keys(TOPICS), 'chat-with-strangers-bangladesh', 'stranger-chat-without-login', 'keep-stranger-friend', 'random-chat-app-bangladesh', 'talk-to-strangers', 'chat-with-strangers', 'stranger-chat', 'random-chat', 'anonymous-chat', 'random-chat-bangladesh', 'bangla-chat-room',
   'free-chat-rooms', 'group-chat-with-strangers', 'make-friends-online', 'chat-without-registration', 'alternatives'];
-const pages = [['index.html', SITE + '/'], ...LANDING.map((s) => [s + '.html', `${SITE}/${s}`]), ['bn/index.html', BN],
+const pages = [['index.html', SITE + '/'], ...LANDING.map((s) => [s + '.html', `${SITE}/${s}`]), ['bn/index.html', BN], ['changelog.html', SITE + '/changelog'],
   ['safety.html', SITE + '/safety'], ['terms.html', SITE + '/terms'], ['privacy.html', SITE + '/privacy']];
 const tag = (html, re) => (html.match(re) || [])[1];
 const text = (html) => html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/g, ' ').replace(/<[^>]+>/g, ' ').replace(/&[a-z#0-9]+;/g, ' ').replace(/\s+/g, ' ').trim();
@@ -48,7 +51,10 @@ for (const [file, url] of pages) {
     const faq = ld.map((j) => JSON.parse(j)).flatMap((o) => o['@graph'] || [o]).find((x) => x['@type'] === 'FAQPage');
     const visibleFaq = (html.match(/<details>/g) || []).length;
     assert(`${file}: FAQ schema matches the visible FAQ (${visibleFaq} questions)`, faq && faq.mainEntity.length === visibleFaq && faq.mainEntity.every((q) => html.includes(q.name.replace(/&/g, '&amp;').replace(/"/g, '&quot;')) || html.includes(q.name)));
-    assert(`${file}: hreflang en + bn, Open Graph + Twitter image`, html.includes(`hreflang="en" href="${SITE}/"`) && html.includes(`hreflang="bn" href="${BN}"`) && /og:image" content="https:\/\/stranger\.parafree\.app\/og-stranger(-bn)?.jpg"/.test(html) && /twitter:image/.test(html));
+    // hreflang: the page itself is always listed, and a translation only when it is the same page (mutual)
+    const alts = [...html.matchAll(/hreflang="(en|bn)" href="([^"]+)"/g)].map((m) => m[2]);
+    assert(`${file}: hreflang names itself; translations point back`, alts.includes(url) && alts.every((u) => { if (u === url) return true; const f = decodeURI(u.replace(SITE + '/', '')); const o = read(path.join(S, f === '' ? 'index.html' : u === BN ? 'bn/index.html' : f + '.html')); return o.includes(`href="${url}"`); }), alts.join(' '));
+    assert(`${file}: Open Graph + Twitter image`, /og:image" content="https:\/\/stranger\.parafree\.app\/og-stranger(-bn)?.jpg"/.test(html) && /twitter:image/.test(html));
   }
 }
 
@@ -96,8 +102,8 @@ assert('robots.txt points to the sitemap', read(path.join(S, 'robots.txt')).incl
   const ALLOW = [/free-chat-rooms/g, /bangla-chat-room/g, /bd-chat-room/g, /chat[- ]rooms?/gi, /চ্যাট[- ]রুম/g, /%E0%A6%B0%E0%A7%81%E0%A6%AE/g, /leaves no room for/g, /Old-style Bangla chat rooms/g, /Classic chat rooms kept logs/g, /old-school chat rooms/g,
     /<title>Free Chat Rooms — Online Group Chats, No Sign-Up \| Stranger<\/title>/g, /<title>Bangla Chat Room — Free Bangla Group Chat Online \| Stranger<\/title>/g,
     /"(?:name|headline)":"(?:Free Chat Rooms — Online Group Chats, No Sign-Up|Bangla Chat Room — Free Bangla Group Chat Online)[^"]*"/g,
-    /content="(?:Free Chat Rooms — Online Group Chats, No Sign-Up|Bangla Chat Room — Free Bangla Group Chat Online)[^"]*"/g, /data-open="rooms"|#rooms|start=rooms|'rooms'/g];
-  for (const f of fs.readdirSync(S).filter((x) => x.endsWith('.html')).concat(fs.readdirSync(path.join(S, 'bn')).map((x) => 'bn/' + x))) {
+    /content="(?:Free Chat Rooms — Online Group Chats, No Sign-Up|Bangla Chat Room — Free Bangla Group Chat Online)[^"]*"/g, /&amp;room=[a-z]+/g, /data-open="rooms"|#rooms|start=rooms|'rooms'/g];
+  for (const f of fs.readdirSync(S).filter((x) => x.endsWith('.html')).concat(fs.readdirSync(path.join(S, 'bn')).map((x) => 'bn/' + x), fs.readdirSync(path.join(S, 'chat')).map((x) => 'chat/' + x))) {
     let html = read(path.join(S, f)).replace(/<script(?![^>]*ld\+json)[^>]*>[\s\S]*?<\/script>/g, '');   // code, not text (JSON-LD is kept: it is shown in search)
     for (const re of ALLOW) html = html.replace(re, '');
     const left = html.match(/.{0,40}(\b[Rr]ooms?\b|রুম).{0,20}/g) || [];
@@ -150,7 +156,7 @@ console.log('\n── SEO §4: Bangladesh keyword pages ──');
 
 console.log('\n── SEO §6: structured data on every page ──');
 {
-  const files = ['index.html', ...fs.readdirSync(S).filter((x) => x.endsWith('.html') && !/^(index|404|privacy|terms|safety|status)\.html$/.test(x)), ...fs.readdirSync(path.join(S, 'bn')).map((x) => 'bn/' + x)];
+  const files = ['index.html', ...fs.readdirSync(S).filter((x) => x.endsWith('.html') && !/^(index|m|404|privacy|terms|safety|status)\.html$/.test(x)), ...fs.readdirSync(path.join(S, 'bn')).map((x) => 'bn/' + x), ...fs.readdirSync(path.join(S, 'chat')).map((x) => 'chat/' + x)];
   for (const f of files) {
     const m = read(path.join(S, f)).match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
     let g = null; try { g = JSON.parse(m[1]); } catch (_) {}
@@ -161,6 +167,28 @@ console.log('\n── SEO §6: structured data on every page ──');
     assert(`${f}: Organization ParaFree with logo + sameAs, WebSite, BreadcrumbList`, !!org && !!org.logo && Array.isArray(org.sameAs) && org.sameAs.length >= 3 && !!web && !!crumbs);
     assert(`${f}: FAQPage (≥ 3) and HowTo (3 steps)`, !!faq && faq.mainEntity.length >= 3 && !!how && how.step.length === 3);
   }
+}
+console.log('\n── organic growth: answer pages, topic pages, the anonymous-link page ──');
+{
+  const { TOPIC_ROOMS } = { TOPIC_ROOMS: (read(path.join(ROOT, 'stranger-core', 'protocol.js')).match(/TOPIC_ROOMS = \[([^\]]+)\]/) || [])[1] || '' };
+  for (const slug of [...GROWTH, ...Object.keys(TOPICS)]) {
+    const html = read(path.join(S, slug + '.html')), n = mainWords(html), main = html.split('<main')[1].split('</main>')[0];
+    assert(`${slug}: ${n} words (700–1,200)`, n >= 700 && n <= 1200, n);
+    assert(`${slug}: direct answer first, comparison table, "Updated Dec 2026", dateModified`, /<\/h1>\s*<p><strong>/.test(main) && /<table class="cmp">/.test(main) && /Updated Dec 2026/.test(main) && /"dateModified":"2026-12-\d\d"/.test(html));
+  }
+  for (const [slug, id] of Object.entries(TOPICS)) {
+    assert(`${slug}: "Join this group" opens the real ${id} group`, read(path.join(S, slug + '.html')).includes(`href="../?start=rooms&amp;room=${id}">Join this group<`) && TOPIC_ROOMS.includes(`'${id}'`));
+  }
+  const omegle = pages.filter(([f]) => !/^(omegle-alternative|alternatives|index)\.html$/.test(f) && /omegle/i.test(text(read(path.join(S, f)).split('<main')[1].split('</main>')[0].replace(/<a [\s\S]*?<\/a>/g, ' ')))   /* (a link to that page is fine) */).map(([f]) => f);
+  assert('Omegle is only discussed on /omegle-alternative and /alternatives', omegle.length === 0, omegle.join(', '));
+  assert('sitemap: every address once, /m/ never', new Set(locs).size === locs.length && !locs.some((u) => /\/m(\/|$)/.test(u)), locs.length);
+  const m = read(path.join(S, 'm.html'));
+  assert('/m/<Mask>: noindex, own share card with the site name, no og:url (shares must keep the person’s link)', /name="robots" content="noindex"/.test(m) && /og:site_name" content="Stranger by ParaFree"/.test(m) && /og-link\.jpg/.test(m) && !/og:url/.test(m) && fs.existsSync(path.join(S, 'og-link.jpg')));
+  assert('/m/<Mask>: the Mask never goes to Analytics', /page_location: 'https:\/\/stranger\.parafree\.app\/m\/'/.test(m));
+  const dest = (host, p) => { for (const r of routes) { if (r.continue || !r.src) continue; const sub = (x) => (x || []).some((h) => h.type === 'host' && h.value === host); if (r.has && !sub(r.has)) continue; if (r.missing && sub(r.missing)) continue; const k = p.match(new RegExp('^' + r.src.replace(/^\^|\$$/g, '') + '$')); if (k) return { to: r.dest && r.dest.replace(/\$(\d)/g, (_, i) => k[i] || ''), status: r.status, loc: r.headers && r.headers.Location, robots: r.headers && r.headers['X-Robots-Tag'] }; } return {}; };
+  const H = 'stranger.parafree.app';
+  assert('routes: /m/<Mask> → m.html, noindex (both hosts)', dest(H, '/m/SilentTiger-4821').to === '/stranger/m.html' && dest(H, '/m/SilentTiger-4821').robots === 'noindex' && dest('parafree.app', '/stranger/m/SilentTiger-4821').to === '/stranger/m.html');
+  assert('routes: /chat/cricket → its page; /omegle-alternative is a page, not a redirect; press images are served', dest(H, '/chat/cricket').to === '/stranger/chat/cricket.html' && dest(H, '/omegle-alternative').to === '/stranger/omegle-alternative.html' && !dest(H, '/omegle-alternative').status && /press\/stranger-logo-512\.png$/.test(dest(H, '/press/stranger-logo-512.png').to || ''), JSON.stringify(dest(H, '/press/stranger-logo-512.png')));
 }
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

@@ -292,9 +292,9 @@ button.you-are { border: 0; background: none; color: inherit; font: inherit; dis
 .me-profile { display: grid; justify-items: center; text-align: center; gap: 8px; padding-top: 18px; }
 .me-av { position: relative; border: 0; background: none; padding: 0; cursor: pointer; border-radius: 50%; }
 .me-av .pen { position: absolute; right: -2px; bottom: -2px; background: var(--surface2, var(--surface)); border: 1px solid var(--border); border-radius: 50%; width: 28px; height: 28px; display: grid; place-items: center; font-size: 14px; }
-.mask-chip { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 999px; padding: 6px 14px; font: inherit; font-size: 16px; cursor: pointer; max-width: 100%; }
-.mask-chip b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mask-chip .cp { color: var(--text3); }
+.mask-chip, .link-chip { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 999px; padding: 6px 14px; font: inherit; font-size: 16px; cursor: pointer; max-width: 100%; }
+.mask-chip b, .link-chip b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mask-chip .cp, .link-chip .cp { color: var(--text3); }
 .me-stats { margin: 0; }
 .bio-wrap { position: relative; width: 100%; }
 .bio-wrap .bio-in { width: 100%; text-align: center; padding-right: 48px; padding-left: 48px; }
@@ -604,3 +604,26 @@ button.you-are { border: 0; background: none; color: inherit; font: inherit; dis
 .push-card { margin: 8px 0; padding: 12px 14px; border-radius: 16px; background: color-mix(in srgb, var(--accent2) 12%, var(--surface)); border: 1px solid color-mix(in srgb, var(--accent2) 30%, transparent); }
 .push-card p { margin: 0 0 8px; font-weight: 600; }
 .push-card .row { display: flex; gap: 8px; justify-content: flex-end; }
+/* "My anonymous link": the Me card, the visitor's waiting screen, the owner's bar, the story sheet */
+.my-link { margin: 12px 0; padding: 14px 16px; }
+.my-link .switch { padding: 0; border: 0; }
+.my-link p { margin: 6px 0 0; }
+.link-on { display: grid; gap: 10px; margin-top: 12px; }
+.link-on[hidden] { display: none; }
+.link-chip { width: 100%; min-width: 0; justify-content: space-between; font-size: 14px; min-height: 44px; }
+.link-chip b { min-width: 0; }
+.share-link-btn { width: 100%; }
+.knock-wait { overflow-y: auto; }
+.knock-title { margin: 0; font-size: 21px; overflow-wrap: anywhere; }
+.knock-acts { display: grid; gap: 10px; width: min(100%, 320px); }
+.knock-bar { position: fixed; left: 50%; top: calc(10px + env(safe-area-inset-top)); transform: translateX(-50%); width: min(94vw, 440px); box-sizing: border-box; display: flex; align-items: center; gap: 10px; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 16px; padding: 10px 12px; box-shadow: 0 10px 34px rgba(0,0,0,.35); z-index: 79; font-size: 14px; line-height: 1.35; }
+.knock-bar .grow { flex: 1; min-width: 0; }
+.story-prev { display: block; height: min(42vh, 380px); width: auto; margin: 4px auto 8px; border-radius: 16px; border: 1px solid var(--border); }
+
+/* comparison tables on the guide pages: scroll inside their own box on a phone, never the page */
+.tbl-wrap { overflow-x: auto; margin: 14px 0; border: 1px solid var(--border); border-radius: 14px; }
+.cmp { border-collapse: collapse; width: 100%; font-size: 15px; }
+.cmp th, .cmp td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid var(--border); min-width: 104px; }
+.cmp thead th { font-weight: 700; } .cmp tbody th { font-weight: 600; } .cmp tbody tr:last-child > * { border-bottom: 0; }
+/* /m/<Mask>: the page behind someone's anonymous link */
+.link-h1 { overflow-wrap: anywhere; } .link-who { overflow-wrap: anywhere; font-size: 20px; }

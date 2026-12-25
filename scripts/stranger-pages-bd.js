@@ -253,7 +253,7 @@ const en = [
       'Both are free and work in the browser, in Bangla and English.'),
     sections: [
       ['Open groups', P(
-        'Bangladesh, Study, Tech, Music, Movies, Gaming, Random and Everyone. Join in one tap and see the last 24 hours of messages so you can catch up. Switching tabs never “leaves” a group — come back and the history is still there.')],
+        'Bangladesh, Study, Cricket, Tech, Music, Movies, Gaming, Late Night, Random and Everyone. Join in one tap and see the last 24 hours of messages so you can catch up. Switching tabs never “leaves” a group — come back and the history is still there.')],
       ['Private groups', UL(
         '<strong>Create a group</strong> at the top of Group Chat: a name, an icon, and people to invite.',
         'Invite friends or people you met today — they get an invite in 🔔 with Join / No thanks.',

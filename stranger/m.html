@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- stranger.parafree.app/m/SilentTiger-4821 — someone's "My anonymous link" (Me tab). Personal, so never indexed.
+     The page itself knows nothing about the person: the Mask name comes from the address, and whether the link is on is
+     only asked after the 18+ rules. -->
+<script>/* relative paths start at the site root, not at /m/ */document.write('<base href="' + (/^\/stranger\//.test(location.pathname) ? '/stranger/' : '/') + '">');</script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Chat with me anonymously 👀 — Stranger</title>
+<meta name="description" content="আমার সাথে বেনামে চ্যাট করো 👀 Free, no sign-up, text only, 18+. I won’t see who you are.">
+<meta name="theme-color" content="#006A4E">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Stranger by ParaFree">
+<meta property="og:locale" content="bn_BD"><meta property="og:locale:alternate" content="en_US">
+<meta property="og:title" content="আমার সাথে বেনামে চ্যাট করো 👀 Chat with me anonymously">
+<meta property="og:description" content="Free, no sign-up, text only, 18+. I won’t see who you are. · stranger.parafree.app">
+<meta property="og:image" content="https://stranger.parafree.app/og-link.jpg">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Chat with me anonymously — Stranger by ParaFree">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="আমার সাথে বেনামে চ্যাট করো 👀 Chat with me anonymously">
+<meta name="twitter:image" content="https://stranger.parafree.app/og-link.jpg">
+<link rel="stylesheet" href="assets/stranger.css">
+<script>(function(){try{var s=JSON.parse(localStorage.getItem('stranger_settings')||'{}');var th=s.theme||((matchMedia('(pointer: coarse)').matches||/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent))?'dark':'light');if(th!=='system')document.documentElement.setAttribute('data-theme',th);if(/Android/i.test(navigator.userAgent))document.documentElement.classList.add('is-android');}catch(e){}})();</script>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="./"><svg width="30" height="30" viewBox="0 0 64 64" aria-hidden="true"><path d="M14 7h36a11 11 0 0 1 11 11v21a11 11 0 0 1-11 11H27l-12.5 9.5c-1 .8-2.5.1-2.5-1.2V50a11 11 0 0 1-9-10.8V18A11 11 0 0 1 14 7z" fill="#006A4E"/><circle cx="28.5" cy="28.5" r="11.5" fill="#F42A41"/></svg>Stranger <small>by ParaFree</small></a>
+  <button type="button" class="btn btn-ghost btn-sm" id="langBtn" aria-label="বাংলা / English" style="margin-left:auto">বাংলা</button>
+</div></header>
+<main>
+<section class="hero"><div class="wrap" id="ok">
+  <p style="font-size:52px;margin:0" aria-hidden="true">👀</p>
+  <h1 class="link-h1" data-bn="আমার সাথে বেনামে চ্যাট করুন">Chat with me anonymously</h1>
+  <p class="lead"><b id="who" class="link-who"></b></p>
+  <p class="lead" data-bn="আপনি কে, তা দেখানো হবে না। আপনি অপেক্ষা করবেন, আর এই মানুষটি রাজি হলে চ্যাট শুরু হবে।">They won’t see who you are. You wait a moment, and the chat opens if they accept.</p>
+  <div class="cta"><button type="button" class="btn btn-primary btn-big" id="askBtn" data-bn="চ্যাট করতে চাই">Ask to chat</button></div>
+  <ul class="ticks"><li data-bn="ফ্রি, সাইন-আপ ছাড়া">Free, no sign-up</li><li data-bn="শুধু টেক্সট">Text only</li><li data-bn="এন্ড-টু-এন্ড এনক্রিপ্টেড">End-to-end encrypted</li><li>18+</li></ul>
+  <p class="small muted" data-bn="নম্বর বা লিংক পাঠানো যায় না। যেকোনো সময় রিপোর্ট বা ব্লক করতে পারবেন।">Numbers and links can’t be sent. You can report or block at any time.</p>
+</div>
+<div class="wrap" id="bad" hidden>
+  <h1 class="link-h1" data-bn="লিংকটা ঠিক নেই">This link isn’t valid</h1>
+  <p class="lead" data-bn="হয়তো পুরোটা কপি হয়নি। যিনি দিয়েছেন তাঁকে আবার পাঠাতে বলুন, অথবা একজন অচেনা মানুষের সাথে কথা বলুন।">Part of it may be missing. Ask the person to send it again, or meet someone new instead.</p>
+  <div class="cta"><a class="btn btn-primary btn-big" href="./?start=1" data-bn="চ্যাট শুরু করুন">Start chatting</a></div>
+</div></section>
+</main>
+<footer class="foot"><div class="wrap">
+  <div class="links"><a href="./?ref=mylink" data-bn="নিজের লিংক বানান">Make your own link</a><a href="safety" data-bn="নিরাপত্তা">Safety</a><a href="terms" data-bn="শর্তাবলি">Terms</a><a href="privacy" data-bn="গোপনীয়তা">Privacy</a></div>
+  <p>© 2026 ParaFree · Stranger is free, text only and for adults (18+).</p>
+</div></footer>
+
+<div class="modal-bg" id="rules" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="rulesTitle">
+    <h2 id="rulesTitle" data-bn="চ্যাট শুরুর আগে">Before you chat</h2>
+    <ol>
+      <li data-bn="আপনার বয়স অবশ্যই ১৮ বা তার বেশি হতে হবে।">You must be 18 or older.</li>
+      <li data-bn="সম্মান দেখান: হয়রানি, ঘৃণা, বুলিং বা যৌন মেসেজ নয়।">Be respectful: no harassment, hate, bullying or sexual messages.</li>
+      <li data-bn="স্প্যাম, বিজ্ঞাপন, প্রতারণা বা টাকা চাওয়া নয়।">No spam, ads, scams or asking for money.</li>
+      <li data-bn="ফোন নম্বর, ঠিকানা, সোশ্যাল মিডিয়া বা পাসওয়ার্ড কখনো দেবেন না।">Never share your phone number, address, social media or passwords.</li>
+      <li data-bn="নিয়ম ভাঙলে রিপোর্ট করুন। খারাপ লাগলে যেকোনো চ্যাট ছেড়ে দিন।">Report anyone who breaks the rules. Leave any chat that feels wrong.</li>
+    </ol>
+    <label class="check"><input type="checkbox" id="agree"> <span data-bn="আমার বয়স ১৮+ এবং আমি শর্তাবলি মানছি">I'm 18+ and agree to the Terms</span></label>
+    <p class="small rules-links"><a href="terms" target="_blank" data-bn="শর্তাবলি">Terms</a> · <a href="privacy" target="_blank" data-bn="গোপনীয়তা">Privacy</a> · <a href="safety" target="_blank" data-bn="নিরাপত্তা">Safety</a></p>
+    <div class="row"><button type="button" class="btn btn-ghost" id="noBtn" data-bn="ফিরে যান">Back</button><button type="button" class="btn btn-primary" id="agreeBtn" disabled data-bn="এগিয়ে যান">Continue</button></div>
+  </div>
+</div>
+<div id="app" hidden></div>
+<script>
+(function () {
+  var LS = { get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
+  var $ = function (id) { return document.getElementById(id); };
+  var base = /^\/stranger\//.test(location.pathname) ? '/stranger/' : '/', ref = new URLSearchParams(location.search).get('ref');
+  // the Mask in the address (Name-1234); the same shape the server accepts (stranger-core/masks.js parseMaskId)
+  var mask = ''; try { mask = decodeURIComponent(location.pathname.replace(/^(\/stranger)?\/m\/?/, '').replace(/\/$/, '')).normalize('NFKC'); } catch (e) {}
+  if (!/^[\p{L}\p{M}\p{N}_]{3,20}-\d{4}$/u.test(mask)) mask = '';
+  $('ok').hidden = !mask; $('bad').hidden = !!mask;
+  if (mask) $('who').textContent = '🎭 ' + mask.replace(/-(\d{4})$/, '#$1');
+  function applyLang(l) {
+    document.documentElement.lang = l;
+    document.querySelectorAll('[data-bn]').forEach(function (el) { if (!el.dataset.en) el.dataset.en = el.textContent; el.textContent = l === 'bn' ? el.dataset.bn : el.dataset.en; });
+    $('langBtn').textContent = l === 'bn' ? 'English' : 'বাংলা';
+  }
+  var bd = (function () { try { return (navigator.languages || []).some(function (x) { return /^bn|-bd$/i.test(x); }) || Intl.DateTimeFormat().resolvedOptions().timeZone === 'Asia/Dhaka'; } catch (e) { return false; } })();
+  var lang = LS.get('stranger_lang') || (bd ? 'bn' : 'en');
+  if (lang === 'bn') applyLang('bn');
+  $('langBtn').addEventListener('click', function () { lang = lang === 'bn' ? 'en' : 'bn'; LS.set('stranger_lang', lang); applyLang(lang); });
+  // the same 18+ rules as everywhere; nothing is sent before the tap
+  function open() {
+    try { var st = JSON.parse(LS.get('stranger_settings') || '{}'); if (!st.region) { st.region = 'bd'; LS.set('stranger_settings', JSON.stringify(st)); } } catch (e) {}
+    history.replaceState(null, '', base + 'app');   // the app takes over: a reload opens the chat list, and links it makes start from the site root
+    import('./js/app.js').then(function (m) { m.start({ view: 'knock', mask: mask }); });
+  }
+  $('askBtn').addEventListener('click', function () { if (LS.get('stranger_rules_v1') === 'yes') return open(); $('rules').hidden = false; $('agree').focus(); });
+  $('agree').addEventListener('change', function () { $('agreeBtn').disabled = !$('agree').checked; });
+  $('agreeBtn').addEventListener('click', function () { if (!$('agree').checked) return; LS.set('stranger_rules_v1', 'yes'); $('rules').hidden = true; open(); });
+  $('noBtn').addEventListener('click', function () { $('rules').hidden = true; });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') $('rules').hidden = true; });
+  // PWA + analytics after load. The Mask never goes to Analytics: the address is reported as /m/
+  var idle = window.requestIdleCallback || function (f) { return setTimeout(f, 1200); };
+  window.addEventListener('load', function () { idle(function () {
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
+    var s = document.createElement('script'); s.async = true; s.src = 'https://www.googletagmanager.com/gtag/js?id=G-0QEEGS0DZQ'; document.head.appendChild(s);
+    window.dataLayer = window.dataLayer || []; window.gtag = function () { dataLayer.push(arguments); };
+    gtag('js', new Date()); gtag('config', 'G-0QEEGS0DZQ', { page_location: 'https://stranger.parafree.app/m/', page_title: 'Anonymous link' });
+    gtag('event', 'ref_visit', { ref: ref === 'story' ? 'story' : 'mylink' });
+  }, { timeout: 4000 }); });
+})();
+</script>
+</body>
+</html>

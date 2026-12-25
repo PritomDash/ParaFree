@@ -117,3 +117,11 @@ Server → client: `call_perm {friend, mine, theirs}`, `call_incoming {from, cal
 call with that friend), `call_ask_sent`, `call_reported`, `notice_item` kinds `call_ask` / `call_missed`. The `friends`
 frame carries `calls`, `callsOn`, `quiet` and `ring` (a call still ringing when the app opens from the push).
 An offline callee gets an encrypted web push (RFC 8291) whose payload is only `{ "k": "call" }` → "Incoming call".
+
+## “My anonymous link” (stranger.parafree.app/m/Name-1234)
+
+Rules: `stranger-core/knock.js`. Off by default (`settings {link: true}` on `/ws/friend` turns it on). Nothing is stored about visitors except a 24 h “said no” code and a “someone came by” notice.
+
+- Visitor: `wss://…/ws/match?knock=<Name-1234>&kid=<knock id>&pk=<public key>` → `knock_waiting {ms}`, then `matched {…, knock: true}` or one of `knock_off` (off or unknown Mask: the same answer), `knock_no`, `knock_timeout`, `knock_busy`, `knock_wait {ms}`.
+- Owner (on `/ws/friend`): `knock {id, pub, emoji, hue, at}`, `knock_gone {id}`; the `friends` frame carries `link` and `knocks`. Decline: `knock_decline {id}`.
+- Owner accepts: `wss://…/ws/match?answer=<knock id>&pk=<public key>` → `matched` (a normal end-to-end encrypted chat) or `knock_gone`.

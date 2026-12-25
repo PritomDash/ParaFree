@@ -3,6 +3,8 @@
 //   GET  /config                      backend, ws base URL, online counts, rooms, quota state, push key
 //   GET  /ws/match?device&region&interests&nick&last   → MatchmakerDO (region + interest bucket)
 //   GET  /ws/match?device&again=<chat>&token           → MatchmakerDO "again" ("Talk again": both within 60 s)
+//   GET  /ws/match?device&knock=<Name-1234>&kid        → MatchmakerDO "knock:<owner>" (a visitor of someone's anonymous link)
+//   GET  /ws/match?device&answer=<kid>                 → the same object: the owner lets that visitor in
 //   GET  /ws/chat/<id>?device&token&nick               → ChatRoomDO "p:<id>"
 //   GET  /ws/room/<room>?device&nick                   → ChatRoomDO "r:<room>#<shard>"
 //   POST /api/group {device,title}                     → a private group + owner token
@@ -23,6 +25,7 @@ import { abuseReason } from '../../stranger-core/filters.js';
 import { Window } from '../../stranger-core/limits.js';
 import { usageStage, RATE_AFTER_MS } from '../../stranger-core/moderation.js';
 import { parseMaskId } from '../../stranger-core/masks.js';
+import { KNOCK, okKnockId, parseLinkMask } from '../../stranger-core/knock.js';
 import { HUMAN, TURNSTILE_TEST, issueTicket, verifyTicket, verifyTurnstile, automationReason } from '../../stranger-core/human.js';
 import { json, safeEqual, whoHeaders, extraTerms, type Env, type Who } from './env';
 
@@ -37,6 +40,7 @@ const ipConnects = new Window(60, 60000);         // 60 new sockets per IP per m
 const ipApi = new Window(60, 60000);               // 60 API calls per IP per minute
 const deviceMatches = new Window(HUMAN.matchesPer10Min, 600000);
 const deviceJoins = new Window(30, 600000);   // group chat joins (public + private) per device in 10 minutes   // > 20 matches from one device in 10 minutes → refused (a bot)
+const deviceKnocks = new Window(KNOCK.perDevice10Min, 600000);   // anonymous links: knocks per device in 10 minutes
 let turnstileForce: boolean | null = null, turnstileVerify: null | ((token: string) => boolean | null) = null;   // tests only
 const turnstileOn = (env: Env) => (turnstileForce ?? env.TURNSTILE_ENABLED === '1');
 const modCache = new Map<string, { at: number; v: any }>();
@@ -118,7 +122,7 @@ const matchPk = (url: URL) => { const p = url.searchParams.get('pk') || ''; retu
 async function readJson(req: Request) { try { return await req.json() as any; } catch (_) { return {}; } }
 
 /** tests only: forget the per-isolate caches (quota stage, ban checks) */
-export const _test = { reset() { stageAt = 0; pending = 0; lastFlush = 0; modCache.clear(); deviceMatches.map.clear(); deviceJoins.map.clear(); },
+export const _test = { reset() { stageAt = 0; pending = 0; lastFlush = 0; modCache.clear(); deviceMatches.map.clear(); deviceKnocks.map.clear(); deviceJoins.map.clear(); },
   turnstile(on: boolean | null, verify: null | ((token: string) => boolean | null) = null) { turnstileForce = on; turnstileVerify = verify; } };
 
 export default {
@@ -176,6 +180,23 @@ export default {
         const chat = url.searchParams.get('again')!;
         if (!/^[a-z0-9]{8,32}$/.test(chat) || !safeEqual(await chatToken(env.HMAC_SECRET, chat, who!.device), url.searchParams.get('token') || '')) return wsSay('error', { code: 'bad_token' });
         return fwd(env.MATCHMAKER.get(env.MATCHMAKER.idFromName('again')), { shard: 'again', again: chat, pk: matchPk(url) });
+      }
+      if (path === '/ws/match' && url.searchParams.get('knock')) {   // a visitor of someone's anonymous link (/m/<mask>)
+        const kid = url.searchParams.get('kid') || '';
+        if (!okKnockId(kid)) return wsSay('error', { code: 'bad_knock' });
+        if (!deviceKnocks.hit(who!.device)) return wsSay('error', { code: 'slow_down' });
+        const id = parseLinkMask(url.searchParams.get('knock')!);
+        const device: string | null = id ? await (moderation(env) as any).resolveMask(id.name, id.num) : null;
+        const owner = device ? await friendKey(env.HMAC_SECRET, device) : '';
+        if (owner && owner === who!.friend) return wsSay('error', { code: 'mask_is_you' });
+        if (!owner || !(await (env.FRIEND.get(env.FRIEND.idFromName(owner)) as any).linkOn())) return wsSay('knock_off');   // off or no such Mask: the same answer
+        ctx.waitUntil(guard(env).count('knock'));
+        return fwd(env.MATCHMAKER.get(env.MATCHMAKER.idFromName('knock:' + owner)), { shard: 'knock', knock: 'ask', kid, owner, pk: matchPk(url) });
+      }
+      if (path === '/ws/match' && url.searchParams.get('answer')) {   // the owner lets a visitor in (only ever their own door)
+        const kid = url.searchParams.get('answer')!;
+        if (!okKnockId(kid)) return wsSay('error', { code: 'bad_knock' });
+        return fwd(env.MATCHMAKER.get(env.MATCHMAKER.idFromName('knock:' + who!.friend)), { shard: 'knock', knock: 'answer', kid, owner: who!.friend, pk: matchPk(url) });
       }
       if (path === '/ws/match') {
         if (!deviceMatches.hit(who!.device)) { ctx.waitUntil(guard(env).count('match_flood')); return wsSay('error', { code: 'slow_down' }); }

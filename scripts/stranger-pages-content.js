@@ -76,7 +76,7 @@ module.exports = [
     sections: [
       ['Three ways to chat', UL(
         '<strong>Random 1-to-1:</strong> one stranger at a time, matched by region and interests.',
-        '<strong>Group chats:</strong> Everyone, Study, Bangladesh, Tech, Music, Movies, Gaming and Random — see <a href="group-chat-with-strangers">group chat with strangers</a>.',
+        '<strong>Group chats:</strong> Everyone, Study, Bangladesh, Cricket, Tech, Music, Movies, Gaming, Late Night and Random — see <a href="group-chat-with-strangers">group chat with strangers</a>.',
         '<strong>Anonymous friends:</strong> keep the strangers you click with, without swapping numbers or socials.')],
       ['A stranger chat that respects your time', P(
         'There are no pop-up games, no paid "boosts" and no gender filters behind a paywall. You open the page, accept the rules, and you are talking. When a big group fills up, a second copy opens automatically ("Everyone #2") so it never becomes an unreadable wall of messages.')],

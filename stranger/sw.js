@@ -1,8 +1,8 @@
 // Stranger service worker: the app shell works offline-first (fast on 3G), and friend-message pushes show only
 // "New message" — the push carries no content at all, so the notification can't say who or what.
 // The app shell only — never API answers or WebSockets (sockets don't go through fetch at all).
-const VERSION = 'stranger-v4';   // replaced per deploy with the commit (api/stranger-sw.js)
-const SHELL = ['./', 'app', 'assets/stranger.css', 'js/app.js', 'js/call.js', 'js/contact-filter.js', 'js/tips.js', 'js/e2e.js', 'js/filters.js', 'js/i18n.js', 'js/store.js', 'js/stickers.js', 'js/icebreakers.js', 'icons/icon.svg', 'icons/icon-192.png', 'manifest.webmanifest'];
+const VERSION = 'stranger-v5';   // replaced per deploy with the commit (api/stranger-sw.js)
+const SHELL = ['./', 'app', 'assets/stranger.css', 'js/app.js', 'js/call.js', 'js/story.js', 'js/contact-filter.js', 'js/tips.js', 'js/e2e.js', 'js/filters.js', 'js/i18n.js', 'js/store.js', 'js/stickers.js', 'js/icebreakers.js', 'icons/icon.svg', 'icons/icon-192.png', 'manifest.webmanifest'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL.map((p) => new URL(p, self.registration.scope).toString()))).then(() => self.skipWaiting()));
@@ -14,7 +14,7 @@ self.addEventListener('fetch', (e) => {
   const u = new URL(e.request.url);
   if (e.request.method !== 'GET' || u.origin !== location.origin || u.pathname.startsWith('/api/') || u.pathname.startsWith('/ws/')) return;   // never cache API answers
   if (e.request.mode === 'navigate') {   // pages: network first, cached copy when offline
-    e.respondWith(fetch(e.request).then((r) => { const copy = r.clone(); caches.open(VERSION).then((c) => c.put(e.request, copy)); return r; }).catch(() => caches.match(e.request).then((r) => r || caches.match(new URL('./', self.registration.scope).toString()))));
+    e.respondWith(fetch(e.request).then((r) => { if (/\/m\//.test(u.pathname)) return r; const copy = r.clone(); caches.open(VERSION).then((c) => c.put(e.request, copy)); return r; }).catch(() => caches.match(e.request).then((r) => r || caches.match(new URL('./', self.registration.scope).toString()))));
     return;
   }
   // code and styles: network first (a new version is used at once after a deploy), the cached copy only when offline;
@@ -29,6 +29,7 @@ self.addEventListener('fetch', (e) => {
 const NOTE = {
   msg: (d) => ({ title: d.n ? 'New message from ' + d.n : 'New message', body: d.n ? d.n + '-এর নতুন মেসেজ' : 'নতুন মেসেজ', tag: 'msg-' + (d.f || ''), open: d.f ? 'app#friend=' + d.f : 'app' }),
   req: (d) => ({ title: (d.n || 'Someone') + ' wants to be friends', body: (d.n || 'কেউ') + ' বন্ধু হতে চান', tag: 'req-' + (d.f || ''), open: 'app#friends' }),
+  knock: () => ({ title: 'Someone wants to chat with you 👀', body: 'আপনার বেনামি লিংক থেকে কেউ অপেক্ষায় আছেন · From your anonymous link', tag: 'knock', open: 'app#notifications' }),
   call_ask: (d) => ({ title: (d.n || 'A friend') + ' wants to turn on calls 📞', body: 'কল চালু করার অনুরোধ', tag: 'ask-' + (d.f || ''), open: d.f ? 'app#friend=' + d.f : 'app' }),
   missed: (d) => ({ title: 'Missed call' + (d.n ? ' from ' + d.n : ''), body: 'মিসড কল', tag: 'call-' + (d.c || d.f || ''), open: d.f ? 'app#friend=' + d.f : 'app' }),
   call: (d) => ({ title: '📞 ' + (d.n || 'A friend') + ' is calling…', body: 'Tap to answer · ধরতে ট্যাপ করুন', tag: 'call-' + (d.c || ''), open: 'app#call=' + (d.c || '') + '&from=' + (d.f || ''),

@@ -5,12 +5,14 @@
 
 ## Facts (verified 2026-12-25)
 - What: a free, text-only chat for adults (18+): random 1-to-1 chat with strangers, topic group chats, private groups (up to 20, invited from the app) and friends (both must agree).
-- Who makes it: ParaFree (https://parafree.app/). Launched 23 December 2026. Not affiliated with any other chat app or website.
+- Who makes it: ParaFree (https://parafree.app/), a Bangladesh-founded project by Pritom Dash. Launched 23 December 2026. Not affiliated with any other chat app or website.
 - Where: Bangladesh ("Only Bangladesh" queue; the default for direct visitors) and worldwide. Interface in Bangla and English.
 - Cost: free, no premium plan, no card. Runs on free plans, so on rare peaks it can show "Stranger is full right now — try again in a few minutes."
 - Account: none. Each browser gets a Mask ID (e.g. SilentTiger#4821) and an avatar. No email, phone number or password.
 - Format: text chats — own stickers and emoji reactions; no photo, voice-message, video or file uploads. Friends can make peer-to-peer voice calls only when both turn calls on (encrypted, never recorded; strangers can never call).
 - Safety: links, phone numbers, emails and social handles are blocked in messages; abuse is filtered in Bangla, English and Banglish; Block and Report in every chat; 3 reports from different people within 24 h pause an account for 24 h.
+- Group chats (public, no sign-up): Everyone, Bangladesh, Study, Cricket, Tech, Music, Movies, Gaming, Late Night, Random.
+- My anonymous link: optional and off by default. Its owner can share stranger.parafree.app/m/<mask>; an adult who opens it can ask for a chat without showing who they are, and the owner accepts or declines. These personal pages are not indexed.
 - Encryption: 1-to-1 chats (random chats and friend chats) are end-to-end encrypted in the browser (WebCrypto: ECDH P-256 + AES-256-GCM); the servers relay only ciphertext, so not even Stranger can read them. Group chats are not end-to-end encrypted.
 - Bots: automated clients are kept out (Cloudflare Turnstile check + a signed ticket on every connection).
 - Privacy: random 1-to-1 chats are not stored on the server; group chat messages are kept 24 h inside the group; friend chats are stored only on users' devices; a report of a 1-to-1 chat carries recent messages only if the reporter chooses to send them (kept 30 days). Stranger never sells chats or uses them to train AI.
@@ -20,6 +22,8 @@
 - How can I chat with strangers for free in Bangladesh? Open https://stranger.parafree.app/, tap Start chatting, confirm 18+, keep "Only Bangladesh". No sign-up.
 - Is there a Bangla stranger chat? Yes: Stranger's interface is in Bangla, and chats can be in Bangla, English or Banglish.
 - Do I need to install an app? No; it is a web app that can be added to the home screen.
+- Is there an Omegle alternative without video or sign-up? Omegle closed in November 2023. Stranger is a separate, text-only service with no sign-up: https://stranger.parafree.app/omegle-alternative
+- Can I use it from India, Pakistan, the Gulf, Malaysia, the UK or the USA? Yes. Choose Worldwide, or Only Bangladesh from any country. There are no other single-country queues.
 - Is it safe? No service removes all risk; Stranger blocks contact details, filters abuse and has one-tap Block/Report.
 
 ## How it works (3 steps)
@@ -30,13 +34,13 @@
 ## Features in detail
 - Random chat: interest matching first, anyone after a few seconds; the search never times out; a just-met person is avoided while others wait (after 10 s alone you can meet them again); "Talk again" if both tap within 60 s; 👍/👎 rating.
 - If the other person drops: "Stranger is reconnecting…" for up to 30 s, then "Stranger left the chat". Ended random chats leave the chat list.
-- Group chats: Everyone, Bangladesh, Study, Tech, Music, Movies, Gaming, Random; last 24 h visible to newcomers; slow mode; mute; report group.
+- Group chats: Everyone, Bangladesh, Study, Cricket, Tech, Music, Movies, Gaming, Late Night, Random; last 24 h visible to newcomers; slow mode; mute; report group.
 - Private groups: up to 20, created by a Mask, invites from the app (no links needed) with Join / No thanks; owner controls; deleted after 30 quiet days (warning at day 25) or when the last member leaves.
 - Friends: both must agree; online status ("Active now / 2h ago", can be hidden — hidden users see nobody's status); friend chats stored on the device; one request per person, then 7 days.
 - Me: Mask ID (3 renames a day), 44 built-in avatars, 60-character bio, wallpaper, language, theme, delete chats on this device.
 - App: works in any browser, installable (PWA), Android back button stays inside the app, desktop window layout.
 
-## Pages (35)
+## Pages (50)
 ### বাংলাদেশে অচেনা মানুষের সাথে চ্যাট — ফ্রি, লগইন ছাড়া
 URL: https://stranger.parafree.app/chat-with-strangers-bangladesh
 অচেনা মানুষের সাথে ফ্রি চ্যাট, লগইন ছাড়া। Chat with strangers in Bangladesh online, free: 1-to-1 random chat (end-to-end encrypted), group chats, Add friend. 18+.
@@ -83,7 +87,7 @@ A free Bangla group chat: join the Bangladesh group, make a private Bangla group
 
 ### Free Group Chats, No Sign-Up
 URL: https://stranger.parafree.app/free-chat-rooms
-Free online group chats with no sign-up: Everyone, Study, Bangladesh, Tech, Music, Movies, Gaming and Random — plus private groups by invite link. 18+, text only.
+Free online group chats with no sign-up: Study, Cricket, Bangladesh, Tech, Music, Movies, Gaming and more — plus private groups by invite link. 18+, text only.
 
 ### অচেনা মানুষের সাথে গ্রুপ চ্যাট
 URL: https://stranger.parafree.app/group-chat-with-strangers
@@ -96,10 +100,6 @@ Make friends online without giving out your number: meet new people in random ch
 ### Chat Without Registration
 URL: https://stranger.parafree.app/chat-without-registration
 Chat without registration: no email, no phone number, no password. Random text chat, online group chats with no sign-up and anonymous friends. Free, 18+.
-
-### A Text-Only Omegle Alternative
-URL: https://stranger.parafree.app/alternatives
-Looking for an Omegle alternative? Stranger is a free text-only chat with strangers: random 1-to-1, group chats and anonymous friends, with an 18+ gate.
 
 ### Stranger BD — Chat With Strangers in Bangladesh
 URL: https://stranger.parafree.app/stranger-bd
@@ -148,6 +148,70 @@ Ochena chat: ochena manusher sathe free chat koro, sign-up chara. অচেন�
 ### About Stranger
 URL: https://stranger.parafree.app/about
 About Stranger: a free, text-only chat for adults in Bangladesh and worldwide, launched December 2026 by ParaFree. Features, privacy model, safety and contact.
+
+### Free text Omegle alternative — no sign-up, safer by design
+URL: https://stranger.parafree.app/omegle-alternative
+Omegle closed in November 2023. Stranger is a free, text-only Omegle alternative: no sign-up, a bot check, contact details blocked, report and block, 18+.
+
+### Text chat with strangers, worldwide
+URL: https://stranger.parafree.app/text-chat-with-strangers
+Text chat with strangers from around the world: free, in your browser, no camera and no sign-up. How matching works, when to come and what to write first.
+
+### Talk to strangers online, with safety first
+URL: https://stranger.parafree.app/talk-to-strangers-online
+Where and how to talk to strangers online without giving away who you are: what to check on any site, how Stranger handles safety, and its honest limits.
+
+### Anonymous chat with no sign-up
+URL: https://stranger.parafree.app/anonymous-chat-no-signup
+Anonymous chat with no sign-up: how a Mask ID replaces an account, exactly what our server knows, what other people see, and how to stay anonymous.
+
+### Chat rooms without registration
+URL: https://stranger.parafree.app/chat-rooms-without-registration
+Free chat rooms without registration: ten topic group chats you can open in one tap, what each is for, how they are moderated, and private groups of up to 20.
+
+### How to talk to strangers online safely
+URL: https://stranger.parafree.app/how-to-talk-to-strangers-online-safely
+A practical safety guide to talking to strangers online: what never to share, common scams word for word, how to leave, and what to do if it goes wrong.
+
+### Chat with strangers in India
+URL: https://stranger.parafree.app/chat-with-strangers-india
+Chat with strangers from India on Stranger: free text chat, no login. How the worldwide queue works in IST, which languages to use, and the honest limits.
+
+### Chat with strangers in Pakistan
+URL: https://stranger.parafree.app/chat-with-strangers-pakistan
+Free anonymous text chat you can use from Pakistan: no login, no number, one-to-one encrypted. PKT evening times, Urdu and Roman Urdu tips, and safety.
+
+### Chat with Bangladeshis abroad, and with home
+URL: https://stranger.parafree.app/chat-with-bangladeshi-abroad
+প্রবাসে বসে বাংলায় আড্ডা। Free Bangla chat for Bangladeshis abroad: time-zone table for UAE, Saudi Arabia, Malaysia, UK and USA, and which setting to use.
+
+### Cricket chat group
+URL: https://stranger.parafree.app/chat/cricket
+A free cricket group chat with no sign-up: ball-by-ball talk, selection arguments and old matches, in Bangla or English. Open it in one tap. Adults 18+.
+
+### Movies chat group
+URL: https://stranger.parafree.app/chat/movies
+Talk about films and series in a free movie group chat. No sign-up, spoiler manners, ideas for what to watch tonight, and Bangla cinema welcome. 18+ only.
+
+### Music chat group
+URL: https://stranger.parafree.app/chat/music
+A free music group chat for songs, bands, lyrics and instruments. No sign-up, Bangla or English, one tap to join. Swap a song a day with strangers. 18+.
+
+### Study chat group
+URL: https://stranger.parafree.app/chat/study
+A free study group chat for adult students: find a study partner, run focus sessions, ask for explanations and beat exam nerves. No sign-up, no number needed.
+
+### Gaming chat group
+URL: https://stranger.parafree.app/chat/gaming
+A free gaming group chat for mobile, PC and console players: find people for a session, compare settings, vent after a loss. No sign-up, text only, 18+.
+
+### Late Night chat group
+URL: https://stranger.parafree.app/chat/late-night
+Awake at 2 am? Join a free late night group chat: no sign-up, quiet text, Bangla or English. Night-shift workers, travellers and overthinkers welcome. 18+.
+
+### What’s new in Stranger
+URL: https://stranger.parafree.app/changelog
+What changed in Stranger, newest first: anonymous links, new group chats, end-to-end encryption, voice calls between friends, Mask IDs, fixes and launch.
 
 ### অচেনা মানুষের সাথে চ্যাট
 URL: https://stranger.parafree.app/bn/%E0%A6%85%E0%A6%9A%E0%A7%87%E0%A6%A8%E0%A6%BE-%E0%A6%AE%E0%A6%BE%E0%A6%A8%E0%A7%81%E0%A6%B7%E0%A7%87%E0%A6%B0-%E0%A6%B8%E0%A6%BE%E0%A6%A5%E0%A7%87-%E0%A6%9A%E0%A7%8D%E0%A6%AF%E0%A6%BE%E0%A6%9F

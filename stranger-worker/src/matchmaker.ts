@@ -4,11 +4,14 @@
 // socket closes — the 1-to-1 chat runs on its own socket (/ws/chat/<id>).
 // The instance named "again" only does "Talk again": after a chat ended, both people reconnect with their old chat
 // token (checked by the worker); they are paired into a new chat only if both arrive within 60 s.
+// An instance named "knock:<friend key>" is one person's anonymous-link door: visitors wait here (stranger-core/knock.js)
+// until the owner answers — then the same pair() as every match.
 import { DurableObject } from 'cloudflare:workers';
 import { frame, LIMITS, PING, PONG, parseClient } from '../../stranger-core/protocol.js';
 import { pickPartner, sweep } from '../../stranger-core/matching.js';
 import { chatToken, randomId } from '../../stranger-core/identity.js';
 import { AGAIN_WINDOW_MS } from '../../stranger-core/moderation.js';
+import { KNOCK, knockGate, knockDeclined } from '../../stranger-core/knock.js';
 import { whoFrom, type Env, type Who } from './env';
 
 interface Att extends Who { interests: string[]; since: number; blocked: string[]; last?: string; ready: boolean; region: string; again?: string }
@@ -27,6 +30,7 @@ export class MatchmakerDO extends DurableObject<Env> {
     const u = new URL(req.url);
     this.shard = u.searchParams.get('shard') || this.shard;
     await this.ctx.storage.put('shard', this.shard);
+    if (u.searchParams.get('knock')) return this.openKnock(who, u);
     const pair = new WebSocketPair();
     const att: Att = { ...who, interests: (u.searchParams.get('interests') || '').split(',').filter(Boolean), since: Date.now(), blocked: [],
       last: u.searchParams.get('last') || undefined, ready: false, region: u.searchParams.get('region') || 'world', pk: u.searchParams.get('pk') || '' } as any;
@@ -49,6 +53,52 @@ export class MatchmakerDO extends DurableObject<Env> {
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
 
+  // ── one person's anonymous link ──
+  knocks() { return this.ctx.getWebSockets().filter((w) => w.readyState === WebSocket.OPEN).map((w) => ({ ws: w, a: w.deserializeAttachment() as any })).filter((x) => x.a && x.a.knock === 'ask' && !x.a.taken); }
+  ownerOf(friend: string): any { return this.env.FRIEND.get(this.env.FRIEND.idFromName(friend)); }
+  /** say one last thing to a knock socket and close it (marked first, so its close isn't reported as "left") */
+  endKnock(ws: WebSocket, t: string, data: Record<string, unknown> = {}) {
+    try { const a = ws.deserializeAttachment() as any; a.taken = true; ws.serializeAttachment(a); ws.send(frame(t, data)); ws.close(1000, t); } catch (_) {}
+  }
+  async openKnock(who: Who, u: URL) {
+    const now = Date.now(), side = u.searchParams.get('knock')!, kid = u.searchParams.get('kid') || '', owner = u.searchParams.get('owner') || '';
+    const p = new WebSocketPair(), ws = p[1], done = () => new Response(null, { status: 101, webSocket: p[0] });
+    const a: any = { ...who, interests: [], since: now, blocked: [], ready: false, region: 'world', pk: u.searchParams.get('pk') || '', knock: side, kid, owner };
+    this.ctx.acceptWebSocket(ws);
+    ws.serializeAttachment(a);
+    if (side === 'answer') {
+      const ask = this.knocks().find((x) => x.a.kid === kid);
+      if (!ask || !(await this.pair({ ws, a }, ask, []))) this.endKnock(ws, 'knock_gone');
+      this.ctx.waitUntil(this.ownerOf(owner).knockGone(kid).catch(() => {}));
+      return done();
+    }
+    for (const x of this.knocks()) if (x.a.device === who.device && x.ws !== ws) {   // the same visitor again (a reconnect): the newer socket wins, the clock keeps running
+      if (x.a.kid === kid) a.since = x.a.since;
+      else this.ctx.waitUntil(this.ownerOf(owner).knockGone(x.a.kid).catch(() => {}));
+      this.endKnock(x.ws, 'replaced');
+    }
+    ws.serializeAttachment(a);
+    if (this.knocks().length > KNOCK.maxWaiting) { this.endKnock(ws, 'knock_busy'); return done(); }
+    const book: any = (await this.ctx.storage.get('knockBook')) || {};
+    const wait = knockGate(book, who.pub, kid, now);
+    if (wait) { this.endKnock(ws, 'knock_wait', { ms: wait }); return done(); }
+    await this.ctx.storage.put('knockBook', book);
+    ws.send(frame('knock_waiting', { ms: Math.max(1000, a.since + KNOCK.waitMs - now) }));
+    await this.scheduleSweep(a.since + KNOCK.waitMs);
+    if ((await this.ownerOf(owner).knock({ id: kid, pub: who.pub, emoji: who.emoji, hue: who.hue, at: a.since })) === 'off') this.endKnock(ws, 'knock_off');
+    return done();
+  }
+  /** RPC from the owner's FriendDO: "not now" (one visitor) / the link was turned off (all of them) */
+  async declineKnock(kid: string) {
+    const x = this.knocks().find((k) => k.a.kid === kid);
+    if (!x) return;
+    const book: any = (await this.ctx.storage.get('knockBook')) || {};
+    knockDeclined(book, x.a.pub, Date.now());
+    await this.ctx.storage.put('knockBook', book);
+    this.endKnock(x.ws, 'knock_no');
+  }
+  closeKnocks() { for (const x of this.knocks()) this.endKnock(x.ws, 'knock_off'); }
+
   waiting(except?: WebSocket) {
     return this.ctx.getWebSockets().filter((w) => w !== except && w.readyState === WebSocket.OPEN).map((w) => ({ ws: w, a: w.deserializeAttachment() as Att })).filter((x) => x.a && x.a.ready && !(x.a as any).taken);   // (taken = being paired right now)
   }
@@ -60,7 +110,7 @@ export class MatchmakerDO extends DurableObject<Env> {
     const m = p.msg;
     if (m.t === 'find') {
       const a = ws.deserializeAttachment() as Att;
-      if (a.again) return;   // "Talk again" sockets never join the random pool
+      if (a.again || (a as any).knock) return;   // "Talk again" and anonymous-link sockets never join the random pool
       a.blocked = m.blocked; a.ready = true;
       ws.serializeAttachment(a);
       await this.tryMatch(ws);
@@ -97,6 +147,12 @@ export class MatchmakerDO extends DurableObject<Env> {
       else againNext = againNext ? Math.min(againNext, a.since + AGAIN_WINDOW_MS) : a.since + AGAIN_WINDOW_MS;
     }
     if (againNext) await this.scheduleSweep(againNext);
+    for (const x of this.knocks()) {   // visitors of an anonymous link: nobody answered in time
+      const until = x.a.since + KNOCK.waitMs;
+      if (now < until - 50) { await this.scheduleSweep(until); continue; }
+      this.endKnock(x.ws, 'knock_timeout');
+      this.ctx.waitUntil(this.ownerOf(x.a.owner).knockGone(x.a.kid, true).catch(() => {}));
+    }
     const pool = this.waiting().map((x) => this.toW(x));
     for (const [a, b, common] of sweep(pool, now)) await this.pair(a as any, b as any, common);
     const left = this.waiting().map((x) => x.a).filter((a) => a.interests.length && now - a.since < LIMITS.randomAfterMs);
@@ -123,17 +179,23 @@ export class MatchmakerDO extends DurableObject<Env> {
     for (const [me, other] of [[x, y], [y, x]] as const) {
       const token = await chatToken(this.env.HMAC_SECRET, chat, me.a.device);
       try {
-        me.ws.send(frame('matched', { chat, token, peer: peer(other.a), common, again: !!x.a.again, peerPk: (other.a as any).pk || '' }));   // the peer's key for this chat only
+        me.ws.send(frame('matched', { chat, token, peer: peer(other.a), common, again: !!x.a.again, ...((x.a as any).knock ? { knock: true } : {}), peerPk: (other.a as any).pk || '' }));   // the peer's key for this chat only
         me.ws.close(1000, 'matched');
       } catch (_) {}
     }
     const guard = this.env.GUARD.get(this.env.GUARD.idFromName('global'));
     this.ctx.waitUntil(guard.count('match'));
     this.reportCount(true);
+    return true;
   }
 
-  async webSocketClose(ws: WebSocket) { this.reportCount(); }
-  async webSocketError(ws: WebSocket) { this.reportCount(); }
+  async webSocketClose(ws: WebSocket) { this.gone(ws); }
+  async webSocketError(ws: WebSocket) { this.gone(ws); }
+  gone(ws: WebSocket) {
+    const a = ws.deserializeAttachment() as any;
+    if (a && a.knock === 'ask' && !a.taken) { a.taken = true; try { ws.serializeAttachment(a); } catch (_) {} this.ctx.waitUntil(this.ownerOf(a.owner).knockGone(a.kid, true).catch(() => {})); }   // the visitor left
+    this.reportCount();
+  }
 
   /** Tell GuardDO how many are waiting here (throttled to once per 10 s, except when it reaches 0). */
   reportCount(force = false) {
@@ -143,6 +205,7 @@ export class MatchmakerDO extends DurableObject<Env> {
     this.lastReport = now;
     this.ctx.waitUntil((async () => {
       if (!this.shard) this.shard = (await this.ctx.storage.get('shard')) || 'unknown';
+      if (this.shard === 'knock') return;   // one object per person: not part of the queue counts
       await this.env.GUARD.get(this.env.GUARD.idFromName('global')).report('m:' + this.shard, n);
     })().catch(() => {}));
   }

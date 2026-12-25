@@ -93,19 +93,6 @@
       "dest": "/stranger/index.html"
     },
     {
-      "src": "/omegle-alternative/?",
-      "has": [
-        {
-          "type": "host",
-          "value": "stranger.parafree.app"
-        }
-      ],
-      "headers": {
-        "Location": "/alternatives"
-      },
-      "status": 301
-    },
-    {
       "src": "/rooms/?",
       "has": [
         {
@@ -117,6 +104,43 @@
         "Location": "/group-chat"
       },
       "status": 301
+    },
+    {
+      "src": "/m(?:/[^/]*)?/?",
+      "has": [
+        {
+          "type": "host",
+          "value": "stranger.parafree.app"
+        }
+      ],
+      "dest": "/stranger/m.html",
+      "headers": {
+        "X-Robots-Tag": "noindex",
+        "Referrer-Policy": "no-referrer"
+      }
+    },
+    {
+      "src": "/chat/?",
+      "has": [
+        {
+          "type": "host",
+          "value": "stranger.parafree.app"
+        }
+      ],
+      "headers": {
+        "Location": "/chat-rooms-without-registration"
+      },
+      "status": 301
+    },
+    {
+      "src": "/chat/([a-z-]+)/?",
+      "has": [
+        {
+          "type": "host",
+          "value": "stranger.parafree.app"
+        }
+      ],
+      "dest": "/stranger/chat/$1.html"
     },
     {
       "src": "/bn/?",
@@ -139,7 +163,7 @@
       "dest": "/stranger/bn/$1.html"
     },
     {
-      "src": "/((?:assets|js|icons)/.+|[A-Za-z0-9_.-]+\\.(?:js|webmanifest|jpg|png|svg|xml|txt))",
+      "src": "/((?:assets|js|icons|press)/.+|[A-Za-z0-9_.-]+\\.(?:js|webmanifest|jpg|png|svg|xml|txt))",
       "has": [
         {
           "type": "host",
@@ -211,19 +235,6 @@
       }
     },
     {
-      "src": "/stranger/omegle-alternative/?",
-      "missing": [
-        {
-          "type": "host",
-          "value": "stranger.parafree.app"
-        }
-      ],
-      "headers": {
-        "Location": "/stranger/alternatives"
-      },
-      "status": 301
-    },
-    {
       "src": "/stranger/rooms/?",
       "missing": [
         {
@@ -235,6 +246,46 @@
         "Location": "/stranger/group-chat"
       },
       "status": 301
+    },
+    {
+      "src": "/stranger/m(?:/[^/]*)?/?",
+      "missing": [
+        {
+          "type": "host",
+          "value": "stranger.parafree.app"
+        }
+      ],
+      "dest": "/stranger/m.html",
+      "headers": {
+        "X-Robots-Tag": "noindex",
+        "Referrer-Policy": "no-referrer"
+      }
+    },
+    {
+      "src": "/stranger/chat/?",
+      "missing": [
+        {
+          "type": "host",
+          "value": "stranger.parafree.app"
+        }
+      ],
+      "headers": {
+        "Location": "/stranger/chat-rooms-without-registration"
+      },
+      "status": 301
+    },
+    {
+      "src": "/stranger/chat/([a-z-]+)/?",
+      "missing": [
+        {
+          "type": "host",
+          "value": "stranger.parafree.app"
+        }
+      ],
+      "dest": "/stranger/chat/$1.html",
+      "headers": {
+        "X-Robots-Tag": "noindex"
+      }
     },
     {
       "src": "/stranger/bn/?",
