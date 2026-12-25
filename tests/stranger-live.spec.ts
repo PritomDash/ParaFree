@@ -24,8 +24,10 @@ function bypassSecret(): string {
  *  worker secret TEST_TICKET_SECRET, both set by the owner). Read from the environment or .env.local; never printed. */
 function testKey(): string {
   if (process.env.STRANGER_TEST_KEY) return process.env.STRANGER_TEST_KEY;
-  try { const m = fs.readFileSync(path.join(process.cwd(), '.env.local'), 'utf8').match(/^STRANGER_TEST_KEY=["']?([^"'
-]+)/m); return m ? m[1] : ''; } catch { return ''; }
+  try {
+    const line = fs.readFileSync(path.join(process.cwd(), '.env.local'), 'utf8').split(String.fromCharCode(10)).find((l) => l.startsWith('STRANGER_TEST_KEY='));
+    return line ? line.slice(18).trim().replace(/^["']|["']$/g, '') : '';
+  } catch { return ''; }
 }
 
 async function liveContext(browser: any, opts: any = {}): Promise<BrowserContext> {
