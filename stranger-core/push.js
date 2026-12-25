@@ -57,6 +57,23 @@ export async function encryptPayload(p256dh, auth, plaintext, salt = crypto.getR
   const rs = new Uint8Array([0, 0, 16, 0]);   // record size 4096
   return cat(salt, rs, new Uint8Array([asPublic.length]), asPublic, ct);
 }
+/** A push that can say who: { k: kind, n: Mask name, f: friend address, c: call id } — encrypted (RFC 8291), so only the
+ *  person's own browser can read it. Never message text (friend chats are end-to-end encrypted anyway).
+ *  → 'sent' | 'gone' | 'failed' | 'off'. Without the subscription's keys it falls back to the empty push. */
+export async function pushData(sub, env, data, ttl = 3600, urgency = 'normal') {
+  if (!sub || !sub.keys || typeof sub.keys.p256dh !== 'string' || typeof sub.keys.auth !== 'string') return pushEmpty(sub, env);
+  if (!env.VAPID_PRIVATE_JWK || !env.VAPID_PUBLIC_KEY || !/^https:\/\//.test(sub.endpoint)) return 'off';
+  try {
+    const clean = {}; for (const k of ['k', 'n', 'f', 'c']) if (typeof data[k] === 'string') clean[k] = data[k].slice(0, 60);
+    const body = await encryptPayload(sub.keys.p256dh, sub.keys.auth, JSON.stringify(clean));
+    const res = await fetch(sub.endpoint, { method: 'POST', body, headers: {
+      TTL: String(ttl), Urgency: urgency, 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream',
+      Authorization: await vapidAuth(sub.endpoint, env.VAPID_PRIVATE_JWK, env.VAPID_PUBLIC_KEY, env.VAPID_SUBJECT || 'mailto:hello@parafree.app'),
+    } });
+    if (res.status === 404 || res.status === 410) return 'gone';
+    return res.ok ? 'sent' : 'failed';
+  } catch (_) { return 'failed'; }
+}
 /** → 'sent' | 'gone' | 'failed' | 'off' — like pushEmpty, but the notification can say e.g. "Incoming call". */
 export async function pushKind(sub, env, kind, ttl = 60) {
   if (!sub || !sub.keys || typeof sub.keys.p256dh !== 'string' || typeof sub.keys.auth !== 'string') return pushEmpty(sub, env);

@@ -8,7 +8,7 @@ import { allowMessage, messageBucket, Bucket, Window, NEW_DEVICE_MS } from '../.
 import { pickPartner, sweep, matchShard } from '../../stranger-core/matching.js';
 import { publicKey, friendKey, ipHash, chatToken, validDevice, randomId } from '../../stranger-core/identity.js';
 import { parseMaskId } from '../../stranger-core/masks.js';
-import { pushEmpty, pushKind, cleanSub } from '../../stranger-core/push.js';
+import { pushEmpty, pushKind, pushData, cleanSub } from '../../stranger-core/push.js';
 import { AGAIN_WINDOW_MS, RATE_AFTER_MS } from '../../stranger-core/moderation.js';
 import { HUMAN, TURNSTILE_TEST, issueTicket, verifyTicket, verifyTurnstile, automationReason, machineRhythm, noteSend } from '../../stranger-core/human.js';
 import { CALL, callPerm, setMine, setTheirs, dropPerm, bothAllow, inQuiet, attemptOk, askOk, okCallId, cleanSignal, cleanQuiet, callState, END_REASONS } from '../../stranger-core/calls.js';
@@ -335,11 +335,7 @@ export class Hub {
     if (inQuiet(kv.get, this.now())) { await this.notice(owner, { kind: 'call_missed', from, call }); return 'quiet'; }
     this.store.setKv(owner, 'ring', JSON.stringify({ from, call, until: Date.now() + CALL.ringMs }));
     if (this.toFriend(owner, 'call_incoming', { from, call })) return 'ringing';
-    const sub = this.store.kv(owner, 'push');
-    if (!sub || !this.o.vapid) return 'ringing';
-    const p = await pushKind(JSON.parse(sub), this.o.vapid, 'call', 30).catch(() => 'failed');
-    if (p === 'gone') this.store.setKv(owner, 'push', null);
-    return p === 'sent' ? 'pushed' : 'ringing';
+    return (await this.pushTo(owner, { k: 'call', n: this.nickOf(owner, from), f: from, c: call }, 30, 'high')) === 'pushed' ? 'pushed' : 'ringing';
   }
   async callRelay(owner, t, d) {
     if (!this.store.isFriend(owner, d.from)) return;
@@ -349,15 +345,19 @@ export class Hub {
     if (t === 'call_end' && d.reason === 'missed' && !live) { await this.notice(owner, { kind: 'call_missed', from: d.from, call: d.call }); return; }
     this.toFriend(owner, t, d);
   }
+  nickOf(owner, f) { const r = this.store.friends(owner).find((x) => x.friend === f); return (r && r.nick) || ''; }
+  async pushTo(owner, data, ttl = 3600, urgency = 'normal') {
+    const sub = this.store.kv(owner, 'push');
+    if (!sub || !this.o.vapid) return 'offline';
+    const r = await pushData(JSON.parse(sub), this.o.vapid, data, ttl, urgency).catch(() => 'failed');
+    if (r === 'gone') this.store.setKv(owner, 'push', null);
+    return r === 'sent' ? 'pushed' : 'offline';
+  }
   toFriend(f, t, data) { const set = this.friendSocks.get(f); if (set) for (const s of set) s.send(frame(t, data)); return set && set.size > 0; }
   async deliver(to, m) {
     if (!this.store.isFriend(to, m.from)) return 'not_friend';
     if (this.toFriend(to, 'friend_msg', m)) return 'delivered';
-    const sub = this.store.kv(to, 'push');
-    if (!sub || !this.o.vapid) return 'offline';
-    const r = await pushEmpty(JSON.parse(sub), this.o.vapid);
-    if (r === 'gone') this.store.setKv(to, 'push', null);
-    return r === 'sent' ? 'pushed' : 'offline';
+    return this.pushTo(to, { k: 'msg', n: this.nickOf(to, m.from), f: m.from });
   }
   /** A notice for a person: live if a tab is open, else kept for their next visit (+ an empty push) — like FriendDO.notice */
   async notice(friend, n) {
@@ -365,8 +365,8 @@ export class Hub {
     if (this.toFriend(friend, 'notice_item', item)) return 'delivered';
     const list = JSON.parse(this.store.kv(friend, 'notices') || '[]'); list.push(item);
     this.store.setKv(friend, 'notices', JSON.stringify(list.slice(-50)));
-    const sub = this.store.kv(friend, 'push');
-    if (sub && this.o.vapid) await pushEmpty(JSON.parse(sub), this.o.vapid).catch(() => {});
+    const from = typeof n.from === 'string' ? n.from : '';
+    await this.pushTo(friend, { k: n.kind === 'call_missed' ? 'missed' : n.kind === 'call_ask' ? 'call_ask' : 'notice', n: from ? this.nickOf(friend, from) : '', f: from, c: typeof n.call === 'string' ? n.call : '' });
     return 'stored';
   }
   addFriendBoth(a, b) {   // a, b: cards { friend, nick, emoji, hue }
@@ -541,7 +541,7 @@ export class Hub {
       if (this.store.isFriend(me.friend, to)) return sock.send(frame('error', { code: 'already_friends' }));
       if (!this.sentOk(me.friend, to)) return sock.send(frame('error', { code: 'request_wait' }));
       const card = { friend: me.friend, nick: me.nick, emoji: me.emoji, hue: me.hue };
-      if (this.store.kv(to, 'metReq') !== '0') { this.store.addRequest(to, card); this.toFriend(to, 'friend_request', card); }
+      if (this.store.kv(to, 'metReq') !== '0') { this.store.addRequest(to, card); if (!this.toFriend(to, 'friend_request', card)) this.pushTo(to, { k: 'req', n: card.nick, f: card.friend }); }
       return sock.send(frame('friend_req_sent', { mask: m.mask }));
     }
     if (m.t === 'friend_req') {
@@ -549,7 +549,7 @@ export class Hub {
       if (!this.sentOk(me.friend, m.to)) return sock.send(frame('error', { code: 'request_wait' }));
       if (!s.req.take()) return sock.send(frame('error', { code: 'slow_down' }));
       const card = { friend: me.friend, nick: me.nick, emoji: me.emoji, hue: me.hue };
-      if (this.store.kv(m.to, 'metReq') !== '0') { this.store.addRequest(m.to, card); this.toFriend(m.to, 'friend_request', card); }
+      if (this.store.kv(m.to, 'metReq') !== '0') { this.store.addRequest(m.to, card); if (!this.toFriend(m.to, 'friend_request', card)) this.pushTo(m.to, { k: 'req', n: card.nick, f: card.friend }); }
       return sock.send(frame('friend_req_sent', { to: m.to }));
     }
     if (m.t === 'friend_accept') {

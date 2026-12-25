@@ -817,6 +817,7 @@ async function inbox() {
     live ? null : h('details', { class: 'opts region-opts' }, h('summary', { class: 'region-now', text: regionLabel(settings.get('region')) }),
       h('div', { class: 'row', style: 'display:flex;gap:8px;flex-wrap:wrap;margin:10px 0' }, regionBtn('world'), regionBtn('bd')),
       h('label', { class: 'small muted', text: t('interests') }), input, tagBox),
+    pushCard(),
     h('div', { class: 'who-line' },   // two lines: the live count, then my avatar + "You are …" (never overlapping, even at 320 px)
       h('p', { class: 'online small' }, h('span', { class: 'dot' }), h('span', { class: 'n', text: config ? t('online', config.online || 0) : t('connecting') })),
       MASK ? h('button', { type: 'button', class: 'you-are small', onclick: () => myMaskView() }, avatar(meCard(), 22), h('span', { class: 'ya-t' }, t('youAre') + ' ', h('b', { text: MASK.id }))) : null),
@@ -921,6 +922,7 @@ async function confirmNextOnce() {
 }
 
 function openChat(m) {
+  LS.set('stranger_chatted', 1);   // (the notification card appears only after a first chat)
   if (rc) { try { rc.dispose(); } catch (_) {} }
   rc = createRandomChat(m);
   mountRandom();
@@ -1386,12 +1388,14 @@ function ensureFriendSocket() {
     s.send({ t: 'settings', online: !!settings.get('onlineStatus'), invites: settings.get('groupInvites') !== false, metReq: settings.get('metRequests') !== false, calls: settings.get('callsFromFriends') !== false, quiet: quietSettings(), ...(id ? { idk: id.pub } : {}) }); });
   s.on('keys', (k) => { for (const [f, pub] of Object.entries(k.keys || {})) if (pub) pinKey(f, pub); keyWaiters.splice(0).forEach((w) => w()); });
   for (const ty of CALL_FRAMES) s.on(ty, (m) => calls().onFrame(ty, m));
+  s.on('call_incoming', (m) => localNotify('call', { n: (state.friends.find((x) => x.friend === m.from) || {}).nick || '', f: m.from, c: m.call }));
   s.on('call_ask_sent', () => toast('📞 ' + t('callAskSent')));
   s.on('friends', (f) => {
     const first = LS.get('stranger_known_friends') === null;
     const known = knownFriends.get();
     state.you = f.you; state.friends = f.friends; state.requests = f.requests;
     calls().setState(f); if (f.ring) setTimeout(() => calls().pendingRing(f.ring), 0);
+    if (pendingOpen) { const h0 = pendingOpen; pendingOpen = null; setTimeout(() => handleOpen(h0), 0); }
     for (const fr of f.friends) if (!known.has(fr.friend)) { if (!first) notices.add('friends_now', { nick: fr.nick, friend: fr.friend }, 'fn:' + fr.friend); knownFriends.add(fr.friend); }
     if (first) LS.set('stranger_known_friends', f.friends.map((x) => x.friend));
     for (const r of f.requests) notices.add('friend_request', { nick: r.nick, friend: r.friend }, 'fr:' + r.friend);
@@ -1404,7 +1408,7 @@ function ensureFriendSocket() {
     if (!knownFriends.get().has(f.friend)) { knownFriends.add(f.friend); notices.add('friends_now', { nick: f.nick, friend: f.friend }, 'fn:' + f.friend); }
     LS.set('stranger_has_friends', true);
     if (view === 'friends' && !current) go('friends', { force: true }); });
-  s.on('friend_request', (f) => { state.requests = [...state.requests.filter((r) => r.friend !== f.friend), f]; { const c = document.querySelector('.req-chip'); if (c) { c.hidden = false; c.querySelector('.badge').textContent = String(state.requests.length); } } notices.add('friend_request', { nick: f.nick, friend: f.friend }, 'fr:' + f.friend); toast('🤝 ' + t('nFriendRequest', f.nick)); if (view === 'friends' && !current) go('friends', { force: true }); });
+  s.on('friend_request', (f) => { localNotify('req', { n: f.nick, f: f.friend }); state.requests = [...state.requests.filter((r) => r.friend !== f.friend), f]; { const c = document.querySelector('.req-chip'); if (c) { c.hidden = false; c.querySelector('.badge').textContent = String(state.requests.length); } } notices.add('friend_request', { nick: f.nick, friend: f.friend }, 'fr:' + f.friend); toast('🤝 ' + t('nFriendRequest', f.nick)); if (view === 'friends' && !current) go('friends', { force: true }); });
   s.on('group_answer', (f) => {
     if (f.ok && f.joined) { keepGroup(f.group, { title: f.title, code: f.code }); ga('stranger_group_join_invite'); return openRoom({ group: f.group }); }
     if (!f.ok) toast(t('groupErr.' + f.error) === 'groupErr.' + f.error ? t('connError') : t('groupErr.' + f.error), 3500);
@@ -1419,7 +1423,8 @@ function ensureFriendSocket() {
   s.on('friend_msg', async (f0) => { const f = await openFriendMsg(f0, false); if (!f) return; await friendChats.add(f.from, { id: f.id, mine: false, text: f.text, sticker: f.sticker, re: f.re, at: f.at }); const muted = !!LS.get('stranger_mute_f_' + f.from); if (!muted) beep();
     state.presence = { ...(state.presence || {}), [f.from]: true }; state.lastSeen = { ...(state.lastSeen || {}), [f.from]: Date.now() }; refreshPresence();   // they just wrote: active now
     if (state.openFriend === f.from && state.onFriendMsg) state.onFriendMsg(f);
-    else { const nick = state.friends.find((x) => x.friend === f.from)?.nick || t('friends'); unread.add(f.from); if (!muted) { notices.add('friend_msg', { nick, friend: f.from }, 'fm:' + f.from); toast('💬 ' + nick); } refreshBadges(); } });
+    else { const nick = state.friends.find((x) => x.friend === f.from)?.nick || t('friends'); unread.add(f.from); if (!muted) { notices.add('friend_msg', { nick, friend: f.from }, 'fm:' + f.from); toast('💬 ' + nick); } refreshBadges(); }
+    if (!muted) localNotify('msg', { n: state.friends.find((x) => x.friend === f.from)?.nick || '', f: f.from }); });
   s.on('friend_echo', async (f0) => { const f = await openFriendMsg(f0, true); if (!f) return; await friendChats.add(f.to, { id: f.id, mine: true, text: f.text, sticker: f.sticker, re: f.re, at: f.at }); });
   s.on('close', () => { if (state.friendSock === s) state.friendSock = null; });
   return s;
@@ -1608,6 +1613,56 @@ function openFriendChat(f) {
   s && s.on('read', (x) => { if (x.from === f.friend) list.seen(x.id); });
 }
 
+// ══════════ notifications (like Messenger, as far as the web allows) ══════════
+const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const pushPossible = () => 'Notification' in window && 'serviceWorker' in navigator && 'PushManager' in window && !!(config && config.vapid);
+/** "Get notified when friends message or call you? 🔔" — after the first chat, never on the first open; "Later" = 3 days */
+function pushCard() {
+  if (!LS.get('stranger_chatted')) return null;
+  const later = Number(LS.get('stranger_push_later', 0));
+  if (later && Date.now() - later < 3 * 86400000) return null;
+  if (isIOS() && !standalone()) {   // iPhone: web notifications only work from the Home Screen app
+    return h('div', { class: 'push-card' }, h('p', { text: '🔔 ' + t('pushIosTip') }),
+      h('div', { class: 'row' }, h('button', { class: 'btn btn-ghost btn-sm', text: t('later'), onclick: (e) => { LS.set('stranger_push_later', Date.now()); e.target.closest('.push-card').remove(); } })));
+  }
+  if (!pushPossible() || Notification.permission !== 'default') return null;
+  const card = h('div', { class: 'push-card' }, h('p', { text: t('pushAsk') }),
+    h('div', { class: 'row' },
+      h('button', { class: 'btn btn-ghost btn-sm', text: t('later'), onclick: () => { LS.set('stranger_push_later', Date.now()); card.remove(); ga('stranger_push_card', { choice: 'later' }); } }),
+      h('button', { class: 'btn btn-primary btn-sm', text: t('turnOn'), onclick: async () => { ga('stranger_push_card', { choice: 'on' }); await enablePush(); card.remove(); } })));
+  return card;
+}
+/** the app is open but hidden (another tab / app in front): show the same notification the push would */
+async function localNotify(kind, d) {
+  try {
+    if (document.visibilityState === 'visible' || !('Notification' in window) || Notification.permission !== 'granted') return;
+    const reg = await navigator.serviceWorker.ready;
+    const icon = new URL('icons/icon-192.png', reg.scope).toString();
+    if (kind === 'msg') reg.showNotification(t('pushMsgTitle', d.n), { body: '', icon, tag: 'msg-' + d.f, renotify: true, data: { open: 'app#friend=' + d.f, kind: 'msg', at: Date.now() } });
+    if (kind === 'req') reg.showNotification(t('nFriendRequest', d.n), { icon, tag: 'req-' + d.f, data: { open: 'app#friends', kind: 'req', at: Date.now() } });
+    if (kind === 'call') reg.showNotification('📞 ' + t('pushCallTitle', d.n), { body: t('pushCallBody'), icon, tag: 'call-' + d.c, renotify: true, requireInteraction: true, vibrate: [500, 300, 500, 300, 500],
+      actions: [{ action: 'answer', title: t('accept') }, { action: 'decline', title: t('decline') }], data: { open: 'app#call=' + d.c + '&from=' + d.f, kind: 'call', at: Date.now() } });
+  } catch (_) {}
+}
+/** a notification was tapped (or the app was opened from one): go to that chat / screen */
+let pendingOpen = location.hash && /^#(friend|friends|call|missed|notifications)/.test(location.hash) ? location.hash : null;
+function handleOpen(hash) {
+  if (!hash) return;
+  const q = new URLSearchParams(hash.slice(1));
+  const fr = (k) => state.friends.find((x) => x.friend === k);
+  try { history.replaceState(history.state, '', location.pathname + location.search); } catch (_) {}
+  if (q.has('friend') && fr(q.get('friend'))) return openFriendChat(fr(q.get('friend')));
+  if (q.has('friends')) return go('friends');
+  if (q.has('notifications')) return openNotices();
+  if (q.has('call')) {   // still ringing → the incoming sheet is already up (from the "friends" frame); else: missed
+    if (calls().active) return;
+    setTimeout(() => { if (!calls().active) { toast('📞 ' + t('callMissed'), 4000); const f = fr(q.get('from')); if (f) openFriendChat(f); } }, 1500);
+    return;
+  }
+  if (q.has('missed')) { toast('📞 ' + t('callMissed'), 4000); const f = fr(q.get('missed')); if (f) openFriendChat(f); }
+}
+try { navigator.serviceWorker && navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.t === 'open') { try { handleOpen(new URL(e.data.url).hash); } catch (_) {} } }); } catch (_) {}
+
 async function enablePush() {
   try {
     if ((await Notification.requestPermission()) !== 'granted') return;
@@ -1741,7 +1796,7 @@ function settingsView() {
       toggle('sounds', '🔔 ' + t('sounds')),
       toggle('readReceipts', '✓✓ ' + t('readReceipts')),
       toggle('skipConfirm', '⏭ ' + t('skipConfirm')),
-      'PushManager' in window && config && config.vapid ? row('🔔', t('alerts'), () => enablePush()) : null,
+      isIOS() && !standalone() ? row('🔔', t('alerts'), () => toast(t('pushIosTip'), 6000)) : pushPossible() ? row('🔔', t('alerts'), () => enablePush(), h('span', { class: 'chev', text: Notification.permission === 'granted' ? '✓' : '›' })) : null,
       toggle('saveRandom', '💾 ' + t('saveRandom'))),
     group(t('mePrivacy'),
       toggle('onlineStatus', '🟢 ' + t('onlineStatus'), (on) => { if (state.friendSock) { state.friendSock.send({ t: 'settings', online: on }); state.friendSock.send({ t: 'presence', friends: state.friends.map((x) => x.friend) }); } refreshMeTab(); const ms = document.querySelector('.my-status'); if (ms) { ms.classList.toggle('on', on); ms.lastChild.textContent = on ? t('youActive') : t('youHidden'); } }),
