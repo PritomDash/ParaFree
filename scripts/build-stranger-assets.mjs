@@ -110,5 +110,12 @@ const ogBn = og.replace('Talk to strangers.<br>Free.', `<span style="font-family
   .replace('Hi from Dhaka 👋', `<span style="font-family:'Nirmala UI','Hind Siliguri',sans-serif">কেমন আছেন? 👋</span>`);
 await page.setContent(ogBn);
 await page.screenshot({ path: out('og-stranger-bn.jpg'), type: 'jpeg', quality: 86 });
+// the card for "My anonymous link" pages (/m/<Mask>): the same picture for everyone, no names on it
+const bnFont = "font-family:'Nirmala UI','Hind Siliguri','Noto Sans Bengali',sans-serif";
+await page.setContent(`<html><body style="margin:0"><div style="width:1200px;height:630px;background:linear-gradient(135deg,#0f2a1e,#006A4E 60%,#1DB87A);color:#fff;font-family:'Segoe UI',system-ui,sans-serif;box-sizing:border-box;padding:64px 70px;display:flex;flex-direction:column;justify-content:space-between">
+<div style="display:flex;align-items:center;gap:16px"><div style="width:72px">${icon}</div><div style="font-size:30px;font-weight:700;color:#d8f3dc">Stranger · by ParaFree</div></div>
+<div><div style="${bnFont};font-size:68px;font-weight:800;line-height:1.25">আমার সাথে বেনামে চ্যাট করো 👀</div><div style="font-size:52px;font-weight:800;margin-top:10px;letter-spacing:-1px">Chat with me anonymously</div></div>
+<div style="font-size:27px;color:#d8f3dc">Free · No sign-up · Text only · 18+ &nbsp; | &nbsp; stranger.parafree.app</div></div></body></html>`);
+await page.screenshot({ path: out('og-link.jpg'), type: 'jpeg', quality: 86 });
 await browser.close();
 console.log('icons + og-stranger.jpg + og-stranger-bn.jpg written');

@@ -61,10 +61,10 @@ module.exports = [
   {
     slug: 'free-chat-rooms',
     title: 'Free Chat Rooms — Online Group Chats, No Sign-Up | Stranger',
-    description: 'Free online group chats with no sign-up: Everyone, Study, Bangladesh, Tech, Music, Movies, Gaming and Random — plus private groups by invite link. 18+, text only.',
+    description: 'Free online group chats with no sign-up: Study, Cricket, Bangladesh, Tech, Music, Movies, Gaming and more — plus private groups by invite link. 18+, text only.',
     h1: 'Free Group Chats, No Sign-Up',
     intro: P(
-      'Stranger has eight <strong>free group chats</strong> you can join without signing up, plus private groups you can open yourself. They are text only, moderated by filters and reports, and they don\'t keep a history once everyone has left.'),
+      'Stranger has ten <strong>free group chats</strong> you can join without signing up, plus private groups you can open yourself. They are text only, moderated by filters and reports, and they don\'t keep a history once everyone has left.'),
     sections: [
       ['The group chats', UL(
         '🌍 <strong>Everyone</strong> — the general group, the busiest one.',
@@ -158,7 +158,7 @@ module.exports = [
       ['So how does it remember anything?', P(
         'Your browser creates a random device ID the first time you visit and keeps it in local storage. That is enough for the things a chat needs: rate limits, the people you blocked, your settings, and your friends. If you clear your browser\'s site data, Stranger simply starts fresh with a new ID. Details are on the <a href="privacy">privacy page</a>.')],
       ['Online group chats with no sign-up', P(
-        'All eight <a href="free-chat-rooms">group chats</a> work without registration, and so do private groups: create one and invite friends from the app — they don\'t need accounts either. The same goes for random 1-to-1 chat and for anonymous friends.')],
+        'All ten <a href="free-chat-rooms">group chats</a> work without registration, and so do private groups: create one and invite friends from the app — they don\'t need accounts either. The same goes for random 1-to-1 chat and for anonymous friends.')],
       ['Why no registration doesn\'t mean no rules', P(
         'Without accounts, moderation has to work differently. Stranger filters messages on the server, slows down brand-new devices for their first few minutes, and pauses anyone who gets three reports from different people within a day. Bans apply to the device and to a one-way hash of its network address, so simply reloading the page doesn\'t undo them.')],
     ],
@@ -168,37 +168,6 @@ module.exports = [
       ['Is chatting without registration safe?', 'It can be, if you are careful. Never share personal details, use Report and Block, and read the safety guide. Stranger blocks links and contact details in messages to help.'],
     ],
     related: ['anonymous-chat', 'free-chat-rooms', 'talk-to-strangers', 'stranger-chat'],
-  },
-  {
-    slug: 'alternatives',
-    title: 'Omegle Alternative — Free Text Chat With Strangers | Stranger',
-    description: 'Looking for an Omegle alternative? Stranger is a free text-only chat with strangers: random 1-to-1, group chats and anonymous friends, with an 18+ gate.',
-    h1: 'A Text-Only Omegle Alternative',
-    intro: P(
-      'Omegle, the site that made random chat with strangers famous, shut down in November 2023. If you miss the idea — press a button, meet someone new — Stranger is a free <strong>Omegle alternative</strong> built around text chat, with more safety tools and no video at all.'),
-    sections: [
-      ['What is similar', UL(
-        'One button to meet a random stranger, one-to-one.',
-        'Optional interests to meet people who like the same things.',
-        'No account and no sign-up.',
-        'Leave whenever you want and find someone new.')],
-      ['What is different, on purpose', UL(
-        '<strong>Text only.</strong> No camera, no microphone, no uploads — so no unwanted video or images.',
-        '<strong>18+ gate and rules</strong> before the first chat.',
-        '<strong>Server-side filters</strong> that block links, phone numbers, social handles and abuse in English, Bangla and Banglish.',
-        '<strong>Report and Block</strong> in every chat; three reports from different people pause someone automatically.',
-        '<strong>Group chats and anonymous friends</strong>, so a good chat doesn\'t have to end when you close the tab.')],
-      ['Who Stranger is for', P(
-        'People who want a calm conversation with someone new — to practise a language, to talk about a shared interest, or just to chat. If you are looking for video chat, Stranger isn\'t it; we think text is the better fit for meeting strangers safely, especially on mobile data.')],
-      ['Honest about limits', P(
-        'Stranger is free and runs on free hosting plans. On a very busy day you might see "Stranger is full right now — try again in a few minutes." We would rather tell you that than slow everyone down or add ads to the chat itself.')],
-    ],
-    faq: [
-      ['Is Omegle still available?', 'No. Omegle closed in November 2023. Stranger is an independent free text chat run by ParaFree and is not affiliated with Omegle.'],
-      ['Does Stranger have video chat?', 'No. There is no video. Chats are text — no photos or files — and friends can make voice calls only if both turn calls on.'],
-      ['Is Stranger free like Omegle was?', 'Yes, free with no account. There are no paid filters or upgrades.'],
-    ],
-    related: ['talk-to-strangers', 'random-chat', 'chat-with-strangers', 'stranger-chat'],
   },
 ];
 

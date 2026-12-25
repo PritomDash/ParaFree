@@ -65,11 +65,11 @@ function changedUrls(base, head) {
   const { execFileSync } = require('child_process');
   const out = execFileSync('git', ['-c', 'core.quotepath=off', 'diff', '--name-only', '--diff-filter=ACMR', base, head], { cwd: ROOT, encoding: 'utf8' });
   const inSitemap = new Set(sitemapUrls());
-  if (STRANGER) {   // stranger/<slug>.html → https://stranger.parafree.app/<slug>; index → /; bn/index.html → the Bangla URL
+  if (STRANGER) {   // (its llms.txt files too) stranger/<slug>.html → https://stranger.parafree.app/<slug>; index → /; bn/index.html → the Bangla URL
     const bn = sitemapUrls().find((u) => u.includes('/bn/'));
     return [...new Set(out.split('\n').map((f) => f.trim()).filter((f) => /^stranger\/.+\.html$/.test(f))
       .map((f) => f === 'stranger/index.html' ? `https://${HOST}/` : f === 'stranger/bn/index.html' ? bn : `https://${HOST}/${encodeURI(f.slice(9, -5))}`))]
-      .filter((u) => u && inSitemap.has(u));
+      .filter((u) => u && inSitemap.has(u)).concat(['llms.txt', 'llms-full.txt'].filter((f) => out.split('\n').some((l) => l.trim() === 'stranger/' + f)).map((f) => `https://${HOST}/${f}`));
   }
   return out.split('\n').map((f) => f.trim()).filter(Boolean)
     .filter((f) => /^[^/]+\.html$/.test(f) || f === 'llms.txt' || f === 'llms-full.txt')

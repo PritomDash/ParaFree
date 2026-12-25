@@ -12,7 +12,7 @@ const ORIGIN = 'http://localhost:7799';   // a loopback origin: Chrome only lets
 const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json', '.json': 'application/json' };
 const PORT = 19000 + Math.floor(Math.random() * 900);
 const DB = path.join(os.tmpdir(), `stranger-pw-${process.pid}.db`);
-const SEEDED = ['deviceplaywrightreactaaaaaaaaaaa', 'deviceplaywrightreactbbbbbbbbbbb', 'deviceplaywrighttypingaaaaaaaaaa', 'deviceplaywrighttypingbbbbbbbbbb', 'deviceplaywrightnavaaaaaaaaaaaaa', 'deviceplaywrightnavbbbbbbbbbbbbb', 'deviceplaywrightinstallaaaaaaaaa', 'deviceplaywrightinstallbbbbbbbbb', 'deviceplaywrightcardaaaaaaaaaaaa', 'deviceplaywrightcardbbbbbbbbbbbb', 'deviceplaywrightgroupaaaaaaaaaaa', 'deviceplaywrightgroupbbbbbbbbbbb', 'deviceplaywrightmetaaaaaaaaaaaaa', 'deviceplaywrightmetbbbbbbbbbbbbb', 'deviceplaywrightbootaaaaaaaaaaaa', 'deviceplaywrightbootbbbbbbbbbbbb', 'deviceplaywrightbootcccccccccccc', 'deviceplaywrightactiveaaaaaaaaaa', 'deviceplaywrightactivebbbbbbbbbb', 'deviceplaywrightaddbtnaaaaaaaaaa', 'deviceplaywrightaddbtnbbbbbbbbbb', 'deviceplaywrightbackaaaaaaaaaaaa', 'deviceplaywrightbackbbbbbbbbbbbb', 'deviceplaywrightfastbootaaaaaaaa', 'deviceplaywrightleftaaaaaaaaaaaa', 'deviceplaywrightleftbbbbbbbbbbbb', 'deviceplaywrightnexttapaaaaaaaaa', 'deviceplaywrightnexttapbbbbbbbbb', 'deviceplaywrightprivaaaaaaaaaaaa', 'deviceplaywrightprivbbbbbbbbbbbb', 'deviceplaywrightfriendsaaaaaaaax', 'deviceplaywrightfriendsbbbbbbbbx', 'deviceplaywrightfriendsaaaaaaaay', 'deviceplaywrightfriendsbbbbbbbby', 'deviceplaywrightpolishaaaaaaaaax', 'deviceplaywrightpolishbbbbbbbbbx', 'deviceplaywrightpolishaaaaaaaaay', 'deviceplaywrightpolishbbbbbbbbby', 'deviceplaywrightdesktopaaaaaaaaa', 'deviceplaywrightdesktopbbbbbbbbb', 'deviceplaywrightbubbleaaaaaaaaaa', 'deviceplaywrightbubblebbbbbbbbbb', 'deviceplaywrightcallaaaaaaaaaaaa', 'deviceplaywrightcallbbbbbbbbbbbb', 'deviceplaywrightfilteraaaaaaaaaa', 'deviceplaywrightfilterbbbbbbbbbb', 'deviceplaywrighttipsaaaaaaaaaaaa', 'deviceplaywrighttipsbbbbbbbbbbbb', 'deviceplaywrighthumanaaaaaaaaaaa', 'deviceplaywrighthumanbbbbbbbbbbb', 'deviceplaywrightxssaaaaaaaaaaaaa', 'deviceplaywrightxssbbbbbbbbbbbbb', 'deviceplaywrighte2eaaaaaaaaaaaaa', 'deviceplaywrighte2ebbbbbbbbbbbbb', 'deviceplaywrighte2ecccccccccccccc', 'deviceplaywrighte2edddddddddddddd', 'deviceplaywrighte2eeeeeeeeeeeeeee', 'deviceplaywrighte2effffffffffffff', 'deviceplaywrightfixaaaaaaaaaaaaaa', 'deviceplaywrightfixbbbbbbbbbbbbbb', 'deviceplaywrightfixcccccccccccccc', 'deviceplaywrightpushaaaaaaaaaaaaa', 'deviceplaywrightpushbbbbbbbbbbbbb'];   // more devices without the new-device wait
+const SEEDED = ['deviceplaywrightlinkaaaaaaaaaaaa', 'deviceplaywrightlinkbbbbbbbbbbbb', 'deviceplaywrightlinkcccccccccccc', 'deviceplaywrighttopicaaaaaaaaaaa', 'deviceplaywrightreactaaaaaaaaaaa', 'deviceplaywrightreactbbbbbbbbbbb', 'deviceplaywrighttypingaaaaaaaaaa', 'deviceplaywrighttypingbbbbbbbbbb', 'deviceplaywrightnavaaaaaaaaaaaaa', 'deviceplaywrightnavbbbbbbbbbbbbb', 'deviceplaywrightinstallaaaaaaaaa', 'deviceplaywrightinstallbbbbbbbbb', 'deviceplaywrightcardaaaaaaaaaaaa', 'deviceplaywrightcardbbbbbbbbbbbb', 'deviceplaywrightgroupaaaaaaaaaaa', 'deviceplaywrightgroupbbbbbbbbbbb', 'deviceplaywrightmetaaaaaaaaaaaaa', 'deviceplaywrightmetbbbbbbbbbbbbb', 'deviceplaywrightbootaaaaaaaaaaaa', 'deviceplaywrightbootbbbbbbbbbbbb', 'deviceplaywrightbootcccccccccccc', 'deviceplaywrightactiveaaaaaaaaaa', 'deviceplaywrightactivebbbbbbbbbb', 'deviceplaywrightaddbtnaaaaaaaaaa', 'deviceplaywrightaddbtnbbbbbbbbbb', 'deviceplaywrightbackaaaaaaaaaaaa', 'deviceplaywrightbackbbbbbbbbbbbb', 'deviceplaywrightfastbootaaaaaaaa', 'deviceplaywrightleftaaaaaaaaaaaa', 'deviceplaywrightleftbbbbbbbbbbbb', 'deviceplaywrightnexttapaaaaaaaaa', 'deviceplaywrightnexttapbbbbbbbbb', 'deviceplaywrightprivaaaaaaaaaaaa', 'deviceplaywrightprivbbbbbbbbbbbb', 'deviceplaywrightfriendsaaaaaaaax', 'deviceplaywrightfriendsbbbbbbbbx', 'deviceplaywrightfriendsaaaaaaaay', 'deviceplaywrightfriendsbbbbbbbby', 'deviceplaywrightpolishaaaaaaaaax', 'deviceplaywrightpolishbbbbbbbbbx', 'deviceplaywrightpolishaaaaaaaaay', 'deviceplaywrightpolishbbbbbbbbby', 'deviceplaywrightdesktopaaaaaaaaa', 'deviceplaywrightdesktopbbbbbbbbb', 'deviceplaywrightbubbleaaaaaaaaaa', 'deviceplaywrightbubblebbbbbbbbbb', 'deviceplaywrightcallaaaaaaaaaaaa', 'deviceplaywrightcallbbbbbbbbbbbb', 'deviceplaywrightfilteraaaaaaaaaa', 'deviceplaywrightfilterbbbbbbbbbb', 'deviceplaywrighttipsaaaaaaaaaaaa', 'deviceplaywrighttipsbbbbbbbbbbbb', 'deviceplaywrighthumanaaaaaaaaaaa', 'deviceplaywrighthumanbbbbbbbbbbb', 'deviceplaywrightxssaaaaaaaaaaaaa', 'deviceplaywrightxssbbbbbbbbbbbbb', 'deviceplaywrighte2eaaaaaaaaaaaaa', 'deviceplaywrighte2ebbbbbbbbbbbbb', 'deviceplaywrighte2ecccccccccccccc', 'deviceplaywrighte2edddddddddddddd', 'deviceplaywrighte2eeeeeeeeeeeeeee', 'deviceplaywrighte2effffffffffffff', 'deviceplaywrightfixaaaaaaaaaaaaaa', 'deviceplaywrightfixbbbbbbbbbbbbbb', 'deviceplaywrightfixcccccccccccccc', 'deviceplaywrightpushaaaaaaaaaaaaa', 'deviceplaywrightpushbbbbbbbbbbbbb'];   // more devices without the new-device wait
 const DEV = { a: 'deviceplaywrightaaaaaaaaaaaaaaaa', b: 'deviceplaywrightbbbbbbbbbbbbbbbb', c: 'deviceplaywrightcccccccccccccccc' };
 let server: ChildProcess;
 test.setTimeout(120000);
@@ -50,7 +50,8 @@ async function setup(ctx: BrowserContext, device: string, opts: { rulesAccepted?
         api: `http://127.0.0.1:${PORT}`, friendApi: `http://127.0.0.1:${PORT}`, online: 3, rooms: [{ room: 'everyone', online: 2 }], roomsOpen: true, full: false, vapid: null }) });
     }
     let p = u.pathname.replace(/^\/stranger\//, '/');
-    if (p === '/' || p === '' || p === '/group-chat' || p === '/app') p = '/index.html';   // routes to the home page (vercel.json)   // /group-chat: a route to the home page (vercel.json)
+    if (p === '/' || p === '' || p === '/group-chat' || p === '/app') p = '/index.html';   // routes to the home page (vercel.json)
+    if (/^\/m(\/|$)/.test(p)) p = '/m.html';   // someone's anonymous link   // /group-chat: a route to the home page (vercel.json)
     if (!path.extname(p)) p += '.html';
     const file = path.join(ROOT, 'stranger', decodeURIComponent(p));
     if (!file.startsWith(path.join(ROOT, 'stranger')) || !fs.existsSync(file)) return route.fulfill({ status: 404, body: 'not found' });
@@ -1869,4 +1870,81 @@ test('Fix 1: notifications card — not on the first open; after a first chat "G
   const Q = await c2.newPage(); await Q.goto(ORIGIN + '/app');
   await expect(Q.locator('.push-card')).toContainText('Add to Home Screen');
   await c2.close();
+});
+
+const noSideScroll = async (p: Page) => expect(await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), p.url()).toBeLessThanOrEqual(0);
+
+test('My anonymous link (360 px): off → on in Me, 9:16 share picture; a visitor passes 18+, asks, the owner accepts → chat → friends; "no" and "off" end politely', async ({ browser }) => {
+  const phone = { viewport: { width: 360, height: 760 } };
+  const co = await browser.newContext(phone), cv = await browser.newContext(phone), cw = await browser.newContext(phone);
+  await setup(co, 'deviceplaywrightlinkaaaaaaaaaaaa', { rulesAccepted: true });
+  await setup(cv, 'deviceplaywrightlinkbbbbbbbbbbbb');                       // a new visitor: rules not accepted yet
+  await setup(cw, 'deviceplaywrightlinkcccccccccccc', { rulesAccepted: true });
+  const O = await co.newPage(), V = await cv.newPage(), W = await cw.newPage();
+  const errors = [...errorsOf(O), ...errorsOf(V), ...errorsOf(W)];
+  await O.goto(ORIGIN + '/app'); await expect(O.locator('#view .who-line')).toBeVisible({ timeout: 15000 });
+  await O.click('.tabs button[data-tab="settings"]');
+  const card = O.locator('.my-link'), toggle = card.locator('input[type=checkbox]');
+  await expect(toggle).not.toBeChecked();                                     // off until its owner turns it on
+  await expect(card.locator('.link-on')).toBeHidden();
+  const link = await card.locator('.link-chip b').textContent();
+  expect(link).toMatch(/^stranger\.parafree\.app\/m\/[A-Za-z]+-\d{4}$/);
+  const PATH = '/' + link!.split('/').slice(1).join('/'), name = PATH.slice(3).replace(/-(\d{4})$/, '#$1');
+  // while it is off, a visitor gets a polite "off", and the owner hears nothing
+  await W.goto(ORIGIN + PATH); await expect(W.locator('#who')).toContainText(name);
+  await W.click('#askBtn');
+  await expect(W.locator('.knock-title')).toContainText("isn't active", { timeout: 15000 });
+  await toggle.check(); await expect(card.locator('.link-on')).toBeVisible(); await noSideScroll(O);
+  // the share sheet: a 1080 × 1920 picture
+  await card.locator('.share-link-btn').click();
+  const img = O.locator('.story-prev'); await expect(img).toBeVisible({ timeout: 15000 });
+  await expect.poll(() => img.evaluate((i: HTMLImageElement) => i.naturalWidth + 'x' + i.naturalHeight)).toBe('1080x1920');
+  await noSideScroll(O); if (process.env.SHOTS) await O.screenshot({ path: process.env.SHOTS + '/link-share.png' });
+  await O.getByRole('dialog').getByRole('button', { name: 'Back' }).click();
+  // the visitor: page → 18+ rules → waiting
+  await V.goto(ORIGIN + PATH + '?ref=story'); await noSideScroll(V);
+  if (process.env.SHOTS) await V.screenshot({ path: process.env.SHOTS + '/link-page.png' });
+  await V.click('#askBtn'); await expect(V.locator('#rules')).toBeVisible(); await expect(V.locator('#agreeBtn')).toBeDisabled();
+  await V.check('#agree'); await V.click('#agreeBtn');
+  await expect(V.locator('.knock-title')).toContainText(name, { timeout: 15000 }); await noSideScroll(V);
+  expect(new URL(V.url()).pathname).toBe('/app');
+  if (process.env.SHOTS) await V.screenshot({ path: process.env.SHOTS + '/link-waiting.png' });
+  await expect(O.locator('.knock-bar')).toBeVisible({ timeout: 10000 }); await noSideScroll(O);
+  if (process.env.SHOTS) await O.screenshot({ path: process.env.SHOTS + '/link-knock.png' });
+  await O.locator('.knock-bar .btn-primary').click();
+  for (const p of [O, V]) await expect(p.locator('.composer textarea')).toBeVisible({ timeout: 15000 });
+  await V.fill('.composer textarea', 'Hello from your story'); await V.keyboard.press('Enter');
+  await expect(O.locator('.msg:not(.mine) .bubble')).toHaveText('Hello from your story', { timeout: 10000 });
+  await V.fill('.composer textarea', 'call me 01712345678'); await V.keyboard.press('Enter');
+  await expect(V.locator('.contact-note')).toBeVisible();                      // the contact filter applies here too
+  await V.fill('.composer textarea', '');
+  await V.click('.chat-bar button[aria-label="More"]'); await V.click('.pop button:has-text("Add friend")');
+  await expect(O.locator('.sys').last()).toContainText('wants to be friends', { timeout: 10000 });
+  await O.click('.banner button:has-text("Add friend")');
+  await expect(V.locator('.sys').last()).toHaveText('You are now friends', { timeout: 10000 });
+  await expect.poll(() => O.evaluate(() => (JSON.parse(localStorage.getItem('stranger_known_friends') || '[]')).length), { timeout: 10000 }).toBe(1);
+  await V.close();
+  // the owner says no → the visitor is told kindly and offered something else
+  await toTab(O, '.tabs button[data-tab="chat"]');
+  await W.goto(ORIGIN + PATH); await W.click('#askBtn');
+  await expect(O.locator('.knock-bar')).toBeVisible({ timeout: 15000 });
+  await O.locator('.knock-bar .icon-btn').click();
+  await expect(W.locator('.knock-wait .spinner')).toHaveCount(0, { timeout: 10000 });
+  await expect(W.locator('.knock-acts .btn-primary')).toBeVisible(); await noSideScroll(W);
+  // a broken link
+  await W.goto(ORIGIN + '/m/%3Cimg%20src=x%3E'); await expect(W.locator('#bad')).toBeVisible(); await expect(W.locator('#ok')).toBeHidden();
+  expect(errors).toEqual([]);
+  await co.close(); await cv.close(); await cw.close();
+});
+
+test('topic pages (360 px): "Join this group" opens that group; no sideways scroll on the new pages', async ({ browser }) => {
+  const c = await browser.newContext({ viewport: { width: 360, height: 760 } }); await setup(c, 'deviceplaywrighttopicaaaaaaaaaaa', { rulesAccepted: true });
+  const P = await c.newPage(), errors = errorsOf(P);
+  for (const s of ['omegle-alternative', 'chat-rooms-without-registration', 'anonymous-chat-no-signup', 'how-to-talk-to-strangers-online-safely', 'chat-with-bangladeshi-abroad', 'changelog', 'chat/late-night', 'chat/cricket']) { await P.goto(ORIGIN + '/' + s); await noSideScroll(P); }
+  if (process.env.SHOTS) await P.screenshot({ path: process.env.SHOTS + '/topic.png' });
+  await P.getByRole('link', { name: 'Join this group' }).first().click();
+  await expect(P.locator('.chat-bar')).toContainText('Cricket', { timeout: 15000 });
+  await expect(P.locator('.composer textarea')).toBeVisible();
+  expect(errors).toEqual([]);
+  await c.close();
 });

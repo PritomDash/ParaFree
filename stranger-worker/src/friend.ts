@@ -9,6 +9,7 @@ import { randomId, friendKey } from '../../stranger-core/identity.js';
 import { parseMaskId } from '../../stranger-core/masks.js';
 import { pushEmpty, pushKind, pushData } from './push';
 import { CALL, callPerm, setMine, setTheirs, dropPerm, bothAllow, inQuiet, attemptOk, askOk, okCallId, cleanSignal, cleanQuiet, callState, END_REASONS } from '../../stranger-core/calls.js';
+import { KNOCK, okKnockId } from '../../stranger-core/knock.js';
 import { whoFrom, extraTerms, type Env, type Who } from './env';
 
 export interface FriendCard { friend: string; nick: string; emoji: string; hue: number }
@@ -80,7 +81,7 @@ export class FriendDO extends DurableObject<Env> {
     this.sql.exec('DELETE FROM notices WHERE at < ?', Date.now() - 30 * 86400000);
     const notices = this.sql.exec('SELECT data FROM notices ORDER BY at').toArray().map((r: any) => JSON.parse(r.data));
     this.sql.exec('DELETE FROM notices');
-    pair[1].send(frame('friends', { you: { friend: who.friend, nick: who.nick, emoji: who.emoji, hue: who.hue }, friends, requests, notices, online: this.kv('visible') !== '0', invites: this.kv('invites') !== '0',
+    pair[1].send(frame('friends', { you: { friend: who.friend, nick: who.nick, emoji: who.emoji, hue: who.hue }, friends, requests, notices, online: this.kv('visible') !== '0', invites: this.kv('invites') !== '0', link: this.linkOn(), knocks: this.knocks(),
       ...callState(this.get, friends.map((f: any) => f.friend)), ring: this.activeRing() }));
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
@@ -157,6 +158,10 @@ export class FriendDO extends DurableObject<Env> {
       if (typeof m.online === 'boolean') this.setKv('visible', m.online ? '1' : '0');
       if (typeof m.invites === 'boolean') this.setKv('invites', m.invites ? '1' : '0');   // "Allow group invites"
       if (typeof m.metReq === 'boolean') this.setKv('metReq', m.metReq ? '1' : '0');      // "Allow friend requests from people I met"
+      if (typeof m.link === 'boolean' && m.link !== this.linkOn()) {   // "My anonymous link" on / off; off sends everyone waiting away
+        this.setKv('link', m.link ? '1' : null);
+        if (!m.link) { this.setKv('knocks', null); this.ctx.waitUntil(this.door().closeKnocks().catch(() => {})); }
+      }
       if (typeof m.idk === 'string' && m.idk !== this.kv('idk')) {   // a new identity key (new device data): friends are told, their app warns
         const had = !!this.kv('idk'); this.setKv('idk', m.idk);
         if (had) { const mine = this.card(); for (const r of this.sql.exec('SELECT friend FROM friends').toArray() as any[]) this.ctx.waitUntil(this.other(r.friend).updateCard(mine).catch(() => {})); }
@@ -218,6 +223,12 @@ export class FriendDO extends DurableObject<Env> {
       await this.other(m.to).callRelay(m.t, data);
       return;
     }
+    if (m.t === 'knock_decline') {   // "not now" to a visitor of my anonymous link
+      if (!okKnockId(m.id)) return;
+      await this.door().declineKnock(m.id);
+      this.knockGone(m.id);
+      return;
+    }
     if (m.t === 'group_respond') {
       if (typeof m.group !== 'string' || !/^[a-z0-9]{6,32}$/.test(m.group) || typeof m.id !== 'string') return;
       const r: any = await (this.env.CHATROOM.get(this.env.CHATROOM.idFromName('g:' + m.group)) as any).respond(me, m.id, m.join === true);
@@ -265,6 +276,34 @@ export class FriendDO extends DurableObject<Env> {
     const kind = n.kind === 'call_missed' ? 'missed' : n.kind === 'call_ask' ? 'call_ask' : 'notice';
     await this.pushTo({ k: kind, n: from ? this.nickOf(from) : '', f: from, c: typeof n.call === 'string' ? n.call : '' }).catch(() => 'offline');
     return 'stored';
+  }
+  // ── my anonymous link (stranger-core/knock.js) ──
+  door(): any { return this.env.MATCHMAKER.get(this.env.MATCHMAKER.idFromName('knock:' + this.kv('me'))); }
+  linkOn() { return this.kv('link') === '1'; }
+  /** who is waiting right now: a knock id, an avatar and a block key — never a name */
+  knocks(): any[] { return JSON.parse(this.kv('knocks') || '[]').filter((k: any) => k.at > Date.now() - KNOCK.waitMs); }
+  async knock(k: { id: string; pub: string; emoji: string; hue: number; at: number }) {
+    if (!this.linkOn()) return 'off';
+    this.setKv('knocks', JSON.stringify([...this.knocks().filter((x) => x.id !== k.id), k].slice(-KNOCK.maxWaiting)));
+    this.sql.exec("DELETE FROM notices WHERE id = ?", 'km' + k.id);   // (a reconnect: not missed after all)
+    const socks = this.sockets();
+    if (socks.length) { for (const o of socks) o.send(frame('knock', k)); return 'delivered'; }
+    if (this.kv('knock_push_id') === k.id || Date.now() - Number(this.kv('knock_push_at') || 0) < KNOCK.pushEveryMs) return 'waiting';
+    this.setKv('knock_push_id', k.id); this.setKv('knock_push_at', String(Date.now()));
+    this.ctx.waitUntil(this.pushTo({ k: 'knock' }, KNOCK.waitMs / 1000, 'high').catch(() => 'offline'));
+    return 'waiting';
+  }
+  /** no longer waiting. missed = they left or gave up before an answer: noted once for the next visit (no identity) */
+  knockGone(id: string, missed = false) {
+    const had = this.knocks().some((k) => k.id === id) || missed;
+    this.setKv('knocks', JSON.stringify(this.knocks().filter((k) => k.id !== id)));
+    const socks = this.sockets();
+    for (const o of socks) o.send(frame('knock_gone', { id }));
+    if (missed && had && !socks.length && this.linkOn()) {
+      this.sql.exec("DELETE FROM notices WHERE id LIKE 'km%'");
+      const at = Date.now();
+      this.sql.exec('INSERT INTO notices (id, data, at) VALUES (?, ?, ?)', 'km' + id, JSON.stringify({ id: 'km' + id, kind: 'knock_missed', at }), at);
+    }
   }
   /** One identity everywhere: friends added before Mask IDs (or whose rename never reached us) are re-read from their own
    *  current card — the Mask ID + avatar — at most once a day. */

@@ -28,7 +28,7 @@ export const LIMITS = {
 };
 
 export const REGIONS = ['world', 'bd'];
-export const TOPIC_ROOMS = ['everyone', 'study', 'bangladesh', 'tech', 'music', 'movies', 'gaming', 'random'];
+export const TOPIC_ROOMS = ['everyone', 'study', 'bangladesh', 'cricket', 'tech', 'music', 'movies', 'gaming', 'latenight', 'random'];
 export const REPORT_REASONS = ['spam', 'harassment', 'sexual', 'hate', 'minor', 'scam', 'bot', 'other'];   // bot = "This is a bot 🤖"
 // Our own sticker pack (inline SVG in the app — only the id travels; there are no uploads of any kind)
 export const STICKERS = ['cat-dance', 'cat-dance-2', 'cat-wave', 'cat-love', 'cat-laugh', 'cat-sleepy', 'cat-study', 'cat-party',
@@ -54,7 +54,7 @@ const CLIENT = {
   friend_req: ['to', 'nick', 'mask'],            // mask = "SilentTiger#4821" (Add by Mask ID)
   presence: ['friends'],
   unfriend: ['target'],
-  settings: ['online', 'invites', 'metReq', 'calls', 'quiet', 'idk'],   // idk = this device's public identity key (friend-chat encryption)   // calls = "Allow calls from friends" (master); quiet = quiet hours   // metReq = "Allow friend requests from people I met"             // invites = "Allow group invites"
+  settings: ['online', 'invites', 'metReq', 'calls', 'quiet', 'idk', 'link'],   // link = "My anonymous link" is on (off by default)   // idk = this device's public identity key (friend-chat encryption)   // calls = "Allow calls from friends" (master); quiet = quiet hours   // metReq = "Allow friend requests from people I met"             // invites = "Allow group invites"
   invite: [],
   kick: ['target'],
   close_group: [],
@@ -65,6 +65,7 @@ const CLIENT = {
   set_invites: ['on'],                           // owner: "Members can invite"
   transfer: ['target'],                          // owner: make another member the owner
   leave_group: [],                               // leave a private group for good (switching tabs never does)
+  knock_decline: ['id'],                         // friend socket: "not now" to someone waiting at my anonymous link
   group_respond: ['group', 'id', 'join'],        // friend socket: answer a group invite                                    // group chats: who is here (avatar + Mask ID; online first)                            // group chats: older messages (scrolling up), before = a time
   // friend voice calls (friend socket only; signalling relay — audio is peer-to-peer and never reaches a server)
   call_allow: ['to', 'on'],                      // "📞 Allow calls from <friend>"
@@ -169,6 +170,6 @@ export const PONG = '{"t":"pong"}';
 
 /** "everyone" + shard 2 → "Everyone #2" */
 export function roomLabel(room, shard = 1) {
-  const name = room.charAt(0).toUpperCase() + room.slice(1);
+  const name = room === 'latenight' ? 'Late Night' : room.charAt(0).toUpperCase() + room.slice(1);
   return shard > 1 ? `${name} #${shard}` : name;
 }

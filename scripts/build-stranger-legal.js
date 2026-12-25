@@ -42,6 +42,7 @@ const PAGES = {
   <li>রিপোর্ট (কারণ আর সেই চ্যাটের মেসেজ) — ৩০ দিন।</li>
   <li>ব্যান — ডিভাইস আইডি আর নেটওয়ার্ক ঠিকানার এক-মুখী হ্যাশ (আসল ঠিকানা নয়), ব্যানের মেয়াদ পর্যন্ত।</li>
   <li>বন্ধু তালিকা, কল-অনুমতি আর সেটিংস — যতদিন আপনি ব্যবহার করেন।</li>
+  <li>“আমার বেনামি লিংক” (শুধু চালু করলে): লিংক চালু না বন্ধ, আর এই মুহূর্তে কারা অপেক্ষায় আছেন। একই মানুষ যেন বারবার বিরক্ত করতে না পারেন, তাই আপনি “না” বললে তাঁর একটি কোড ২৪ ঘণ্টা রাখা হয়। আপনি না থাকলে শুধু জানানো হয় যে কেউ এসেছিলেন — কে, তা নয়।</li>
   <li>কতজন অনলাইন — শুধু সংখ্যা।</li>
 </ul>
 <h2>কুকি, অ্যানালিটিক্স ও বট-যাচাই</h2>
@@ -70,6 +71,7 @@ const PAGES = {
   <li>Reports (reason + that chat's messages) — 30 days.</li>
   <li>Bans — the device ID and a one-way hash of the network address (never the address itself), for the ban's length.</li>
   <li>Friend lists, call permissions and settings — while you use Stranger.</li>
+  <li>“My anonymous link” (only if you turn it on): whether it is on, and who is waiting right now. When you say no to someone, a code for that device is kept for 24 hours so they can’t keep asking. If you were away, you are told that someone came by, never who.</li>
   <li>How many people are online — numbers only.</li>
 </ul>
 <h2>Cookies, analytics and the bot check</h2>
