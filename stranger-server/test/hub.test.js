@@ -258,3 +258,54 @@ test('"My anonymous link" (same as the worker): off by default, accept → norma
   assert.equal(back.link, true); assert.deepEqual(back.knocks, []);
   assert.deepEqual(back.notices.map((n) => n.kind), ['knock_missed']);
 });
+
+test('Groups 2.0 (same as the worker): public join without a code, /groups never lists private, name check, 5 a day, owner tools, 3 reports hide, admin restores, resting', async () => {
+  const post = (path, body, ip = '7.7.7.7') => hub.http('POST', path, new URLSearchParams(), { age: 18, ...body }, {}, ip, 'h');
+  const pubG = (await post('/api/group', { device: dev(300), title: 'ক্রিকেট আড্ডা', icon: '🏏', pub: true })).body;
+  assert.equal(pubG.slug, 'kriket-adda'); assert.ok(pubG.tags.includes('cricket'));
+  assert.equal((await post('/api/group', { device: dev(301), title: 'ক্রিকেট আড্ডা', pub: true }, '7.7.7.8')).body.slug, 'kriket-adda-2');
+  const priv = (await post('/api/group', { device: dev(302), title: 'Secret', pub: false }, '7.7.7.9')).body;
+  old(dev(303));
+  const j = await open('/ws/group/' + pubG.id, { device: dev(303) });
+  assert.equal(j.last('joined').pub, true);
+  assert.equal((await open('/ws/group/' + priv.id, { device: dev(304) })).last('error').code, 'not_member');
+  const list = (await hub.http('GET', '/groups', new URLSearchParams(), {}, {}, '1.1.1.1', 'h')).body.groups;
+  assert.equal(list.find((g) => g.id === pubG.id).online, 1);
+  assert.ok(!list.some((g) => g.id === priv.id));
+  const bad = await post('/api/group', { device: dev(305), title: 'call 01712345678' }, '7.7.7.10');
+  assert.deepEqual([bad.status, bad.body.reason], [400, 'phone']);
+  for (let i = 0; i < 5; i++) assert.equal((await post('/api/group', { device: dev(306), title: 'G' + i }, '7.7.7.11')).body.ok, true);
+  assert.equal((await post('/api/group', { device: dev(306), title: 'G6' }, '7.7.7.11')).body.error, 'too_many_groups');
+  // contact filter in a public group
+  const jpub = j.last('joined').you.pub;
+  j.frames.length = 0; await msg(j, { t: 'msg', id: 'p1', text: 'my number 01712345678' });
+  assert.equal(j.last('blocked').reason, 'phone');
+  // owner tools
+  old(dev(300));
+  const own = await open('/ws/group/' + pubG.id, { device: dev(300) });
+  assert.equal(own.last('joined').owner, true);
+  await msg(own, { t: 'edit_group', title: 'Cricket adda', emoji: '🏆', vibe: 'BPL talk' });
+  assert.equal(j.last('group_edited').title, 'Cricket adda');
+  await msg(own, { t: 'msg', id: 'pin1', text: 'welcome' });
+  await msg(own, { t: 'pin', id: 'pin1' }); assert.equal(j.last('pinned').pinned.text, 'welcome');
+  await msg(own, { t: 'mute', target: jpub, on: true }); assert.equal(j.last('muted').on, true);
+  await new Promise((r) => setTimeout(r, 3100));
+  await msg(j, { t: 'msg', id: 'm2', text: 'hi' }); assert.equal(j.last('blocked').reason, 'muted_by_owner');
+  // 3 reports from different devices → hidden; admin restores
+  const r = []; for (let i = 0; i < 3; i++) { old(dev(310 + i)); r.push(await open('/ws/group/' + pubG.id, { device: dev(310 + i) })); }
+  for (const s of r) await msg(s, { t: 'report', target: 'group', reason: 'spam' });
+  assert.equal(r[2].last('group_closed').reason, 'hidden');
+  assert.equal((await open('/ws/group/' + pubG.id, { device: dev(313) })).last('error').code, 'group_unavailable');
+  const adm = await hub.http('GET', '/admin/groups', new URLSearchParams(), {}, { authorization: 'Bearer admin-x' }, '1.1.1.1', 'h');
+  assert.equal(adm.body.groups.find((g) => g.id === pubG.id).hidden, true);
+  await hub.http('POST', '/admin/group-hide', new URLSearchParams(), { id: pubG.id, on: false }, { authorization: 'Bearer admin-x' }, '1.1.1.1', 'h');
+  assert.equal((await open('/ws/group/' + pubG.id, { device: dev(313) })).last('joined').pub, true);
+  // resting: 8 quiet days → off the list; a message → back (with "back")
+  const d = hub.dir.get(pubG.id); store.clearRoom('g:' + pubG.id); d.last = Date.now() - 8 * 86400000;
+  assert.ok(!(await hub.http('GET', '/groups', new URLSearchParams(), {}, {}, '1.1.1.1', 'h')).body.groups.some((g) => g.id === pubG.id));
+  await new Promise((res) => setTimeout(res, 3100));
+  const own2 = await open('/ws/group/' + pubG.id, { device: dev(300) });   // (hiding closed every socket)
+  await msg(own2, { t: 'msg', id: 'wake', text: 'back!' });
+  const g2 = (await hub.http('GET', '/groups', new URLSearchParams(), {}, {}, '1.1.1.1', 'h')).body.groups.find((g) => g.id === pubG.id);
+  assert.equal(g2.back, true);
+});

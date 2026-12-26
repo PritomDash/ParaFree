@@ -122,15 +122,24 @@ test('live: two devices match → message → link & phone blocked → friends b
   const endA = A.getByRole('dialog').getByRole('button', { name: 'End chat' });
   if (await endA.isVisible({ timeout: 1500 }).catch(() => false)) await endA.click();   // (asks only while the chat is live)
   await A.click('.tabs button[data-tab="rooms"]');
-  await A.click('.create-group-btn');
-  await A.getByRole('dialog').locator('input').first().fill('Live test group');
+  await A.click('.fab');   // Groups 2.0: 2 steps, a private group (never listed), then ⋮ → Add member
+  await A.fill('.g-name-in', 'Live test group');
   await A.getByRole('dialog').getByRole('button', { name: /Next/ }).click();
+  await A.click('.g-vis:has-text("Private group")');
+  await A.getByRole('dialog').getByRole('button', { name: /Done/ }).click();
+  await expect(A.locator('.chat-bar b')).toHaveText('Live test group', { timeout: 15000 });
+  await expect(A.locator('.chat-bar .status')).toContainText('online', { timeout: 15000 });   // joined (owner tools known)
+  await A.click('.chat-bar button[aria-label="More"]'); await A.click('.pop button:has-text("Add member")');
   await A.getByRole('dialog').locator('.pick-row input[type=checkbox]').first().check();
   await A.getByRole('dialog').getByRole('button', { name: /Send invites/ }).click();
-  await expect(A.locator('.chat-bar b')).toHaveText('Live test group', { timeout: 15000 });
   await B.click('.chat-bar .back-btn');
   await expect(B.locator('.bell .badge')).toHaveText(/\d/, { timeout: 15000 });
-  await B.click('.bell'); await B.click('.notice-list .notice button:has-text("Join")');
+  await expect(async () => {   // the invite can land a moment after another notice: reopen the bell until it is there
+    if (await B.getByRole('dialog').count()) await B.getByRole('dialog').getByRole('button', { name: 'Back' }).click();
+    await B.click('.bell');
+    await expect(B.locator('.notice-list .notice button:has-text("Join")')).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 20000 });
+  await B.click('.notice-list .notice button:has-text("Join")');
   await expect(B.locator('.chat-bar b')).toHaveText('Live test group', { timeout: 15000 });
   await B.fill('.composer textarea', 'joined without a link'); await B.keyboard.press('Enter');
   const line = A.locator('.msg:not(.mine)', { hasText: 'joined without a link' }).last();
@@ -139,7 +148,7 @@ test('live: two devices match → message → link & phone blocked → friends b
   await expect(A.getByRole('dialog').locator('.mask-id')).toHaveText(/#\d{4}$/);
   await A.getByRole('dialog').getByRole('button', { name: /Back/ }).click();
   await A.click('.chat-bar .back-btn'); await expect(A.getByRole('dialog')).toHaveCount(0);   // no "Leave this chat?"
-  await A.click('.tabs button[data-tab="rooms"]'); await A.locator('.my-groups .item').first().click();
+  await A.click('.tabs button[data-tab="rooms"]'); await A.locator('.g-mine .gcard', { hasText: 'Live test group' }).first().click();
   await expect(A.locator('.msg .bubble', { hasText: 'joined without a link' })).toHaveCount(1, { timeout: 15000 });   // still a member, history kept
 
   expect(errors).toEqual([]);
@@ -210,4 +219,52 @@ test('live: one side closes the app mid-chat → the other sees "Stranger is rec
   await expect(A.locator('.sys').last()).toHaveText('Stranger left the chat.', { timeout: 45000 });
   await expect(A.locator('button:has-text("Find new stranger")')).toBeVisible();
   await cA.close();
+});
+
+// Groups 2.0 on a deployed Stranger: 3 phones (360 px) + 1 desktop. A PRIVATE test group (never listed, deleted at the end)
+// so no test group ever shows in the public list. Measures: Group tab list load, link → inside the chat, message delivery.
+test('live groups: 3 phones at 360 px + 1 desktop — Group tab loads, private link joins, messages < 500 ms, owner deletes', async ({ browser }) => {
+  const phone = { viewport: { width: 360, height: 760 }, hasTouch: true, isMobile: true };
+  const ctxs = [await liveContext(browser, phone), await liveContext(browser, phone), await liveContext(browser, phone), await liveContext(browser, { viewport: { width: 1280, height: 800 } })];
+  const [A, B, C, D] = await Promise.all(ctxs.map((c) => c.newPage()));
+  const errors = [A, B, C, D].flatMap((p) => errorsOf(p));
+  const appUrl = new URL('app', LIVE).toString();
+  for (const p of [A, B, C, D]) { await p.addInitScript(() => { try { localStorage.setItem('stranger_rules_v1', 'yes'); } catch (e) {} }); }
+  await A.goto(appUrl);
+  await A.click('.tabs button[data-tab="rooms"]');
+  await expect(A.locator('.g-search')).toBeVisible({ timeout: 15000 });
+  await expect.poll(() => A.evaluate(() => (window as any).__strangerGroupsMs), { timeout: 15000 }).toBeGreaterThan(0);
+  const listMs = await A.evaluate(() => (window as any).__strangerGroupsMs);
+  console.log('group list load (ms):', listMs);
+  // create a private group
+  A.on('response', async (r) => { if (/\/api\/group$/.test(r.url())) console.log('POST /api/group →', r.status(), (await r.text().catch(() => '')).replace(/"ownerToken":"[^"]+"/, '"ownerToken":"…"').slice(0, 160)); });
+  A.on('requestfailed', (r) => { if (/api\/group/.test(r.url())) console.log('request failed', r.failure()?.errorText); });
+  const name = 'QA test ' + Math.random().toString(36).slice(2, 6);
+  await A.click('.fab'); await A.fill('.g-name-in', name); await A.click('.g-create button:has-text("Next")');
+  await A.click('.g-vis:has-text("Private group")'); await A.click('.g-create button:has-text("Done")');
+  await expect(A.locator('.chat-bar b')).toHaveText(name, { timeout: 20000 });
+  const g = await A.evaluate(() => { const k = Object.keys(localStorage).find((x) => x.startsWith('stranger_group_') && JSON.parse(localStorage.getItem(x) || '{}').owner); const v = JSON.parse(localStorage.getItem(k!) || '{}'); return { id: k!.slice(15), code: v.code }; });
+  const link = new URL('app?ref=invite#group=' + g.id + '.' + g.code, LIVE).toString();
+  for (const p of [B, C, D]) {
+    const t0 = Date.now();
+    await p.goto(link);
+    await expect(p.locator('.chat-bar b')).toHaveText(name, { timeout: 20000 });
+    console.log('link → inside the chat (ms):', Date.now() - t0);
+  }
+  await A.waitForTimeout(3200);   // slow mode
+  const marker = 'hello ' + Date.now();
+  // each receiver notes (in the page) the moment the message appears; the sender notes the moment Enter is pressed
+  for (const p of [B, C, D]) await p.evaluate((mk) => { new MutationObserver((_, o) => { if (document.body.innerText.includes(mk)) { (window as any).__gotAt = Date.now(); o.disconnect(); } }).observe(document.body, { childList: true, subtree: true, characterData: true }); }, marker);
+  await A.fill('.composer textarea', marker);
+  const sent = await A.evaluate(() => { const ta = document.querySelector('.composer textarea') as HTMLTextAreaElement; const at = Date.now(); ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return at; });
+  const times = await Promise.all([B, C, D].map(async (p) => { await expect(p.locator('.msg', { hasText: marker })).toBeVisible({ timeout: 10000 }); return (await p.evaluate(() => (window as any).__gotAt)) - sent; }));
+  console.log('delivery to B, C, D (ms, measured in the pages):', times.join(', '));
+  for (const ms of times) expect(ms, 'a message reaches the others in < 500 ms').toBeLessThan(500);
+  for (const p of [B, C, D]) expect(await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  // the owner deletes the test group (nothing left behind)
+  await A.click('.chat-bar button[aria-label="More"]'); await A.click('.pop button:has-text("Delete group"), .pop button:has-text("Close group")');
+  await A.getByRole('dialog').getByRole('button').filter({ hasText: /Delete group|Close group/ }).last().click();
+  await expect(B.locator('.toast')).toBeVisible({ timeout: 10000 });
+  expect(errors).toEqual([]);
+  for (const c of ctxs) await c.close();
 });

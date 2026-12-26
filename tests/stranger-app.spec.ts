@@ -12,7 +12,7 @@ const ORIGIN = 'http://localhost:7799';   // a loopback origin: Chrome only lets
 const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json', '.json': 'application/json' };
 const PORT = 19000 + Math.floor(Math.random() * 900);
 const DB = path.join(os.tmpdir(), `stranger-pw-${process.pid}.db`);
-const SEEDED = ['deviceplaywrightlinkaaaaaaaaaaaa', 'deviceplaywrightlinkbbbbbbbbbbbb', 'deviceplaywrightlinkcccccccccccc', 'deviceplaywrighttopicaaaaaaaaaaa', 'deviceplaywrightreactaaaaaaaaaaa', 'deviceplaywrightreactbbbbbbbbbbb', 'deviceplaywrighttypingaaaaaaaaaa', 'deviceplaywrighttypingbbbbbbbbbb', 'deviceplaywrightnavaaaaaaaaaaaaa', 'deviceplaywrightnavbbbbbbbbbbbbb', 'deviceplaywrightinstallaaaaaaaaa', 'deviceplaywrightinstallbbbbbbbbb', 'deviceplaywrightcardaaaaaaaaaaaa', 'deviceplaywrightcardbbbbbbbbbbbb', 'deviceplaywrightgroupaaaaaaaaaaa', 'deviceplaywrightgroupbbbbbbbbbbb', 'deviceplaywrightmetaaaaaaaaaaaaa', 'deviceplaywrightmetbbbbbbbbbbbbb', 'deviceplaywrightbootaaaaaaaaaaaa', 'deviceplaywrightbootbbbbbbbbbbbb', 'deviceplaywrightbootcccccccccccc', 'deviceplaywrightactiveaaaaaaaaaa', 'deviceplaywrightactivebbbbbbbbbb', 'deviceplaywrightaddbtnaaaaaaaaaa', 'deviceplaywrightaddbtnbbbbbbbbbb', 'deviceplaywrightbackaaaaaaaaaaaa', 'deviceplaywrightbackbbbbbbbbbbbb', 'deviceplaywrightfastbootaaaaaaaa', 'deviceplaywrightleftaaaaaaaaaaaa', 'deviceplaywrightleftbbbbbbbbbbbb', 'deviceplaywrightnexttapaaaaaaaaa', 'deviceplaywrightnexttapbbbbbbbbb', 'deviceplaywrightprivaaaaaaaaaaaa', 'deviceplaywrightprivbbbbbbbbbbbb', 'deviceplaywrightfriendsaaaaaaaax', 'deviceplaywrightfriendsbbbbbbbbx', 'deviceplaywrightfriendsaaaaaaaay', 'deviceplaywrightfriendsbbbbbbbby', 'deviceplaywrightpolishaaaaaaaaax', 'deviceplaywrightpolishbbbbbbbbbx', 'deviceplaywrightpolishaaaaaaaaay', 'deviceplaywrightpolishbbbbbbbbby', 'deviceplaywrightdesktopaaaaaaaaa', 'deviceplaywrightdesktopbbbbbbbbb', 'deviceplaywrightbubbleaaaaaaaaaa', 'deviceplaywrightbubblebbbbbbbbbb', 'deviceplaywrightcallaaaaaaaaaaaa', 'deviceplaywrightcallbbbbbbbbbbbb', 'deviceplaywrightfilteraaaaaaaaaa', 'deviceplaywrightfilterbbbbbbbbbb', 'deviceplaywrighttipsaaaaaaaaaaaa', 'deviceplaywrighttipsbbbbbbbbbbbb', 'deviceplaywrighthumanaaaaaaaaaaa', 'deviceplaywrighthumanbbbbbbbbbbb', 'deviceplaywrightxssaaaaaaaaaaaaa', 'deviceplaywrightxssbbbbbbbbbbbbb', 'deviceplaywrighte2eaaaaaaaaaaaaa', 'deviceplaywrighte2ebbbbbbbbbbbbb', 'deviceplaywrighte2ecccccccccccccc', 'deviceplaywrighte2edddddddddddddd', 'deviceplaywrighte2eeeeeeeeeeeeeee', 'deviceplaywrighte2effffffffffffff', 'deviceplaywrightfixaaaaaaaaaaaaaa', 'deviceplaywrightfixbbbbbbbbbbbbbb', 'deviceplaywrightfixcccccccccccccc', 'deviceplaywrightpushaaaaaaaaaaaaa', 'deviceplaywrightpushbbbbbbbbbbbbb'];   // more devices without the new-device wait
+const SEEDED = ['deviceplaywrightgroupsaaaaaaaaaa', 'deviceplaywrightgroupsbbbbbbbbbb', 'deviceplaywrightlinkaaaaaaaaaaaa', 'deviceplaywrightlinkbbbbbbbbbbbb', 'deviceplaywrightlinkcccccccccccc', 'deviceplaywrighttopicaaaaaaaaaaa', 'deviceplaywrightreactaaaaaaaaaaa', 'deviceplaywrightreactbbbbbbbbbbb', 'deviceplaywrighttypingaaaaaaaaaa', 'deviceplaywrighttypingbbbbbbbbbb', 'deviceplaywrightnavaaaaaaaaaaaaa', 'deviceplaywrightnavbbbbbbbbbbbbb', 'deviceplaywrightinstallaaaaaaaaa', 'deviceplaywrightinstallbbbbbbbbb', 'deviceplaywrightcardaaaaaaaaaaaa', 'deviceplaywrightcardbbbbbbbbbbbb', 'deviceplaywrightgroupaaaaaaaaaaa', 'deviceplaywrightgroupbbbbbbbbbbb', 'deviceplaywrightmetaaaaaaaaaaaaa', 'deviceplaywrightmetbbbbbbbbbbbbb', 'deviceplaywrightbootaaaaaaaaaaaa', 'deviceplaywrightbootbbbbbbbbbbbb', 'deviceplaywrightbootcccccccccccc', 'deviceplaywrightactiveaaaaaaaaaa', 'deviceplaywrightactivebbbbbbbbbb', 'deviceplaywrightaddbtnaaaaaaaaaa', 'deviceplaywrightaddbtnbbbbbbbbbb', 'deviceplaywrightbackaaaaaaaaaaaa', 'deviceplaywrightbackbbbbbbbbbbbb', 'deviceplaywrightfastbootaaaaaaaa', 'deviceplaywrightleftaaaaaaaaaaaa', 'deviceplaywrightleftbbbbbbbbbbbb', 'deviceplaywrightnexttapaaaaaaaaa', 'deviceplaywrightnexttapbbbbbbbbb', 'deviceplaywrightprivaaaaaaaaaaaa', 'deviceplaywrightprivbbbbbbbbbbbb', 'deviceplaywrightfriendsaaaaaaaax', 'deviceplaywrightfriendsbbbbbbbbx', 'deviceplaywrightfriendsaaaaaaaay', 'deviceplaywrightfriendsbbbbbbbby', 'deviceplaywrightpolishaaaaaaaaax', 'deviceplaywrightpolishbbbbbbbbbx', 'deviceplaywrightpolishaaaaaaaaay', 'deviceplaywrightpolishbbbbbbbbby', 'deviceplaywrightdesktopaaaaaaaaa', 'deviceplaywrightdesktopbbbbbbbbb', 'deviceplaywrightbubbleaaaaaaaaaa', 'deviceplaywrightbubblebbbbbbbbbb', 'deviceplaywrightcallaaaaaaaaaaaa', 'deviceplaywrightcallbbbbbbbbbbbb', 'deviceplaywrightfilteraaaaaaaaaa', 'deviceplaywrightfilterbbbbbbbbbb', 'deviceplaywrighttipsaaaaaaaaaaaa', 'deviceplaywrighttipsbbbbbbbbbbbb', 'deviceplaywrighthumanaaaaaaaaaaa', 'deviceplaywrighthumanbbbbbbbbbbb', 'deviceplaywrightxssaaaaaaaaaaaaa', 'deviceplaywrightxssbbbbbbbbbbbbb', 'deviceplaywrighte2eaaaaaaaaaaaaa', 'deviceplaywrighte2ebbbbbbbbbbbbb', 'deviceplaywrighte2ecccccccccccccc', 'deviceplaywrighte2edddddddddddddd', 'deviceplaywrighte2eeeeeeeeeeeeeee', 'deviceplaywrighte2effffffffffffff', 'deviceplaywrightfixaaaaaaaaaaaaaa', 'deviceplaywrightfixbbbbbbbbbbbbbb', 'deviceplaywrightfixcccccccccccccc', 'deviceplaywrightpushaaaaaaaaaaaaa', 'deviceplaywrightpushbbbbbbbbbbbbb'];   // more devices without the new-device wait
 const DEV = { a: 'deviceplaywrightaaaaaaaaaaaaaaaa', b: 'deviceplaywrightbbbbbbbbbbbbbbbb', c: 'deviceplaywrightcccccccccccccccc' };
 let server: ChildProcess;
 test.setTimeout(120000);
@@ -483,7 +483,7 @@ test('no sideways scrolling at 320 / 360 / 390 / 414 px (landing, start screen, 
       await p.waitForTimeout(150);
       const r = await p.evaluate(() => {
         const de = document.documentElement;
-        const wide = [...document.querySelectorAll('body *')].filter((el) => { const b = (el as HTMLElement).getBoundingClientRect(); const cs = getComputedStyle(el as HTMLElement); return b.width > 0 && cs.visibility !== 'hidden' && cs.position !== 'fixed' && b.right > de.clientWidth + 1 && !(el as HTMLElement).closest('.msgs, .stickers, .panel'); })
+        const wide = [...document.querySelectorAll('body *')].filter((el) => { const b = (el as HTMLElement).getBoundingClientRect(); const cs = getComputedStyle(el as HTMLElement); return b.width > 0 && cs.visibility !== 'hidden' && cs.position !== 'fixed' && b.right > de.clientWidth + 1 && !(el as HTMLElement).closest('.msgs, .stickers, .panel, .chips-scroll'); })
           .slice(0, 3).map((el) => (el as HTMLElement).tagName + '.' + (el as HTMLElement).className);
         const small = [...document.querySelectorAll('input:not([type=checkbox]):not([type=radio]), textarea, select')].filter((el) => (el as HTMLElement).offsetParent && parseFloat(getComputedStyle(el as HTMLElement).fontSize) < 16).map((el) => (el as HTMLElement).tagName);
         return { sw: de.scrollWidth, cw: de.clientWidth, wide, small };
@@ -875,11 +875,16 @@ test('QA 10 + 11 (390px): Create a group (name + icon) → invite someone met to
   await A.bringToFront(); await toTab(A, '.tabs button[data-tab="rooms"]');
   await B.bringToFront(); await B.click('.chat-bar .back-btn'); { const e = B.getByRole('dialog').getByRole('button', { name: 'End chat' }); if (await e.isVisible({ timeout: 1000 }).catch(() => false)) await e.click(); }
   await A.bringToFront();
-  await A.click('.create-group-btn');                                                 // at the top of Group Chats
-  await A.getByRole('dialog').locator('input').fill('Cricket fans');
+  await A.click('.fab');                                                              // Groups 2.0: "+ Create group" (2 steps)
+  await A.fill('.g-name-in', 'Cricket fans');
   await A.getByRole('dialog').locator('.icon-row button', { hasText: '🏏' }).click();
   await A.getByRole('dialog').getByRole('button', { name: /Next/ }).click();
-  // the picker opens right away: my friends + people met today (B) — no Mask ID search
+  await A.click('.g-vis:has-text("Private group")');
+  await A.getByRole('dialog').getByRole('button', { name: /Done/ }).click();
+  await expect(A.locator('.chat-bar b')).toHaveText('Cricket fans', { timeout: 10000 });
+  // ⋮ → Add member: my friends + people met today (B) — no Mask ID search
+  await A.click('.chat-bar button[aria-label="More"]');
+  await A.click('.pop button:has-text("Add member")');
   const pick = A.getByRole('dialog');
   await expect(pick).toContainText('People you met today');
   await expect(pick.locator('.row-in input')).toHaveCount(0);
@@ -1947,4 +1952,88 @@ test('topic pages (360 px): "Join this group" opens that group; no sideways scro
   await expect(P.locator('.composer textarea')).toBeVisible();
   expect(errors).toEqual([]);
   await c.close();
+});
+
+
+test('Groups 2.0 Part 1 (360 px): Group tab sections, 2-step create, Bangla/Banglish/typo search, chips, recent searches, pin + reorder, owner edit + pin message, private never in search', async ({ browser }) => {
+  const GA = 'deviceplaywrightgroupsaaaaaaaaaa', GB = 'deviceplaywrightgroupsbbbbbbbbbb';
+  const ca = await browser.newContext({ viewport: { width: 360, height: 760 } }), cb = await browser.newContext({ viewport: { width: 360, height: 760 } });
+  await setup(ca, GA, { rulesAccepted: true }); await setup(cb, GB, { rulesAccepted: true });
+  const A = await ca.newPage(), B = await cb.newPage();
+  const errors = [...errorsOf(A), ...errorsOf(B)];
+  const noSideways = async (p: Page, where: string) => expect(await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), where + ': no sideways scroll').toBeLessThanOrEqual(0);
+  await A.goto(ORIGIN + '/app');
+  await A.click('.tabs button[data-tab="rooms"]');
+  await expect(A.locator('.g-search')).toBeVisible();
+  for (const c of ['All', 'Active now', 'New', 'Bangla', 'Study', 'Fun', 'Cricket', 'Late night']) await expect(A.locator('.g-chips .chip', { hasText: c })).toBeVisible({ timeout: 5000 }).catch(async () => expect(A.locator('.g-chips .chip', { hasText: c })).toHaveCount(1));
+  for (const sec of ['Trending now', 'New', 'My groups']) await expect(A.locator('.g-h', { hasText: sec }).first()).toBeVisible();
+  await noSideways(A, 'group tab');
+  // create: (1) name + emoji → (2) public → Done → inside the group
+  await A.click('.fab');
+  await expect(A.locator('.g-steps')).toHaveText(/1 of 2|১ \/ ২/);
+  await A.fill('.g-name-in', 'ক্রিকেট আড্ডা');
+  await A.click('.icon-row button:has-text("🏏")');
+  await A.click('.g-create button:has-text("Next")');
+  await expect(A.locator('.g-steps')).toHaveText(/2 of 2/);
+  await A.click('.g-vis:has-text("Public group")');
+  await A.click('.g-create button:has-text("Done")');
+  await expect(A.locator('.chat-bar b')).toHaveText('ক্রিকেট আড্ডা', { timeout: 8000 });
+  await expect(A.locator('.sys-note', { hasText: 'send the first message' })).toBeVisible();
+  await A.fill('.composer textarea', 'Who is watching BPL tonight?'); await A.press('.composer textarea', 'Enter');
+  // B searches in Banglish, Bangla, with a typo — all find it; nonsense offers "create"
+  await B.goto(ORIGIN + '/app');
+  await B.click('.tabs button[data-tab="rooms"]');
+  for (const q of ['kriket', 'cricket', 'ক্রিকেট', 'adda', 'crikcet']) {
+    await B.fill('.g-search', q);
+    await expect(B.locator('.gcard', { hasText: 'ক্রিকেট আড্ডা' }).first(), 'search: ' + q).toBeVisible({ timeout: 4000 });
+    await expect(B.locator('.gcard', { hasText: 'ক্রিকেট আড্ডা' }), 'search: ' + q + ' (once)').toHaveCount(1);
+  }
+  await expect(B.locator('.gcard', { hasText: 'ক্রিকেট আড্ডা' }).locator('.g-act')).toContainText('active now');
+  await B.fill('.g-search', 'zzqqxx');
+  await expect(B.locator('.g-none')).toContainText('No group found');
+  await expect(B.locator('.g-none button')).toHaveText('Create “zzqqxx”?');
+  await B.fill('.g-search', 'kriket'); await B.press('.g-search', 'Enter');
+  await B.fill('.g-search', ''); await B.locator('.g-search').blur(); await B.waitForTimeout(250);
+  await B.click('.g-search');
+  await expect(B.locator('.g-recent .chip', { hasText: 'kriket' })).toBeVisible();
+  await B.locator('.g-search').blur(); await B.waitForTimeout(250);
+  // chips: Cricket shows it, Study doesn't
+  await B.click('.g-chips .chip[data-chip="cricket"]');
+  await expect(B.locator('.gcard', { hasText: 'ক্রিকেট আড্ডা' })).toBeVisible();
+  await B.click('.g-chips .chip[data-chip="study"]');
+  await expect(B.locator('.gcard', { hasText: 'ক্রিকেট আড্ডা' })).toHaveCount(0);
+  await B.click('.g-chips .chip[data-chip="all"]');
+  // join from the list: straight into the chat, history there
+  await B.click('.gcard:has-text("ক্রিকেট আড্ডা")');
+  await expect(B.locator('.msg', { hasText: 'Who is watching BPL tonight?' })).toBeVisible({ timeout: 8000 });
+  // owner: edit the group + pin a message → B sees both
+  await A.click('.chat-bar .icon-btn[aria-label="More"]');
+  await A.click('.pop button:has-text("Edit group")');
+  await A.fill('input[placeholder="One line about the vibe (optional)"]', 'BPL + Tigers talk');
+  await A.click('.sheet button:has-text("Save")');
+  await expect(B.locator('.sys', { hasText: 'The group was updated' })).toBeVisible({ timeout: 5000 });
+  await hoverAct(A, '.msg:has-text("Who is watching BPL tonight?")', 'React');
+  await A.click('.react-bar button[aria-label="Pin message"]');
+  await expect(B.locator('.pin-bar')).toContainText('Who is watching BPL tonight?', { timeout: 5000 });
+  // B: back to the Group tab → My groups → ⋮ → Pin (stays first); a second group, pinned too, then dragged above
+  await B.click('.chat-bar .back-btn');
+  await B.click('.tabs button[data-tab="rooms"]');
+  const mine = B.locator('.g-mine');
+  await expect(mine.locator('.gcard', { hasText: 'ক্রিকেট আড্ডা' })).toBeVisible();
+  await mine.locator('.gwrap:has-text("ক্রিকেট আড্ডা") .g-more').click();
+  await B.click('.pop button:has-text("Pin")');
+  await expect(mine.locator('.gwrap').first().locator('.g-pin')).toBeVisible();
+  await noSideways(B, 'my groups');
+  // private groups never appear in search
+  await A.click('.chat-bar .back-btn'); await A.click('.tabs button[data-tab="rooms"]');
+  await A.click('.fab'); await A.fill('.g-name-in', 'Secret study club'); await A.click('.g-create button:has-text("Next")');
+  await A.click('.g-vis:has-text("Private group")'); await A.click('.g-create button:has-text("Done")');
+  await expect(A.locator('.chat-bar b')).toHaveText('Secret study club', { timeout: 8000 });
+  await B.fill('.g-search', 'secret study');
+  await expect(B.locator('.g-none')).toContainText('No group found');
+  // the Chat list shows the pinned group first
+  await B.click('.tabs button[data-tab="chat"]');
+  await expect(B.locator('.chat-row').first()).toContainText('📌');
+  expect(errors).toEqual([]);
+  await ca.close(); await cb.close();
 });

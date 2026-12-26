@@ -1,0 +1,142 @@
+// Groups 2.0 Part 1: public + private groups made by anyone, the directory (Trending / New / search list), guardrails,
+// owner tools, resting public groups, hide after 3 reports + admin restore.
+import { describe, it, expect, beforeAll } from 'vitest';
+import { env, SELF, runInDurableObject } from 'cloudflare:test';
+import { connect, dev, sleep } from './helpers';
+import { _test } from '../src/index';
+
+// devices seen an hour ago (no new-device 10 s wait)
+const OLD = ['g2-own', 'g2-mem', 'g2-pf', 'g2-rest'].map(dev);
+beforeAll(async () => {
+  await (runInDurableObject as any)(env.MODERATION.get(env.MODERATION.idFromName('global')), async (inst: any) => {
+    for (const d of OLD) inst.sql.exec('INSERT OR REPLACE INTO devices (device, first_seen) VALUES (?, ?)', d, Date.now() - 3600 * 1000);
+  });
+  _test.reset();
+});
+
+const api = (path: string, body: any, ip = '203.0.113.120') => SELF.fetch('https://stranger.test' + path, { method: 'POST', headers: { 'cf-connecting-ip': ip }, body: JSON.stringify({ age: 18, ...body }) });
+const make = async (device: string, body: any, ip?: string) => (await (await api('/api/group', { device, ...body }, ip)).json()) as any;
+const list = async () => ((await (await SELF.fetch('https://stranger.test/groups')).json()) as any).groups as any[];
+const dirStub = () => env.DIRECTORY.get(env.DIRECTORY.idFromName('global')) as any;
+const admin = (path: string, body?: any) => SELF.fetch('https://stranger.test' + path, { method: body ? 'POST' : 'GET', headers: { authorization: 'Bearer ' + (env as any).ADMIN_TOKEN }, body: body ? JSON.stringify(body) : undefined });
+
+describe('Groups 2.0: create + join', () => {
+  it('a public group: unique slug, tags from the name, anyone joins without a code, it shows in /groups; a private one never does', async () => {
+    const a = await make(dev('g2-a'), { title: 'ক্রিকেট আড্ডা', icon: '🏏', pub: true }, '203.0.113.121');
+    expect(a).toMatchObject({ ok: true, pub: true, slug: 'kriket-adda', icon: '🏏' });
+    expect(a.tags).toEqual(expect.arrayContaining(['bangla', 'cricket', 'fun']));
+    const b = await make(dev('g2-b'), { title: 'ক্রিকেট আড্ডা', pub: true }, '203.0.113.122');
+    expect(b.slug).toBe('kriket-adda-2');   // duplicate names → unique slugs
+    const p = await make(dev('g2-c'), { title: 'Secret study', pub: false }, '203.0.113.123');
+    expect(p.pub).toBe(false);
+    const j = await connect('/ws/group/' + a.id, { device: dev('g2-joiner') });   // no code needed
+    const f = await j.next('joined');
+    expect(f).toMatchObject({ kind: 'group', pub: true, v3: true, slug: 'kriket-adda', owner: false, canInvite: true });
+    const x = await connect('/ws/group/' + p.id, { device: dev('g2-outsider') });   // private: no code → refused
+    expect((await x.next('error')).code).toBe('not_member');
+    await sleep(200);
+    await (runInDurableObject as any)(env.CHATROOM.get(env.CHATROOM.idFromName('g:' + a.id)), async (inst: any) => { inst.lastStats = 0; await inst.pushStats(); });
+    const l = await list();
+    const ga = l.find((g) => g.id === a.id);
+    expect(ga).toMatchObject({ title: 'ক্রিকেট আড্ডা', emoji: '🏏', online: 1, members: 2 });
+    expect(ga.av.length).toBe(1);
+    expect(l.some((g) => g.id === p.id)).toBe(false);   // private groups never appear in lists or search
+    j.ws.close();
+  });
+  it('name check: abuse / contact details / links are refused (a topic never is); a template fills the name', async () => {
+    for (const [title, reason] of [['fuck this', 'language'], ['call 01712345678', 'phone'], ['join t.me/xyz', 'link']]) {
+      const r = await api('/api/group', { device: dev('g2-n'), title, pub: true }, '203.0.113.124');
+      expect(r.status).toBe(400);
+      expect(await r.json()).toMatchObject({ ok: false, error: 'bad_name', reason });
+    }
+    const t = await make(dev('g2-n'), { template: 'confession', pub: true }, '203.0.113.124');
+    expect(t).toMatchObject({ ok: true, title: 'Confession', icon: '🎭' });
+    expect(t.tags).toContain('fun');
+  });
+  it('max 5 groups per device per day', async () => {
+    const d = dev('g2-five');
+    for (let i = 0; i < 5; i++) expect((await make(d, { title: 'G' + i }, '203.0.113.125')).ok).toBe(true);
+    const r = await api('/api/group', { device: d, title: 'G6' }, '203.0.113.125');
+    expect(r.status).toBe(429);
+    expect(await r.json()).toMatchObject({ error: 'too_many_groups' });
+  });
+});
+
+describe('Groups 2.0: owner tools', () => {
+  it('edit (name, emoji, vibe), pin a message, mute a member, remove, reset the private link (old code stops working)', async () => {
+    const owner = dev('g2-own'), mem = dev('g2-mem');
+    const g = await make(owner, { title: 'Study night', icon: '📚', pub: false }, '203.0.113.126');
+    const O = await connect('/ws/group/' + g.id, { device: owner, owner: g.ownerToken }); const jo = await O.next('joined');
+    expect(jo.code).toBe(g.code);
+    const M = await connect('/ws/group/' + g.id, { device: mem, code: g.code }); await M.next('joined');
+    O.send({ t: 'edit_group', title: 'Exam prep 2026', emoji: '🎓', vibe: 'HSC + admission' });
+    expect(await M.next('group_edited')).toMatchObject({ title: 'Exam prep 2026', icon: '🎓', vibe: 'HSC + admission' });
+    O.send({ t: 'edit_group', title: 'call 01712345678' });
+    expect(await O.next('error')).toMatchObject({ code: 'bad_name', reason: 'phone' });
+    await sleep(3100);
+    O.send({ t: 'msg', id: 'pinme1', text: 'Rules: be kind' }); await O.next('sent');
+    O.send({ t: 'pin', id: 'pinme1' });
+    expect((await M.next('pinned')).pinned).toMatchObject({ id: 'pinme1', text: 'Rules: be kind' });
+    const mpub = (await M.frames.find((f: any) => f.t === 'joined')).you.pub;
+    O.send({ t: 'mute', target: mpub, on: true });
+    expect(await M.next('muted')).toMatchObject({ on: true });
+    M.send({ t: 'msg', id: 'm-muted', text: 'hello?' });
+    expect(await M.next('blocked')).toMatchObject({ reason: 'muted_by_owner' });
+    O.send({ t: 'reset_link' });
+    const nl = await O.next('invite_link');
+    expect(nl.code).not.toBe(g.code);
+    const late = await connect('/ws/group/' + g.id, { device: dev('g2-late'), code: g.code });
+    expect((await late.next('error')).code).toBe('not_member');
+    const dir = await dirStub().get({ code: nl.code });
+    expect(dir && dir.id).toBe(g.id);
+    expect(await dirStub().get({ code: g.code })).toBe(null);
+    O.send({ t: 'kick', target: mpub });
+    await M.next('kicked');
+    O.ws.close();
+  });
+  it('public groups filter contact details (private ones may share them)', async () => {
+    const g = await make(dev('g2-pf'), { title: 'Open chat', pub: true }, '203.0.113.127');
+    const A = await connect('/ws/group/' + g.id, { device: dev('g2-pf') }); await A.next('joined');
+    A.send({ t: 'msg', id: 'ph1', text: 'my number 01712345678' });
+    expect(await A.next('blocked')).toMatchObject({ reason: 'phone' });
+    A.ws.close();
+  });
+});
+
+describe('Groups 2.0: resting, reports, admin', () => {
+  it('a public group with no messages for 7 days rests (off the list), stays usable, and its next message brings it back ("back")', async () => {
+    const g = await make(dev('g2-rest'), { title: 'Sleepy group', pub: true }, '203.0.113.128');
+    await dirStub().stats(g.id, { online: 0, msgs1h: 0, members: 1, joinsWeek: 1, last: 0, av: [] });
+    await (runInDurableObject as any)(dirStub(), (inst: any) => inst.ctx.storage.sql.exec('UPDATE grp SET last = ? WHERE id = ?', Date.now() - 8 * 86400000, g.id));
+    expect((await list()).some((x) => x.id === g.id)).toBe(false);
+    expect(await dirStub().get({ id: g.id })).toMatchObject({ resting: true });
+    const A = await connect('/ws/group/' + g.id, { device: dev('g2-rest') }); await A.next('joined');   // members still use it
+    A.send({ t: 'msg', id: 'wake1', text: 'anyone here?' }); await A.next('sent');
+    await (runInDurableObject as any)(env.CHATROOM.get(env.CHATROOM.idFromName('g:' + g.id)), async (inst: any) => { inst.lastStats = 0; await inst.pushStats(); });
+    await sleep(50);
+    expect(await dirStub().get({ id: g.id })).toMatchObject({ resting: false, back: true });
+    A.ws.close();
+  });
+  it('3 reports from different devices in 24 h hide it (members are told, joins refused); the admin restores it', async () => {
+    const g = await make(dev('g2-rep'), { title: 'Reported group', pub: true }, '203.0.113.129');
+    const socks = [];
+    for (let i = 0; i < 3; i++) {
+      const s = await connect('/ws/group/' + g.id, { device: dev('g2-r' + i) }); await s.next('joined'); socks.push(s);
+    }
+    socks[0].send({ t: 'report', target: 'group', reason: 'spam' }); await socks[0].next('reported');
+    socks[0].send({ t: 'report', target: 'group', reason: 'spam' }); await socks[0].next('reported');   // the same device twice = one
+    expect((await dirStub().get({ id: g.id })).hidden).toBe(false);
+    socks[1].send({ t: 'report', target: 'group', reason: 'spam' }); await socks[1].next('reported');
+    socks[2].send({ t: 'report', target: 'group', reason: 'hate' });
+    expect(await socks[2].next('group_closed')).toMatchObject({ reason: 'hidden' });
+    expect((await list()).some((x) => x.id === g.id)).toBe(false);
+    const late = await connect('/ws/group/' + g.id, { device: dev('g2-r9') });
+    expect((await late.next('error')).code).toBe('group_unavailable');
+    const al = ((await (await admin('/admin/groups')).json()) as any).groups.find((x: any) => x.id === g.id);
+    expect(al).toMatchObject({ hidden: true, reports: 3 });
+    expect(await (await admin('/admin/group-hide', { id: g.id, on: false })).json()).toMatchObject({ ok: true });
+    const back = await connect('/ws/group/' + g.id, { device: dev('g2-r9') });
+    expect((await back.next('joined')).pub).toBe(true);
+    back.ws.close();
+  });
+});

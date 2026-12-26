@@ -7,7 +7,8 @@
 //   GET  /ws/match?device&answer=<kid>                 → the same object: the owner lets that visitor in
 //   GET  /ws/chat/<id>?device&token&nick               → ChatRoomDO "p:<id>"
 //   GET  /ws/room/<room>?device&nick                   → ChatRoomDO "r:<room>#<shard>"
-//   POST /api/group {device,title}                     → a private group + owner token
+//   POST /api/group {device,title,icon,pub,vibe,template} → a group (public or private) + owner token (5 per device a day)
+//   GET  /groups                                       → open public groups (Group tab: Trending, New, search) — real numbers only
 //   GET  /ws/group/<id>?device&owner&nick              → ChatRoomDO "g:<id>"
 //   GET  /ws/friend?device&nick                        → FriendDO (your friend address)
 //   POST /api/friend/redeem {device,to,code,nick}      → friend invite link
@@ -27,6 +28,7 @@ import { usageStage, RATE_AFTER_MS } from '../../stranger-core/moderation.js';
 import { parseMaskId } from '../../stranger-core/masks.js';
 import { KNOCK, okKnockId, parseLinkMask } from '../../stranger-core/knock.js';
 import { HUMAN, TURNSTILE_TEST, issueTicket, verifyTicket, verifyTurnstile, automationReason } from '../../stranger-core/human.js';
+import { GROUP, cleanTitle, cleanEmoji, checkGroupText, inferTags, TEMPLATES } from '../../stranger-core/groups.js';
 import { json, safeEqual, whoHeaders, extraTerms, type Env, type Who } from './env';
 
 export { MatchmakerDO } from './matchmaker';
@@ -34,6 +36,7 @@ export { ChatRoomDO } from './chatroom';
 export { FriendDO } from './friend';
 export { ModerationDO } from './moderation';
 export { GuardDO } from './guard';
+export { DirectoryDO } from './directory';
 
 // ── per-isolate state (approximate on purpose; Durable Objects hold the real state) ──
 const ipConnects = new Window(60, 60000);         // 60 new sockets per IP per minute (homes / campuses share one IP; sockets reconnect)
@@ -49,6 +52,8 @@ let stage = usageStage(0, 100000), stageAt = 0;
 
 const guard = (env: Env): any => env.GUARD.get(env.GUARD.idFromName('global'));
 const moderation = (env: Env): any => env.MODERATION.get(env.MODERATION.idFromName('global'));
+const directory = (env: Env): any => env.DIRECTORY.get(env.DIRECTORY.idFromName('global'));
+let groupsCache: { at: number; body: string } | null = null;   // the public list, per isolate, 10 s
 
 /** Count this request; every 25 requests (or 20 s) the isolate's tally goes to GuardDO and the stage comes back. */
 function countUsage(env: Env, ctx: ExecutionContext, force = false) {
@@ -148,6 +153,16 @@ export default {
         200, { ...h, 'cache-control': 'public, max-age=30' });
     }
 
+    // the public group list (Group tab + search): open public groups only, never private ones
+    if (path === '/groups' && req.method === 'GET') {
+      if (!groupsCache || Date.now() - groupsCache.at > 10000) {
+        const list = (await directory(env).list(1000)).map((g: any) => ({ id: g.id, slug: g.slug, title: g.title, emoji: g.emoji, vibe: g.vibe, tags: g.tags, members: g.members,
+          online: g.online, msgs1h: g.msgs1h, joinsWeek: g.joinsWeek, last: g.last, created: g.created, av: g.av, ...(g.back ? { back: true } : {}) }));
+        groupsCache = { at: Date.now(), body: JSON.stringify({ ok: true, at: Date.now(), groups: list }) };
+      }
+      return new Response(groupsCache.body, { headers: { ...h, 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=10' } });
+    }
+
     // ── WebSockets ──
     if (path.startsWith('/ws/')) {
       if (req.headers.get('upgrade') !== 'websocket') return new Response('expected websocket', { status: 426 });
@@ -223,7 +238,7 @@ export default {
       m = path.match(/^\/ws\/group\/([a-z0-9]{8,32})$/);
       if (m) {
         const owner = url.searchParams.get('owner');
-        return fwd(env.CHATROOM.get(env.CHATROOM.idFromName('g:' + m[1])), { name: 'g:' + m[1], ownerHash: owner ? await sha256(owner) : '', code: (url.searchParams.get('code') || '').slice(0, 32) });
+        return fwd(env.CHATROOM.get(env.CHATROOM.idFromName('g:' + m[1])), { name: 'g:' + m[1], ownerHash: owner ? await sha256(owner) : '', code: (url.searchParams.get('code') || '').slice(0, 32), ref: (url.searchParams.get('ref') || '').slice(0, 40) });
       }
       if (path === '/ws/friend') return fwd(env.FRIEND.get(env.FRIEND.idFromName(who!.friend)), {});
       return wsSay('error', { code: 'not_found' });
@@ -275,12 +290,21 @@ export default {
       if (path === '/api/group') {
         const st = await currentStage(env, ctx);
         if (!st.roomsOpen) return json({ ok: false, error: 'rooms_full' }, 503, h);
-        let title = cleanNick(body.title) || 'Private group';
-        if (abuseReason(title, extraTerms(env))) title = 'Private group';
-        const id = randomId(9), ownerToken = randomId(16);
-        const made: any = await (env.CHATROOM.get(env.CHATROOM.idFromName('g:' + id)) as any).initGroup(id, await sha256(ownerToken), title, who, typeof body.icon === 'string' ? body.icon : '🔒');
+        // Groups 2.0: anyone can make a public or private group; the name check only refuses abuse / sexual / hate words,
+        // contact details and links (never a topic); 5 new groups per device a day
+        const tpl = TEMPLATES.find((x: any) => x.id === body.template);
+        const title = cleanTitle(body.title) || (tpl ? tpl.title : '');
+        const vibe = cleanTitle(typeof body.vibe === 'string' ? body.vibe : '', GROUP.vibeMax);
+        const bad = checkGroupText(title, extraTerms(env)) || checkGroupText(vibe, extraTerms(env), { allowEmpty: true });
+        if (bad) return json({ ok: false, error: 'bad_name', reason: bad }, 400, h);
+        const pub = body.pub === true, emoji = cleanEmoji(body.icon, tpl ? tpl.emoji : '💬'), tags = inferTags(title, vibe, tpl && tpl.id);
+        const id = randomId(9), ownerToken = randomId(16), code = randomId(8);
+        const reg: any = await directory(env).create({ id, title, emoji, vibe, tags, pub, jcode: pub ? null : code, dev: who!.pub, iph: who!.iph });
+        if (!reg.ok) return json({ ok: false, error: reg.error }, 429, h);
+        const made: any = await (env.CHATROOM.get(env.CHATROOM.idFromName('g:' + id)) as any).initGroup(id, await sha256(ownerToken), title, who, emoji, { pub, vibe, tags, slug: reg.slug, code });
         ctx.waitUntil(guard(env).count('group_create'));
-        return json({ ok: true, id, ownerToken, title, code: made.code }, 200, h);
+        groupsCache = null;
+        return json({ ok: true, id, ownerToken, title, icon: emoji, pub, vibe, tags, slug: reg.slug, code: made.code }, 200, h);
       }
       if (path === '/api/group/invite') {
         const group = String(body.group || '');
@@ -337,11 +361,13 @@ export default {
       if (path === '/admin/call-reports') return json({ ok: true, reports: await (mod as any).listCallReports() }, 200, h);
       if (path === '/admin/reports') return json({ ok: true, reports: await mod.listReports(url.searchParams.get('status') || 'open') }, 200, h);
       if (path === '/admin/bans') return json({ ok: true, bans: await mod.listBans() }, 200, h);
+      if (path === '/admin/groups') return json({ ok: true, groups: await directory(env).adminList() }, 200, h);
       if (req.method === 'POST') {
         const b = await readJson(req);
         if (path === '/admin/ban') return json(await mod.banFromReport(Number(b.report), b.duration === 'permanent' ? 'permanent' : '7d', String(b.reason || 'admin').slice(0, 100)), 200, h);
         if (path === '/admin/unban') return json(await mod.unban(Number(b.ban)), 200, h);
         if (path === '/admin/dismiss') return json(await mod.dismiss(Number(b.report)), 200, h);
+        if (path === '/admin/group-hide') { groupsCache = null; return json(await directory(env).setHidden(String(b.id || ''), b.on !== false), 200, h); }
       }
       return json({ ok: false, error: 'not_found' }, 404, h);
     }

@@ -13,6 +13,7 @@ import { pushEmpty, pushKind, pushData, cleanSub } from '../../stranger-core/pus
 import { AGAIN_WINDOW_MS, RATE_AFTER_MS } from '../../stranger-core/moderation.js';
 import { HUMAN, TURNSTILE_TEST, issueTicket, verifyTicket, verifyTurnstile, automationReason, machineRhythm, noteSend } from '../../stranger-core/human.js';
 import { CALL, callPerm, setMine, setTheirs, dropPerm, bothAllow, inQuiet, attemptOk, askOk, okCallId, cleanSignal, cleanQuiet, callState, END_REASONS } from '../../stranger-core/calls.js';
+import { GROUP, TEMPLATES, cleanTitle, cleanEmoji, checkGroupText, inferTags, uniqueSlug } from '../../stranger-core/groups.js';
 import { createHash, timingSafeEqual } from 'node:crypto';
 
 const sha256 = (s) => createHash('sha256').update(s).digest('hex');
@@ -26,6 +27,9 @@ export class Hub {
     this.inviteTimes = new Map();   // device → group invite times (10 an hour)
     this.chats = new Map();     // id → { members, socks: Map<device, sock>, ended, history, adds: Set, common, timer }
     this.rooms = new Map();     // "r:<room>#<n>" | "g:<id>" → { socks: Set, history, typing: Map, meta? }
+    this.dir = new Map();       // Groups 2.0 directory (same rules as the worker's DirectoryDO): id → row
+    this.dirCreates = [];       // { dev, iph, at } (5 groups per device a day)
+    this.dirReports = new Map();  // id → Map<dev, at>
     this.friendSocks = new Map(); // friendKey → Set<sock>
     this.doors = new Map();       // owner's friend key → { socks: Set<sock>, book } (visitors waiting at an anonymous link)
     this.deviceKnocks = new Window(KNOCK.perDevice10Min, 600000);
@@ -243,15 +247,61 @@ export class Hub {
     this.join(sock, who, name, r, { kind: 'room', room, label: roomLabel(room, shard), shard, owner: false, slowModeMs: 0 });
   }
   // ── private groups (same rules as the worker's ChatRoomDO "g:"): owned by a Mask, members, invites, link code ──
-  createGroup(title, who, icon) {
-    const id = randomId(9), ownerToken = randomId(16), code = randomId(8);
+  createGroup(title, who, icon, opts = {}) {
+    const id = randomId(9), ownerToken = randomId(16), code = randomId(8), now = this.now();
     const r = this.room('g:' + id);
     const members = new Map();
-    if (who) members.set(who.device, { ...this.memberOf(who), joined: this.now() });
-    r.meta = { owner: sha256(ownerToken), title, closed: false, kicked: new Set(), v2: true, ownerDevice: who ? who.device : '', members, code, canInvite: false, invites: new Map(),
-      icon: ['🔒', '💬', '🎮', '📚', '🎵', '🎬', '⚽', '☕', '🌙', '🔥', '🌸', '🏏'].includes(icon) ? icon : '🔒', lastActivity: this.now() };
-    return { id, ownerToken, title, code };
+    if (who) members.set(who.device, { ...this.memberOf(who), joined: now });
+    const pub = !!opts.pub, slug = opts.slug || '';
+    r.meta = { id, owner: sha256(ownerToken), title, closed: false, kicked: new Set(), v2: true, v3: true, pub, vibe: opts.vibe || '', tags: opts.tags || [], slug, muted: new Set(), pinned: null, hidden: false,
+      ownerDevice: who ? who.device : '', members, code, canInvite: pub, invites: new Map(), icon: cleanEmoji(icon, '💬'), lastActivity: now, launch: !!opts.launch };
+    this.dir.set(id, { id, slug: pub ? slug : 'p-' + id, title, emoji: r.meta.icon, vibe: r.meta.vibe, tags: r.meta.tags, pub, jcode: pub ? null : code, created: now, last: now, backAt: 0, hidden: false, deleted: false });
+    return { id, ownerToken, title, icon: r.meta.icon, pub, vibe: r.meta.vibe, tags: r.meta.tags, slug: pub ? slug : 'p-' + id, code };
   }
+  // ── the directory (Trending / New / search list; guardrails) ──
+  canCreate(dev, iph) {
+    const now = this.now(); this.dirCreates = this.dirCreates.filter((c) => now - c.at < 86400000);
+    return this.dirCreates.filter((c) => c.dev === dev).length < GROUP.createsPerDay && this.dirCreates.filter((c) => c.iph === iph).length < GROUP.createsPerIpDay;
+  }
+  dirRow(d) {
+    const r = this.rooms.get('g:' + d.id), now = this.now(), seen = new Map();
+    for (const o of (r ? r.socks : [])) if (!seen.has(o.meta.who.pub)) seen.set(o.meta.who.pub, { e: o.meta.who.emoji, h: o.meta.who.hue });
+    const lines = this.store.lines('g:' + d.id, 1000);
+    const last = Math.max(d.last, lines.length ? lines[lines.length - 1].at : 0);
+    const mm = r && r.meta ? [...r.meta.members.values()] : [];
+    return { id: d.id, slug: d.slug, title: d.title, emoji: d.emoji, vibe: d.vibe, tags: d.tags, pub: d.pub, created: d.created, last, online: seen.size, msgs1h: lines.filter((l) => now - l.at < 3600000).length,
+      members: mm.length, joinsWeek: mm.filter((m) => now - m.joined < 7 * 86400000).length, av: [...seen.values()].slice(0, 5), hidden: d.hidden, deleted: d.deleted,
+      resting: d.pub && now - last > GROUP.archiveMs, back: now - (d.backAt || 0) < GROUP.backMs };
+  }
+  dirList() {
+    return [...this.dir.values()].filter((d) => d.pub && !d.hidden && !d.deleted).map((d) => this.dirRow(d)).filter((g) => !g.resting)
+      .sort((a, b) => (b.online * 3 + b.msgs1h / 4) - (a.online * 3 + a.msgs1h / 4) || b.last - a.last).slice(0, 1000);
+  }
+  dirTouch(id, now) {   // a message: a resting public group comes back ("🔄 Back online", 24 h)
+    const d = this.dir.get(id); if (!d) return;
+    if (d.pub && now - this.dirRow(d).last > GROUP.archiveMs) d.backAt = now;
+    d.last = now;
+  }
+  dirReport(id, dev) {
+    const now = this.now(), m = this.dirReports.get(id) || new Map();
+    for (const [k, at] of m) if (now - at > GROUP.reportWindowMs) m.delete(k);
+    m.set(dev, now); this.dirReports.set(id, m);
+    const d = this.dir.get(id);
+    if (d && !d.hidden && m.size >= GROUP.reportsToHide) this.setGroupHidden(id, true);
+  }
+  setGroupHidden(id, on) {
+    const d = this.dir.get(id); if (!d) return { ok: false };
+    d.hidden = !!on; if (!on) this.dirReports.delete(id);
+    const r = this.rooms.get('g:' + id);
+    if (r && r.meta) { r.meta.hidden = !!on; if (on) for (const o of [...r.socks]) { o.send(frame('group_closed', { reason: 'hidden' })); o.close(1000, 'hidden'); } }
+    return { ok: true };
+  }
+  groupInfo(r, owner, pub) {
+    const m = r.meta;
+    return { icon: m.icon, members: m.members.size, canInvite: owner || m.pub || m.canInvite, membersCanInvite: m.pub || m.canInvite, max: this.maxOf(m), v3: !!m.v3, pub: !!m.pub, vibe: m.vibe || '', tags: m.tags || [],
+      slug: m.slug || '', title: m.title, pinned: m.pinned || null, mutedMe: !!(m.muted && m.muted.has(pub)), ...(owner && !m.pub && m.v3 ? { code: m.code } : {}) };
+  }
+  maxOf(m) { return m.v3 ? (m.pub ? GROUP.publicMax : GROUP.privateMax) : LIMITS.groupMax; }
   /** one friend request per person, then 7 days (same as the worker) */
   sentOk(from, to) { const k = 'sent:' + to, at = Number(this.store.kv(from, k) || 0); if (at && Date.now() - at < 7 * 86400000) return false; this.store.setKv(from, k, String(Date.now())); return true; }
   memberOf(w) { return { device: w.device, pub: w.pub, friend: w.friend, iph: w.iph, nick: w.nick, emoji: w.emoji, hue: w.hue }; }
@@ -259,16 +309,16 @@ export class Hub {
     const r = this.rooms.get('g:' + id);
     if (!r || !r.meta) return this.say(sock, 'error', { code: 'no_group' });
     if (r.meta.closed) return this.say(sock, 'error', { code: 'group_closed' });
+    if (r.meta.hidden) return this.say(sock, 'error', { code: 'group_unavailable' });
     if (r.meta.kicked.has(who.pub)) return this.say(sock, 'error', { code: 'kicked' });
     const mm = r.meta.members;
     if (!mm.has(who.device)) {
-      if (r.meta.v2 && code !== r.meta.code) return this.say(sock, 'error', { code: 'not_member' });
-      if (mm.size >= LIMITS.groupMax) return this.say(sock, 'error', { code: 'group_full' });
+      if (!r.meta.pub && r.meta.v2 && code !== r.meta.code) return this.say(sock, 'error', { code: 'not_member' });
+      if (mm.size >= this.maxOf(r.meta)) return this.say(sock, 'error', { code: 'group_full' });
       mm.set(who.device, { ...this.memberOf(who), joined: this.now() });
     } else Object.assign(mm.get(who.device), { nick: who.nick, emoji: who.emoji, hue: who.hue });
     const owner = r.meta.ownerDevice === who.device || (!!ownerToken && sha256(ownerToken) === r.meta.owner);
-    this.join(sock, who, 'g:' + id, r, { kind: 'group', room: r.meta.title, label: r.meta.title, shard: 1, owner, slowModeMs: LIMITS.groupSlowModeMs,
-      icon: r.meta.icon, members: mm.size, canInvite: owner || r.meta.canInvite, membersCanInvite: r.meta.canInvite, max: LIMITS.groupMax });
+    this.join(sock, who, 'g:' + id, r, { kind: 'group', room: r.meta.title, label: r.meta.title, shard: 1, owner, slowModeMs: LIMITS.groupSlowModeMs, ...this.groupInfo(r, owner, who.pub) });
   }
   inviteHit(device) {
     const now = this.now(), l = (this.inviteTimes.get(device) || []).filter((t) => now - t < 3600000);
@@ -281,7 +331,7 @@ export class Hub {
     const me = r.meta.members.get(by.device);
     const owner = r.meta.ownerDevice === by.device;
     if (!me || !(owner || r.meta.canInvite)) return { ok: false, error: 'not_allowed' };
-    if (r.meta.members.size >= LIMITS.groupMax) return { ok: false, error: 'group_full' };
+    if (r.meta.members.size >= this.maxOf(r.meta)) return { ok: false, error: 'group_full' };
     if (!this.inviteHit(by.device)) return { ok: false, error: 'invite_limit' };
     let friend = to.friend || '';
     if (to.mask) {
@@ -296,7 +346,7 @@ export class Hub {
     const id = randomId(8), now = this.now();
     r.meta.invites.set(id, { friend, by: by.device, exp: now + LIMITS.groupInviteMs });
     if (this.store.kv(friend, 'invites') === '0') { r.meta.invites.delete(id); return { ok: true }; }
-    await this.notice(friend, { kind: 'group_invite', id, group: groupId, title: r.meta.title, icon: r.meta.icon, count: r.meta.members.size, from: { nick: me.nick, emoji: me.emoji, hue: me.hue }, exp: now + LIMITS.groupInviteMs });
+    await this.notice(friend, { kind: 'group_invite', id, group: groupId, title: r.meta.title, icon: r.meta.icon, count: r.meta.members.size, code: r.meta.code, from: { nick: me.nick, emoji: me.emoji, hue: me.hue }, exp: now + LIMITS.groupInviteMs });
     return { ok: true };
   }
   groupRespond(who, groupId, inviteId, join) {
@@ -307,7 +357,7 @@ export class Hub {
     r.meta.invites.delete(inviteId);
     if (!join) return { ok: true, joined: false };
     if (!r.meta.members.has(who.device)) {
-      if (r.meta.members.size >= LIMITS.groupMax) return { ok: false, error: 'group_full' };
+      if (r.meta.members.size >= this.maxOf(r.meta)) return { ok: false, error: 'group_full' };
       if (r.meta.kicked.has(who.pub)) return { ok: false, error: 'kicked' };
       r.meta.members.set(who.device, { ...this.memberOf(who), joined: this.now() });
       for (const o of r.socks) o.send(frame('notice', { code: 'member_joined', nick: who.nick }));
@@ -316,7 +366,7 @@ export class Hub {
   }
   removeGroupMember(r, device, why) {
     const mm = r.meta.members; mm.delete(device);
-    if (!mm.size && r.meta.v2) { r.meta.closed = true; r.history = []; for (const o of [...r.socks]) { o.send(frame('group_closed', { reason: 'empty' })); o.close(1000, 'closed'); } return; }
+    if (!mm.size && r.meta.v2 && !r.meta.launch) { r.meta.closed = true; const d = this.dir.get(r.meta.id || ''); if (d) d.deleted = true; r.history = []; for (const o of [...r.socks]) { o.send(frame('group_closed', { reason: 'empty' })); o.close(1000, 'closed'); } return; }
     if (r.meta.ownerDevice === device && mm.size) {
       const next = [...mm.values()].sort((a, b) => a.joined - b.joined)[0];
       r.meta.ownerDevice = next.device;
@@ -450,7 +500,7 @@ export class Hub {
     const limited = allowMessage(s, now);
     if (limited) return limited;
     if (m.text !== undefined) {
-      const bad = checkMessage(m.text, { recent: s.recent, now, extraTerms: this.o.extraTerms, contact: sock.meta.kind !== 'group', strikes: s });
+      const bad = checkMessage(m.text, { recent: s.recent, now, extraTerms: this.o.extraTerms, contact: sock.meta.kind !== 'group' || !!this.rooms.get(sock.meta.key)?.meta?.pub, strikes: s });
       if (bad) return bad;
       remember(s.recent, m.text, now);
     }
@@ -513,12 +563,14 @@ export class Hub {
     const isGroup = sock.meta.kind === 'group';
     if (m.t === 'msg') {
       const s = this.limits(sock), now = this.now();
+      if (isGroup && r.meta.muted && r.meta.muted.has(me.pub)) return sock.send(frame('blocked', { id: m.id, reason: 'muted_by_owner' }));
       if (isGroup && now - s.lastSent < LIMITS.groupSlowModeMs) return sock.send(frame('blocked', { id: m.id, reason: 'slow_mode', waitMs: LIMITS.groupSlowModeMs - (now - s.lastSent) }));
       const bad = this.checkSend(sock, m);
       if (bad) return sock.send(frame('blocked', { id: m.id, reason: bad }));
       s.lastSent = now;
       const line = { from: me.pub, nick: me.nick, emoji: me.emoji, hue: me.hue, ...(m.sticker ? { sticker: m.sticker } : { text: m.text }), at: now, id: m.id, ...(m.re ? { re: m.re } : {}) };
       r.history.push(line); if (r.history.length > LIMITS.historyMax) r.history.shift();
+      if (isGroup) this.dirTouch(sock.meta.key.slice(2), now);
       this.store.storeLine(sock.meta.key, line);
       if (r.typing.delete(me.pub)) r.dirty = true;
       sock.send(frame('sent', { id: m.id, at: now }));
@@ -530,7 +582,7 @@ export class Hub {
     if (m.t === 'react') { if (this.limits(sock).bucket.take(0.5)) { const f = frame('react', { id: m.id, emoji: m.emoji, from: me.pub, nick: me.nick, ...(m.off ? { off: true } : {}) }); for (const o of r.socks) if (o !== sock) o.send(f); this.store.react(sock.meta.key, m.id, m.emoji, m.off ? -1 : 1); } return; }
     if (m.t === 'members') { const seen = new Map(); for (const o of r.socks) { const w = o.meta.who; if (!seen.has(w.pub)) seen.set(w.pub, { pub: w.pub, nick: w.nick, emoji: w.emoji, hue: w.hue, online: true }); } if (isGroup && r.meta.members) for (const w of r.meta.members.values()) if (!seen.has(w.pub)) seen.set(w.pub, { pub: w.pub, nick: w.nick, emoji: w.emoji, hue: w.hue, online: false }); return sock.send(frame('members', { list: [...seen.values()].slice(0, 100) })); }
     if (isGroup && m.t === 'group_invite') { const res = await this.groupInvite(me, sock.meta.key.slice(2), { friend: typeof m.to === 'string' ? m.to : undefined, mask: typeof m.mask === 'string' ? m.mask : undefined }); return sock.send(res.ok ? frame('invite_sent', {}) : frame('error', { code: res.error })); }
-    if (isGroup && (m.t === 'invite_link' || m.t === 'reset_link')) { const owner = sock.meta.owner; if (!(owner || r.meta.canInvite) || (m.t === 'reset_link' && !owner)) return sock.send(frame('error', { code: 'not_allowed' })); if (m.t === 'reset_link') r.meta.code = randomId(8); return sock.send(frame('invite_link', { group: sock.meta.key.slice(2), code: r.meta.code })); }
+    if (isGroup && (m.t === 'invite_link' || m.t === 'reset_link')) { const owner = sock.meta.owner; if (!(owner || r.meta.canInvite) || (m.t === 'reset_link' && !owner)) return sock.send(frame('error', { code: 'not_allowed' })); if (m.t === 'reset_link') { r.meta.code = randomId(8); const d = this.dir.get(sock.meta.key.slice(2)); if (d && !d.pub) d.jcode = r.meta.code; } return sock.send(frame('invite_link', { group: sock.meta.key.slice(2), code: r.meta.code })); }
     if (isGroup && m.t === 'set_invites') { if (!sock.meta.owner) return sock.send(frame('error', { code: 'not_allowed' })); r.meta.canInvite = m.on === true; for (const o of r.socks) o.send(frame('group_settings', { membersCanInvite: r.meta.canInvite })); return; }
     if (isGroup && m.t === 'transfer') { if (!sock.meta.owner) return sock.send(frame('error', { code: 'not_allowed' })); const to = [...r.meta.members.values()].find((x) => x.pub === m.target); if (!to || to.device === me.device) return sock.send(frame('error', { code: 'not_allowed' })); r.meta.ownerDevice = to.device; for (const o of r.socks) { if (o.meta.who.device === to.device) { o.meta.owner = true; o.send(frame('you_own')); } else if (o.meta.who.device === me.device) o.meta.owner = false; o.send(frame('notice', { code: 'owner_changed', nick: to.nick })); } return; }
     if (isGroup && m.t === 'leave_group') { this.removeGroupMember(r, me.device, 'left'); return sock.close(1000, 'left'); }
@@ -538,7 +590,34 @@ export class Hub {
     if (m.t === 'report' && m.target === 'group') {
       const transcript = r.history.map((l) => ({ from: l.from === me.pub ? 'reporter' : (l.nick || 'member'), text: l.text ?? `[sticker: ${l.sticker}]`, at: l.at }));
       const res = this.store.report({ reporter: me.device, target: 'group:' + sock.meta.key, targetPub: '', targetIph: '', targetMask: 'group', context: (isGroup ? 'private group chat' : 'group chat: ' + sock.meta.key.slice(2)) + ' (the whole group)', reason: m.reason, transcript });
-      return sock.send(frame('reported', { saved: res.saved, group: true }));
+      sock.send(frame('reported', { saved: res.saved, group: true }));
+      if (isGroup && r.meta.v3) this.dirReport(sock.meta.key.slice(2), me.pub);
+      return;
+    }
+    if (isGroup && (m.t === 'edit_group' || m.t === 'pin' || m.t === 'mute')) {
+      if (!sock.meta.owner) return sock.send(frame('error', { code: 'not_allowed' }));
+      const id = sock.meta.key.slice(2), d = this.dir.get(id);
+      if (m.t === 'edit_group') {
+        const title = typeof m.title === 'string' ? cleanTitle(m.title) : r.meta.title, vibe = typeof m.vibe === 'string' ? cleanTitle(m.vibe, GROUP.vibeMax) : r.meta.vibe || '';
+        const bad = checkGroupText(title, this.o.extraTerms) || checkGroupText(vibe, this.o.extraTerms, { allowEmpty: true });
+        if (bad) return sock.send(frame('error', { code: 'bad_name', reason: bad }));
+        const icon = typeof m.emoji === 'string' ? cleanEmoji(m.emoji, r.meta.icon) : r.meta.icon, tags = inferTags(title, vibe);
+        Object.assign(r.meta, { title, icon, vibe, tags }); if (d) Object.assign(d, { title, emoji: icon, vibe, tags });
+        for (const o of r.socks) o.send(frame('group_edited', { title, icon, vibe, tags }));
+        return;
+      }
+      if (m.t === 'pin') {
+        if (!m.id) { r.meta.pinned = null; for (const o of r.socks) o.send(frame('pinned', { pinned: null })); return; }
+        const l = this.store.lines(sock.meta.key, 1000).find((x) => x.id === String(m.id));
+        if (!l) return sock.send(frame('error', { code: 'no_message' }));
+        r.meta.pinned = { id: l.id, text: l.text ?? null, sticker: l.sticker ?? null, nick: l.nick, at: l.at };
+        for (const o of r.socks) o.send(frame('pinned', { pinned: r.meta.pinned }));
+        return;
+      }
+      if (typeof m.target !== 'string' || m.target === me.pub) return sock.send(frame('error', { code: 'not_allowed' }));
+      if (m.on !== false) r.meta.muted.add(m.target); else r.meta.muted.delete(m.target);
+      for (const o of r.socks) if (o.meta.who.pub === m.target) o.send(frame('muted', { on: m.on !== false }));
+      return sock.send(frame('mute_done', { target: m.target, on: m.on !== false }));
     }
     if (m.t === 'report') {
       const target = [...r.socks].find((o) => o.meta.who.pub === m.target);
@@ -562,6 +641,7 @@ export class Hub {
     if (m.t === 'close_group') {
       if (!isGroup || !sock.meta.owner) return sock.send(frame('error', { code: 'not_allowed' }));
       r.meta.closed = true; r.history = []; this.store.clearRoom(sock.meta.key);
+      const d = this.dir.get(sock.meta.key.slice(2)); if (d) d.deleted = true;
       for (const o of [...r.socks]) { o.send(frame('group_closed')); o.close(1000, 'closed'); }
     }
   }
@@ -734,6 +814,9 @@ export class Hub {
       return { status: 200, body: { proto: PROTO, backend: 'oracle', ws: `wss://${host}`, online: o.total, rooms: TOPIC_ROOMS.map((r) => ({ room: r, online: o.rooms[r] || 0 })),
         regions: REGIONS, roomsOpen: true, full: false, overflow: false, vapid: this.o.vapid?.VAPID_PUBLIC_KEY || null, turnstile: this.turnstile.enabled ? this.turnstile.siteKey || null : null } };
     }
+    if (path === '/groups' && method === 'GET') {
+      return { status: 200, body: { ok: true, at: this.now(), groups: this.dirList().map(({ pub, hidden, deleted, resting, back, ...g }) => ({ ...g, ...(back ? { back: true } : {}) })) } };
+    }
     if (path.startsWith('/api/')) {
       if (method !== 'POST') return { status: 405, body: { ok: false, error: 'POST only' } };
       if (!this.ipApi.hit(ip)) return { status: 429, body: { ok: false, error: 'slow_down' } };
@@ -768,10 +851,17 @@ export class Hub {
         const r = this.store.updateMask(who.device, ch, this.o.extraTerms);
         return { status: r.ok ? 200 : 400, body: r };
       }
-      if (path === '/api/group') {
-        let title = cleanNick(body.title) || 'Private group';
-        if (abuseReason(title, this.o.extraTerms)) title = 'Private group';
-        return { status: 200, body: { ok: true, ...this.createGroup(title, who, typeof body.icon === 'string' ? body.icon : '🔒') } };
+      if (path === '/api/group') {   // Groups 2.0 (same rules as the worker)
+        const tpl = TEMPLATES.find((x) => x.id === body.template);
+        const title = cleanTitle(body.title) || (tpl ? tpl.title : '');
+        const vibe = cleanTitle(typeof body.vibe === 'string' ? body.vibe : '', GROUP.vibeMax);
+        const bad = checkGroupText(title, this.o.extraTerms) || checkGroupText(vibe, this.o.extraTerms, { allowEmpty: true });
+        if (bad) return { status: 400, body: { ok: false, error: 'bad_name', reason: bad } };
+        if (!this.canCreate(who.pub, who.iph)) return { status: 429, body: { ok: false, error: 'too_many_groups' } };
+        this.dirCreates.push({ dev: who.pub, iph: who.iph, at: this.now() });
+        const pub = body.pub === true, tags = inferTags(title, vibe, tpl && tpl.id);
+        const slug = pub ? uniqueSlug(title, (x) => [...this.dir.values()].some((d) => d.slug === x)) : '';
+        return { status: 200, body: { ok: true, ...this.createGroup(title, who, cleanEmoji(body.icon, tpl ? tpl.emoji : '💬'), { pub, vibe, tags, slug }) } };
       }
       if (path === '/api/group/invite') {
         const group = String(body.group || '');
@@ -819,6 +909,7 @@ export class Hub {
       if (path === '/admin/call-reports') return { status: 200, body: { ok: true, reports: JSON.parse(this.store.kv('global', 'call_reports') || '[]') } };
       if (path === '/admin/reports') return { status: 200, body: { ok: true, reports: this.store.listReports(q.get('status') || 'open') } };
       if (path === '/admin/bans') return { status: 200, body: { ok: true, bans: this.store.listBans() } };
+      if (path === '/admin/groups') return { status: 200, body: { ok: true, groups: [...this.dir.values()].filter((d) => !d.deleted).map((d) => ({ ...this.dirRow(d), reports: (this.dirReports.get(d.id) || new Map()).size })) } };
       if (method === 'POST') {
         if (path === '/admin/ban') {
           const reporters = this.store.reportersOf(Number(body.report));
@@ -828,6 +919,7 @@ export class Hub {
         }
         if (path === '/admin/unban') return { status: 200, body: this.store.unban(Number(body.ban)) };
         if (path === '/admin/dismiss') return { status: 200, body: this.store.dismiss(Number(body.report)) };
+        if (path === '/admin/group-hide') return { status: 200, body: this.setGroupHidden(String(body.id || ''), body.on !== false) };
       }
       return { status: 404, body: { ok: false, error: 'not_found' } };
     }
