@@ -47,6 +47,12 @@ function toast(msg, ms = 2600) {
   document.body.append(el);
   setTimeout(() => el.remove(), ms);
 }
+/** a toast with one action ("Open") */
+function toastAct(msg, label, fn, ms = 5000) {
+  document.querySelectorAll('.toast.act').forEach((x) => x.remove());
+  const el = h('div', { class: 'toast act', role: 'status' }, h('span', { text: msg }), h('button', { type: 'button', class: 'toast-btn', text: label, onclick: () => { el.remove(); fn(); } }));
+  document.body.append(el); setTimeout(() => el.remove(), ms);
+}
 function modal(build, cls = '') {
   return new Promise((resolve) => {
     let done = false;
@@ -447,7 +453,18 @@ let rc = null;                        // the random 1-to-1 chat: keeps running w
 const state = { friendSock: null, friends: [], requests: [], you: null, presence: {}, openFriend: null };
 
 const unread = { get: () => LS.get('stranger_unread', {}), add(k) { const u = this.get(); u[k] = (u[k] || 0) + 1; LS.set('stranger_unread', u); }, clear(k) { const u = this.get(); if (u[k]) { delete u[k]; LS.set('stranger_unread', u); } }, total() { return Object.values(this.get()).reduce((a, b) => a + b, 0); } };
-const chatBadge = () => unread.total() + (rc && !rc.mounted ? rc.unread : 0);
+// group notifications: "N new messages" per group while you aren't in it (kept on this device; cleared when you open it)
+const gunread = {
+  all() { const o = LS.get('stranger_gunread', {}); return o && typeof o === 'object' ? o : {}; },
+  get(id) { return Number(this.all()[id]) || 0; },
+  add(id, n) { const o = this.all(); o[id] = Math.min(999, (Number(o[id]) || 0) + Math.max(1, Number(n) || 1)); LS.set('stranger_gunread', o); },
+  clear(id) { const o = this.all(); if (o[id]) { delete o[id]; LS.set('stranger_gunread', o); } },
+  total() { return Object.entries(this.all()).filter(([id]) => LS.get('stranger_group_' + id)).reduce((a, [, n]) => a + (Number(n) || 0), 0); },
+};
+let inGroup = null;   // the group open on screen right now (its messages never count as unread)
+const mutedGroups = () => Object.keys(localStorage).filter((k) => k.startsWith('stranger_mute_') && LS.get(k)).map((k) => k.slice('stranger_mute_'.length)).filter((id) => /^[a-z0-9]{6,32}$/.test(id));
+const syncGroupMutes = () => { try { state.friendSock && state.friendSock.send({ t: 'settings', gmute: mutedGroups() }); } catch (_) {} };
+const chatBadge = () => unread.total() + gunread.total() + (rc && !rc.mounted ? rc.unread : 0);
 
 function shell() {
   activeComposer = null;
@@ -464,6 +481,8 @@ function shell() {
 function refreshBadges() {
   const n = chatBadge(), b = root.querySelector('.tabs [data-tab="chat"] .tab-badge');
   if (b) { b.hidden = !n; b.textContent = n > 99 ? '99+' : String(n); }
+  const g = gunread.total(), gb = root.querySelector('.tabs [data-tab="rooms"] .tab-badge');
+  if (gb) { gb.hidden = !g; gb.textContent = g > 99 ? '99+' : String(g); }
   const k = notices.unread();
   document.querySelectorAll('.bell .badge').forEach((x) => { x.hidden = !k; x.textContent = k > 99 ? '99+' : String(k); });
 }
@@ -887,7 +906,8 @@ async function inbox() {
   for (const k of Object.keys(localStorage).filter((x) => x.startsWith('stranger_group_'))) {
     const g = LS.get(k); const id = k.slice('stranger_group_'.length);
     const pi = pinOrder.indexOf(id);
-    if (g && g.title !== undefined) items.push({ at: g.at || 0, pin: pi >= 0 ? GROUP.pinsMax - pi : 0, el: chatRow({ av: h('span', { class: 'room-ic big', 'aria-hidden': 'true', text: g.icon || '🔒' }), name: (pi >= 0 ? '📌 ' : '') + (g.title || t('privateGroup')), preview: g.pub ? t('publicGroup') : t('privateGroupT'), at: g.at, badge: 0, onclick: () => openRoom({ group: id, source: 'mine' }) }) });
+    const gu = gunread.get(id);
+    if (g && g.title !== undefined) items.push({ at: Math.max(g.at || 0, gu ? (g.lastNew || 0) : 0), pin: pi >= 0 ? GROUP.pinsMax - pi : 0, el: chatRow({ av: h('span', { class: 'room-ic big', 'aria-hidden': 'true', text: g.icon || '🔒' }), name: (pi >= 0 ? '📌 ' : '') + (g.title || t('privateGroup')), preview: gu ? t('newInGroup', gu) : (g.pub ? t('publicGroup') : t('privateGroupT')), at: gu ? (g.lastNew || g.at) : g.at, badge: gu, onclick: () => openRoom({ group: id, source: 'mine' }) }) });
   }
   const saved = [];   // saved random chats (72 h, this device) are read-only, under Me → Saved chats — never a way to contact anyone
   saved.forEach((c) => { const last = c.lines[c.lines.length - 1]; items.push({ at: c.at, el: chatRow({ av: avatar(c.peer, 46), name: c.peer.nick, preview: t('savedChat') + (last ? ' · ' + snippet(last) : ''), at: c.at, badge: 0, onclick: () => showSaved(c) }) }); });
@@ -1407,6 +1427,8 @@ function roomsView() {
     const toCard = (g, isPinned) => {
       const d = live.get(g.id) || {};
       const c = groupCard({ ...d, id: g.id, title: g.title || d.title || t('privateGroup'), emoji: g.icon || d.emoji || '💬', vibe: g.vibe || d.vibe, pub: g.pub, last: d.last || g.at, online: d.online || 0, av: d.av, members: d.members }, { pinned: isPinned, source: 'mine' });
+      const gu = gunread.get(g.id);
+      c.querySelector('.g-r1').append(h('span', { class: 'g-unread', 'data-gunread': g.id, 'aria-label': t('newInGroup', gu), text: String(gu), hidden: !gu }));
       const wrap = h('div', { class: 'gwrap', 'data-gid': g.id }, c,
         isPinned ? h('button', { type: 'button', class: 'g-drag', 'aria-label': t('dragToReorder'), text: '⠿' }) : null,
         h('button', { type: 'button', class: 'g-more icon-btn ghost', 'aria-label': t('more'), 'aria-haspopup': 'menu', text: '⋮', onclick: (e) => groupMenu(e.currentTarget, g, draw) }));
@@ -1591,7 +1613,7 @@ async function openRoom({ room, group, source }) {
     extra: group ? [h('button', { type: 'button', class: 'icon-btn ghost invite-btn', 'aria-label': t('inviteFriendsTitle'), title: t('inviteFriendsTitle'), onclick: () => (canInvite || isPub ? inviteSheet('header') : toast(t('groupErr.not_allowed'))) }, h('span', { 'aria-hidden': 'true', text: '👥' }), h('span', { class: 'ib-plus', 'aria-hidden': 'true', text: '+' }))] : [],
     menu: () => [
       { icon: '👥', label: t('membersMenu'), onclick: () => { sock.send({ t: 'members' }); } },
-      { icon: muted() ? '🔔' : '🔕', label: muted() ? t('unmuteGroup') : t('muteGroup'), onclick: () => { LS.set(muteKey, muted() ? null : 1); toast(muted() ? t('mutedToast') : t('unmutedToast')); } },
+      { icon: muted() ? '🔔' : '🔕', label: muted() ? t('unmuteGroup') : t('muteGroup'), onclick: () => { LS.set(muteKey, muted() ? null : 1); toast(muted() ? t('mutedToast') : t('unmutedToast')); syncGroupMutes(); } },
       { icon: '⚑', label: t('reportGroup'), onclick: () => reportFlow((reason) => { sock.send({ t: 'report', reason, target: 'group' }); ga('stranger_report', { where: 'group_whole' }); }) },
       group && canInvite ? { icon: '➕', label: t('addMember'), onclick: () => addMembers() } : null,
       group && canInvite ? { icon: '🔗', label: t('inviteLink'), onclick: () => (isPub ? copyText(groupLink()) : sock.send({ t: 'invite_link' })) } : null,
@@ -1633,8 +1655,9 @@ async function openRoom({ room, group, source }) {
   }
   const end = () => { live = false; sock.send({ t: 'leave' }); sock.close(); };
   // switching tabs never "leaves" a group: no question, the history stays (24 h) and you're back in one tap
-  current = { active: () => false, end: () => { live = false; sock.close(); } };
+  current = { active: () => false, end: () => { live = false; sock.close(); if (inGroup === group) inGroup = null; } };
   if (mine) LS.set('stranger_group_' + group, { ...mine, at: Date.now() });
+  if (group) { inGroup = group; gunread.clear(group); refreshBadges(); }
 
   sock.on('joined', (f) => {
     me = f.you; isOwner = !!f.owner; canInvite = !!f.canInvite; membersCanInvite = !!f.membersCanInvite; memberTotal = f.members || 0;
@@ -1881,6 +1904,7 @@ function ensureFriendSocket() {
   if (config.turnstile && !humanTicket()) { if (LS.get('stranger_has_friends')) ensureHuman().then((ok) => { if (ok) ensureFriendSocket(); }); return null; }
   const s = connect(wsUrl(config.friendWs || config.ws, '/ws/friend'), { reconnect: true, where: 'friend' });
   state.friendSock = s;
+  s.on('open', () => setTimeout(syncGroupMutes, 300));
   s.on('open', async () => { const id = E2E.supported() ? await E2E.identity().catch(() => null) : null;   // my public identity key (the private one never leaves this device)
     s.send({ t: 'settings', online: !!settings.get('onlineStatus'), invites: settings.get('groupInvites') !== false, metReq: settings.get('metRequests') !== false, calls: settings.get('callsFromFriends') !== false, link: !!settings.get('anonLink'), quiet: quietSettings(), ...(id ? { idk: id.pub } : {}) }); });
   s.on('keys', (k) => { for (const [f, pub] of Object.entries(k.keys || {})) if (pub) pinKey(f, pub); keyWaiters.splice(0).forEach((w) => w()); });
@@ -1912,6 +1936,19 @@ function ensureFriendSocket() {
   s.on('group_answer', (f) => {
     if (f.ok && f.joined) { keepGroup(f.group, { title: f.title, code: f.code }); ga('stranger_group_join_invite'); return openRoom({ group: f.group }); }
     if (!f.ok) toast(t('groupErr.' + f.error) === 'groupErr.' + f.error ? t('connError') : t('groupErr.' + f.error), 3500);
+  });
+  // a group I'm in got messages while I'm elsewhere: a badge (Chat + Group tabs, the group's row), a short toast + sound
+  // unless I muted that group; a system notification when the app is in the background
+  s.on('group_activity', (f) => {
+    if (!f || !f.group || !LS.get('stranger_group_' + f.group) || inGroup === f.group) return;
+    gunread.add(f.group, f.n);
+    { const gg = LS.get('stranger_group_' + f.group); if (gg) LS.set('stranger_group_' + f.group, { ...gg, lastNew: Date.now() }); }
+    refreshBadges();
+    document.querySelectorAll('[data-gunread="' + f.group + '"]').forEach((x) => { x.textContent = String(gunread.get(f.group)); x.hidden = false; });
+    if (LS.get('stranger_mute_' + f.group)) return;
+    if (document.visibilityState === 'visible') { toastAct(t('groupNew', { n: f.n || 1, title: f.title || '' }), t('open'), () => openRoom({ group: f.group, source: 'notification' })); beep('msg'); }
+    else localNotify('group', { n: f.title || '', f: f.group });
+    if (view === 'chat' && !current && !(rc && rc.mounted) && !state.openFriend) go('chat', { force: true });
   });
   s.on('notice_item', (n) => { if (n.kind === 'call_missed') { const m = { id: newId(), sys: true, text: '📞 ' + t('callMissed'), at: n.at || Date.now() }; friendChats.add(n.from, m); if (state.openFriend === n.from && state.onFriendSys) state.onFriendSys(m.text); }
     if (n.kind === 'call_ask') { LS.set('stranger_callask_' + n.from, Date.now()); if (state.openFriend === n.from && state.onCallAsk) state.onCallAsk(); else toast('📞 ' + t('callAskCard', (state.friends.find((x) => x.friend === n.from) || {}).nick || t('friends')), 4000); }
@@ -2140,6 +2177,7 @@ async function localNotify(kind, d) {
     const icon = new URL('icons/icon-192.png', reg.scope).toString();
     if (kind === 'msg') reg.showNotification(t('pushMsgTitle', d.n), { body: '', icon, tag: 'msg-' + d.f, renotify: true, data: { open: 'app#friend=' + d.f, kind: 'msg', at: Date.now() } });
     if (kind === 'req') reg.showNotification(t('nFriendRequest', d.n), { icon, tag: 'req-' + d.f, data: { open: 'app#friends', kind: 'req', at: Date.now() } });
+    if (kind === 'group') reg.showNotification('💬 ' + t('groupNewTitle', d.n), { icon, tag: 'group-' + d.f, renotify: true, data: { open: 'app#group=' + d.f, kind: 'group', at: Date.now() } });
     if (kind === 'knock') reg.showNotification(t('nKnock'), { icon, tag: 'knock', renotify: true, data: { open: 'app#notifications', kind: 'knock', at: Date.now() } });
     if (kind === 'call') reg.showNotification('📞 ' + t('pushCallTitle', d.n), { body: t('pushCallBody'), icon, tag: 'call-' + d.c, renotify: true, requireInteraction: true, vibrate: [500, 300, 500, 300, 500],
       actions: [{ action: 'answer', title: t('accept') }, { action: 'decline', title: t('decline') }], data: { open: 'app#call=' + d.c + '&from=' + d.f, kind: 'call', at: Date.now() } });
@@ -2154,6 +2192,7 @@ function handleOpen(hash) {
   try { history.replaceState(history.state, '', location.pathname + location.search); } catch (_) {}
   if (q.has('friend') && fr(q.get('friend'))) return openFriendChat(fr(q.get('friend')));
   if (q.has('friends')) return go('friends');
+  if (q.has('group') && /^[a-z0-9]{6,32}/.test(q.get('group'))) return openRoom({ group: q.get('group').split('.')[0], source: 'notification' });
   if (q.has('notifications')) return openNotices();
   if (q.has('call')) {   // still ringing → the incoming sheet is already up (from the "friends" frame); else: missed
     if (calls().active) return;

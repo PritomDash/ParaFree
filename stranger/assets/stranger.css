@@ -712,3 +712,9 @@ button.you-are { border: 0; background: none; color: inherit; font: inherit; dis
 .goal-bar[hidden] { display: none; }
 .goal-track { height: 6px; border-radius: 999px; background: var(--surface2); overflow: hidden; }
 .goal-fill { display: block; height: 100%; background: linear-gradient(90deg, var(--accent2), var(--amber)); border-radius: 999px; transition: width .4s ease; }
+
+/* group notifications */
+.g-unread { min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px; background: var(--red); color: #fff; font-size: 12px; font-weight: 800; display: inline-grid; place-items: center; line-height: 1; }
+.g-unread[hidden] { display: none; }
+.toast.act { display: flex; align-items: center; gap: 10px; }
+.toast .toast-btn { background: rgba(255,255,255,.18); color: inherit; border: 0; border-radius: 999px; padding: 6px 12px; min-height: 34px; font: inherit; font-weight: 700; cursor: pointer; }

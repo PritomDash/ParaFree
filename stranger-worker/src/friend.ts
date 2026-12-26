@@ -10,6 +10,7 @@ import { parseMaskId } from '../../stranger-core/masks.js';
 import { pushEmpty, pushKind, pushData } from './push';
 import { CALL, callPerm, setMine, setTheirs, dropPerm, bothAllow, inQuiet, attemptOk, askOk, okCallId, cleanSignal, cleanQuiet, callState, END_REASONS } from '../../stranger-core/calls.js';
 import { KNOCK, okKnockId } from '../../stranger-core/knock.js';
+import { GROUP } from '../../stranger-core/groups.js';
 import { whoFrom, extraTerms, type Env, type Who } from './env';
 
 export interface FriendCard { friend: string; nick: string; emoji: string; hue: number }
@@ -156,6 +157,7 @@ export class FriendDO extends DurableObject<Env> {
     }
     if (m.t === 'settings') {
       if (typeof m.online === 'boolean') this.setKv('visible', m.online ? '1' : '0');
+      if (Array.isArray(m.gmute)) this.setKv('gmute', JSON.stringify(m.gmute));   // groups muted on this device: no group pushes
       if (typeof m.invites === 'boolean') this.setKv('invites', m.invites ? '1' : '0');   // "Allow group invites"
       if (typeof m.metReq === 'boolean') this.setKv('metReq', m.metReq ? '1' : '0');      // "Allow friend requests from people I met"
       if (typeof m.link === 'boolean' && m.link !== this.linkOn()) {   // "My anonymous link" on / off; off sends everyone waiting away
@@ -367,6 +369,18 @@ export class FriendDO extends DurableObject<Env> {
   /** For friends: online now, or when last active (minutes) — nothing at all for someone who hides it. */
   status() { if (this.kv('visible') === '0') return { online: false, last: null }; return { online: this.sockets().length > 0, last: Number(this.kv('seen')) || null }; }
   touchSeen() { const m = Math.floor(Date.now() / 60000) * 60000; if (String(m) !== this.kv('seen')) this.setKv('seen', String(m)); }
+  /** "new messages in <group>" (from the group's object; this person isn't in that group right now): live to my open tabs,
+   *  else — app closed, notifications on, group not muted — a push at most once an hour per group (never message text) */
+  async groupActivity(a: { group: string; title: string; icon: string; n: number; from?: string }) {
+    const socks = this.sockets();
+    if (socks.length) { for (const w of socks) try { w.send(frame('group_activity', a)); } catch (_) {} return 'live'; }
+    if ((JSON.parse(this.kv('gmute') || '[]') as string[]).includes(a.group)) return 'muted';
+    const k = 'gpush:' + a.group, last = Number(this.kv(k) || 0);
+    if (Date.now() - last < GROUP.pushEveryMs) return 'throttled';
+    const r = await this.pushTo({ k: 'group', n: String(a.title || '').slice(0, 60), f: a.group });
+    if (r === 'pushed') this.setKv(k, String(Date.now()));
+    return r;
+  }
   setPush(sub: unknown) { this.setKv('push', sub ? JSON.stringify(sub) : null); return true; }
   /** An invite link was opened by someone else: both sides agreed (one made the link, the other used it). */
   async redeem(code: string, c: FriendCard) {

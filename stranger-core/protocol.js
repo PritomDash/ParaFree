@@ -54,7 +54,7 @@ const CLIENT = {
   friend_req: ['to', 'nick', 'mask'],            // mask = "SilentTiger#4821" (Add by Mask ID)
   presence: ['friends'],
   unfriend: ['target'],
-  settings: ['online', 'invites', 'metReq', 'calls', 'quiet', 'idk', 'link'],   // link = "My anonymous link" is on (off by default)   // idk = this device's public identity key (friend-chat encryption)   // calls = "Allow calls from friends" (master); quiet = quiet hours   // metReq = "Allow friend requests from people I met"             // invites = "Allow group invites"
+  settings: ['online', 'invites', 'metReq', 'calls', 'quiet', 'idk', 'link', 'gmute'],   // gmute = group ids muted on this device (no group pushes for them)   // link = "My anonymous link" is on (off by default)   // idk = this device's public identity key (friend-chat encryption)   // calls = "Allow calls from friends" (master); quiet = quiet hours   // metReq = "Allow friend requests from people I met"             // invites = "Allow group invites"
   invite: [],
   kick: ['target'],
   close_group: [],
@@ -153,6 +153,7 @@ export function parseClient(raw) {
   if (msg.t === 'report' && !REPORT_REASONS.includes(msg.reason)) msg.reason = 'other';
   if (msg.t === 'report') msg.transcript = Array.isArray(msg.transcript) ? msg.transcript.slice(-30).filter((x) => x && typeof x.text === 'string').map((x) => ({ mine: x.mine === true, text: x.text.slice(0, LIMITS.textMax), at: Number(x.at) || 0 })) : [];
   if (msg.t === 'settings' && 'idk' in msg && !(typeof msg.idk === 'string' && /^[A-Za-z0-9_-]{80,100}$/.test(msg.idk))) delete msg.idk;
+  if (msg.t === 'settings' && 'gmute' in msg) msg.gmute = Array.isArray(msg.gmute) ? msg.gmute.filter((x) => typeof x === 'string' && /^[a-z0-9]{6,32}$/.test(x)).slice(0, 200) : [];
   if (msg.t === 'keys') msg.friends = Array.isArray(msg.friends) ? msg.friends.filter((x) => typeof x === 'string').slice(0, 100) : [];
   if (msg.t === 'typing') msg.on = !!msg.on;
   if (msg.t === 'settings' && 'online' in msg) msg.online = !!msg.online;

@@ -18,6 +18,8 @@ export const GROUP = {
   newDays: 7,                  // "✨ New" = created in the last 7 days
   realJoinMsgs: 3,             // an invited person counts once they have sent this many messages in the group
   wallGoal: 10,                // owner goal: 10 real invited joins → a custom group wallpaper
+  notifyEveryMs: 2 * 60 * 1000,  // "new messages in <group>" to a member who isn't in it: at most every 2 minutes (with a count)
+  pushEveryMs: 60 * 60 * 1000,   // …and as a push (app closed, notifications on, not muted): at most once an hour per group
 };
 /** inviter badges (badge only — no rewards that skip any rule, never automatic messages) */
 export const INVITE_BADGES = [[20, '🚀'], [5, '🔥']];

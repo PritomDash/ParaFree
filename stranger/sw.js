@@ -29,6 +29,7 @@ self.addEventListener('fetch', (e) => {
 const NOTE = {
   msg: (d) => ({ title: d.n ? 'New message from ' + d.n : 'New message', body: d.n ? d.n + '-এর নতুন মেসেজ' : 'নতুন মেসেজ', tag: 'msg-' + (d.f || ''), open: d.f ? 'app#friend=' + d.f : 'app' }),
   req: (d) => ({ title: (d.n || 'Someone') + ' wants to be friends', body: (d.n || 'কেউ') + ' বন্ধু হতে চান', tag: 'req-' + (d.f || ''), open: 'app#friends' }),
+  group: (d) => ({ title: '💬 New messages in ' + (d.n || 'your group'), body: (d.n || 'গ্রুপ') + '-এ নতুন মেসেজ', tag: 'group-' + (d.f || ''), open: d.f ? 'app#group=' + d.f : 'app' }),
   knock: () => ({ title: 'Someone wants to chat with you 👀', body: 'আপনার বেনামি লিংক থেকে কেউ অপেক্ষায় আছেন · From your anonymous link', tag: 'knock', open: 'app#notifications' }),
   call_ask: (d) => ({ title: (d.n || 'A friend') + ' wants to turn on calls 📞', body: 'কল চালু করার অনুরোধ', tag: 'ask-' + (d.f || ''), open: d.f ? 'app#friend=' + d.f : 'app' }),
   missed: (d) => ({ title: 'Missed call' + (d.n ? ' from ' + d.n : ''), body: 'মিসড কল', tag: 'call-' + (d.c || d.f || ''), open: d.f ? 'app#friend=' + d.f : 'app' }),

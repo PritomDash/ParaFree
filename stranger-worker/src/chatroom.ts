@@ -45,7 +45,7 @@ export class ChatRoomDO extends DurableObject<Env> {
       text TEXT, sticker TEXT, re TEXT, reacts TEXT NOT NULL DEFAULT '{}'); CREATE INDEX IF NOT EXISTS gmsg_at ON gmsg (at);
       CREATE TABLE IF NOT EXISTS gmem (device TEXT PRIMARY KEY, pub TEXT NOT NULL, friend TEXT, iph TEXT, nick TEXT, emoji TEXT, hue INTEGER, joined INTEGER NOT NULL, ref TEXT);`);
     // Groups 2.0 Part 3 (invites): my own invite code, who invited me (their pub, only if a real member), my message count
-    for (const col of ['myref TEXT', 'refby TEXT', 'msgs INTEGER NOT NULL DEFAULT 0']) { try { ctx.storage.sql.exec('ALTER TABLE gmem ADD COLUMN ' + col); } catch (_) { /* already there */ } }
+    for (const col of ['myref TEXT', 'refby TEXT', 'msgs INTEGER NOT NULL DEFAULT 0', 'notified INTEGER NOT NULL DEFAULT 0', 'seen INTEGER NOT NULL DEFAULT 0']) { try { ctx.storage.sql.exec('ALTER TABLE gmem ADD COLUMN ' + col); } catch (_) { /* already there */ } }
     ctx.storage.sql.exec('CREATE INDEX IF NOT EXISTS gmem_myref ON gmem (myref); CREATE INDEX IF NOT EXISTS gmem_refby ON gmem (refby);');
     ctx.blockConcurrencyWhile(async () => {
       this.name = (await ctx.storage.get<string>('name')) || '';
@@ -415,6 +415,7 @@ export class ChatRoomDO extends DurableObject<Env> {
       this.lastMsgAt = now; this.statsDirty = true; this.markDirty();
       // an invited member's 3rd message makes their invite real: the inviter's count (badge) and the group goal go up
       const r = this.sql.exec('UPDATE gmem SET msgs = MIN(msgs + 1, 1000000) WHERE device = ? RETURNING msgs, refby', me.device).toArray()[0] as any;
+      this.ctx.waitUntil(this.notifyAway(now, me).catch(() => {}));
       if (r && r.refby && r.msgs === GROUP.realJoinMsgs) this.broadcast(frame('invites', { pub: r.refby, brought: this.brought()[r.refby] || 0, invited: this.invitedTotal(), wallGoal: GROUP.wallGoal }));
     }
     if (this.typing.delete(me.pub)) this.markDirty();
@@ -583,6 +584,22 @@ export class ChatRoomDO extends DurableObject<Env> {
     for (const o of this.sockets()) if (this.att(o).pub === m.target) o.send(frame('muted', { on: m.on !== false }));
     ws.send(frame('mute_done', { target: m.target, on: m.on !== false }));
   }
+  /** group notifications: every member who isn't in this group right now hears "N new messages in <group>" through their
+   *  friend address (live in the app, or a push when it's closed) — at most every 2 minutes per member, counted from when
+   *  they last were here / were told */
+  async notifyAway(now: number, me: any) {
+    const here = new Set(this.sockets().map((o) => this.att(o).device));
+    const rows = this.sql.exec('SELECT device, friend, notified, seen FROM gmem WHERE friend IS NOT NULL AND device != ? AND notified < ? LIMIT 500', me.device, now - GROUP.notifyEveryMs).toArray() as any[];
+    if (!rows.length) return;
+    const meta = await this.ctx.storage.get(['title', 'icon']);
+    const title = (meta.get('title') as string) || 'Group', icon = (meta.get('icon') as string) || '💬', group = this.name.slice(2);
+    for (const r of rows) {
+      if (here.has(r.device)) continue;
+      const n = (this.sql.exec('SELECT COUNT(*) AS n FROM gmsg WHERE at > ?', Math.max(r.notified || 0, r.seen || 0, now - LIMITS.groupKeepMs)).toArray()[0] as any).n || 1;
+      this.sql.exec('UPDATE gmem SET notified = ? WHERE device = ?', now, r.device);
+      this.ctx.waitUntil((this.env.FRIEND.get(this.env.FRIEND.idFromName(r.friend)) as any).groupActivity({ group, title, icon, n, from: me.nick }).catch(() => {}));
+    }
+  }
   /** real numbers for the directory: people here now (+ up to 5 avatars), messages in the last hour, members, joins this week */
   async pushStats(now = Date.now()) {
     if (now - this.lastStats < 15000) return;   // at most every 15 s (the alarm keeps trying while something changed)
@@ -682,7 +699,7 @@ export class ChatRoomDO extends DurableObject<Env> {
         await this.ctx.storage.setAlarm(Date.now() + LIMITS.resumeGraceMs);
       }
     }
-    if (this.kind === 'g') this.statsDirty = true;
+    if (this.kind === 'g') { this.statsDirty = true; if (a && a.device && !this.sockets().some((o) => o !== ws && this.att(o).device === a.device)) try { this.sql.exec('UPDATE gmem SET seen = ? WHERE device = ?', Date.now(), a.device); } catch (_) {} }   // "new messages" count from when I left
     if (this.kind !== 'p') this.markDirty();
     if (!this.sockets().filter((o) => o !== ws).length) { this.history = []; this.flushUsage(); }
     this.reportCount(true);

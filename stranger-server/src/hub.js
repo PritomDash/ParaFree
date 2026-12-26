@@ -465,6 +465,24 @@ export class Hub {
     if (r === 'gone') this.store.setKv(owner, 'push', null);
     return r === 'sent' ? 'pushed' : 'offline';
   }
+  /** group notifications (same rules as the worker): members not in the group hear "N new messages" at most every 2 minutes;
+   *  with no tab open, a push at most once an hour per group (never when they muted it) */
+  notifyAway(r, group, me, now) {
+    const here = new Set([...r.socks].map((s) => s.meta.who.device));
+    const lines = this.store.lines('g:' + group, 1000);
+    for (const m of r.meta.members.values()) {
+      if (!m.friend || m.device === me.device || here.has(m.device) || now - (m.notified || 0) < GROUP.notifyEveryMs) continue;
+      const since = Math.max(m.notified || 0, m.seen || 0, now - LIMITS.groupKeepMs);
+      const n = lines.filter((l) => l.at > since).length || 1;
+      m.notified = now;
+      const a = { group, title: r.meta.title, icon: r.meta.icon, n, from: me.nick };
+      if (this.toFriend(m.friend, 'group_activity', a)) continue;
+      if (JSON.parse(this.store.kv(m.friend, 'gmute') || '[]').includes(group)) continue;
+      const last = Number(this.store.kv(m.friend, 'gpush:' + group) || 0);
+      if (now - last < GROUP.pushEveryMs) continue;
+      this.pushTo(m.friend, { k: 'group', n: String(r.meta.title || '').slice(0, 60), f: group }).then((x) => { if (x === 'pushed') this.store.setKv(m.friend, 'gpush:' + group, String(now)); }).catch(() => {});
+    }
+  }
   toFriend(f, t, data) { const set = this.friendSocks.get(f); if (set) for (const s of set) s.send(frame(t, data)); return set && set.size > 0; }
   async deliver(to, m) {
     if (!this.store.isFriend(to, m.from)) return 'not_friend';
@@ -585,6 +603,7 @@ export class Hub {
       if (isGroup) {
         this.dirTouch(sock.meta.key.slice(2), now);
         const mine = r.meta.members.get(me.device);
+        this.notifyAway(r, sock.meta.key.slice(2), me, now);
         if (mine) { mine.msgs = (mine.msgs || 0) + 1; if (mine.refby && mine.msgs === GROUP.realJoinMsgs) { const f2 = frame('invites', { pub: mine.refby, brought: this.brought(r)[mine.refby] || 0, invited: this.invitedTotal(r), wallGoal: GROUP.wallGoal }); for (const o of r.socks) o.send(f2); } }
       }
       this.store.storeLine(sock.meta.key, line);
@@ -719,7 +738,7 @@ export class Hub {
       }
       return sock.send(frame('presence', { online, last }));
     }
-    if (m.t === 'settings') { if (typeof m.online === 'boolean') this.store.setKv(me.friend, 'visible', m.online ? '1' : '0'); if (typeof m.invites === 'boolean') this.store.setKv(me.friend, 'invites', m.invites ? '1' : '0'); if (typeof m.metReq === 'boolean') this.store.setKv(me.friend, 'metReq', m.metReq ? '1' : '0');
+    if (m.t === 'settings') { if (Array.isArray(m.gmute)) this.store.setKv(me.friend, 'gmute', JSON.stringify(m.gmute)); if (typeof m.online === 'boolean') this.store.setKv(me.friend, 'visible', m.online ? '1' : '0'); if (typeof m.invites === 'boolean') this.store.setKv(me.friend, 'invites', m.invites ? '1' : '0'); if (typeof m.metReq === 'boolean') this.store.setKv(me.friend, 'metReq', m.metReq ? '1' : '0');
       if (typeof m.link === 'boolean' && m.link !== this.linkOn(me.friend)) {   // "My anonymous link" on / off; off sends everyone waiting away
         this.store.setKv(me.friend, 'link', m.link ? '1' : null);
         if (!m.link) for (const s of [...(this.doors.get(me.friend)?.socks || [])]) this.endKnock(s, 'knock_off');
@@ -817,7 +836,7 @@ export class Hub {
       }
     } else if (meta.kind === 'room' || meta.kind === 'group') {
       const r = this.rooms.get(meta.key);
-      if (r) { r.socks.delete(sock); r.typing.delete(meta.who.pub); r.dirty = true; }
+      if (r) { r.socks.delete(sock); r.typing.delete(meta.who.pub); r.dirty = true; const mm = r.meta && r.meta.members && r.meta.members.get(meta.who.device); if (mm && ![...r.socks].some((o) => o.meta.who.device === meta.who.device)) mm.seen = this.now(); }
     } else if (meta.kind === 'friend') this.friendSocks.get(meta.key)?.delete(sock);
     meta.kind = '';
   }

@@ -1,6 +1,7 @@
 // Stranger — UI text in English and Bangla. lang is remembered on the device ("stranger_lang").
 export const T = {
   en: {
+    groupNew: (o) => `💬 ${o.n} new ${o.n === 1 ? 'message' : 'messages'} in ${o.title}`, groupNewTitle: (n) => `New messages in ${n}`, newInGroup: (n) => `${n} new ${n === 1 ? 'message' : 'messages'}`, open: 'Open',
     searchOtherTab: 'Search stopped here — Stranger is open in another tab or the app.',
     connLost: 'Connection lost — still trying…', openElsewhere: 'This chat is open in another tab or the app.',
     contactWhy: (m) => `This message seems to have a contact/link: “${m}”`, contactWrong: 'Is this wrong? Tell us', contactThanks: 'Thanks — we’ll check it 🙏',
@@ -95,6 +96,7 @@ export const T = {
     install: 'Install app', safety: 'Safety', terms: 'Terms', privacy: 'Privacy', home: 'Home',
   },
   bn: {
+    groupNew: (o) => `💬 ${o.title}-এ ${Number(o.n).toLocaleString('bn-BD')}টা নতুন মেসেজ`, groupNewTitle: (n) => `${n}-এ নতুন মেসেজ`, newInGroup: (n) => `${Number(n).toLocaleString('bn-BD')}টা নতুন মেসেজ`, open: 'খোলো',
     searchOtherTab: 'এখানে খোঁজা বন্ধ — Stranger আরেকটা ট্যাবে বা অ্যাপে খোলা আছে।',
     connLost: 'সংযোগ বিচ্ছিন্ন — আবার চেষ্টা চলছে…', openElsewhere: 'এই চ্যাট আরেকটা ট্যাবে বা অ্যাপে খোলা আছে।',
     contactWhy: (m) => `এই মেসেজে কন্টাক্ট/লিংক আছে বলে মনে হচ্ছে: '${m}'`, contactWrong: 'এটা ভুল? জানাও', contactThanks: 'ধন্যবাদ — দেখে ঠিক করব 🙏',

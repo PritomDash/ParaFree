@@ -6,7 +6,7 @@ import { connect, dev, sleep } from './helpers';
 import { _test } from '../src/index';
 
 // devices seen an hour ago (no new-device 10 s wait)
-const OLD = ['g2-own', 'g2-mem', 'g2-pf', 'g2-rest', 'g3-own', 'g3-inv', 'g3-twin', 'g3-self'].map(dev);
+const OLD = ['g2-own', 'g2-mem', 'g2-pf', 'g2-rest', 'g3-own', 'g3-inv', 'g3-twin', 'g3-self', 'gn-a', 'gn-b'].map(dev);
 beforeAll(async () => {
   await (runInDurableObject as any)(env.MODERATION.get(env.MODERATION.idFromName('global')), async (inst: any) => {
     for (const d of OLD) inst.sql.exec('INSERT OR REPLACE INTO devices (device, first_seen) VALUES (?, ?)', d, Date.now() - 3600 * 1000);
@@ -188,5 +188,30 @@ describe('Groups 2.0 Part 3: invites', () => {
     const again = await connect('/ws/group/' + g.id, { device: dev('g3-own') }, { ip: '198.51.100.1' });
     expect((await again.next('joined')).brought).toEqual({ [jo.you.pub]: 1 });
     for (const x of [O, twin, I, S, again]) x.ws.close();
+  });
+});
+
+describe('group notifications', () => {
+  it('a member who is not in the group hears "N new messages in <group>" on their friend socket — at most every 2 minutes', { timeout: 20000 }, async () => {
+    const g = await make(dev('gn-a'), { title: 'Notify test', icon: '🔔', pub: true }, '203.0.113.160');
+    const A = await connect('/ws/group/' + g.id, { device: dev('gn-a') }); await A.next('joined');
+    const B = await connect('/ws/group/' + g.id, { device: dev('gn-b') }); await B.next('joined');
+    A.ws.close(); await sleep(200);                                   // A leaves the group screen (still a member)
+    const F = await connect('/ws/friend', { device: dev('gn-a') }); await F.next('friends');
+    B.send({ t: 'msg', id: 'n1', text: 'anyone here?' }); await B.next('sent');
+    expect(await F.next('group_activity', 4000)).toMatchObject({ group: g.id, title: 'Notify test', icon: '🔔', n: 1 });
+    await sleep(3100);
+    B.send({ t: 'msg', id: 'n2', text: 'hello??' }); await B.next('sent');
+    await sleep(500);
+    expect(F.frames.filter((f: any) => f.t === 'group_activity').length).toBe(1);   // throttled: one per 2 minutes
+    // a member who IS in the group hears nothing on the friend socket
+    const FB = await connect('/ws/friend', { device: dev('gn-b') }); await FB.next('friends');
+    A.ws.close();
+    const A2 = await connect('/ws/group/' + g.id, { device: dev('gn-a') }); await A2.next('joined');
+    await sleep(3100);
+    A2.send({ t: 'msg', id: 'n3', text: 'back' }); await A2.next('sent'); await sleep(400);
+    expect(FB.frames.some((f: any) => f.t === 'group_activity')).toBe(false);
+    await sleep(300);
+    for (const x of [F, FB, A2, B]) x.ws.close();
   });
 });

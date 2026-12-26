@@ -339,3 +339,17 @@ test('no ghost matches (same as the worker): a searcher silent for 35+ s is clos
   for (let i = 0; i < 200 && !(B.last('matched') && C.last('matched')); i++) await new Promise((r) => setTimeout(r, 10));
   assert.equal(B.last('matched').chat, C.last('matched').chat);
 });
+
+test('group notifications (same as the worker): a member not in the group hears "N new messages" on their friend socket, at most every 2 minutes', async () => {
+  const post = (path, body, ip) => hub.http('POST', path, new URLSearchParams(), { age: 18, ...body }, {}, ip, 'h');
+  for (const d of [600, 601]) old(dev(d));
+  const g = (await post('/api/group', { device: dev(600), title: 'Notify hub', icon: '🔔', pub: true }, '6.6.6.1')).body;
+  const A = await open('/ws/group/' + g.id, { device: dev(600) }), B = await open('/ws/group/' + g.id, { device: dev(601) });
+  A.close(1000);
+  const F = await open('/ws/friend', { device: dev(600) });
+  await msg(B, { t: 'msg', id: 'h1', text: 'anyone?' });
+  assert.deepEqual([F.last('group_activity').group, F.last('group_activity').n, F.last('group_activity').title], [g.id, 1, 'Notify hub']);
+  await new Promise((r) => setTimeout(r, 3100));
+  await msg(B, { t: 'msg', id: 'h2', text: 'hello?' });
+  assert.equal(F.frames.filter((f) => f.t === 'group_activity').length, 1);
+});

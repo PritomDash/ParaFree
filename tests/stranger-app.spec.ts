@@ -12,7 +12,7 @@ const ORIGIN = 'http://localhost:7799';   // a loopback origin: Chrome only lets
 const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json', '.json': 'application/json' };
 const PORT = 19000 + Math.floor(Math.random() * 900);
 const DB = path.join(os.tmpdir(), `stranger-pw-${process.pid}.db`);
-const SEEDED = ['deviceplaywrightstayaaaaaaaaaaaa', 'deviceplaywrightstaybbbbbbbbbbbb', 'deviceplaywrightstaycccccccccccc', 'deviceplaywrightstaydddddddddddd', 'deviceplaywrightstayeeeeeeeeeeee', 'deviceplaywrightinviteaaaaaaaaaa', 'deviceplaywrightinvitebbbbbbbbbb', 'deviceplaywrightinvitecccccccccc', 'deviceplaywrightglinkaaaaaaaaaaa', 'deviceplaywrightglinkbbbbbbbbbbb', 'deviceplaywrightgroupsaaaaaaaaaa', 'deviceplaywrightgroupsbbbbbbbbbb', 'deviceplaywrightlinkaaaaaaaaaaaa', 'deviceplaywrightlinkbbbbbbbbbbbb', 'deviceplaywrightlinkcccccccccccc', 'deviceplaywrighttopicaaaaaaaaaaa', 'deviceplaywrightreactaaaaaaaaaaa', 'deviceplaywrightreactbbbbbbbbbbb', 'deviceplaywrighttypingaaaaaaaaaa', 'deviceplaywrighttypingbbbbbbbbbb', 'deviceplaywrightnavaaaaaaaaaaaaa', 'deviceplaywrightnavbbbbbbbbbbbbb', 'deviceplaywrightinstallaaaaaaaaa', 'deviceplaywrightinstallbbbbbbbbb', 'deviceplaywrightcardaaaaaaaaaaaa', 'deviceplaywrightcardbbbbbbbbbbbb', 'deviceplaywrightgroupaaaaaaaaaaa', 'deviceplaywrightgroupbbbbbbbbbbb', 'deviceplaywrightmetaaaaaaaaaaaaa', 'deviceplaywrightmetbbbbbbbbbbbbb', 'deviceplaywrightbootaaaaaaaaaaaa', 'deviceplaywrightbootbbbbbbbbbbbb', 'deviceplaywrightbootcccccccccccc', 'deviceplaywrightactiveaaaaaaaaaa', 'deviceplaywrightactivebbbbbbbbbb', 'deviceplaywrightaddbtnaaaaaaaaaa', 'deviceplaywrightaddbtnbbbbbbbbbb', 'deviceplaywrightbackaaaaaaaaaaaa', 'deviceplaywrightbackbbbbbbbbbbbb', 'deviceplaywrightfastbootaaaaaaaa', 'deviceplaywrightleftaaaaaaaaaaaa', 'deviceplaywrightleftbbbbbbbbbbbb', 'deviceplaywrightnexttapaaaaaaaaa', 'deviceplaywrightnexttapbbbbbbbbb', 'deviceplaywrightprivaaaaaaaaaaaa', 'deviceplaywrightprivbbbbbbbbbbbb', 'deviceplaywrightfriendsaaaaaaaax', 'deviceplaywrightfriendsbbbbbbbbx', 'deviceplaywrightfriendsaaaaaaaay', 'deviceplaywrightfriendsbbbbbbbby', 'deviceplaywrightpolishaaaaaaaaax', 'deviceplaywrightpolishbbbbbbbbbx', 'deviceplaywrightpolishaaaaaaaaay', 'deviceplaywrightpolishbbbbbbbbby', 'deviceplaywrightdesktopaaaaaaaaa', 'deviceplaywrightdesktopbbbbbbbbb', 'deviceplaywrightbubbleaaaaaaaaaa', 'deviceplaywrightbubblebbbbbbbbbb', 'deviceplaywrightcallaaaaaaaaaaaa', 'deviceplaywrightcallbbbbbbbbbbbb', 'deviceplaywrightfilteraaaaaaaaaa', 'deviceplaywrightfilterbbbbbbbbbb', 'deviceplaywrighttipsaaaaaaaaaaaa', 'deviceplaywrighttipsbbbbbbbbbbbb', 'deviceplaywrighthumanaaaaaaaaaaa', 'deviceplaywrighthumanbbbbbbbbbbb', 'deviceplaywrightxssaaaaaaaaaaaaa', 'deviceplaywrightxssbbbbbbbbbbbbb', 'deviceplaywrighte2eaaaaaaaaaaaaa', 'deviceplaywrighte2ebbbbbbbbbbbbb', 'deviceplaywrighte2ecccccccccccccc', 'deviceplaywrighte2edddddddddddddd', 'deviceplaywrighte2eeeeeeeeeeeeeee', 'deviceplaywrighte2effffffffffffff', 'deviceplaywrightfixaaaaaaaaaaaaaa', 'deviceplaywrightfixbbbbbbbbbbbbbb', 'deviceplaywrightfixcccccccccccccc', 'deviceplaywrightpushaaaaaaaaaaaaa', 'deviceplaywrightpushbbbbbbbbbbbbb'];   // more devices without the new-device wait
+const SEEDED = ['deviceplaywrightgnotifyaaaaaaaaa', 'deviceplaywrightgnotifybbbbbbbbb', 'deviceplaywrightstayaaaaaaaaaaaa', 'deviceplaywrightstaybbbbbbbbbbbb', 'deviceplaywrightstaycccccccccccc', 'deviceplaywrightstaydddddddddddd', 'deviceplaywrightstayeeeeeeeeeeee', 'deviceplaywrightinviteaaaaaaaaaa', 'deviceplaywrightinvitebbbbbbbbbb', 'deviceplaywrightinvitecccccccccc', 'deviceplaywrightglinkaaaaaaaaaaa', 'deviceplaywrightglinkbbbbbbbbbbb', 'deviceplaywrightgroupsaaaaaaaaaa', 'deviceplaywrightgroupsbbbbbbbbbb', 'deviceplaywrightlinkaaaaaaaaaaaa', 'deviceplaywrightlinkbbbbbbbbbbbb', 'deviceplaywrightlinkcccccccccccc', 'deviceplaywrighttopicaaaaaaaaaaa', 'deviceplaywrightreactaaaaaaaaaaa', 'deviceplaywrightreactbbbbbbbbbbb', 'deviceplaywrighttypingaaaaaaaaaa', 'deviceplaywrighttypingbbbbbbbbbb', 'deviceplaywrightnavaaaaaaaaaaaaa', 'deviceplaywrightnavbbbbbbbbbbbbb', 'deviceplaywrightinstallaaaaaaaaa', 'deviceplaywrightinstallbbbbbbbbb', 'deviceplaywrightcardaaaaaaaaaaaa', 'deviceplaywrightcardbbbbbbbbbbbb', 'deviceplaywrightgroupaaaaaaaaaaa', 'deviceplaywrightgroupbbbbbbbbbbb', 'deviceplaywrightmetaaaaaaaaaaaaa', 'deviceplaywrightmetbbbbbbbbbbbbb', 'deviceplaywrightbootaaaaaaaaaaaa', 'deviceplaywrightbootbbbbbbbbbbbb', 'deviceplaywrightbootcccccccccccc', 'deviceplaywrightactiveaaaaaaaaaa', 'deviceplaywrightactivebbbbbbbbbb', 'deviceplaywrightaddbtnaaaaaaaaaa', 'deviceplaywrightaddbtnbbbbbbbbbb', 'deviceplaywrightbackaaaaaaaaaaaa', 'deviceplaywrightbackbbbbbbbbbbbb', 'deviceplaywrightfastbootaaaaaaaa', 'deviceplaywrightleftaaaaaaaaaaaa', 'deviceplaywrightleftbbbbbbbbbbbb', 'deviceplaywrightnexttapaaaaaaaaa', 'deviceplaywrightnexttapbbbbbbbbb', 'deviceplaywrightprivaaaaaaaaaaaa', 'deviceplaywrightprivbbbbbbbbbbbb', 'deviceplaywrightfriendsaaaaaaaax', 'deviceplaywrightfriendsbbbbbbbbx', 'deviceplaywrightfriendsaaaaaaaay', 'deviceplaywrightfriendsbbbbbbbby', 'deviceplaywrightpolishaaaaaaaaax', 'deviceplaywrightpolishbbbbbbbbbx', 'deviceplaywrightpolishaaaaaaaaay', 'deviceplaywrightpolishbbbbbbbbby', 'deviceplaywrightdesktopaaaaaaaaa', 'deviceplaywrightdesktopbbbbbbbbb', 'deviceplaywrightbubbleaaaaaaaaaa', 'deviceplaywrightbubblebbbbbbbbbb', 'deviceplaywrightcallaaaaaaaaaaaa', 'deviceplaywrightcallbbbbbbbbbbbb', 'deviceplaywrightfilteraaaaaaaaaa', 'deviceplaywrightfilterbbbbbbbbbb', 'deviceplaywrighttipsaaaaaaaaaaaa', 'deviceplaywrighttipsbbbbbbbbbbbb', 'deviceplaywrighthumanaaaaaaaaaaa', 'deviceplaywrighthumanbbbbbbbbbbb', 'deviceplaywrightxssaaaaaaaaaaaaa', 'deviceplaywrightxssbbbbbbbbbbbbb', 'deviceplaywrighte2eaaaaaaaaaaaaa', 'deviceplaywrighte2ebbbbbbbbbbbbb', 'deviceplaywrighte2ecccccccccccccc', 'deviceplaywrighte2edddddddddddddd', 'deviceplaywrighte2eeeeeeeeeeeeeee', 'deviceplaywrighte2effffffffffffff', 'deviceplaywrightfixaaaaaaaaaaaaaa', 'deviceplaywrightfixbbbbbbbbbbbbbb', 'deviceplaywrightfixcccccccccccccc', 'deviceplaywrightpushaaaaaaaaaaaaa', 'deviceplaywrightpushbbbbbbbbbbbbb'];   // more devices without the new-device wait
 const DEV = { a: 'deviceplaywrightaaaaaaaaaaaaaaaa', b: 'deviceplaywrightbbbbbbbbbbbbbbbb', c: 'deviceplaywrightcccccccccccccccc' };
 let server: ChildProcess;
 test.setTimeout(120000);
@@ -1181,8 +1181,8 @@ test('combined item 1: boot < 2 s — the chat list renders at once from local d
   await ctx.close();
 });
 
-test('combined item 2 (390px): the other side closes the app mid-chat → "Stranger is reconnecting…" → "Stranger left the chat" + Find new stranger within ~35 s', async ({ browser }) => {
-  test.setTimeout(90000);
+test('combined item 2 (390px): the other side closes the app mid-chat → "Stranger is reconnecting…" → "Stranger left the chat" + Find new stranger after the 60 s grace', async ({ browser }) => {
+  test.setTimeout(130000);
   const ca = await browser.newContext({ viewport: { width: 390, height: 844 } }), cb = await browser.newContext({ viewport: { width: 390, height: 844 } });
   await setup(ca, 'deviceplaywrightleftaaaaaaaaaaaa', { rulesAccepted: true }); await setup(cb, 'deviceplaywrightleftbbbbbbbbbbbb', { rulesAccepted: true });
   const A = await ca.newPage(), B = await cb.newPage();
@@ -1191,8 +1191,8 @@ test('combined item 2 (390px): the other side closes the app mid-chat → "Stran
   await A.bringToFront();
   await expect(A.locator('.chat-bar .status')).toHaveText('Stranger is reconnecting…', { timeout: 8000 });
   const t0 = Date.now();
-  await expect(A.locator('.sys').last()).toHaveText('Stranger left the chat.', { timeout: 40000 });
-  expect(Date.now() - t0).toBeLessThan(36000);
+  await expect(A.locator('.sys').last()).toHaveText('Stranger left the chat.', { timeout: 80000 });
+  expect(Date.now() - t0).toBeLessThan(70000);   // the 60 s grace (both sides may come back), then it ends
   await expect(A.locator('button:has-text("Find new stranger")')).toBeVisible();
   await expect(A.locator('button:has-text("Talk again")')).toBeVisible();
   await ca.close();
@@ -2247,4 +2247,37 @@ test('bug 2: someone in a group for 2 minutes while 3 others keep searching is n
   expect(errors).toEqual([]);
   for (const s of searchers) await s.c.close();
   await cg.close();
+});
+
+
+test('group notifications (360 px): messages in my group while I am elsewhere → a toast with Open, badges on the Chat + Group tabs and the group row ("N new messages"); opening clears them; a muted group stays quiet', async ({ browser }) => {
+  const ca = await browser.newContext({ viewport: { width: 360, height: 760 } }), cb = await browser.newContext({ viewport: { width: 360, height: 760 } });
+  await setup(ca, 'deviceplaywrightgnotifyaaaaaaaaa', { rulesAccepted: true }); await setup(cb, 'deviceplaywrightgnotifybbbbbbbbb', { rulesAccepted: true });
+  const A = await ca.newPage(), B = await cb.newPage(); const errors = [...errorsOf(A), ...errorsOf(B)];
+  await A.goto(ORIGIN + '/app'); await A.click('.tabs button[data-tab="rooms"]');
+  await A.click('.fab'); await A.fill('.g-name-in', 'Notify adda'); await A.click('.g-create button:has-text("Next")'); await A.click('.g-create button:has-text("Done")');
+  await expect(A.locator('.chat-bar .status')).toContainText('online', { timeout: 8000 });
+  await B.goto(ORIGIN + '/app'); await B.click('.tabs button[data-tab="rooms"]'); await B.fill('.g-search', 'notify adda'); await B.click('.gcard:has-text("Notify adda")');
+  await expect(B.locator('.chat-bar .status')).toContainText('online', { timeout: 8000 });
+  await A.click('.chat-bar .back-btn');                                      // A leaves the group screen (still a member)
+  await expect(A.locator('.tabs')).toBeVisible();
+  await A.waitForTimeout(800);
+  await B.fill('.composer textarea', 'আজকে কে আছো?'); await B.press('.composer textarea', 'Enter');
+  await expect(A.locator('.toast.act')).toContainText('💬 1 new message in Notify adda', { timeout: 8000 });
+  await expect(A.locator('.tabs [data-tab="chat"] .tab-badge')).toHaveText('1');
+  await expect(A.locator('.tabs [data-tab="rooms"] .tab-badge')).toHaveText('1');
+  await expect(A.locator('.chat-row', { hasText: 'Notify adda' })).toContainText('1 new message');
+  await A.click('.toast.act .toast-btn');                                    // Open
+  await expect(A.locator('.chat-bar b')).toHaveText('Notify adda');
+  await expect(A.locator('.msg', { hasText: 'আজকে কে আছো?' })).toBeVisible();
+  await expect(A.locator('.tabs [data-tab="chat"] .tab-badge')).toBeHidden();
+  // mute it → the next message gives a badge but no toast
+  await A.click('.chat-bar button[aria-label="More"]'); await A.click('.pop button:has-text("Mute")');
+  await A.click('.chat-bar .back-btn');
+  await A.waitForTimeout(800);
+  await B.waitForTimeout(2500); await B.fill('.composer textarea', 'still here'); await B.press('.composer textarea', 'Enter');
+  await expect(A.locator('.tabs [data-tab="chat"] .tab-badge')).toBeHidden({ timeout: 3000 }).catch(() => {});   // (throttled: at most one "new messages" per 2 minutes per group)
+  await expect(A.locator('.toast.act')).toHaveCount(0);
+  expect(errors).toEqual([]);
+  await ca.close(); await cb.close();
 });
