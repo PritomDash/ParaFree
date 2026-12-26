@@ -122,15 +122,24 @@ test('live: two devices match → message → link & phone blocked → friends b
   const endA = A.getByRole('dialog').getByRole('button', { name: 'End chat' });
   if (await endA.isVisible({ timeout: 1500 }).catch(() => false)) await endA.click();   // (asks only while the chat is live)
   await A.click('.tabs button[data-tab="rooms"]');
-  await A.click('.create-group-btn');
-  await A.getByRole('dialog').locator('input').first().fill('Live test group');
+  await A.click('.fab');   // Groups 2.0: 2 steps, a private group (never listed), then ⋮ → Add member
+  await A.fill('.g-name-in', 'Live test group');
   await A.getByRole('dialog').getByRole('button', { name: /Next/ }).click();
+  await A.click('.g-vis:has-text("Private group")');
+  await A.getByRole('dialog').getByRole('button', { name: /Done/ }).click();
+  await expect(A.locator('.chat-bar b')).toHaveText('Live test group', { timeout: 15000 });
+  await expect(A.locator('.chat-bar .status')).toContainText('online', { timeout: 15000 });   // joined (owner tools known)
+  await A.click('.chat-bar button[aria-label="More"]'); await A.click('.pop button:has-text("Add member")');
   await A.getByRole('dialog').locator('.pick-row input[type=checkbox]').first().check();
   await A.getByRole('dialog').getByRole('button', { name: /Send invites/ }).click();
-  await expect(A.locator('.chat-bar b')).toHaveText('Live test group', { timeout: 15000 });
   await B.click('.chat-bar .back-btn');
   await expect(B.locator('.bell .badge')).toHaveText(/\d/, { timeout: 15000 });
-  await B.click('.bell'); await B.click('.notice-list .notice button:has-text("Join")');
+  await expect(async () => {   // the invite can land a moment after another notice: reopen the bell until it is there
+    if (await B.getByRole('dialog').count()) await B.getByRole('dialog').getByRole('button', { name: 'Back' }).click();
+    await B.click('.bell');
+    await expect(B.locator('.notice-list .notice button:has-text("Join")')).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 20000 });
+  await B.click('.notice-list .notice button:has-text("Join")');
   await expect(B.locator('.chat-bar b')).toHaveText('Live test group', { timeout: 15000 });
   await B.fill('.composer textarea', 'joined without a link'); await B.keyboard.press('Enter');
   const line = A.locator('.msg:not(.mine)', { hasText: 'joined without a link' }).last();
@@ -139,7 +148,7 @@ test('live: two devices match → message → link & phone blocked → friends b
   await expect(A.getByRole('dialog').locator('.mask-id')).toHaveText(/#\d{4}$/);
   await A.getByRole('dialog').getByRole('button', { name: /Back/ }).click();
   await A.click('.chat-bar .back-btn'); await expect(A.getByRole('dialog')).toHaveCount(0);   // no "Leave this chat?"
-  await A.click('.tabs button[data-tab="rooms"]'); await A.locator('.my-groups .item').first().click();
+  await A.click('.tabs button[data-tab="rooms"]'); await A.locator('.g-mine .gcard', { hasText: 'Live test group' }).first().click();
   await expect(A.locator('.msg .bubble', { hasText: 'joined without a link' })).toHaveCount(1, { timeout: 15000 });   // still a member, history kept
 
   expect(errors).toEqual([]);
@@ -228,6 +237,8 @@ test('live groups: 3 phones at 360 px + 1 desktop — Group tab loads, private l
   const listMs = await A.evaluate(() => (window as any).__strangerGroupsMs);
   console.log('group list load (ms):', listMs);
   // create a private group
+  A.on('response', async (r) => { if (/\/api\/group$/.test(r.url())) console.log('POST /api/group →', r.status(), (await r.text().catch(() => '')).replace(/"ownerToken":"[^"]+"/, '"ownerToken":"…"').slice(0, 160)); });
+  A.on('requestfailed', (r) => { if (/api\/group/.test(r.url())) console.log('request failed', r.failure()?.errorText); });
   const name = 'QA test ' + Math.random().toString(36).slice(2, 6);
   await A.click('.fab'); await A.fill('.g-name-in', name); await A.click('.g-create button:has-text("Next")');
   await A.click('.g-vis:has-text("Private group")'); await A.click('.g-create button:has-text("Done")');
