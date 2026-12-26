@@ -6,7 +6,7 @@ import { connect, dev, sleep } from './helpers';
 import { _test } from '../src/index';
 
 // devices seen an hour ago (no new-device 10 s wait)
-const OLD = ['g2-own', 'g2-mem', 'g2-pf', 'g2-rest'].map(dev);
+const OLD = ['g2-own', 'g2-mem', 'g2-pf', 'g2-rest', 'g3-own', 'g3-inv', 'g3-twin', 'g3-self'].map(dev);
 beforeAll(async () => {
   await (runInDurableObject as any)(env.MODERATION.get(env.MODERATION.idFromName('global')), async (inst: any) => {
     for (const d of OLD) inst.sql.exec('INSERT OR REPLACE INTO devices (device, first_seen) VALUES (?, ?)', d, Date.now() - 3600 * 1000);
@@ -158,5 +158,35 @@ describe('Groups 2.0 Part 2: link pages data', () => {
     const sm = (await (await SELF.fetch('https://stranger.test/groups-sitemap')).json()) as any;
     expect(sm.groups.some((g: any) => g.slug === pub.slug)).toBe(true);
     expect(sm.groups.some((g: any) => g.slug === priv.slug)).toBe(false);
+  });
+});
+
+describe('Groups 2.0 Part 3: invites', () => {
+  it('a join through my ?ref= counts once the person sends 3 messages (badge + goal); same network / not a member / myself never count', { timeout: 30000 }, async () => {
+    const g = await make(dev('g3-own'), { title: 'Invite test', pub: true }, '203.0.113.150');
+    const O = await connect('/ws/group/' + g.id, { device: dev('g3-own') }, { ip: '198.51.100.1' });
+    const jo = await O.next('joined');
+    expect(jo.myref).toMatch(/^r[0-9a-f]{12}$/);
+    expect(jo).toMatchObject({ invited: 0, wallGoal: 10, brought: {} });
+    // a second phone on the owner's own network: never counts (one person with two phones)
+    const twin = await connect('/ws/group/' + g.id, { device: dev('g3-twin'), ref: jo.myref }, { ip: '198.51.100.1' }); await twin.next('joined');
+    // a real invited person
+    const I = await connect('/ws/group/' + g.id, { device: dev('g3-inv'), ref: jo.myref }, { ip: '198.51.100.2' });
+    const ji = await I.next('joined');
+    expect(ji.myref).not.toBe(jo.myref);
+    for (let i = 0; i < 3; i++) { if (i) await sleep(3050); I.send({ t: 'msg', id: 'inv' + i, text: 'hello ' + i }); await I.next('sent'); }
+    const inv = await O.next('invites');
+    expect(inv).toMatchObject({ pub: jo.you.pub, brought: 1, invited: 1, wallGoal: 10 });
+    for (let i = 0; i < 3; i++) { if (i) await sleep(3050); twin.send({ t: 'msg', id: 'tw' + i, text: 'me again ' + i }); await twin.next('sent'); }
+    await sleep(200);
+    expect(O.frames.filter((f: any) => f.t === 'invites').length).toBe(1);   // the twin's messages credit no one
+    // my own invite code on my own join: nothing
+    const S = await connect('/ws/group/' + g.id, { device: dev('g3-self'), ref: 'r000000000000' }, { ip: '198.51.100.3' }); await S.next('joined');   // not a member's code
+    O.send({ t: 'members' });
+    const ml = await O.next('members');
+    expect(ml.list.find((m: any) => m.pub === jo.you.pub).brought).toBe(1);
+    const again = await connect('/ws/group/' + g.id, { device: dev('g3-own') }, { ip: '198.51.100.1' });
+    expect((await again.next('joined')).brought).toEqual({ [jo.you.pub]: 1 });
+    for (const x of [O, twin, I, S, again]) x.ws.close();
   });
 });

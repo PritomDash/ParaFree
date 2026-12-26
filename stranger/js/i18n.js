@@ -3,6 +3,9 @@ export const T = {
   en: {
     contactWhy: (m) => `This message seems to have a contact/link: “${m}”`, contactWrong: 'Is this wrong? Tell us', contactThanks: 'Thanks — we’ll check it 🙏',
     // Groups 2.0
+    broughtBadge: (n) => `brought ${n}`, shareAsImage: 'Share as image', wallGoal: (o) => `🎨 Invite ${o.goal} people to unlock a custom group wallpaper — ${o.n}/${o.goal}`, wallUnlocked: '🎨 Custom group wallpaper unlocked!',
+    groupInviteText: (l) => `Join this anonymous group — no name needed 😄 👉 ${l}`, inviteFriendsTitle: 'Invite friends', bringFriends: 'Bring your friends to this group 👥', joinAnon: 'Join anonymously — no sign-up',
+    groupOnStranger: 'a group on Stranger', imageSaved: 'Image saved — share it anywhere', inviteCounted: '🎉 Someone you invited joined and is chatting — it counts!',
     topicChats: 'Topic chats (always open)', createGroupShort: 'Create group', groupNamePh: 'Group name — e.g. Cricket adda', emojiKeyboard: 'Or type any emoji', templates: 'Templates', stepOf: (o) => `Step ${o.n} of ${o.of}`,
     pickEmoji: 'Pick an emoji', whoCanJoin: 'Who can join?', publicGroup: 'Public group', publicGroupHint: 'Anyone can find it in search and join with the link.',
     privateGroupT: 'Private group', privateGroupHint: 'Hidden from search. Only people with your invite link can join.', descLater: 'You can add a description later (⋮ → Edit group).',
@@ -92,6 +95,9 @@ export const T = {
   bn: {
     contactWhy: (m) => `এই মেসেজে কন্টাক্ট/লিংক আছে বলে মনে হচ্ছে: '${m}'`, contactWrong: 'এটা ভুল? জানাও', contactThanks: 'ধন্যবাদ — দেখে ঠিক করব 🙏',
     // Groups 2.0
+    broughtBadge: (n) => `${Number(n).toLocaleString('bn-BD')} জন এনেছে`, shareAsImage: 'ছবি হিসেবে শেয়ার', wallGoal: (o) => `🎨 ${Number(o.goal).toLocaleString('bn-BD')} জনকে আনো, গ্রুপের নিজস্ব ওয়ালপেপার আনলক হবে — ${Number(o.n).toLocaleString('bn-BD')}/${Number(o.goal).toLocaleString('bn-BD')}`, wallUnlocked: '🎨 গ্রুপের নিজস্ব ওয়ালপেপার আনলক হয়েছে!',
+    groupInviteText: (l) => `এই বেনামি গ্রুপে চলে আসো, নাম লাগে না 😄 👉 ${l}`, inviteFriendsTitle: 'বন্ধুদের ডাকো', bringFriends: 'এই গ্রুপে বন্ধুদের আনো 👥', joinAnon: 'বেনামে যোগ দাও — সাইন-আপ লাগে না',
+    groupOnStranger: 'Stranger-এর একটা গ্রুপ', imageSaved: 'ছবি সেভ হয়েছে — যেখানে খুশি শেয়ার করো', inviteCounted: '🎉 তোমার ডাকা একজন এসে চ্যাট করছে — গোনা হয়েছে!',
     topicChats: 'টপিক চ্যাট (সবসময় খোলা)', createGroupShort: 'গ্রুপ খোলো', groupNamePh: 'গ্রুপের নাম — যেমন ক্রিকেট আড্ডা', emojiKeyboard: 'অথবা যেকোনো ইমোজি লেখো', templates: 'টেমপ্লেট', stepOf: (o) => `ধাপ ${o.n} / ${o.of}`,
     pickEmoji: 'একটা ইমোজি বেছে নাও', whoCanJoin: 'কারা যোগ দিতে পারবে?', publicGroup: 'পাবলিক গ্রুপ', publicGroupHint: 'সার্চে যে কেউ খুঁজে পাবে, লিংক দিয়ে যোগ দিতে পারবে।',
     privateGroupT: 'প্রাইভেট গ্রুপ', privateGroupHint: 'সার্চে দেখা যাবে না। শুধু তোমার ইনভাইট লিংক যাদের কাছে আছে তারাই আসতে পারবে।', descLater: 'বর্ণনা পরে যোগ করতে পারবে (⋮ → গ্রুপ এডিট)।',

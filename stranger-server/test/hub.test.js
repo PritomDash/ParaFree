@@ -309,3 +309,20 @@ test('Groups 2.0 (same as the worker): public join without a code, /groups never
   const g2 = (await hub.http('GET', '/groups', new URLSearchParams(), {}, {}, '1.1.1.1', 'h')).body.groups.find((g) => g.id === pubG.id);
   assert.equal(g2.back, true);
 });
+
+test('Groups 2.0 Part 3 (same as the worker): ?ref= credits the inviter after 3 messages; same network or a stranger code never counts', async () => {
+  const post = (path, body, ip) => hub.http('POST', path, new URLSearchParams(), { age: 18, ...body }, {}, ip, 'h');
+  const g = (await post('/api/group', { device: dev(400), title: 'Invite hub', pub: true }, '9.9.9.1')).body;
+  for (const d of [400, 401, 402]) old(dev(d));
+  const O = sock(); await hub.open('/ws/group/' + g.id, new URLSearchParams({ age: '18', device: dev(400) }), '9.9.9.1', O);
+  const jo = O.last('joined');
+  assert.match(jo.myref, /^r[0-9a-f]{12}$/); assert.equal(jo.wallGoal, 10);
+  const twin = sock(); await hub.open('/ws/group/' + g.id, new URLSearchParams({ age: '18', device: dev(401), ref: jo.myref }), '9.9.9.1', twin);
+  const I = sock(); await hub.open('/ws/group/' + g.id, new URLSearchParams({ age: '18', device: dev(402), ref: jo.myref }), '9.9.9.2', I);
+  for (let i = 0; i < 3; i++) { if (i) await new Promise((r) => setTimeout(r, 3050)); await msg(I, { t: 'msg', id: 'hi' + i, text: 'hi ' + i }); }
+  assert.deepEqual([O.last('invites').brought, O.last('invites').invited], [1, 1]);
+  for (let i = 0; i < 3; i++) { if (i) await new Promise((r) => setTimeout(r, 3050)); await msg(twin, { t: 'msg', id: 'tw' + i, text: 'tw ' + i }); }
+  assert.equal(O.frames.filter((f) => f.t === 'invites').length, 1);
+  await msg(O, { t: 'members' });
+  assert.equal(O.last('members').list.find((m) => m.pub === jo.you.pub).brought, 1);
+});

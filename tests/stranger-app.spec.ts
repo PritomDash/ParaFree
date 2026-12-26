@@ -12,7 +12,7 @@ const ORIGIN = 'http://localhost:7799';   // a loopback origin: Chrome only lets
 const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json', '.json': 'application/json' };
 const PORT = 19000 + Math.floor(Math.random() * 900);
 const DB = path.join(os.tmpdir(), `stranger-pw-${process.pid}.db`);
-const SEEDED = ['deviceplaywrightglinkaaaaaaaaaaa', 'deviceplaywrightglinkbbbbbbbbbbb', 'deviceplaywrightgroupsaaaaaaaaaa', 'deviceplaywrightgroupsbbbbbbbbbb', 'deviceplaywrightlinkaaaaaaaaaaaa', 'deviceplaywrightlinkbbbbbbbbbbbb', 'deviceplaywrightlinkcccccccccccc', 'deviceplaywrighttopicaaaaaaaaaaa', 'deviceplaywrightreactaaaaaaaaaaa', 'deviceplaywrightreactbbbbbbbbbbb', 'deviceplaywrighttypingaaaaaaaaaa', 'deviceplaywrighttypingbbbbbbbbbb', 'deviceplaywrightnavaaaaaaaaaaaaa', 'deviceplaywrightnavbbbbbbbbbbbbb', 'deviceplaywrightinstallaaaaaaaaa', 'deviceplaywrightinstallbbbbbbbbb', 'deviceplaywrightcardaaaaaaaaaaaa', 'deviceplaywrightcardbbbbbbbbbbbb', 'deviceplaywrightgroupaaaaaaaaaaa', 'deviceplaywrightgroupbbbbbbbbbbb', 'deviceplaywrightmetaaaaaaaaaaaaa', 'deviceplaywrightmetbbbbbbbbbbbbb', 'deviceplaywrightbootaaaaaaaaaaaa', 'deviceplaywrightbootbbbbbbbbbbbb', 'deviceplaywrightbootcccccccccccc', 'deviceplaywrightactiveaaaaaaaaaa', 'deviceplaywrightactivebbbbbbbbbb', 'deviceplaywrightaddbtnaaaaaaaaaa', 'deviceplaywrightaddbtnbbbbbbbbbb', 'deviceplaywrightbackaaaaaaaaaaaa', 'deviceplaywrightbackbbbbbbbbbbbb', 'deviceplaywrightfastbootaaaaaaaa', 'deviceplaywrightleftaaaaaaaaaaaa', 'deviceplaywrightleftbbbbbbbbbbbb', 'deviceplaywrightnexttapaaaaaaaaa', 'deviceplaywrightnexttapbbbbbbbbb', 'deviceplaywrightprivaaaaaaaaaaaa', 'deviceplaywrightprivbbbbbbbbbbbb', 'deviceplaywrightfriendsaaaaaaaax', 'deviceplaywrightfriendsbbbbbbbbx', 'deviceplaywrightfriendsaaaaaaaay', 'deviceplaywrightfriendsbbbbbbbby', 'deviceplaywrightpolishaaaaaaaaax', 'deviceplaywrightpolishbbbbbbbbbx', 'deviceplaywrightpolishaaaaaaaaay', 'deviceplaywrightpolishbbbbbbbbby', 'deviceplaywrightdesktopaaaaaaaaa', 'deviceplaywrightdesktopbbbbbbbbb', 'deviceplaywrightbubbleaaaaaaaaaa', 'deviceplaywrightbubblebbbbbbbbbb', 'deviceplaywrightcallaaaaaaaaaaaa', 'deviceplaywrightcallbbbbbbbbbbbb', 'deviceplaywrightfilteraaaaaaaaaa', 'deviceplaywrightfilterbbbbbbbbbb', 'deviceplaywrighttipsaaaaaaaaaaaa', 'deviceplaywrighttipsbbbbbbbbbbbb', 'deviceplaywrighthumanaaaaaaaaaaa', 'deviceplaywrighthumanbbbbbbbbbbb', 'deviceplaywrightxssaaaaaaaaaaaaa', 'deviceplaywrightxssbbbbbbbbbbbbb', 'deviceplaywrighte2eaaaaaaaaaaaaa', 'deviceplaywrighte2ebbbbbbbbbbbbb', 'deviceplaywrighte2ecccccccccccccc', 'deviceplaywrighte2edddddddddddddd', 'deviceplaywrighte2eeeeeeeeeeeeeee', 'deviceplaywrighte2effffffffffffff', 'deviceplaywrightfixaaaaaaaaaaaaaa', 'deviceplaywrightfixbbbbbbbbbbbbbb', 'deviceplaywrightfixcccccccccccccc', 'deviceplaywrightpushaaaaaaaaaaaaa', 'deviceplaywrightpushbbbbbbbbbbbbb'];   // more devices without the new-device wait
+const SEEDED = ['deviceplaywrightinviteaaaaaaaaaa', 'deviceplaywrightinvitebbbbbbbbbb', 'deviceplaywrightinvitecccccccccc', 'deviceplaywrightglinkaaaaaaaaaaa', 'deviceplaywrightglinkbbbbbbbbbbb', 'deviceplaywrightgroupsaaaaaaaaaa', 'deviceplaywrightgroupsbbbbbbbbbb', 'deviceplaywrightlinkaaaaaaaaaaaa', 'deviceplaywrightlinkbbbbbbbbbbbb', 'deviceplaywrightlinkcccccccccccc', 'deviceplaywrighttopicaaaaaaaaaaa', 'deviceplaywrightreactaaaaaaaaaaa', 'deviceplaywrightreactbbbbbbbbbbb', 'deviceplaywrighttypingaaaaaaaaaa', 'deviceplaywrighttypingbbbbbbbbbb', 'deviceplaywrightnavaaaaaaaaaaaaa', 'deviceplaywrightnavbbbbbbbbbbbbb', 'deviceplaywrightinstallaaaaaaaaa', 'deviceplaywrightinstallbbbbbbbbb', 'deviceplaywrightcardaaaaaaaaaaaa', 'deviceplaywrightcardbbbbbbbbbbbb', 'deviceplaywrightgroupaaaaaaaaaaa', 'deviceplaywrightgroupbbbbbbbbbbb', 'deviceplaywrightmetaaaaaaaaaaaaa', 'deviceplaywrightmetbbbbbbbbbbbbb', 'deviceplaywrightbootaaaaaaaaaaaa', 'deviceplaywrightbootbbbbbbbbbbbb', 'deviceplaywrightbootcccccccccccc', 'deviceplaywrightactiveaaaaaaaaaa', 'deviceplaywrightactivebbbbbbbbbb', 'deviceplaywrightaddbtnaaaaaaaaaa', 'deviceplaywrightaddbtnbbbbbbbbbb', 'deviceplaywrightbackaaaaaaaaaaaa', 'deviceplaywrightbackbbbbbbbbbbbb', 'deviceplaywrightfastbootaaaaaaaa', 'deviceplaywrightleftaaaaaaaaaaaa', 'deviceplaywrightleftbbbbbbbbbbbb', 'deviceplaywrightnexttapaaaaaaaaa', 'deviceplaywrightnexttapbbbbbbbbb', 'deviceplaywrightprivaaaaaaaaaaaa', 'deviceplaywrightprivbbbbbbbbbbbb', 'deviceplaywrightfriendsaaaaaaaax', 'deviceplaywrightfriendsbbbbbbbbx', 'deviceplaywrightfriendsaaaaaaaay', 'deviceplaywrightfriendsbbbbbbbby', 'deviceplaywrightpolishaaaaaaaaax', 'deviceplaywrightpolishbbbbbbbbbx', 'deviceplaywrightpolishaaaaaaaaay', 'deviceplaywrightpolishbbbbbbbbby', 'deviceplaywrightdesktopaaaaaaaaa', 'deviceplaywrightdesktopbbbbbbbbb', 'deviceplaywrightbubbleaaaaaaaaaa', 'deviceplaywrightbubblebbbbbbbbbb', 'deviceplaywrightcallaaaaaaaaaaaa', 'deviceplaywrightcallbbbbbbbbbbbb', 'deviceplaywrightfilteraaaaaaaaaa', 'deviceplaywrightfilterbbbbbbbbbb', 'deviceplaywrighttipsaaaaaaaaaaaa', 'deviceplaywrighttipsbbbbbbbbbbbb', 'deviceplaywrighthumanaaaaaaaaaaa', 'deviceplaywrighthumanbbbbbbbbbbb', 'deviceplaywrightxssaaaaaaaaaaaaa', 'deviceplaywrightxssbbbbbbbbbbbbb', 'deviceplaywrighte2eaaaaaaaaaaaaa', 'deviceplaywrighte2ebbbbbbbbbbbbb', 'deviceplaywrighte2ecccccccccccccc', 'deviceplaywrighte2edddddddddddddd', 'deviceplaywrighte2eeeeeeeeeeeeeee', 'deviceplaywrighte2effffffffffffff', 'deviceplaywrightfixaaaaaaaaaaaaaa', 'deviceplaywrightfixbbbbbbbbbbbbbb', 'deviceplaywrightfixcccccccccccccc', 'deviceplaywrightpushaaaaaaaaaaaaa', 'deviceplaywrightpushbbbbbbbbbbbbb'];   // more devices without the new-device wait
 const DEV = { a: 'deviceplaywrightaaaaaaaaaaaaaaaa', b: 'deviceplaywrightbbbbbbbbbbbbbbbb', c: 'deviceplaywrightcccccccccccccccc' };
 let server: ChildProcess;
 test.setTimeout(120000);
@@ -2070,7 +2070,7 @@ test('Groups 2.0 Part 2 (360 px): /g/ link page → 18+ box → Join → straigh
   await O.evaluate(() => { (navigator as any).clipboard.writeText = async (t: string) => { (window as any).__copied = t; }; });
   await expect(O.locator('.chat-bar .status')).toContainText('online');
   await O.click('.chat-bar button[aria-label="More"]'); await O.click('.pop button:has-text("Invite link")');
-  await expect.poll(() => O.evaluate(() => (window as any).__copied)).toBe('https://stranger.parafree.app/g/mubhi-and-sirij?ref=invite');
+  await expect.poll(() => O.evaluate(() => (window as any).__copied)).toMatch(/^https:\/\/stranger\.parafree\.app\/g\/mubhi-and-sirij\?ref=r[0-9a-f]{12}$/);
   // a brand-new person (rules never accepted) opens the link
   const cn = await browser.newContext({ viewport: { width: 360, height: 760 } });
   await setup(cn, NEW, {});
@@ -2097,7 +2097,7 @@ test('Groups 2.0 Part 2 (360 px): /g/ link page → 18+ box → Join → straigh
   await O.click('.g-vis:has-text("Private group")'); await O.click('.g-create button:has-text("Done")');
   await expect(O.locator('.chat-bar .status')).toContainText('online', { timeout: 8000 });
   await O.click('.chat-bar button[aria-label="More"]'); await O.click('.pop button:has-text("Invite link")');
-  await expect.poll(() => O.evaluate(() => (window as any).__copied)).toMatch(/\/j\/[a-z0-9]+\?ref=invite$/);
+  await expect.poll(() => O.evaluate(() => (window as any).__copied)).toMatch(/\/j\/[a-z0-9]+\?ref=r[0-9a-f]{12}$/);
   const jlink = await O.evaluate(() => (window as any).__copied as string);
   const jr = await N.goto(ORIGIN + new URL(jlink).pathname);
   expect(jr!.headers()['x-robots-tag']).toBe('noindex');
@@ -2113,4 +2113,51 @@ test('Groups 2.0 Part 2 (360 px): /g/ link page → 18+ box → Join → straigh
   await expect(N.locator('.sim', { hasText: 'মুভি & সিরিজ' })).toBeVisible();
   expect(errors).toEqual([]);
   await co.close(); await cn.close();
+});
+
+
+test('Groups 2.0 Part 3 (3 phones at 360 px): invite sheet with the prefilled text + ?ref=, an invited join from the same network never counts, banner after my 3rd message, Share as image with names blurred', async ({ browser }) => {
+  const mk = async (dev: string, ok = true) => { const c = await browser.newContext({ viewport: { width: 360, height: 760 } }); await setup(c, dev, ok ? { rulesAccepted: true } : {});
+    await c.addInitScript(() => { (navigator as any).canShare = () => false; try { (navigator as any).clipboard.writeText = async (t: string) => { (window as any).__copied = t; }; } catch (e) {} }); return c; };
+  const [ca, cb, cc] = [await mk('deviceplaywrightinviteaaaaaaaaaa'), await mk('deviceplaywrightinvitebbbbbbbbbb', false), await mk('deviceplaywrightinvitecccccccccc')];
+  const A = await ca.newPage(), B = await cb.newPage(), C = await cc.newPage();
+  const errors = [...errorsOf(A), ...errorsOf(B), ...errorsOf(C)];
+  await A.goto(ORIGIN + '/app'); await A.click('.tabs button[data-tab="rooms"]');
+  await A.click('.fab'); await A.fill('.g-name-in', 'Invite adda'); await A.click('.g-create button:has-text("Next")'); await A.click('.g-create button:has-text("Done")');
+  await expect(A.locator('.chat-bar .status')).toContainText('online', { timeout: 8000 });
+  await expect(A.locator('.goal-bar')).toContainText('Invite 10 people to unlock a custom group wallpaper — 0/10');
+  // the header Invite button: WhatsApp / Messenger / Facebook / Copy, prefilled text with my /g/ link + ?ref=
+  await A.click('.chat-bar .invite-btn');
+  const sheet = A.getByRole('dialog');
+  await expect(sheet).toContainText('Join this anonymous group — no name needed 😄 👉 https://stranger.parafree.app/g/invite-adda?ref=r');
+  for (const b of ['WhatsApp', 'Messenger', 'Facebook', 'Copy link']) await expect(sheet.getByRole('button', { name: new RegExp(b) })).toBeVisible();
+  await sheet.getByRole('button', { name: /Copy link/ }).click();
+  const link = await A.evaluate(() => (window as any).__copied as string);
+  expect(link).toMatch(/\/g\/invite-adda\?ref=r[0-9a-f]{12}$/);
+  // B (new) opens the link → joins → sends 3 messages → it counts for A (goal 1/10) and B sees the invite banner
+  await B.goto(ORIGIN + new URL(link).pathname + new URL(link).search);
+  await B.check('#age'); await B.click('#join');
+  await expect(B.locator('.chat-bar .status')).toContainText('online', { timeout: 8000 });
+  for (let i = 1; i <= 3; i++) { if (i > 1) await B.waitForTimeout(3150); await B.fill('.composer textarea', 'হাহা এইটা জোস ' + i); await B.press('.composer textarea', 'Enter'); }
+  await expect(B.locator('.invite-banner')).toContainText('Bring your friends to this group');
+  // every test browser shares one address (127.0.0.1): the "same network never counts" rule keeps it at 0/10 — on purpose
+  // (counting across networks: stranger-worker/test/groups2.test.ts + stranger-server/test/hub.test.js, and the live check)
+  await A.waitForTimeout(1500);
+  await expect(A.locator('.goal-bar')).toContainText('0/10');
+  await B.click('.invite-banner .ib-x'); await expect(B.locator('.invite-banner')).toHaveCount(0);
+  // C joins from the list and shares B's message as an image (B's name is blurred in the picture)
+  await C.goto(ORIGIN + '/app'); await C.click('.tabs button[data-tab="rooms"]');
+  await C.fill('.g-search', 'invite adda'); await C.click('.gcard:has-text("Invite adda")');
+  await expect(C.locator('.msg', { hasText: 'হাহা এইটা জোস 3' })).toBeVisible({ timeout: 8000 });
+  await hoverAct(C, '.msg:has-text("হাহা এইটা জোস 3")', 'React');
+  const dl = C.waitForEvent('download');
+  await C.click('.react-bar button[aria-label="Share as image"]');
+  const d = await dl;
+  expect(d.suggestedFilename()).toBe('stranger-moment.png');
+  const buf = fs.readFileSync(await d.path());
+  expect(buf.slice(1, 4).toString()).toBe('PNG');
+  expect(buf.readUInt32BE(16)).toBe(1080);
+  for (const p of [A, B, C]) expect(await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  expect(errors).toEqual([]);
+  await ca.close(); await cb.close(); await cc.close();
 });

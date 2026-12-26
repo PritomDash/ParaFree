@@ -16,7 +16,12 @@ export const GROUP = {
   privateMax: 50,              // members of a private group
   pinsMax: 5,                  // pinned groups on a device
   newDays: 7,                  // "✨ New" = created in the last 7 days
+  realJoinMsgs: 3,             // an invited person counts once they have sent this many messages in the group
+  wallGoal: 10,                // owner goal: 10 real invited joins → a custom group wallpaper
 };
+/** inviter badges (badge only — no rewards that skip any rule, never automatic messages) */
+export const INVITE_BADGES = [[20, '🚀'], [5, '🔥']];
+export function inviteBadge(n) { for (const [min, e] of INVITE_BADGES) if ((n || 0) >= min) return { emoji: e, min }; return null; }
 
 // filter chips (All · Active now · New are not tags)
 export const TAGS = ['bangla', 'study', 'fun', 'cricket', 'latenight'];
