@@ -10,7 +10,7 @@ import { icebreaker } from './icebreakers.js';
 import { LS, deviceId, settings, blocks, met, friendChats, savedChats, deleteEverythingOnDevice, claimStorage } from './store.js';
 import { AVATARS, COLORS, avatarSvg, isAvatar, isDancing, avatarLabel } from './avatars.js';
 import { createCalls } from './call.js';
-import { contactBlock, CONTACT_STRIKES, CONTACT_COOLDOWN_MS } from './contact-filter.js';
+import { contactMatch, feedbackPattern } from './contact-filter.js';
 import { TIPS, TIP_MS, tipOrder } from './tips.js';
 import * as E2E from './e2e.js';
 import { abuseReason } from './filters.js';
@@ -737,17 +737,24 @@ function composer({ onSend, onTyping, onNext, extraButtons = [], contactGuard = 
   const note = h('div', { class: 'contact-note', role: 'status', hidden: true });
   // Part E: a hidden field people never see or reach; only a bot filling every input fills it
   const hp = h('input', { type: 'text', name: 'website', class: 'hp-field', tabindex: '-1', autocomplete: 'off', 'aria-hidden': 'true' });
-  let strikes = 0, coolUntil = 0, noteTimer = null;
+  let noteTimer = null;
   const showNote = (text, ms = 6000) => { note.textContent = text; note.hidden = false; clearTimeout(noteTimer); noteTimer = setTimeout(() => { note.hidden = true; }, ms); };
-  const contactNote = () => showNote(t('contactNote'));
-  const strike = () => {
-    contactNote();
-    if (++strikes >= CONTACT_STRIKES) {
-      strikes = 0; coolUntil = Date.now() + CONTACT_COOLDOWN_MS;
-      const tick = () => { const s = Math.ceil((coolUntil - Date.now()) / 1000); if (s <= 0) { note.hidden = true; return; } showNote(t('contactNote') + ' ' + t('contactWait', s), 1500); setTimeout(tick, 1000); };
-      tick();
-    }
+  // a blocked message is just not sent — no cooldown, no ban. The note says what looked like a contact, and
+  // "This is wrong? Tell us" sends only the rule + the matched part (digits masked) so the list can be fixed.
+  const contactNote = (m) => {
+    clearTimeout(noteTimer);
+    note.innerHTML = ''; note.hidden = false;
+    const why = m && m.match ? t('contactWhy', m.match) : t('contactNote');
+    const fb = m && m.rule ? h('button', { type: 'button', class: 'note-fb', text: t('contactWrong'), onclick: async (e) => {
+      const b = e.currentTarget; b.disabled = true;
+      try { await fetch(((config && (config.api || config.friendApi)) || '') + '/filter-feedback', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(feedbackPattern(m)) }); } catch (_) {}
+      ga('contact_filter_wrong', { rule: m.rule });
+      b.textContent = t('contactThanks');
+    } }) : null;
+    note.append(h('span', { text: why }), fb ? ' ' : '', fb || '');
+    noteTimer = setTimeout(() => { note.hidden = true; }, 12000);
   };
+  const strike = (m) => contactNote(m);
   let typingOn = false, typingTimer = null, replyTo = null;
   const panel = h('div', { class: 'panel', hidden: true });
   const replyText = h('div', { class: 'rq-t' }), replyName = h('div', { class: 'rq-n' });
@@ -761,8 +768,8 @@ function composer({ onSend, onTyping, onNext, extraButtons = [], contactGuard = 
   const send = (extra = {}) => {
     const text = noBidi(ta.value).trim(); if (!text && !extra.sticker) return;
     if (config && config.turnstile && !humanInteracted) return;   // no tap / key / focus ever on this page = not a person
-    if (contactGuard && Date.now() < coolUntil) return;
-    if (contactGuard && text && !extra.sticker && contactBlock(text)) { strike(); return; }   // not sent; the text stays to edit
+    const cm = contactGuard && text && !extra.sticker ? contactMatch(text) : null;
+    if (cm) { strike(cm); return; }   // not sent; the text stays to edit (and nothing else happens)
     if (abuseGuard && text && !extra.sticker && abuseReason(text)) { showNote(t('abuseNote')); return; }   // encrypted chats: checked here, the server can't read them
     const body = extra.sticker ? { sticker: extra.sticker } : { text };
     if (replyTo) body.re = replyTo.id;
@@ -1097,7 +1104,7 @@ function createRandomChat(m) {
   sock.on('sent', (f) => { unacked.delete(f.id); list.mark(f.id, null, ''); });
   sock.on('reopen', () => { for (const o of unacked.values()) sock.send(o); });
   sock.on('read', (f) => list.seen(f.id));
-  sock.on('blocked', (f) => { list.mark(f.id, 'blocked', t('blockedReason.' + f.reason)); if (CONTACT_SERVER.includes(f.reason)) return comp.contactNote(); if (f.reason !== 'peer_gone' && f.reason !== 'peer_away') toast(t('blockedReason.' + f.reason)); });
+  sock.on('blocked', (f) => { list.mark(f.id, 'blocked', t('blockedReason.' + f.reason)); if (CONTACT_SERVER.includes(f.reason)) return comp.contactNote(f.match ? { match: f.match, rule: f.rule } : null); if (f.reason !== 'peer_gone' && f.reason !== 'peer_away') toast(t('blockedReason.' + f.reason)); });
   sock.on('typing', (f) => setTyping(!!f.on));
   sock.on('react', (f) => list.addReaction(f.id, f.emoji, false, f.off ? -1 : 1));
   sock.on('drop', () => { if (!ended) { meDown = true; refreshStatus(); } });
@@ -1558,7 +1565,7 @@ async function openRoom({ room, group, source }) {
   sock.on('open', () => { if (down) { down = false; status(); } });
   sock.on('msg', (f) => { if (blockedPubs.has(f.from)) return; list.add({ id: f.id, mine: false, text: f.text, sticker: f.sticker, re: f.re, who: { nick: f.nick, emoji: f.emoji, hue: f.hue, pub: f.from }, at: f.at }); if (!muted()) beep(); });
   sock.on('sent', (f) => { list.mark(f.id); if (group) slowUntil = Date.now() + 3000; });
-  sock.on('blocked', (f) => { list.mark(f.id, 'blocked', t('blockedReason.' + f.reason)); if (CONTACT_SERVER.includes(f.reason)) return comp.contactNote(); toast(t('blockedReason.' + f.reason)); });
+  sock.on('blocked', (f) => { list.mark(f.id, 'blocked', t('blockedReason.' + f.reason)); if (CONTACT_SERVER.includes(f.reason)) return comp.contactNote(f.match ? { match: f.match, rule: f.rule } : null); toast(t('blockedReason.' + f.reason)); });
   sock.on('room_state', (f) => { count = f.count; if (group) memberTotal = Math.max(memberTotal, count); typingNames = f.typing.length ? t('typingNames', f.typing.join(', ') + (f.typingMore ? ` +${f.typingMore}` : '')) : ''; status(); });
   sock.on('react', (f) => list.addReaction(f.id, f.emoji, false, f.off ? -1 : 1));
   sock.on('reported', () => toast(t('reported')));
@@ -1616,7 +1623,7 @@ function calls() {
   });
   return callsApi;
 }
-const CONTACT_SERVER = ['phone', 'link', 'email', 'handle', 'contact_wait'];
+const CONTACT_SERVER = ['phone', 'link', 'email', 'handle'];
 const CALL_FRAMES = ['call_perm', 'call_incoming', 'call_answer', 'call_signal', 'call_end', 'call_ringing', 'call_busy_here'];
 
 // ══════════ "My anonymous link" (/m/SilentTiger-4821): someone opens it, waits live, the owner lets them in ══════════

@@ -11,6 +11,7 @@ import { machineRhythm, noteSend } from '../../stranger-core/human.js';
 import { DurableObject } from 'cloudflare:workers';
 import { frame, LIMITS, PING, PONG, parseClient, roomLabel } from '../../stranger-core/protocol.js';
 import { checkMessage, remember } from '../../stranger-core/filters.js';
+import { contactMatch, CONTACT_REASONS } from '../../stranger-core/contact-filter.js';
 import { allowMessage, messageBucket, NEW_DEVICE_MS } from '../../stranger-core/limits.js';
 import { RATE_AFTER_MS } from '../../stranger-core/moderation.js';
 import { parseMaskId } from '../../stranger-core/masks.js';
@@ -376,7 +377,7 @@ export class ChatRoomDO extends DurableObject<Env> {
     if (this.kind === 'p' && m.e === undefined && this.env.E2E_REQUIRED === '1') return ws.send(frame('blocked', { id: m.id, reason: 'encryption_required' }));   // 1-to-1 chats are end-to-end encrypted: never plaintext
     if (m.text !== undefined) {   // group chats only (not end-to-end encrypted): filtered here
       const bad = checkMessage(m.text, { recent: s.recent, now, extraTerms: extraTerms(this.env), contact: this.kind !== 'g' || !!(await this.ctx.storage.get('pub')), strikes: s });   // private groups may share contacts; public ones may not
-      if (bad) return ws.send(frame('blocked', { id: m.id, reason: bad }));
+      if (bad) return ws.send(frame('blocked', { id: m.id, reason: bad, ...(CONTACT_REASONS.includes(bad) ? { match: (contactMatch(m.text) || {}).match, rule: (contactMatch(m.text) || {}).rule } : {}) }));   // the sender sees why
       remember(s.recent, m.text, now);
     }
     s.lastSent = now;

@@ -202,6 +202,17 @@ export class ModerationDO extends DurableObject<Env> {
   }
   unban(banId: number) { this.sql.exec('DELETE FROM bans WHERE id = ?', banId); return { ok: true }; }
   dismiss(reportId: number) { this.sql.exec("UPDATE reports SET status = 'dismissed' WHERE id = ?", reportId); return { ok: true }; }
+  /** "This is wrong? Tell us" on a blocked message: only the rule and the matched part (digits masked) — never the message, never who */
+  filterFeedback(rule: string, match: string) {
+    this.sql.exec('CREATE TABLE IF NOT EXISTS filter_fb (rule TEXT NOT NULL, match TEXT NOT NULL, n INTEGER NOT NULL, last INTEGER NOT NULL, PRIMARY KEY (rule, match))');
+    this.sql.exec('INSERT INTO filter_fb (rule, match, n, last) VALUES (?, ?, 1, ?) ON CONFLICT(rule, match) DO UPDATE SET n = n + 1, last = excluded.last', rule, match, Date.now());
+    this.sql.exec('DELETE FROM filter_fb WHERE rowid NOT IN (SELECT rowid FROM filter_fb ORDER BY last DESC LIMIT 1000)');
+    return { ok: true };
+  }
+  listFilterFeedback() {
+    this.sql.exec('CREATE TABLE IF NOT EXISTS filter_fb (rule TEXT NOT NULL, match TEXT NOT NULL, n INTEGER NOT NULL, last INTEGER NOT NULL, PRIMARY KEY (rule, match))');
+    return this.sql.exec('SELECT rule, match, n, last FROM filter_fb ORDER BY n DESC, last DESC LIMIT 300').toArray();
+  }
   counts() {
     const now = Date.now();
     const one = (q: string, ...a: any[]) => (this.sql.exec(q, ...a).toArray()[0] as any)?.n || 0;

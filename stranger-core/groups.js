@@ -1,6 +1,7 @@
 // Stranger — Groups 2.0 shared rules (worker, Oracle hub and the app use this same file; stranger/js/groups.js is a copy).
 // Pure functions only: names, slugs, tags, the name check, search (Bangla + Banglish + English, typo-tolerant), ranking.
-import { abuseReason, contactReason } from './filters.js';
+import { abuseReason } from './filters.js';
+import { contactBlock } from './contact-filter.js';
 
 export const GROUP = {
   titleMax: 40,
@@ -148,7 +149,7 @@ export function checkGroupText(text, extraTerms, { allowEmpty = false } = {}) {
   const s = String(text || '').trim();
   if (!s) return allowEmpty ? null : 'empty';
   if (abuseReason(s, extraTerms)) return 'language';
-  return contactReason(s) || null;
+  return contactBlock(s) || null;
 }
 /** one emoji (a grapheme with a pictograph or a flag), else the default */
 export function cleanEmoji(e, dflt = '💬') {

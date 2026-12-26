@@ -4,6 +4,7 @@
 // the tests use fake sockets. Rules (filters, limits, matching, moderation) come from the shared stranger-core.
 import { PROTO, LIMITS, TOPIC_ROOMS, REGIONS, frame, parseClient, cleanNick, cleanInterests, roomLabel } from '../../stranger-core/protocol.js';
 import { checkMessage, remember, abuseReason } from '../../stranger-core/filters.js';
+import { contactMatch, CONTACT_REASONS, CONTACT_RULES } from '../../stranger-core/contact-filter.js';
 import { allowMessage, messageBucket, Bucket, Window, NEW_DEVICE_MS } from '../../stranger-core/limits.js';
 import { pickPartner, sweep, matchShard } from '../../stranger-core/matching.js';
 import { publicKey, friendKey, ipHash, chatToken, validDevice, randomId } from '../../stranger-core/identity.js';
@@ -515,7 +516,7 @@ export class Hub {
       if (!peerSock && chat.ended) return sock.send(frame('blocked', { id: m.id, reason: 'peer_gone' }));
       if (m.e === undefined) return sock.send(frame('blocked', { id: m.id, reason: 'encryption_required' }));   // 1-to-1: end-to-end encrypted only
       const bad = this.checkSend(sock, m);
-      if (bad) return sock.send(frame('blocked', { id: m.id, reason: bad }));
+      if (bad) return sock.send(frame('blocked', { id: m.id, reason: bad, ...(CONTACT_REASONS.includes(bad) && m.text ? { match: (contactMatch(m.text) || {}).match, rule: (contactMatch(m.text) || {}).rule } : {}) }));
       const at = this.now(), body = { e: m.e, n: m.n };
       if (m.re) body.re = m.re;
       chat.history.push({ from: me.pub, id: m.id, ...body, at });
@@ -825,6 +826,15 @@ export class Hub {
       const similar = [...all.filter((x) => x.tags.some((t) => tags.includes(t))), ...all].filter((x, i, a) => a.indexOf(x) === i).slice(0, 4).map(card);
       return open ? { status: 200, body: { ok: true, group: { ...card(row), pub: row.pub, resting: row.resting, back: row.back, ...(code ? { code } : {}) }, similar } } : { status: 404, body: { ok: false, gone: true, similar } };
     }
+    if (path === '/filter-feedback' && method === 'POST') {   // same as the worker: rule + masked match only
+      if (!this.ipApi.hit(ip)) return { status: 429, body: { ok: false, error: 'slow_down' } };
+      const rule = String(body.rule || ''), match = String(body.match || '').slice(0, 40).replace(/\d/g, '#');
+      if (!CONTACT_RULES.includes(rule) || !match) return { status: 400, body: { ok: false, error: 'bad_feedback' } };
+      const fb = JSON.parse(this.store.kv('global', 'filter_fb') || '{}'), k = rule + '|' + match;
+      fb[k] = { rule, match, n: ((fb[k] && fb[k].n) || 0) + 1, last: this.now() };
+      this.store.setKv('global', 'filter_fb', JSON.stringify(fb));
+      return { status: 200, body: { ok: true } };
+    }
     if (path === '/groups-sitemap' && method === 'GET') return { status: 200, body: { ok: true, groups: this.dirList().map((g) => ({ slug: g.slug, last: g.last })) } };
     if (path === '/groups' && method === 'GET') {
       return { status: 200, body: { ok: true, at: this.now(), groups: this.dirList().map(({ pub, hidden, deleted, resting, back, ...g }) => ({ ...g, ...(back ? { back: true } : {}) })) } };
@@ -922,6 +932,7 @@ export class Hub {
       if (path === '/admin/call-reports') return { status: 200, body: { ok: true, reports: JSON.parse(this.store.kv('global', 'call_reports') || '[]') } };
       if (path === '/admin/reports') return { status: 200, body: { ok: true, reports: this.store.listReports(q.get('status') || 'open') } };
       if (path === '/admin/bans') return { status: 200, body: { ok: true, bans: this.store.listBans() } };
+      if (path === '/admin/filter-feedback') return { status: 200, body: { ok: true, feedback: Object.values(JSON.parse(this.store.kv('global', 'filter_fb') || '{}')).sort((a, b) => b.n - a.n) } };
       if (path === '/admin/groups') return { status: 200, body: { ok: true, groups: [...this.dir.values()].filter((d) => !d.deleted).map((d) => ({ ...this.dirRow(d), reports: (this.dirReports.get(d.id) || new Map()).size })) } };
       if (method === 'POST') {
         if (path === '/admin/ban') {

@@ -1,6 +1,7 @@
 // Stranger — UI text in English and Bangla. lang is remembered on the device ("stranger_lang").
 export const T = {
   en: {
+    contactWhy: (m) => `This message seems to have a contact/link: “${m}”`, contactWrong: 'Is this wrong? Tell us', contactThanks: 'Thanks — we’ll check it 🙏',
     // Groups 2.0
     topicChats: 'Topic chats (always open)', createGroupShort: 'Create group', groupNamePh: 'Group name — e.g. Cricket adda', emojiKeyboard: 'Or type any emoji', templates: 'Templates', stepOf: (o) => `Step ${o.n} of ${o.of}`,
     pickEmoji: 'Pick an emoji', whoCanJoin: 'Who can join?', publicGroup: 'Public group', publicGroupHint: 'Anyone can find it in search and join with the link.',
@@ -34,7 +35,7 @@ export const T = {
     rules: ['You must be 18 or older.', 'Be respectful: no harassment, hate, bullying or sexual messages.', 'No spam, ads, scams or asking for money.',
       'Never share your phone number, address, social media or passwords — links and contact details are blocked anyway.', 'Report anyone who breaks these rules. Leave any chat that feels wrong.'],
     agree: 'I am 18 or older and agree to the rules', continue: 'Continue', readSafety: 'Read the safety guide',
-    blockedReason: { contact_wait: 'Wait a few seconds before sending again.', link: 'Links aren\'t allowed.', email: 'Email addresses aren\'t allowed.', phone: 'Phone numbers aren\'t allowed.', handle: 'Social media handles aren\'t allowed.',
+    blockedReason: { link: 'Links aren\'t allowed.', email: 'Email addresses aren\'t allowed.', phone: 'Phone numbers aren\'t allowed.', handle: 'Social media handles aren\'t allowed.',
       language: 'That message breaks the rules.', repeat: 'Please don\'t repeat the same message.', slow_down: 'Slow down a little.', muted: 'Too many messages — wait 30 seconds.',
       new_device: 'New here? You can send your first message in a few seconds.', slow_mode: 'Slow mode: one message every 3 seconds.', peer_gone: 'The stranger has left.', peer_away: 'Not delivered — the stranger is reconnecting. Try again in a moment.', not_friend: 'Not your friend anymore.' },
     full: 'Stranger is full right now — try again in a few minutes.', roomsFull: 'Group chats are full right now — try a random chat or come back later.', banned: 'This device can\'t use Stranger right now because of reports.',
@@ -89,6 +90,7 @@ export const T = {
     install: 'Install app', safety: 'Safety', terms: 'Terms', privacy: 'Privacy', home: 'Home',
   },
   bn: {
+    contactWhy: (m) => `এই মেসেজে কন্টাক্ট/লিংক আছে বলে মনে হচ্ছে: '${m}'`, contactWrong: 'এটা ভুল? জানাও', contactThanks: 'ধন্যবাদ — দেখে ঠিক করব 🙏',
     // Groups 2.0
     topicChats: 'টপিক চ্যাট (সবসময় খোলা)', createGroupShort: 'গ্রুপ খোলো', groupNamePh: 'গ্রুপের নাম — যেমন ক্রিকেট আড্ডা', emojiKeyboard: 'অথবা যেকোনো ইমোজি লেখো', templates: 'টেমপ্লেট', stepOf: (o) => `ধাপ ${o.n} / ${o.of}`,
     pickEmoji: 'একটা ইমোজি বেছে নাও', whoCanJoin: 'কারা যোগ দিতে পারবে?', publicGroup: 'পাবলিক গ্রুপ', publicGroupHint: 'সার্চে যে কেউ খুঁজে পাবে, লিংক দিয়ে যোগ দিতে পারবে।',
@@ -122,7 +124,7 @@ export const T = {
     rules: ['আপনার বয়স অবশ্যই ১৮ বা তার বেশি হতে হবে।', 'সম্মান দেখান: হয়রানি, ঘৃণা, বুলিং বা যৌন মেসেজ নয়।', 'স্প্যাম, বিজ্ঞাপন, প্রতারণা বা টাকা চাওয়া নয়।',
       'ফোন নম্বর, ঠিকানা, সোশ্যাল মিডিয়া বা পাসওয়ার্ড কখনো দেবেন না — লিংক ও যোগাযোগের তথ্য এমনিতেই ব্লক করা হয়।', 'নিয়ম ভাঙলে রিপোর্ট করুন। খারাপ লাগলে যেকোনো চ্যাট ছেড়ে দিন।'],
     agree: 'আমার বয়স ১৮ বা তার বেশি এবং আমি নিয়মগুলো মানছি', continue: 'এগিয়ে যান', readSafety: 'নিরাপত্তা নির্দেশিকা পড়ুন',
-    blockedReason: { contact_wait: 'কয়েক সেকেন্ড পরে আবার পাঠান।', link: 'লিংক দেওয়া যাবে না।', email: 'ইমেইল দেওয়া যাবে না।', phone: 'ফোন নম্বর দেওয়া যাবে না।', handle: 'সোশ্যাল মিডিয়া আইডি দেওয়া যাবে না।',
+    blockedReason: { link: 'লিংক দেওয়া যাবে না।', email: 'ইমেইল দেওয়া যাবে না।', phone: 'ফোন নম্বর দেওয়া যাবে না।', handle: 'সোশ্যাল মিডিয়া আইডি দেওয়া যাবে না।',
       language: 'এই মেসেজটি নিয়ম ভাঙে।', repeat: 'একই মেসেজ বারবার পাঠাবেন না।', slow_down: 'একটু ধীরে।', muted: 'অনেক বেশি মেসেজ — ৩০ সেকেন্ড অপেক্ষা করুন।',
       new_device: 'নতুন? কয়েক সেকেন্ড পরে প্রথম মেসেজ পাঠাতে পারবেন।', slow_mode: 'স্লো মোড: প্রতি ৩ সেকেন্ডে একটি মেসেজ।', peer_gone: 'অচেনা মানুষটি চলে গেছেন।', peer_away: 'পৌঁছায়নি — অচেনা মানুষটি আবার সংযোগ নিচ্ছেন। একটু পরে আবার পাঠান।', not_friend: 'এখন আর বন্ধু নন।' },
     full: 'Stranger এখন পূর্ণ — কয়েক মিনিট পরে আবার চেষ্টা করুন।', roomsFull: 'গ্রুপ চ্যাটগুলো এখন পূর্ণ — র‍্যান্ডম চ্যাট করুন বা পরে আসুন।', banned: 'রিপোর্টের কারণে এই ডিভাইস এখন Stranger ব্যবহার করতে পারবে না।',

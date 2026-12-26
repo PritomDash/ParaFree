@@ -135,7 +135,7 @@ test('two browsers: rules gate → matched → text, link blocked, sticker, reac
   // a link is stopped on this device before sending (Part C; the server checks too) and never reaches B
   await A.fill('.composer textarea', 'visit www.example.com');
   await A.keyboard.press('Enter');
-  await expect(A.locator('.contact-note')).toContainText('Contact details can’t be shared with strangers');
+  await expect(A.locator('.contact-note')).toContainText('This message seems to have a contact/link: “www.example.com”');
   await A.fill('.composer textarea', '');
   // sticker
   await B.click('.composer button[aria-label="Stickers"]');
@@ -1534,30 +1534,34 @@ test('B: Me → Privacy has "Allow calls from friends" and quiet hours (times ap
   await ctx.close();
 });
 
-test('C: contact filter (360 px) — a number and a WhatsApp mention are not sent (friendly note under the input), "I\'m 22" is; the third blocked try → 30 s cooldown', async ({ browser }) => {
+test('C: contact filter (360 px) — a number and a WhatsApp ask are not sent (the note says what matched + "Is this wrong? Tell us"), "I\'m 22" and a message about groups with our link are; NO cooldown after many tries', async ({ browser }) => {
   const opt = { viewport: { width: 360, height: 760 }, hasTouch: true, isMobile: true };
   const ca = await browser.newContext(opt), cb = await browser.newContext(opt);
   await setup(ca, 'deviceplaywrightfilteraaaaaaaaaa', { rulesAccepted: true }); await setup(cb, 'deviceplaywrightfilterbbbbbbbbbb', { rulesAccepted: true });
   const A = await ca.newPage(), B = await cb.newPage();
+  const fb: any[] = [];
+  await ca.route(/\/filter-feedback$/, (r) => { fb.push(JSON.parse(r.request().postData() || '{}')); return r.fulfill({ contentType: 'application/json', body: '{"ok":true}' }); });
   await startBoth(A, B);
   await A.bringToFront();
-  const send = async (text) => { await A.fill('.composer textarea', text); await A.keyboard.press('Enter'); await A.waitForTimeout(1150); };
+  const send = async (text: string) => { await A.fill('.composer textarea', text); await A.keyboard.press('Enter'); await A.waitForTimeout(1150); };
   await send('my number 0171 234 5678');
   await expect(A.locator('.contact-note')).toBeVisible();
-  await expect(A.locator('.contact-note')).toContainText('Contact details can’t be shared with strangers 🔒');
+  await expect(A.locator('.contact-note')).toContainText('This message seems to have a contact/link: “0171 234 5678”');
   await expect(A.locator('.composer textarea')).toHaveValue('my number 0171 234 5678');   // kept, to edit
   await expect(A.locator('.msg.mine')).toHaveCount(0);
+  await A.click('.contact-note .note-fb');
+  await expect(A.locator('.contact-note .note-fb')).toHaveText('Thanks — we’ll check it 🙏');
+  expect(fb).toEqual([{ rule: 'phone', match: '#### ### ####' }]);   // the rule + the match, digits masked — never the message
   await send("I'm 22 btw");
   await B.bringToFront(); await expect(B.locator('.msg:not(.mine) .bubble')).toHaveText(["I'm 22 btw"], { timeout: 10000 });
   await A.bringToFront();
-  await send('whatsapp e aso');
-  await send('ইনস্টা দাও');                           // the third try → cooldown
-  await expect(A.locator('.contact-note')).toContainText(/\(\d+ s\)/);
-  await send('hello');                                // ignored during the cooldown
-  await expect(A.locator('.msg.mine')).toHaveCount(1);
-  await B.bringToFront(); await expect(B.locator('.msg:not(.mine)')).toHaveCount(1);
+  for (const m of ['whatsapp e aso', 'ইনস্টা দাও', 'amar ig', 'id dao']) await send(m);   // four blocked tries in a row…
+  await expect(A.locator('.contact-note')).not.toContainText(/\(\d+ s\)|wait|অপেক্ষা/i);
+  await send('group e asho. link pathacchi: stranger.parafree.app/g/adda');   // …and the very next message goes out (no cooldown)
+  await expect(A.locator('.msg.mine')).toHaveCount(2);
+  await B.bringToFront(); await expect(B.locator('.msg:not(.mine) .bubble').last()).toHaveText('group e asho. link pathacchi: stranger.parafree.app/g/adda', { timeout: 10000 });
   expect(await A.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
-  await A.bringToFront(); await A.screenshot({ path: path.join(ROOT, 'tests', 'screenshots', 'contact-filter-360.png') });
+  await A.bringToFront(); await send('my number 01712345678'); await A.screenshot({ path: path.join(ROOT, 'tests', 'screenshots', 'contact-filter-360.png') });
   await ca.close(); await cb.close();
 });
 

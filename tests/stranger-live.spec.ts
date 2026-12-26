@@ -72,11 +72,11 @@ test('live: two devices match → message → link & phone blocked → friends b
 
   await A.fill('.composer textarea', 'visit www.example.com');
   await A.keyboard.press('Enter');
-  await expect(A.locator('.contact-note')).toContainText('Contact details can’t be shared with strangers', { timeout: 10000 });   // stopped on the device (Part C)
+  await expect(A.locator('.contact-note')).toContainText('This message seems to have a contact/link', { timeout: 10000 });   // stopped on the device (Part C)
   await A.fill('.composer textarea', '');
   await A.fill('.composer textarea', 'call me 01712 345678');
   await A.keyboard.press('Enter');
-  await expect(A.locator('.contact-note')).toContainText('Contact details can’t be shared with strangers', { timeout: 10000 });
+  await expect(A.locator('.contact-note')).toContainText('This message seems to have a contact/link', { timeout: 10000 });
   expect(await A.locator('.msg.mine .bubble', { hasText: /\d{8}/ }).count()).toBe(0);   // never sent
   await A.fill('.composer textarea', '');
   await A.waitForTimeout(1500);
