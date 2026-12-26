@@ -14,6 +14,7 @@ import { contactBlock, CONTACT_STRIKES, CONTACT_COOLDOWN_MS } from './contact-fi
 import { TIPS, TIP_MS, tipOrder } from './tips.js';
 import * as E2E from './e2e.js';
 import { abuseReason } from './filters.js';
+import { GROUP, TAGS, TEMPLATES, QUICK_EMOJI, cleanTitle, cleanEmoji, checkGroupText, searchGroups, filterGroups, trending, newest, trendScore } from './groups.js';
 // for tests: how many random-chat key sessions are alive right now (a count only — never keys)
 try { window.__strangerE2E = { live: () => E2E.liveSessions() }; } catch (_) {}
 
@@ -601,8 +602,9 @@ function messageList(opts) {
     const bar = h('div', { class: 'react-bar', role: 'toolbar', 'aria-label': t('react') }, ...REACTIONS.map((e) => h('button', { type: 'button', text: e, 'aria-label': 'React ' + e,
       'aria-pressed': String(!!(mine.get(m.id) || new Set()).has(e)), onclick: choose(() => toggleReact(m, e)) })),
       opts.onReply ? h('button', { type: 'button', class: 'rp', 'aria-label': t('reply'), text: '↩', onclick: choose(() => opts.onReply(m)) }) : null,
-      opts.extraActions ? opts.extraActions(m) : null);
+      opts.extraActions ? opts.extraActions(m) : null, opts.ownerActions ? opts.ownerActions(m) : null);
     // a full-screen layer: a tap anywhere outside the bar closes it (ignoring the tap that ends the long-press)
+    bar.addEventListener('click', (ev) => { if (ev.target.closest && ev.target.closest('.xa-pin')) setTimeout(closePicker, 0); });
     const layer = h('div', { class: 'react-layer' }, bar);
     layer.addEventListener('click', (ev) => { if (ev.target === layer && Date.now() - opened > 400) closePicker(); });
     layer.addEventListener('contextmenu', (ev) => ev.preventDefault());
@@ -836,13 +838,15 @@ async function inbox() {
   const u = unread.get();
   const lasts = await Promise.all(state.friends.map((f) => friendChats.list(f.friend).then((l) => l[l.length - 1]).catch(() => null)));
   state.friends.forEach((f, i) => { const last = lasts[i]; items.push({ at: last ? last.at : f.since || 0, el: chatRow({ av: avWithDot(f, 46), name: f.nick, preview: last ? (last.mine ? t('you') + ': ' : '') + snippet(last) : t('sayHi'), at: last && last.at, badge: u[f.friend] || 0, online: !!state.presence[f.friend], onclick: () => openFriendChat(f) }) }); });
+  const pinOrder = gpins.list();
   for (const k of Object.keys(localStorage).filter((x) => x.startsWith('stranger_group_'))) {
     const g = LS.get(k); const id = k.slice('stranger_group_'.length);
-    if (g) items.push({ at: g.at || 0, el: chatRow({ av: h('span', { class: 'room-ic big', 'aria-hidden': 'true', text: g.icon || '🔒' }), name: g.title || t('privateGroup'), preview: t('privateGroup'), at: g.at, badge: 0, onclick: () => openRoom({ group: id }) }) });
+    const pi = pinOrder.indexOf(id);
+    if (g && g.title !== undefined) items.push({ at: g.at || 0, pin: pi >= 0 ? GROUP.pinsMax - pi : 0, el: chatRow({ av: h('span', { class: 'room-ic big', 'aria-hidden': 'true', text: g.icon || '🔒' }), name: (pi >= 0 ? '📌 ' : '') + (g.title || t('privateGroup')), preview: g.pub ? t('publicGroup') : t('privateGroupT'), at: g.at, badge: 0, onclick: () => openRoom({ group: id, source: 'mine' }) }) });
   }
   const saved = [];   // saved random chats (72 h, this device) are read-only, under Me → Saved chats — never a way to contact anyone
   saved.forEach((c) => { const last = c.lines[c.lines.length - 1]; items.push({ at: c.at, el: chatRow({ av: avatar(c.peer, 46), name: c.peer.nick, preview: t('savedChat') + (last ? ' · ' + snippet(last) : ''), at: c.at, badge: 0, onclick: () => showSaved(c) }) }); });
-  items.sort((a, b) => (b.at || 0) - (a.at || 0));
+  items.sort((a, b) => (b.pin || 0) - (a.pin || 0) || (b.at || 0) - (a.at || 0));   // pinned groups first (in pin order)
   if (!rows.isConnected) return;
   if (!items.length) rows.append(h('p', { class: 'muted small empty', text: t('noChats') }));
   else rows.append(...items.map((x) => x.el));
@@ -1139,13 +1143,20 @@ function reportFlow(onReport) {
 }
 
 
-// ══════════ private groups: my groups, invites (no links needed), the add-member picker ══════════
-const GROUP_ICONS = ['🔒', '💬', '🎮', '📚', '🎵', '🎬', '⚽', '☕', '🌙', '🔥', '🌸', '🏏'];
+// ══════════ groups (Groups 2.0): my groups, pins, invites, the add-member picker ══════════
+const GROUP_ICONS = QUICK_EMOJI;
 function myGroups() {
   return Object.keys(localStorage).filter((k) => k.startsWith('stranger_group_')).map((k) => ({ id: k.slice('stranger_group_'.length), ...(LS.get(k) || {}) }))
     .filter((g) => g.title !== undefined).sort((a, b) => (b.at || 0) - (a.at || 0));
 }
 function keepGroup(id, info) { LS.set('stranger_group_' + id, { ...(LS.get('stranger_group_' + id) || {}), base: config.ws, at: Date.now(), ...info }); }
+// pinned groups (this device only): up to 5, in the order the person dragged them
+const gpins = {
+  list() { const l = LS.get('stranger_gpins', []); return Array.isArray(l) ? l.filter((id) => LS.get('stranger_group_' + id)).slice(0, GROUP.pinsMax) : []; },
+  has(id) { return this.list().includes(id); },
+  toggle(id) { const l = this.list(); if (l.includes(id)) { LS.set('stranger_gpins', l.filter((x) => x !== id)); return false; } if (l.length >= GROUP.pinsMax) { toast(t('pinsFull', GROUP.pinsMax)); return null; } LS.set('stranger_gpins', [...l, id]); return true; },
+  set(order) { LS.set('stranger_gpins', order.slice(0, GROUP.pinsMax)); },
+};
 /** target: { to: friendKey } | { mask: 'Name#1234' } | { chat, token } (the stranger of a 1-to-1 chat) */
 async function sendGroupInvite(group, target, quiet = false) {
   try {
@@ -1155,7 +1166,7 @@ async function sendGroupInvite(group, target, quiet = false) {
     return r.ok;
   } catch (_) { if (!quiet) toast(t('connError')); return false; }
 }
-/** "Invite to my group": pick one of my private groups (or create one), then `fn(groupId)` */
+/** "Invite to my group": pick one of my groups (or create one), then `fn(groupId)` */
 function pickGroupThen(fn) {
   const gs = myGroups();
   if (!gs.length) return createGroupFlow();
@@ -1174,10 +1185,6 @@ function peoplePicker({ title, cta, exclude = [], onDone }) {
   };
   const friends = state.friends.filter((f) => !ex.has(String(f.nick || '').toLowerCase()));
   const metToday = met.list().filter((m) => m.friend && !state.friends.some((f) => f.friend === m.friend));
-  const maskIn = h('input', { type: 'text', maxlength: '30', placeholder: 'SilentTiger#4821', 'aria-label': t('addByMask'), autocomplete: 'off', spellcheck: 'false' });
-  const added = h('div', { class: 'list' });
-  const addMask = () => { const v = maskIn.value.trim(); if (!/#\s*\d{4}$/.test(v)) return toast(maskErr('mask_not_found')); const k = 'm:' + v.toLowerCase(); if (!chosen.has(k)) { chosen.set(k, { mask: v }); added.append(h('div', { class: 'item' }, h('span', { class: 'grow' }, h('b', { text: v })), '✓')); } maskIn.value = ''; count(); };
-  maskIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addMask(); } });
   const go2 = h('button', { class: 'btn btn-primary', text: cta, disabled: true });
   const count = () => { go2.disabled = !chosen.size; go2.textContent = chosen.size ? cta + ' (' + chosen.size + ')' : cta; };
   return modal((box, close) => {
@@ -1190,47 +1197,225 @@ function peoplePicker({ title, cta, exclude = [], onDone }) {
       h('div', { class: 'row' }, h('button', { class: 'btn btn-ghost', text: t('cancel'), onclick: () => close() }), go2));
   }, 'sheet');
 }
-/** "Create a group": name + icon + friends to invite → the group opens; it is listed in Chats */
-function createGroupFlow() {
-  let icon = GROUP_ICONS[0];
-  const nameIn = h('input', { type: 'text', maxlength: '20', placeholder: t('groupTitle'), 'aria-label': t('groupTitle') });
-  const icons = h('div', { class: 'icon-row', role: 'radiogroup', 'aria-label': t('groupIcon') }, ...GROUP_ICONS.map((ic) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(ic === icon), text: ic,
-    onclick: (e) => { icon = ic; icons.querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', String(b.textContent === ic))); } })));
-  modal((box, close) => box.append(h('h3', { text: t('createGroup') }), h('p', { class: 'small muted', text: t('createGroupHint') }), nameIn, icons,
-    h('div', { class: 'row' }, h('button', { class: 'btn btn-ghost', text: t('cancel'), onclick: () => close() }),
-      h('button', { class: 'btn btn-primary', text: t('next') + ' →', onclick: async () => {
+const groupErrText = (r) => (r && r.error === 'bad_name' ? t('badName.' + (r.reason || 'language')) : r && r.error === 'too_many_groups' ? t('tooManyGroups', GROUP.createsPerDay) : r && r.error === 'rooms_full' ? t('roomsFull') : t('connError'));
+/** "+ Create group": (1) name + emoji (templates, quick picks or the emoji keyboard) → (2) Public / Private → Done */
+function createGroupFlow(prefill = '') {
+  let icon = '💬', vibe = '', template = '', pub = true;
+  const nameIn = h('input', { type: 'text', maxlength: String(GROUP.titleMax), placeholder: t('groupNamePh'), 'aria-label': t('groupTitle'), value: prefill, class: 'g-name-in' });
+  const err = h('p', { class: 'small g-err', role: 'alert', hidden: true });
+  const shown = h('button', { type: 'button', class: 'g-emoji-now', 'aria-label': t('groupIcon'), text: icon });
+  const kb = h('input', { type: 'text', class: 'g-emoji-kb', 'aria-label': t('emojiKeyboard'), placeholder: '🙂', maxlength: '16', autocomplete: 'off',
+    oninput: () => { const e = cleanEmoji(kb.value, ''); if (e) { setIcon(e); kb.value = ''; } } });
+  const setIcon = (e) => { icon = e; shown.textContent = e; icons.querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', String(b.textContent === e))); };
+  const icons = h('div', { class: 'icon-row', role: 'radiogroup', 'aria-label': t('groupIcon') }, ...GROUP_ICONS.map((ic) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(ic === icon), text: ic, onclick: () => setIcon(ic) })));
+  shown.onclick = () => kb.focus();
+  const tpls = h('div', { class: 'chips-scroll', 'aria-label': t('templates') }, ...TEMPLATES.map((tp) => h('button', { type: 'button', class: 'chip', text: tp.emoji + ' ' + tp.title,
+    onclick: (e) => { template = tp.id; nameIn.value = tp.title; vibe = tp.vibe; setIcon(tp.emoji); tpls.querySelectorAll('.chip').forEach((c) => c.setAttribute('aria-pressed', String(c === e.currentTarget))); err.hidden = true; } })));
+  const showErr = (msg) => { err.textContent = msg; err.hidden = false; };
+  modal((box, close) => {
+    const step1 = () => {
+      box.innerHTML = '';
+      box.append(h('div', { class: 'g-steps', text: t('stepOf', { n: 1, of: 2 }) }), h('h3', { text: t('createGroup') }), tpls,
+        h('div', { class: 'g-name-row' }, shown, nameIn), err,
+        h('p', { class: 'small muted', text: t('pickEmoji') }), icons, h('label', { class: 'small muted g-kb-l' }, t('emojiKeyboard'), kb),
+        h('div', { class: 'row' }, h('button', { class: 'btn btn-ghost', text: t('cancel'), onclick: () => close() }),
+          h('button', { class: 'btn btn-primary', text: t('next') + ' →', onclick: () => {
+            const title = cleanTitle(nameIn.value);
+            const bad = checkGroupText(title);
+            if (bad) return showErr(bad === 'empty' ? t('badName.empty') : t('badName.' + bad));
+            step2();
+          } })));
+      setTimeout(() => nameIn.focus(), 50);
+    };
+    const step2 = () => {
+      box.innerHTML = '';
+      const opt = (val, emoji, title, body) => h('button', { type: 'button', class: 'g-vis', role: 'radio', 'aria-checked': String(pub === val), onclick: (e) => { pub = val; box.querySelectorAll('.g-vis').forEach((b) => b.setAttribute('aria-checked', String(b === e.currentTarget))); } },
+        h('span', { class: 'g-vis-e', text: emoji }), h('span', { class: 'grow' }, h('b', { text: title }), h('small', { text: body })));
+      const done = h('button', { class: 'btn btn-primary', text: t('done') + ' ✓' });
+      done.onclick = async () => {
+        done.disabled = true;
         try {
-          const r = await fetch(config.api + '/api/group', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device: DEVICE, age: 18, title: nameIn.value, icon }) });
+          const r = await fetch(config.api + '/api/group', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device: DEVICE, age: 18, title: cleanTitle(nameIn.value), icon, pub, vibe, template }) });
           const g = await r.json();
-          if (!g.ok) return toast(g.error === 'rooms_full' ? t('roomsFull') : t('connError'));
+          if (!g.ok) { done.disabled = false; return showErr(groupErrText(g)); }
           close();
-          keepGroup(g.id, { owner: g.ownerToken, title: g.title, code: g.code, icon });
-          ga('stranger_group_create');
-          const pick = () => peoplePicker({ title: t('inviteFriendsTo', g.title), cta: t('sendInvites'), onDone: async (l) => { let n = 0; for (const x of l) if (await sendGroupInvite(g.id, x, true)) n++; if (n) toast(t('invitesSent', n)); openRoom({ group: g.id }); } });
-          if (state.friends.length || met.list().length) pick(); else openRoom({ group: g.id });
-        } catch (_) { toast(t('connError')); }
-      } }))));
-  setTimeout(() => nameIn.focus(), 50);
+          keepGroup(g.id, { owner: g.ownerToken, title: g.title, code: g.code, icon: g.icon, pub: g.pub, slug: g.slug, vibe: g.vibe });
+          groupsCache = null;
+          ga('group_created', { visibility: pub ? 'public' : 'private', template: template || 'none' });
+          openRoom({ group: g.id });
+        } catch (_) { done.disabled = false; showErr(t('connError')); }
+      };
+      box.append(h('div', { class: 'g-steps', text: t('stepOf', { n: 2, of: 2 }) }), h('h3', { text: shown.textContent + ' ' + cleanTitle(nameIn.value) }),
+        h('div', { class: 'g-vis-row', role: 'radiogroup', 'aria-label': t('whoCanJoin') }, opt(true, '🌍', t('publicGroup'), t('publicGroupHint')), opt(false, '🔒', t('privateGroupT'), t('privateGroupHint'))),
+        err, h('p', { class: 'small muted', text: t('descLater') }),
+        h('div', { class: 'row' }, h('button', { class: 'btn btn-ghost', text: '← ' + t('back'), onclick: () => step1() }), done));
+    };
+    step1();
+  }, 'sheet g-create');
 }
 
-// ══════════ group chats (public topics + private groups) ══════════
+// ══════════ the Group tab: search, filter chips, 🔥 Trending now · ✨ New · ⭐ My groups ══════════
+let groupsCache = null;   // { at, groups } from GET /groups (public groups only — never private ones)
+const TOPIC_TAGS = { everyone: ['fun'], study: ['study'], bangladesh: ['bangla'], cricket: ['cricket'], tech: [], music: ['fun'], movies: ['fun'], gaming: ['fun'], latenight: ['latenight'], random: ['fun'] };
+function topicGroups() {
+  const counts = {}; (config && config.rooms || []).forEach((r) => (counts[r.room] = r.online));
+  return ROOMS.map((r) => ({ id: 'topic:' + r, topic: r, title: t('roomNames.' + r), emoji: ROOM_ICON[r], vibe: t('topicVibe'), tags: TOPIC_TAGS[r] || [], online: counts[r] || 0, msgs1h: 0, created: 0, av: [] }));
+}
+async function loadGroups(force = false) {
+  if (!force && groupsCache && Date.now() - groupsCache.at < 15000) return groupsCache.groups;
+  try {
+    const r = await fetch((config.api || '') + '/groups', { signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined });
+    const j = await r.json();
+    if (j && j.ok) { groupsCache = { at: Date.now(), groups: j.groups || [] }; LS.set('stranger_groups_cache', groupsCache); }
+  } catch (_) { /* keep what we have */ }
+  return groupsCache ? groupsCache.groups : null;
+}
+const agoText = (at) => {
+  const s = Math.max(0, (Date.now() - at) / 1000);
+  try { const rtf = new Intl.RelativeTimeFormat(getLang() === 'bn' ? 'bn' : 'en', { numeric: 'auto' });
+    return s < 60 ? t('justNow') : s < 3600 ? rtf.format(-Math.round(s / 60), 'minute') : s < 86400 ? rtf.format(-Math.round(s / 3600), 'hour') : rtf.format(-Math.round(s / 86400), 'day'); } catch (_) { return ''; }
+};
+const numText = (n) => Number(n || 0).toLocaleString(getLang() === 'bn' ? 'bn-BD' : 'en-US');
+function activeLine(g) {
+  if (g.online > 0) return t('gActiveNow', numText(g.online));
+  if (g.last && !g.topic) return t('activeAgo', agoText(g.last));
+  return g.topic ? t('openToAll') : t('quietNow');
+}
+/** one big card: emoji, name, one-line vibe, avatars of people active now, "active 2 min ago" */
+function groupCard(g, opts = {}) {
+  const isNew = !g.topic && g.created && Date.now() - g.created < GROUP.newDays * 86400000;
+  const avs = (g.av || []).slice(0, 4);
+  const card = h('button', { type: 'button', class: 'gcard' + (opts.pinned ? ' pinned' : ''), 'data-gid': g.id, onclick: () => openGroupItem(g, opts.source || 'list') },
+    h('span', { class: 'g-emoji', 'aria-hidden': 'true', text: g.emoji || '💬' }),
+    h('span', { class: 'g-body' },
+      h('span', { class: 'g-r1' }, h('b', { class: 'g-name', text: g.title }),
+        opts.pinned ? h('span', { class: 'g-pin', 'aria-label': t('pinned'), text: '📌' }) : null,
+        g.back ? h('span', { class: 'g-tag back', text: '🔄 ' + t('backOnline') }) : isNew ? h('span', { class: 'g-tag new', text: '✨ ' + t('newTag') }) : null,
+        !g.topic && g.pub === false ? h('span', { class: 'g-tag', text: '🔒' }) : null),
+      g.vibe ? h('span', { class: 'g-vibe', text: g.vibe }) : null,
+      h('span', { class: 'g-r3' },
+        avs.length ? h('span', { class: 'g-avs', 'aria-hidden': 'true' }, ...avs.map((a) => avatar({ nick: '', emoji: a.e, hue: a.h }, 22))) : null,
+        h('span', { class: 'g-act' + (g.online > 0 ? ' live' : ''), text: activeLine(g) }),
+        g.members ? h('span', { class: 'g-mem', text: t('membersShort', numText(g.members)) }) : null)));
+  return card;
+}
+function openGroupItem(g, source) {
+  if (g.topic) return openRoom({ room: g.topic });
+  if (!LS.get('stranger_group_' + g.id)) keepGroup(g.id, { title: g.title, icon: g.emoji, pub: g.pub !== false, slug: g.slug, vibe: g.vibe, joinSource: source });
+  openRoom({ group: g.id, source });
+}
+/** long-press or ⋮ on a joined group: 📌 Pin / Unpin (pins stay on this device) */
+function groupMenu(anchor, g, redraw) {
+  const pinned = gpins.has(g.id);
+  popMenu(anchor, [
+    { icon: '📌', label: pinned ? t('unpin') : t('pin'), onclick: () => { const r = gpins.toggle(g.id); if (r !== null) { toast(r ? t('pinnedToast') : t('unpinnedToast')); redraw(); } } },
+    { icon: '💬', label: t('openGroup'), onclick: () => openGroupItem(g, 'mine') },
+  ]);
+}
+function withHold(el, fn) {   // long-press (500 ms) → fn; a normal tap stays a tap
+  let timer = null, fired = false;
+  el.addEventListener('pointerdown', (e) => { fired = false; timer = setTimeout(() => { fired = true; fn(e); }, 500); });
+  for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) el.addEventListener(ev, () => clearTimeout(timer));
+  el.addEventListener('click', (e) => { if (fired) { e.preventDefault(); e.stopImmediatePropagation(); fired = false; } }, true);
+  el.addEventListener('contextmenu', (e) => { e.preventDefault(); clearTimeout(timer); fired = true; fn(e); });
+}
 function roomsView() {
   const v = viewEl();
-  const counts = {};
-  (config && config.rooms || []).forEach((r) => (counts[r.room] = r.online));
-  v.append(topBar(t('rooms')), h('div', { class: 'view-pad' },
-    h('button', { type: 'button', class: 'btn btn-primary btn-big find-btn create-group-btn', text: '➕ ' + t('createGroup'), onclick: () => createGroupFlow() }),
-    myGroups().length ? h('div', { class: 'list my-groups' }, ...myGroups().map((g) => h('button', { class: 'item', type: 'button', onclick: () => openRoom({ group: g.id }) },
-      h('span', { class: 'room-ic', text: g.icon || '🔒' }), h('span', { class: 'grow' }, h('b', { text: g.title || t('privateGroup') }), h('small', { text: t('privateGroup') })), '›'))) : null,
-    h('p', { class: 'muted small', text: t('roomsIntro') }),
-    config && config.roomsOpen === false ? h('p', { class: 'card', text: t('roomsFull') }) : null,
-    h('div', { class: 'list' }, ...ROOMS.map((r) => h('button', { class: 'item', type: 'button', onclick: () => openRoom({ room: r }) },
-      h('span', { style: 'font-size:24px', text: ROOM_ICON[r] }),
-      h('span', { class: 'grow' }, h('b', { text: t('roomNames.' + r) }), h('small', { text: t('members', counts[r] || 0) })), '›'))),
-    ));
+  const recent = () => LS.get('stranger_gsearch', []);
+  const remember = (q) => { q = q.trim(); if (!q) return; LS.set('stranger_gsearch', [q, ...recent().filter((x) => x.toLowerCase() !== q.toLowerCase())].slice(0, 6)); };
+  let chip = sessionStorage.getItem('stranger_gchip') || 'all', query = '';
+  const search = h('input', { type: 'search', class: 'g-search', placeholder: t('searchGroupsPh'), 'aria-label': t('searchGroups'), autocomplete: 'off', enterkeyhint: 'search', maxlength: '60' });
+  const chips = h('div', { class: 'chips-scroll g-chips', role: 'toolbar', 'aria-label': t('filters') },
+    ...['all', 'active', 'new', ...TAGS].map((c) => h('button', { type: 'button', class: 'chip', 'data-chip': c, 'aria-pressed': String(c === chip), text: t('gchip.' + c),
+      onclick: () => { chip = c; try { sessionStorage.setItem('stranger_gchip', c); } catch (_) {} chips.querySelectorAll('.chip').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.chip === c))); draw(); } })));
+  const recents = h('div', { class: 'g-recent', hidden: true });
+  const body = h('div', { class: 'g-body-list', 'aria-live': 'polite' });
+  const fab = h('button', { type: 'button', class: 'fab', 'aria-label': t('createGroup'), onclick: () => createGroupFlow() }, h('span', { 'aria-hidden': 'true', text: '+' }), ' ' + t('createGroupShort'));
+  v.append(topBar(t('rooms')), h('div', { class: 'g-top' }, search, recents, chips), h('div', { class: 'view-pad g-pad' }, body), fab);
+  const all = () => [...((groupsCache && groupsCache.groups) || []), ...topicGroups()];
+  const section = (title, items, opts = {}) => h('section', { class: 'g-sec' + (opts.cls ? ' ' + opts.cls : '') }, h('h2', { class: 'g-h', text: title }),
+    items.length ? h('div', { class: 'g-list' }, ...items) : h('p', { class: 'muted small g-empty', text: opts.empty || t('noGroupsYet') }));
+  const mineCards = () => {
+    const mine = myGroups(), pins = gpins.list();
+    const pinned = pins.map((id) => mine.find((g) => g.id === id)).filter(Boolean);
+    const rest = mine.filter((g) => !pins.includes(g.id));
+    const live = new Map(((groupsCache && groupsCache.groups) || []).map((g) => [g.id, g]));
+    const toCard = (g, isPinned) => {
+      const d = live.get(g.id) || {};
+      const c = groupCard({ ...d, id: g.id, title: g.title || d.title || t('privateGroup'), emoji: g.icon || d.emoji || '💬', vibe: g.vibe || d.vibe, pub: g.pub, last: d.last || g.at, online: d.online || 0, av: d.av, members: d.members }, { pinned: isPinned, source: 'mine' });
+      const wrap = h('div', { class: 'gwrap', 'data-gid': g.id }, c,
+        isPinned ? h('button', { type: 'button', class: 'g-drag', 'aria-label': t('dragToReorder'), text: '⠿' }) : null,
+        h('button', { type: 'button', class: 'g-more icon-btn ghost', 'aria-label': t('more'), 'aria-haspopup': 'menu', text: '⋮', onclick: (e) => groupMenu(e.currentTarget, g, draw) }));
+      withHold(c, () => groupMenu(wrap.querySelector('.g-more'), g, draw));
+      return wrap;
+    };
+    return [...pinned.map((g) => toCard(g, true)), ...rest.map((g) => toCard(g, false))];
+  };
+  function wireDrag(listEl) {   // drag the ⠿ handle to reorder pinned groups
+    listEl.querySelectorAll('.g-drag').forEach((hd) => hd.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      const item = hd.closest('.gwrap'); item.classList.add('dragging'); hd.setPointerCapture(e.pointerId);
+      const move = (ev) => {
+        const pinnedEls = [...listEl.querySelectorAll('.gwrap')].filter((x) => x.querySelector('.g-drag'));
+        for (const other of pinnedEls) { if (other === item) continue; const r = other.getBoundingClientRect(); if (ev.clientY > r.top && ev.clientY < r.bottom) { if (ev.clientY < r.top + r.height / 2) other.before(item); else other.after(item); break; } }
+      };
+      const up = () => { hd.removeEventListener('pointermove', move); hd.removeEventListener('pointerup', up); hd.removeEventListener('pointercancel', up); item.classList.remove('dragging');
+        gpins.set([...listEl.querySelectorAll('.gwrap')].filter((x) => x.querySelector('.g-drag')).map((x) => x.dataset.gid)); };
+      hd.addEventListener('pointermove', move); hd.addEventListener('pointerup', up); hd.addEventListener('pointercancel', up);
+    }));
+  }
+  function skeleton(n = 3) { return h('div', { class: 'g-list', 'aria-hidden': 'true' }, ...Array.from({ length: n }, () => h('div', { class: 'gcard skel' }, h('span', { class: 'g-emoji' }), h('span', { class: 'g-body' }, h('span', { class: 'sk-l' }), h('span', { class: 'sk-l short' }))))); }
+  function draw() {
+    if (!body.isConnected) return;
+    body.innerHTML = '';
+    const q = query.trim();
+    const loaded = !!groupsCache;
+    if (q || chip !== 'all') {
+      let pool = filterGroups(all(), chip);
+      const res = q ? searchGroups(pool, q, 40) : [...pool].sort((a, b) => trendScore(b) - trendScore(a) || (b.last || 0) - (a.last || 0));
+      if (!loaded && !res.length) return body.append(skeleton());
+      body.append(h('p', { class: 'small muted g-count', text: q ? t('resultsFor', { n: res.length, q }) : t('groupsCount', res.length) }));
+      if (res.length) body.append(h('div', { class: 'g-list' }, ...res.map((g) => groupCard(g, { source: q ? 'search' : 'list' }))));
+      else body.append(h('div', { class: 'g-none' }, h('p', { text: q ? t('noGroupFound') : t('noGroupsHere') }),
+        h('button', { type: 'button', class: 'btn btn-primary', text: q ? t('createNamed', q.slice(0, GROUP.titleMax)) : '+ ' + t('createGroup'), onclick: () => createGroupFlow(q.slice(0, GROUP.titleMax)) })));
+      body.querySelectorAll('.gcard').forEach((c) => c.addEventListener('click', () => remember(q)));
+      return;
+    }
+    const mine = mineCards();
+    if (!loaded) { body.append(section('🔥 ' + t('trendingNow'), []), section('✨ ' + t('newGroups'), [])); body.querySelectorAll('.g-sec .g-empty').forEach((e) => e.replaceWith(skeleton(2))); }
+    else {
+      const tr = trending(all(), 8);
+      body.append(section('🔥 ' + t('trendingNow'), tr.map((g) => groupCard(g)), { empty: t('nobodyActive') }));
+      body.append(section('✨ ' + t('newGroups'), newest(all(), Date.now(), 8).map((g) => groupCard(g)), { empty: t('noNewGroups') }));
+    }
+    const ms = section('⭐ ' + t('myGroups'), mine, { empty: t('noMyGroups'), cls: 'g-mine' });
+    body.append(ms);
+    wireDrag(ms);
+    // the always-open topic chats (the /chat/<topic> pages lead here) — compact, after the three sections
+    const counts = {}; (config && config.rooms || []).forEach((r) => (counts[r.room] = r.online));
+    body.append(h('section', { class: 'g-sec g-topics' }, h('h2', { class: 'g-h', text: '💬 ' + t('topicChats') }),
+      config && config.roomsOpen === false ? h('p', { class: 'card', text: t('roomsFull') }) : null,
+      h('div', { class: 'list' }, ...ROOMS.map((r) => h('button', { class: 'item', type: 'button', onclick: () => openRoom({ room: r }) },
+        h('span', { style: 'font-size:24px', text: ROOM_ICON[r] }), h('span', { class: 'grow' }, h('b', { text: t('roomNames.' + r) }), h('small', { text: t('members', counts[r] || 0) })), '›')))));
+  }
+  let deb = null;
+  search.addEventListener('input', () => { clearTimeout(deb); deb = setTimeout(() => { query = search.value; recents.hidden = true; draw(); }, 120); });
+  search.addEventListener('keydown', (e) => { if (e.key === 'Enter') { remember(search.value); search.blur(); } });
+  search.addEventListener('focus', () => {
+    const r = recent();
+    if (search.value || !r.length) return;
+    recents.innerHTML = ''; recents.hidden = false;
+    recents.append(h('span', { class: 'small muted', text: t('recentSearches') }), ...r.map((x) => h('button', { type: 'button', class: 'chip', text: '🕘 ' + x, onmousedown: (e) => e.preventDefault(), onclick: () => { search.value = x; query = x; recents.hidden = true; draw(); } })),
+      h('button', { type: 'button', class: 'chip ghost', text: t('clear'), onmousedown: (e) => e.preventDefault(), onclick: () => { LS.set('stranger_gsearch', []); recents.hidden = true; } }));
+  });
+  search.addEventListener('blur', () => setTimeout(() => { recents.hidden = true; }, 150));
+  if (!groupsCache) { const c = LS.get('stranger_groups_cache'); if (c && c.groups) groupsCache = { at: 0, groups: c.groups }; }
+  draw();
+  const t0 = performance.now();
+  loadGroups(true).then(() => { draw(); try { window.__strangerGroupsMs = Math.round(performance.now() - t0); } catch (_) {} });
 }
 
-async function openRoom({ room, group }) {
+async function openRoom({ room, group, source }) {
   if (!config || !config.ws) return toast(t('connError'));
   if (config.turnstile && !(await ensureHuman())) return;
   if (current) { try { current.end(); } catch (_) {} current = null; }
@@ -1241,7 +1426,7 @@ async function openRoom({ room, group }) {
   const mine = group ? LS.get('stranger_group_' + group) : null;
   const base = (mine && mine.base) || config.ws;
   const sock = connect(group ? wsUrl(base, '/ws/group/' + group, { owner: mine && mine.owner, code: mine && mine.code }) : wsUrl(config.ws, '/ws/room/' + room), { reconnect: true });
-  let canInvite = false, membersCanInvite = false, memberIds = [];
+  let canInvite = false, membersCanInvite = false, memberIds = [], isPub = !!(mine && mine.pub), slug = (mine && mine.slug) || '', pinned = null, mutedMe = false, mutedPubs = new Set();
   let me = null, isOwner = false, live = true, slowUntil = 0, joinedOnce = false, oldest = 0, more = true, loading = false;
   const blockedPubs = new Set(blocks.keys());
   const muteKey = 'stranger_mute_' + (group || room), muted = () => !!LS.get(muteKey);
@@ -1249,15 +1434,27 @@ async function openRoom({ room, group }) {
     report: () => reportFlow((reason) => { sock.send({ t: 'report', reason, target: who.pub }); ga('stranger_report', { where: group ? 'private_group' : 'group_chat' }); }),
     block: () => { blocks.add(who.pub, who.nick); blockedPubs.add(who.pub); list.el.querySelectorAll('.msg').forEach((r) => { if (r.dataset.sender === who.pub) r.remove(); }); toast(t('blockedToast')); },
     kick: isOwner && who.pub !== (me && me.pub) ? () => sock.send({ t: 'kick', target: who.pub }) : null,
+    mute: group && isOwner && who.pub !== (me && me.pub) ? { on: mutedPubs.has(who.pub), run: () => sock.send({ t: 'mute', target: who.pub, on: !mutedPubs.has(who.pub) }) } : null,
     makeOwner: group && isOwner && who.pub !== (me && me.pub) ? () => sock.send({ t: 'transfer', target: who.pub }) : null,
   });
   const list = messageList({ showNames: true, onAvatar: (who) => card(who), onReact: (m, e, off) => sock.send({ t: 'react', id: m.id, emoji: e, ...(off ? { off: true } : {}) }), onReply: (m) => comp.setReply(m),
     extraActions: (m) => m.mine || !m.who ? null : h('span', { class: 'xa' },
       h('button', { type: 'button', title: t('report'), 'aria-label': t('report'), text: '⚑', onclick: () => reportFlow((reason) => { sock.send({ t: 'report', reason, target: m.who.pub }); ga('stranger_report', { where: group ? 'private_group' : 'group_chat' }); }) }),
-      isOwner ? h('button', { type: 'button', title: t('kick'), 'aria-label': t('kick'), text: '🚪', onclick: () => sock.send({ t: 'kick', target: m.who.pub }) }) : null) });
+      isOwner ? h('button', { type: 'button', title: t('kick'), 'aria-label': t('kick'), text: '🚪', onclick: () => sock.send({ t: 'kick', target: m.who.pub }) }) : null),
+    ownerActions: (m) => (group && isOwner && m.id ? h('button', { type: 'button', class: 'xa-pin', title: t('pinMessage'), 'aria-label': t('pinMessage'), text: '📌', onclick: () => sock.send({ t: 'pin', id: m.id }) }) : null) });
+  const pinBar = h('div', { class: 'pin-bar', hidden: true, role: 'note' });
+  const drawPin = () => {
+    pinBar.innerHTML = '';
+    if (!pinned) { pinBar.hidden = true; return; }
+    pinBar.hidden = false;
+    pinBar.append(h('span', { class: 'pin-ic', 'aria-hidden': 'true', text: '📌' }),
+      h('button', { type: 'button', class: 'pin-t', onclick: () => { const row = list.byId.get(pinned.id); if (row) { row.scrollIntoView({ block: 'center' }); row.classList.add('flash'); setTimeout(() => row.classList.remove('flash'), 1200); } } },
+        h('b', { text: pinned.nick || '' }), ' ', pinned.text || ('[' + t('sticker') + ']')),
+      isOwner ? h('button', { type: 'button', class: 'icon-btn ghost', 'aria-label': t('unpinMessage'), text: '✕', onclick: () => sock.send({ t: 'pin', id: null }) }) : null);
+  };
   list.note(t('groupNotE2e'));   // honest: group chats are not end-to-end encrypted
   const comp = composer({
-    contactGuard: !group,   // public group chats are filtered; private groups are not
+    contactGuard: !group || isPub,   // public group chats are filtered; private groups are not
     onSend: (body) => {
       if (Date.now() < slowUntil) return toast(t('blockedReason.slow_mode'));
       const id = newId();
@@ -1273,16 +1470,19 @@ async function openRoom({ room, group }) {
     go(group ? 'chat' : 'rooms', { force: true });
   };
   const header = chatBar({
-    av: h('span', { class: 'room-ic', 'aria-hidden': 'true', text: group ? '🔒' : (ROOM_ICON[room] || '👥') }),
+    av: h('span', { class: 'room-ic g-head-ic', 'aria-hidden': 'true', text: group ? ((mine && mine.icon) || '💬') : (ROOM_ICON[room] || '👥') }),
     name: group ? (mine && mine.title) || '…' : t('roomNames.' + room), status: '', back: () => go(group ? 'chat' : 'rooms', { force: true }),
     menu: () => [
       { icon: '👥', label: t('membersMenu'), onclick: () => { sock.send({ t: 'members' }); } },
       { icon: muted() ? '🔔' : '🔕', label: muted() ? t('unmuteGroup') : t('muteGroup'), onclick: () => { LS.set(muteKey, muted() ? null : 1); toast(muted() ? t('mutedToast') : t('unmutedToast')); } },
       { icon: '⚑', label: t('reportGroup'), onclick: () => reportFlow((reason) => { sock.send({ t: 'report', reason, target: 'group' }); ga('stranger_report', { where: 'group_whole' }); }) },
       group && canInvite ? { icon: '➕', label: t('addMember'), onclick: () => addMembers() } : null,
-      group && canInvite ? { icon: '🔗', label: t('inviteLink'), onclick: () => sock.send({ t: 'invite_link' }) } : null,
-      group && isOwner ? { icon: membersCanInvite ? '☑️' : '⬜', label: t('membersCanInvite'), onclick: () => sock.send({ t: 'set_invites', on: !membersCanInvite }) } : null,
-      group && isOwner ? { icon: '♻️', label: t('resetLink'), onclick: () => sock.send({ t: 'reset_link' }) } : null,
+      group && canInvite ? { icon: '🔗', label: t('inviteLink'), onclick: () => (isPub ? copyText(groupLink()) : sock.send({ t: 'invite_link' })) } : null,
+      group && isOwner ? { icon: '✏️', label: t('editGroup'), onclick: () => editGroupSheet() } : null,
+      group && pinned && isOwner ? { icon: '📌', label: t('unpinMessage'), onclick: () => sock.send({ t: 'pin', id: null }) } : null,
+      group ? { icon: gpins.has(group) ? '📍' : '📌', label: gpins.has(group) ? t('unpin') : t('pin'), onclick: () => { const r = gpins.toggle(group); if (r !== null) toast(r ? t('pinnedToast') : t('unpinnedToast')); } } : null,
+      group && isOwner && !isPub ? { icon: membersCanInvite ? '☑️' : '⬜', label: t('membersCanInvite'), onclick: () => sock.send({ t: 'set_invites', on: !membersCanInvite }) } : null,
+      group && isOwner && !isPub ? { icon: '♻️', label: t('resetLink'), onclick: () => sock.send({ t: 'reset_link' }) } : null,
       group && isOwner ? { icon: '🗑', label: t('closeGroup'), danger: true, onclick: async () => { if (await confirmBox(t('closeGroup'), t('leaveBody'), t('closeGroup'), t('stay'))) sock.send({ t: 'close_group' }); } } : null,
       { icon: '🚪', label: group ? t('leaveGroup') : t('leaveChat'), danger: true, onclick: leaveRoom },
     ],
@@ -1290,9 +1490,28 @@ async function openRoom({ room, group }) {
   let count = 0, typingNames = '', down = false;
   let memberTotal = 0;
   const status = () => header.setStatus(down ? t('reconnecting') : typingNames || (group && memberTotal ? t('onlineOfMembers', { on: count, all: memberTotal }) : t('members', count)), down ? 'warn' : typingNames ? 'typing' : '');
-  v.append(header.el, list.el, comp.el);
+  v.append(header.el, pinBar, list.el, comp.el);
   v.style.display = 'flex'; v.style.flexDirection = 'column';
   activeComposer = comp;
+  const groupLink = () => SITE_URL + '/' + '?ref=invite#group=' + group + (isPub ? '' : '.' + ((LS.get('stranger_group_' + group) || {}).code || ''));
+  function editGroupSheet() {
+    const cur = LS.get('stranger_group_' + group) || {};
+    let icon = cur.icon || '💬';
+    const nameIn = h('input', { type: 'text', maxlength: String(GROUP.titleMax), value: cur.title || '', 'aria-label': t('groupTitle') });
+    const vibeIn = h('input', { type: 'text', maxlength: String(GROUP.vibeMax), value: cur.vibe || '', placeholder: t('vibePh'), 'aria-label': t('groupVibe') });
+    const icons = h('div', { class: 'icon-row', role: 'radiogroup', 'aria-label': t('groupIcon') }, ...GROUP_ICONS.map((ic) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(ic === icon), text: ic,
+      onclick: () => { icon = ic; icons.querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', String(b.textContent === ic))); } })));
+    const kb = h('input', { type: 'text', class: 'g-emoji-kb', placeholder: '🙂', 'aria-label': t('emojiKeyboard'), maxlength: '16', oninput: () => { const e = cleanEmoji(kb.value, ''); if (e) { icon = e; kb.value = e; } } });
+    const err = h('p', { class: 'small g-err', role: 'alert', hidden: true });
+    modal((box, close) => box.append(h('h3', { text: t('editGroup') }), h('label', { class: 'small muted', text: t('groupTitle') }), nameIn, h('label', { class: 'small muted', text: t('groupVibe') }), vibeIn,
+      icons, h('label', { class: 'small muted g-kb-l' }, t('emojiKeyboard'), kb), err,
+      h('div', { class: 'row' }, h('button', { class: 'btn btn-ghost', text: t('cancel'), onclick: () => close() }),
+        h('button', { class: 'btn btn-primary', text: t('save'), onclick: () => {
+          const bad = checkGroupText(cleanTitle(nameIn.value)) || checkGroupText(cleanTitle(vibeIn.value, GROUP.vibeMax), undefined, { allowEmpty: true });
+          if (bad) { err.textContent = t('badName.' + bad); err.hidden = false; return; }
+          sock.send({ t: 'edit_group', title: nameIn.value, emoji: icon, vibe: vibeIn.value }); close();
+        } }))), 'sheet');
+  }
   const end = () => { live = false; sock.send({ t: 'leave' }); sock.close(); };
   // switching tabs never "leaves" a group: no question, the history stays (24 h) and you're back in one tap
   current = { active: () => false, end: () => { live = false; sock.close(); } };
@@ -1300,7 +1519,12 @@ async function openRoom({ room, group }) {
 
   sock.on('joined', (f) => {
     me = f.you; isOwner = !!f.owner; canInvite = !!f.canInvite; membersCanInvite = !!f.membersCanInvite; memberTotal = f.members || 0;
-    if (group) keepGroup(group, { title: f.room || (mine && mine.title), ...(f.icon ? { icon: f.icon } : {}) });
+    if (group) {
+      isPub = !!f.pub; slug = f.slug || slug; pinned = f.pinned || null; mutedMe = !!f.mutedMe; drawPin();
+      keepGroup(group, { title: f.room || (mine && mine.title), ...(f.icon ? { icon: f.icon } : {}), pub: isPub, slug, vibe: f.vibe || '', ...(f.code ? { code: f.code } : {}) });
+      header.el.querySelector('.g-head-ic') && (header.el.querySelector('.g-head-ic').textContent = f.icon || '💬');
+      if (mutedMe) list.sys(t('youAreMuted'));
+    }
     comp.setDisabled(false); comp.ta.focus();
     header.setName(f.kind === 'group' ? f.label : (t('roomNames.' + f.room) + (f.shard > 1 ? ' #' + f.shard : '')));
     count = f.count; status();
@@ -1310,8 +1534,10 @@ async function openRoom({ room, group }) {
     if (f.history.length) oldest = oldest ? Math.min(oldest, f.history[0].at) : f.history[0].at;
     more = f.history.length >= 100;
     if (fresh) list.sys(t('youJoined'));
+    if (fresh && group && !f.history.length) list.note(t('emptyGroup'));
     if (!fresh) return;
     ga('stranger_group_chat_join', { kind: f.kind === 'room' ? 'public' : 'private', group: f.kind === 'room' ? f.room : 'private' });
+    if (group && !(mine && mine.joinedOnce)) { keepGroup(group, { joinedOnce: true }); ga('group_joined', { source: source === 'invite' ? 'invite' : source === 'link' ? 'link' : 'list', visibility: isPub ? 'public' : 'private' }); }
   });
   function showLine(l, top = false) {
     list.add({ id: l.id, mine: !!me && l.from === me.pub, text: l.text, sticker: l.sticker, re: l.re, who: { nick: l.nick, emoji: l.emoji, hue: l.hue, pub: l.from }, at: l.at }, { top });
@@ -1332,12 +1558,16 @@ async function openRoom({ room, group }) {
   sock.on('msg', (f) => { if (blockedPubs.has(f.from)) return; list.add({ id: f.id, mine: false, text: f.text, sticker: f.sticker, re: f.re, who: { nick: f.nick, emoji: f.emoji, hue: f.hue, pub: f.from }, at: f.at }); if (!muted()) beep(); });
   sock.on('sent', (f) => { list.mark(f.id); if (group) slowUntil = Date.now() + 3000; });
   sock.on('blocked', (f) => { list.mark(f.id, 'blocked', t('blockedReason.' + f.reason)); if (CONTACT_SERVER.includes(f.reason)) return comp.contactNote(); toast(t('blockedReason.' + f.reason)); });
-  sock.on('room_state', (f) => { count = f.count; typingNames = f.typing.length ? t('typingNames', f.typing.join(', ') + (f.typingMore ? ` +${f.typingMore}` : '')) : ''; status(); });
+  sock.on('room_state', (f) => { count = f.count; if (group) memberTotal = Math.max(memberTotal, count); typingNames = f.typing.length ? t('typingNames', f.typing.join(', ') + (f.typingMore ? ` +${f.typingMore}` : '')) : ''; status(); });
   sock.on('react', (f) => list.addReaction(f.id, f.emoji, false, f.off ? -1 : 1));
   sock.on('reported', () => toast(t('reported')));
   const addMembers = () => { sock.send({ t: 'members' }); pendingAdd = true; };
   let pendingAdd = false;
-  sock.on('invite_link', (f) => { const link = location.origin + location.pathname.replace(/\/(app|group-chat)\/?$/, '/') + '?ref=invite#group=' + f.group + '.' + f.code; keepGroup(group, { code: f.code }); copyText(link); });
+  sock.on('invite_link', (f) => { keepGroup(group, { code: f.code }); copyText(groupLink()); });
+  sock.on('group_edited', (f) => { header.setName(f.title); const ic = header.el.querySelector('.g-head-ic'); if (ic) ic.textContent = f.icon; keepGroup(group, { title: f.title, icon: f.icon, vibe: f.vibe }); list.sys(t('groupEdited')); });
+  sock.on('pinned', (f) => { pinned = f.pinned; drawPin(); if (pinned) list.sys(t('messagePinned')); });
+  sock.on('muted', (f) => { mutedMe = !!f.on; list.sys(f.on ? t('youAreMuted') : t('youAreUnmuted')); });
+  sock.on('mute_done', (f) => { if (f.on) mutedPubs.add(f.target); else mutedPubs.delete(f.target); toast(f.on ? t('memberMuted') : t('memberUnmuted')); });
   sock.on('group_settings', (f) => { membersCanInvite = !!f.membersCanInvite; canInvite = isOwner || membersCanInvite; toast(membersCanInvite ? t('membersCanInviteOn') : t('membersCanInviteOff')); });
   sock.on('you_own', () => { isOwner = true; canInvite = true; list.sys(t('youOwnNow')); });
   sock.on('invite_sent', () => toast(t('inviteSentToast')));
@@ -1356,8 +1586,15 @@ async function openRoom({ room, group }) {
   });
   const out = (msg) => { if (!live) return; live = false; sock.close(); current = null; toast(msg, 4000); go(group ? 'chat' : 'rooms', { force: true }); };
   sock.on('kicked', () => out(t('kicked')));
-  sock.on('group_closed', () => { if (group) localStorage.removeItem('stranger_group_' + group); out(t('groupClosed')); });
-  sock.on('error', (f) => { if (f && f.code) { if (group && /no_group|group_closed|kicked/.test(f.code)) localStorage.removeItem('stranger_group_' + group); out(f.code === 'kicked' ? t('kicked') : f.code === 'group_closed' ? t('groupClosed') : t('connError')); } });
+  sock.on('group_closed', (f) => { if (group) { localStorage.removeItem('stranger_group_' + group); gpins.set(gpins.list().filter((x) => x !== group)); } out(f && f.reason === 'hidden' ? t('groupGone') : t('groupClosed')); });
+  const FATAL = /^(no_group|group_closed|kicked|not_member|group_full|group_unavailable|slow_down|rooms_full|no_room|room_full|bad_device)$/;
+  sock.on('error', (f) => {
+    if (!f || !f.code) return;
+    if (f.code === 'bad_name') return toast(t('badName.' + (f.reason || 'language')));
+    if (!FATAL.test(f.code)) return toast(t('groupErr.' + f.code) === 'groupErr.' + f.code ? t('connError') : t('groupErr.' + f.code));
+    if (group && /no_group|group_closed|kicked|group_unavailable/.test(f.code)) { localStorage.removeItem('stranger_group_' + group); gpins.set(gpins.list().filter((x) => x !== group)); }
+    out(f.code === 'kicked' ? t('kicked') : f.code === 'group_closed' || f.code === 'group_unavailable' || f.code === 'no_group' ? t('groupGone') : f.code === 'not_member' ? t('groupNeedsLink') : f.code === 'group_full' ? t('groupFull') : t('connError'));
+  });
   sock.on('*', (f) => { const r = refusal(f); if (r) out(r); });
   sock.on('close', () => out(t('connError')));
 }
@@ -2021,7 +2258,8 @@ function maskCard(who, actions = {}) {
       actions.makeOwner ? h('button', { class: 'item', type: 'button', onclick: () => { close(); actions.makeOwner(); } }, '👑 ', t('makeOwner')) : null,
       actions.report ? h('button', { class: 'item', type: 'button', onclick: () => { close(); actions.report(); } }, '⚑ ', t('report')) : null,
       actions.block ? h('button', { class: 'item danger', type: 'button', onclick: () => { close(); actions.block(); } }, '⛔ ', t('block')) : null,
-      actions.kick ? h('button', { class: 'item danger', type: 'button', onclick: () => { close(); actions.kick(); } }, '🚪 ', t('kick')) : null),
+      actions.mute ? h('button', { class: 'item', type: 'button', onclick: () => { close(); actions.mute.run(); } }, actions.mute.on ? '🔊 ' : '🔇 ', actions.mute.on ? t('unmuteMember') : t('muteMember')) : null,
+      actions.kick ? h('button', { class: 'item danger', type: 'button', onclick: () => { close(); actions.kick(); } }, '🚪 ', t('removeMember')) : null),
     h('div', { class: 'row' }, h('button', { class: 'btn btn-ghost', text: t('back'), onclick: () => close() }))));
 }
 function applyWall() { const w = settings.get('wallpaper') || 'dots'; if (w === 'dots') document.documentElement.removeAttribute('data-wall'); else document.documentElement.setAttribute('data-wall', w); }

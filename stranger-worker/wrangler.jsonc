@@ -14,11 +14,13 @@
       { "name": "CHATROOM", "class_name": "ChatRoomDO" },
       { "name": "FRIEND", "class_name": "FriendDO" },
       { "name": "MODERATION", "class_name": "ModerationDO" },
-      { "name": "GUARD", "class_name": "GuardDO" }
+      { "name": "GUARD", "class_name": "GuardDO" },
+      { "name": "DIRECTORY", "class_name": "DirectoryDO" }
     ]
   },
   "migrations": [
-    { "tag": "v1", "new_sqlite_classes": ["MatchmakerDO", "ChatRoomDO", "FriendDO", "ModerationDO", "GuardDO"] }
+    { "tag": "v1", "new_sqlite_classes": ["MatchmakerDO", "ChatRoomDO", "FriendDO", "ModerationDO", "GuardDO"] },
+    { "tag": "v2", "new_sqlite_classes": ["DirectoryDO"] }
   ],
   "vars": {
     "DAILY_REQUEST_LIMIT": "100000",

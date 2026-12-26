@@ -15,6 +15,7 @@ import { allowMessage, messageBucket, NEW_DEVICE_MS } from '../../stranger-core/
 import { RATE_AFTER_MS } from '../../stranger-core/moderation.js';
 import { parseMaskId } from '../../stranger-core/masks.js';
 import { friendKey, randomId } from '../../stranger-core/identity.js';
+import { GROUP, cleanTitle, cleanEmoji, checkGroupText, inferTags } from '../../stranger-core/groups.js';
 import { whoFrom, extraTerms, type Env, type Who } from './env';
 
 type Kind = 'p' | 'r' | 'g';
@@ -32,15 +33,23 @@ export class ChatRoomDO extends DurableObject<Env> {
   lastTouch = 0;
   lastHeard = new WeakMap<WebSocket, number>();
   dirty = false;
+  statsDirty = false;
+  lastStats = 0;
+  lastMsgAt = 0;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING, PONG));
     ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS gmsg (id TEXT PRIMARY KEY, at INTEGER NOT NULL, from_pub TEXT NOT NULL, nick TEXT, emoji TEXT, hue INTEGER,
-      text TEXT, sticker TEXT, re TEXT, reacts TEXT NOT NULL DEFAULT '{}'); CREATE INDEX IF NOT EXISTS gmsg_at ON gmsg (at);`);
+      text TEXT, sticker TEXT, re TEXT, reacts TEXT NOT NULL DEFAULT '{}'); CREATE INDEX IF NOT EXISTS gmsg_at ON gmsg (at);
+      CREATE TABLE IF NOT EXISTS gmem (device TEXT PRIMARY KEY, pub TEXT NOT NULL, friend TEXT, iph TEXT, nick TEXT, emoji TEXT, hue INTEGER, joined INTEGER NOT NULL, ref TEXT);`);
     ctx.blockConcurrencyWhile(async () => {
       this.name = (await ctx.storage.get<string>('name')) || '';
       this.kind = (this.name.charAt(0) as Kind) || 'r';
+      if (this.kind === 'g') {   // members used to live in one storage value: moved to the table once (public groups can be big)
+        const old = await ctx.storage.get<any[]>('members');
+        if (Array.isArray(old)) { for (const m of old) this.addMember(m, m.joined); await ctx.storage.delete('members'); }
+      }
     });
   }
   async setName(name: string) {
@@ -56,17 +65,30 @@ export class ChatRoomDO extends DurableObject<Env> {
     await this.ctx.storage.put('common', common);
     await this.ctx.storage.setAlarm(Date.now() + 20000);   // a stranger who never arrives → "Stranger left"
   }
-  async initGroup(id: string, ownerHash: string, title: string, owner?: Who & { device: string }, icon = '🔒') {
+  /** a new group. Groups 2.0 (v3): public (anyone with the /g/ link or from the list) or private (/j/ link code or an invite) */
+  async initGroup(id: string, ownerHash: string, title: string, owner?: Who & { device: string }, icon = '💬', opts: { pub?: boolean; vibe?: string; tags?: string[]; slug?: string; code?: string; launch?: boolean } = {}) {
     await this.setName('g:' + id);
     if (await this.ctx.storage.get('owner')) return { ok: false };
-    const now = Date.now(), code = randomId(8);
-    await this.ctx.storage.put({ owner: ownerHash, title: title || 'Private group', created: now, closed: false, kicked: [],
-      v2: true, icon: ['🔒', '💬', '🎮', '📚', '🎵', '🎬', '⚽', '☕', '🌙', '🔥', '🌸', '🏏'].includes(icon) ? icon : '🔒', ownerDevice: owner ? owner.device : '', members: owner ? [this.member(owner, now)] : [], code, canInvite: false, lastActivity: now, warned: false, invites: {} });
-    await this.ctx.storage.setAlarm(now + LIMITS.groupWarnMs);
+    const now = Date.now(), code = opts.code || randomId(8);
+    await this.ctx.storage.put({ owner: ownerHash, title: title || 'Group', created: now, closed: false, kicked: [], v2: true, v3: true, pub: !!opts.pub, vibe: opts.vibe || '', tags: opts.tags || [], slug: opts.slug || '',
+      icon: cleanEmoji(icon, '💬'), ownerDevice: owner ? owner.device : '', code, canInvite: !!opts.pub, lastActivity: now, warned: false, invites: {}, muted: [], pinned: null, launch: !!opts.launch });
+    if (owner) this.addMember(owner, now);
     return { ok: true, code };
   }
   member(w: any, joined = Date.now()) { return { device: w.device, pub: w.pub, friend: w.friend, iph: w.iph, nick: w.nick, emoji: w.emoji, hue: w.hue, joined }; }
-  async gmembers() { return (await this.ctx.storage.get<any[]>('members')) || []; }
+  addMember(w: any, joined = Date.now(), ref = '') { this.sql.exec('INSERT OR REPLACE INTO gmem (device, pub, friend, iph, nick, emoji, hue, joined, ref) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', w.device, w.pub, w.friend ?? null, w.iph ?? null, w.nick ?? null, w.emoji ?? null, w.hue ?? null, joined || Date.now(), ref || null); }
+  delMember(device: string) { this.sql.exec('DELETE FROM gmem WHERE device = ?', device); }
+  memberCount() { return (this.sql.exec('SELECT COUNT(*) AS n FROM gmem').toArray()[0] as any).n as number; }
+  memberBy(device: string) { const r = this.sql.exec('SELECT * FROM gmem WHERE device = ?', device).toArray()[0] as any; return r ? { ...r } : null; }
+  async gmembers() { return (this.sql.exec('SELECT * FROM gmem ORDER BY joined').toArray() as any[]).map((r) => ({ ...r })); }
+  async maxMembers() { const m = await this.ctx.storage.get(['v3', 'pub']); return m.get('v3') ? (m.get('pub') ? GROUP.publicMax : GROUP.privateMax) : LIMITS.groupMax; }
+  dir() { return this.env.DIRECTORY.get(this.env.DIRECTORY.idFromName('global')) as any; }
+  /** hidden by reports or the admin: everyone here is told, and no one can join until it is restored */
+  async setHidden(on: boolean) {
+    await this.ctx.storage.put('hidden', !!on);
+    if (on) for (const o of this.sockets()) { try { o.send(frame('group_closed', { reason: 'hidden' })); o.close(1000, 'hidden'); } catch (_) {} }
+    return true;
+  }
   async isOwner(device: string) { return !!device && (await this.ctx.storage.get<string>('ownerDevice')) === device; }
 
   /** Invite someone to this private group (they must accept). `to.friend` = their friend key, or `to.mask` = a Mask ID. */
@@ -76,7 +98,7 @@ export class ChatRoomDO extends DurableObject<Env> {
     const me = members.find((m) => m.device === by.device);
     const owner = await this.isOwner(by.device);
     if (!me || !(owner || (await this.ctx.storage.get('canInvite')))) return { ok: false, error: 'not_allowed' };
-    if (members.length >= LIMITS.groupMax) return { ok: false, error: 'group_full' };
+    if (members.length >= (await this.maxMembers())) return { ok: false, error: 'group_full' };
     // every attempt counts (also against guessing Mask IDs): 10 an hour
     if (!(await (this.env.MODERATION.get(this.env.MODERATION.idFromName('global')) as any).inviteHit(by.device))) return { ok: false, error: 'invite_limit' };
     let friend = to.friend || '';
@@ -95,7 +117,7 @@ export class ChatRoomDO extends DurableObject<Env> {
     invites[id] = { friend, by: by.device, byPub: by.pub, byIph: by.iph, byNick: by.nick, exp: now + LIMITS.groupInviteMs };
     await this.ctx.storage.put('invites', invites);
     const title = (await this.ctx.storage.get<string>('title')) || 'Private group';
-    const inv = { id, group: this.name.slice(2), title, icon: (await this.ctx.storage.get<string>('icon')) || '🔒', count: members.length, from: { nick: me.nick, emoji: me.emoji, hue: me.hue }, exp: now + LIMITS.groupInviteMs };
+    const inv = { id, group: this.name.slice(2), title, icon: (await this.ctx.storage.get<string>('icon')) || '🔒', count: members.length, code: await this.ctx.storage.get('code'), from: { nick: me.nick, emoji: me.emoji, hue: me.hue }, exp: now + LIMITS.groupInviteMs };
     const res = await (this.env.FRIEND.get(this.env.FRIEND.idFromName(friend)) as any).groupInvite(inv);
     if (res === 'refused') { delete invites[id]; await this.ctx.storage.put('invites', invites); }
     return { ok: true };   // the inviter isn't told whether invites were switched off
@@ -109,13 +131,11 @@ export class ChatRoomDO extends DurableObject<Env> {
     delete invites[inviteId];
     await this.ctx.storage.put('invites', invites);
     if (!join) return { ok: true, joined: false };
-    const members = await this.gmembers();
-    if (!members.some((m) => m.device === who.device)) {
-      if (members.length >= LIMITS.groupMax) return { ok: false, error: 'group_full' };
+    if (!this.memberBy(who.device)) {
+      if (this.memberCount() >= (await this.maxMembers())) return { ok: false, error: 'group_full' };
       const kicked = (await this.ctx.storage.get<string[]>('kicked')) || [];
       if (kicked.includes(who.pub)) return { ok: false, error: 'kicked' };
-      members.push(this.member(who));
-      await this.ctx.storage.put('members', members);
+      this.addMember(who);
       this.broadcast(frame('notice', { code: 'member_joined', nick: who.nick }));
     }
     return { ok: true, joined: true, group: this.name.slice(2), title: (await this.ctx.storage.get<string>('title')) || 'Private group', code: await this.ctx.storage.get('code') };
@@ -125,18 +145,21 @@ export class ChatRoomDO extends DurableObject<Env> {
     for (const o of this.sockets()) { try { o.send(frame('group_closed', { reason })); o.close(1000, 'closed'); } catch (_) {} }
     this.history = [];
     this.sql.exec('DELETE FROM gmsg');
-    await this.ctx.storage.put({ closed: true, members: [], invites: {} });
+    this.sql.exec('DELETE FROM gmem');
+    await this.ctx.storage.put({ closed: true, invites: {}, pinned: null });
+    if (await this.ctx.storage.get('v3')) this.ctx.waitUntil(this.dir().gone(this.name.slice(2), 'deleted').catch(() => {}));
     this.reportCount(true);
   }
   async removeMember(device: string, why: 'left' | 'kicked') {
-    let members = (await this.gmembers()).filter((m) => m.device !== device);
-    if (!members.length && (await this.ctx.storage.get('v2'))) return this.deleteGroup('empty');   // the last member left
+    this.delMember(device);
+    const members = await this.gmembers();
+    if (!members.length && (await this.ctx.storage.get('v2')) && !(await this.ctx.storage.get('launch'))) return this.deleteGroup('empty');   // the last member left (a launch group stays)
     if (await this.isOwner(device) && members.length) {   // the owner left: the longest-standing member owns it now
       const next = [...members].sort((a, b) => a.joined - b.joined)[0];
       await this.ctx.storage.put('ownerDevice', next.device);
       for (const o of this.sockets()) { const a = this.att(o); if (a.device === next.device) { o.serializeAttachment({ ...a, owner: true }); o.send(frame('you_own')); } }
     }
-    await this.ctx.storage.put('members', members);
+    this.statsDirty = true;
     this.broadcast(frame('notice', { code: why === 'kicked' ? 'member_kicked' : 'member_left' }));
   }
   /** For "Invite to my group" from a random chat: the other person's friend key (only for a member of this chat). */
@@ -216,20 +239,19 @@ export class ChatRoomDO extends DurableObject<Env> {
       if (await this.ctx.storage.get('ended')) return refuse('chat_ended');
       for (const o of others) if (this.att(o).device === who.device) o.close(4001, 'replaced');   // same device reconnecting
     } else if (this.kind === 'g') {
-      const meta = await this.ctx.storage.get(['owner', 'closed', 'kicked', 'title', 'v2', 'code']);
+      const meta = await this.ctx.storage.get(['owner', 'closed', 'kicked', 'title', 'v2', 'code', 'pub', 'hidden']);
       if (!meta.get('owner')) return refuse('no_group');
       if (meta.get('closed')) return refuse('group_closed');
+      if (meta.get('hidden')) return refuse('group_unavailable');
       if (((meta.get('kicked') as string[]) || []).includes(who.pub)) return refuse('kicked');
-      const members = await this.gmembers();
-      let mem = members.find((m) => m.device === who.device);
-      if (!mem) {   // not a member yet: a new-style group needs its current link code (or an accepted invite, which made them a member)
-        if (meta.get('v2') && (u.searchParams.get('code') || '') !== meta.get('code')) return refuse('not_member');
-        if (members.length >= LIMITS.groupMax) return refuse('group_full');
-        mem = this.member(who); members.push(mem);
-        await this.ctx.storage.put('members', members);
+      const mem = this.memberBy(who.device);
+      if (!mem) {   // not a member yet: a public group is open to all; a private one needs its current link code (or an accepted invite, which made them a member)
+        if (!meta.get('pub') && meta.get('v2') && (u.searchParams.get('code') || '') !== meta.get('code')) return refuse('not_member');
+        if (this.memberCount() >= (await this.maxMembers())) return refuse('group_full');
+        this.addMember(who, Date.now(), (u.searchParams.get('ref') || '').slice(0, 40));
+        this.statsDirty = true;
       } else if (mem.nick !== who.nick || mem.emoji !== who.emoji || mem.hue !== who.hue) {   // a renamed Mask
-        Object.assign(mem, { nick: who.nick, emoji: who.emoji, hue: who.hue });
-        await this.ctx.storage.put('members', members);
+        this.addMember({ ...mem, nick: who.nick, emoji: who.emoji, hue: who.hue }, mem.joined, mem.ref);
       }
     } else if (others.length >= LIMITS.roomShardMax + 50) return refuse('room_full');
 
@@ -261,12 +283,21 @@ export class ChatRoomDO extends DurableObject<Env> {
         label: this.kind === 'g' ? (await this.ctx.storage.get('title')) : roomLabel(room, shard), shard, owner,
         you: { pub: who.pub, nick: who.nick, emoji: who.emoji, hue: who.hue }, history: this.lines(), keepHours: 24,
         count: others.length + 1, slowModeMs: this.kind === 'g' ? LIMITS.groupSlowModeMs : 0,
-        ...(this.kind === 'g' ? { icon: (await this.ctx.storage.get<string>('icon')) || '🔒', members: (await this.gmembers()).length, canInvite: owner || !!(await this.ctx.storage.get('canInvite')), membersCanInvite: !!(await this.ctx.storage.get('canInvite')), max: LIMITS.groupMax } : {}),
+        ...(this.kind === 'g' ? await this.groupInfo(owner, who.pub) : {}),
       }));
       this.markDirty();
+      if (this.kind === 'g') this.statsDirty = true;
     }
     this.reportCount(true);
     return new Response(null, { status: 101, webSocket: pair[0] });
+  }
+  /** what a member sees about the group when joining (and after an edit) */
+  async groupInfo(owner: boolean, pub: string) {
+    const m = await this.ctx.storage.get(['icon', 'canInvite', 'pub', 'vibe', 'tags', 'slug', 'pinned', 'muted', 'v3', 'code', 'title']);
+    const v3 = !!m.get('v3'), isPub = !!m.get('pub');
+    return { icon: (m.get('icon') as string) || '🔒', members: this.memberCount(), canInvite: owner || isPub || !!m.get('canInvite'), membersCanInvite: isPub || !!m.get('canInvite'), max: await this.maxMembers(),
+      v3, pub: isPub, vibe: (m.get('vibe') as string) || '', tags: (m.get('tags') as string[]) || [], slug: (m.get('slug') as string) || '', title: m.get('title'), pinned: m.get('pinned') || null,
+      mutedMe: ((m.get('muted') as string[]) || []).includes(pub), ...(owner && !isPub && v3 ? { code: m.get('code') } : {}) };
   }
 
   async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer) {
@@ -295,7 +326,11 @@ export class ChatRoomDO extends DurableObject<Env> {
         if (this.kind !== 'g') return;
         const owner = await this.isOwner(me.device) || (me as any).owner;
         if (!(owner || (await this.ctx.storage.get('canInvite')))) return ws.send(frame('error', { code: 'not_allowed' }));
-        if (m.t === 'reset_link') { if (!owner) return ws.send(frame('error', { code: 'not_allowed' })); await this.ctx.storage.put('code', randomId(8)); }
+        if (m.t === 'reset_link') {
+          if (!owner) return ws.send(frame('error', { code: 'not_allowed' }));
+          const code = randomId(8); await this.ctx.storage.put('code', code);
+          if (await this.ctx.storage.get('v3')) await this.dir().setCode(this.name.slice(2), code);   // the old /j/ link stops working at once
+        }
         return ws.send(frame('invite_link', { group: this.name.slice(2), code: (await this.ctx.storage.get('code')) || '' }));
       }
       case 'set_invites': {
@@ -318,6 +353,9 @@ export class ChatRoomDO extends DurableObject<Env> {
         return;
       }
       case 'close_group': return this.onCloseGroup(ws, me);
+      case 'edit_group': return this.onEdit(ws, me, m);
+      case 'pin': return this.onPin(ws, me, m);
+      case 'mute': return this.onMute(ws, me, m);
       case 'members': if (this.kind !== 'p') ws.send(frame('members', { list: await this.memberList() })); return;
       case 'history': if (this.kind !== 'p') ws.send(frame('history', { lines: this.lines(LIMITS.groupHistoryMax, Number(m.before) || Date.now()) })); return;
     }
@@ -331,12 +369,13 @@ export class ChatRoomDO extends DurableObject<Env> {
     const peerAway = this.kind === 'p' && !this.sockets().some((o) => o !== ws);
     if (peerAway && (await this.ctx.storage.get('ended'))) return ws.send(frame('blocked', { id: m.id, reason: 'peer_gone' }));
     if (this.kind === 'g') this.ctx.waitUntil(this.touch(now));
+    if (this.kind === 'g' && ((await this.ctx.storage.get<string[]>('muted')) || []).includes(me.pub)) return ws.send(frame('blocked', { id: m.id, reason: 'muted_by_owner' }));
     if (this.kind === 'g' && now - s.lastSent < LIMITS.groupSlowModeMs) return ws.send(frame('blocked', { id: m.id, reason: 'slow_mode', waitMs: LIMITS.groupSlowModeMs - (now - s.lastSent) }));
     const limited = allowMessage(s, now);
     if (limited) return ws.send(frame('blocked', { id: m.id, reason: limited }));
     if (this.kind === 'p' && m.e === undefined && this.env.E2E_REQUIRED === '1') return ws.send(frame('blocked', { id: m.id, reason: 'encryption_required' }));   // 1-to-1 chats are end-to-end encrypted: never plaintext
     if (m.text !== undefined) {   // group chats only (not end-to-end encrypted): filtered here
-      const bad = checkMessage(m.text, { recent: s.recent, now, extraTerms: extraTerms(this.env), contact: this.kind !== 'g', strikes: s });   // private groups may share contacts
+      const bad = checkMessage(m.text, { recent: s.recent, now, extraTerms: extraTerms(this.env), contact: this.kind !== 'g' || !!(await this.ctx.storage.get('pub')), strikes: s });   // private groups may share contacts; public ones may not
       if (bad) return ws.send(frame('blocked', { id: m.id, reason: bad }));
       remember(s.recent, m.text, now);
     }
@@ -352,6 +391,7 @@ export class ChatRoomDO extends DurableObject<Env> {
     }
     if (this.history.length > (this.kind === 'p' ? LIMITS.reportTranscriptMax : LIMITS.historyMax)) this.history.shift();
     if (this.kind !== 'p') { this.storeLine(line); await this.scheduleCleanup(); }
+    if (this.kind === 'g') { this.lastMsgAt = now; this.statsDirty = true; this.markDirty(); }
     if (this.typing.delete(me.pub)) this.markDirty();
     if (peerAway) {   // the other side is reconnecting: keep it (max 30) and hand it over when they are back
       const pending = ((await this.ctx.storage.get<any[]>('pending')) || []).slice(-29);
@@ -403,7 +443,7 @@ export class ChatRoomDO extends DurableObject<Env> {
   async memberList() {
     const out = new Map<string, any>();
     for (const o of this.sockets()) { const a = this.att(o); if (a && a.pub && !out.has(a.pub)) out.set(a.pub, { pub: a.pub, nick: a.nick, emoji: a.emoji, hue: a.hue, online: true }); }
-    if (this.kind === 'g') for (const m of ((await this.ctx.storage.get<any[]>('members')) || [])) if (m.pub && !out.has(m.pub)) out.set(m.pub, { pub: m.pub, nick: m.nick, emoji: m.emoji, hue: m.hue, online: false });
+    if (this.kind === 'g') for (const m of (await this.gmembers())) if (m.pub && !out.has(m.pub)) out.set(m.pub, { pub: m.pub, nick: m.nick, emoji: m.emoji, hue: m.hue, online: false });
     return [...out.values()].slice(0, 100);
   }
   /** "Report group": the whole group goes to the review queue with its last 50 messages (no one is suspended by it). */
@@ -413,6 +453,7 @@ export class ChatRoomDO extends DurableObject<Env> {
     const res: any = await (mod as any).report({ reporter: me.device, reporterIph: me.iph, target: 'group:' + this.name, targetPub: '', targetIph: '', room: this.name, targetMask: 'group',
       context: (this.name.startsWith('g:') ? 'private group chat' : 'group chat: ' + this.name.slice(2)) + ' (the whole group)', reason: m.reason, transcript });
     ws.send(frame('reported', { saved: res.saved, group: true }));
+    if (this.kind === 'g' && (await this.ctx.storage.get('v3'))) await this.dir().report(this.name.slice(2), me.pub).catch(() => {});   // 3 different people in 24 h → hidden
   }
 
   async onReport(ws: WebSocket, me: Who, m: any) {
@@ -481,6 +522,54 @@ export class ChatRoomDO extends DurableObject<Env> {
     await this.deleteGroup('owner');
   }
 
+  // ── Groups 2.0 owner tools ──
+  async ownerOf(me: any) { return this.kind === 'g' && ((await this.isOwner(me.device)) || !!me.owner); }
+  /** edit name / emoji / description (same name rules as creating; the /g/ link stays the same) */
+  async onEdit(ws: WebSocket, me: any, m: any) {
+    if (!(await this.ownerOf(me))) return ws.send(frame('error', { code: 'not_allowed' }));
+    const cur = await this.ctx.storage.get(['title', 'icon', 'vibe', 'v3']);
+    const title = typeof m.title === 'string' ? cleanTitle(m.title) : (cur.get('title') as string);
+    const vibe = typeof m.vibe === 'string' ? cleanTitle(m.vibe, GROUP.vibeMax) : ((cur.get('vibe') as string) || '');
+    const bad = checkGroupText(title, extraTerms(this.env)) || checkGroupText(vibe, extraTerms(this.env), { allowEmpty: true });
+    if (bad) return ws.send(frame('error', { code: 'bad_name', reason: bad }));
+    const icon = typeof m.emoji === 'string' ? cleanEmoji(m.emoji, (cur.get('icon') as string) || '💬') : (cur.get('icon') as string);
+    const tags = inferTags(title, vibe);
+    await this.ctx.storage.put({ title, icon, vibe, tags });
+    if (cur.get('v3')) await this.dir().edit(this.name.slice(2), { title, emoji: icon, vibe, tags });
+    this.broadcast(frame('group_edited', { title, icon, vibe, tags }));
+  }
+  /** pin one message at the top (or unpin with id: null) */
+  async onPin(ws: WebSocket, me: any, m: any) {
+    if (!(await this.ownerOf(me))) return ws.send(frame('error', { code: 'not_allowed' }));
+    if (!m.id) { await this.ctx.storage.put('pinned', null); return this.broadcast(frame('pinned', { pinned: null })); }
+    const r = this.sql.exec('SELECT * FROM gmsg WHERE id = ?', String(m.id).slice(0, 40)).toArray()[0] as any;
+    if (!r) return ws.send(frame('error', { code: 'no_message' }));
+    const pinned = { id: r.id, text: r.text ?? null, sticker: r.sticker ?? null, nick: r.nick, at: r.at };
+    await this.ctx.storage.put('pinned', pinned);
+    this.broadcast(frame('pinned', { pinned }));
+  }
+  /** mute / unmute a member (they can read but not send here) */
+  async onMute(ws: WebSocket, me: any, m: any) {
+    if (!(await this.ownerOf(me)) || typeof m.target !== 'string' || m.target === me.pub) return ws.send(frame('error', { code: 'not_allowed' }));
+    const muted = ((await this.ctx.storage.get<string[]>('muted')) || []).filter((x) => x !== m.target);
+    if (m.on !== false) muted.push(m.target);
+    await this.ctx.storage.put('muted', muted.slice(-500));
+    for (const o of this.sockets()) if (this.att(o).pub === m.target) o.send(frame('muted', { on: m.on !== false }));
+    ws.send(frame('mute_done', { target: m.target, on: m.on !== false }));
+  }
+  /** real numbers for the directory: people here now (+ up to 5 avatars), messages in the last hour, members, joins this week */
+  async pushStats(now = Date.now()) {
+    if (now - this.lastStats < 15000) return;   // at most every 15 s (the alarm keeps trying while something changed)
+    this.statsDirty = false; this.lastStats = now;
+    if (!(await this.ctx.storage.get('v3')) || (await this.ctx.storage.get('closed'))) return;
+    const socks = this.sockets(), seen = new Set<string>(), av: { e: string; h: number }[] = [];
+    for (const o of socks) { const a = this.att(o); if (a && !seen.has(a.pub)) { seen.add(a.pub); if (av.length < 5) av.push({ e: a.emoji, h: a.hue }); } }
+    const msgs1h = (this.sql.exec('SELECT COUNT(*) AS n FROM gmsg WHERE at > ?', now - 3600000).toArray()[0] as any).n;
+    const joinsWeek = (this.sql.exec('SELECT COUNT(*) AS n FROM gmem WHERE joined > ?', now - 7 * 86400000).toArray()[0] as any).n;
+    const last = this.lastMsgAt || ((this.sql.exec('SELECT MAX(at) AS m FROM gmsg').toArray()[0] as any).m || 0);
+    await this.dir().stats(this.name.slice(2), { online: seen.size, msgs1h, members: this.memberCount(), joinsWeek, last, av }).catch(() => {});
+  }
+
   toOthers(ws: WebSocket, data: string) { for (const o of this.sockets()) if (o !== ws) try { o.send(data); } catch (_) {} }
   broadcast(data: string) { for (const o of this.sockets()) try { o.send(data); } catch (_) {} }
 
@@ -518,13 +607,14 @@ export class ChatRoomDO extends DurableObject<Env> {
     const now = Date.now();
     this.sql.exec('DELETE FROM gmsg WHERE at < ?', now - LIMITS.groupKeepMs);   // the 24 h window
     if (this.kind === 'g' && (await this.ctx.storage.get('v2')) && !(await this.ctx.storage.get('closed'))) await this.lifetime(now);
+    if (this.kind === 'g' && this.statsDirty) await this.pushStats(now);
     for (const [k, v] of this.typing) if (v.until < now) this.typing.delete(k);
     const names = [...this.typing.values()].map((v) => v.nick).slice(0, 3);
     this.broadcast(frame('room_state', { count: this.sockets().length, typing: names, typingMore: Math.max(0, this.typing.size - 3) }));
-    if (this.typing.size) return this.markDirty();
+    if (this.typing.size || this.statsDirty) return this.markDirty();
     if (!this.sockets().length) this.history = [];
     let next = (this.sql.exec('SELECT COUNT(*) AS n FROM gmsg').toArray()[0] as any).n ? now + 3600 * 1000 : 0;   // hourly clean-up while messages exist
-    if (this.kind === 'g' && (await this.ctx.storage.get('v2')) && !(await this.ctx.storage.get('closed'))) {
+    if (this.kind === 'g' && (await this.ctx.storage.get('v2')) && !(await this.ctx.storage.get('v3')) && !(await this.ctx.storage.get('closed'))) {
       const last = (await this.ctx.storage.get<number>('lastActivity')) || now;
       const due = (await this.ctx.storage.get('warned')) ? last + LIMITS.groupIdleMs : last + LIMITS.groupWarnMs;
       next = next ? Math.min(next, due) : due;
@@ -534,6 +624,10 @@ export class ChatRoomDO extends DurableObject<Env> {
   /** A private group lives while people talk: a warning after 25 days without messages, deleted at 30. */
   async lifetime(now = Date.now()) {
     const last = (await this.ctx.storage.get<number>('lastActivity')) || now;
+    const v3 = !!(await this.ctx.storage.get('v3'));
+    // Groups 2.0 groups are never removed for being quiet: a public one "rests" (off the public lists after 7 days, the
+    // directory decides from its last message) and stays fully usable for its members; private ones just stay.
+    if (v3 || (await this.ctx.storage.get('launch'))) return;
     if (now - last >= LIMITS.groupIdleMs) return this.deleteGroup('idle');
     if (now - last >= LIMITS.groupWarnMs && !(await this.ctx.storage.get('warned'))) {
       await this.ctx.storage.put('warned', true);
@@ -562,6 +656,7 @@ export class ChatRoomDO extends DurableObject<Env> {
         await this.ctx.storage.setAlarm(Date.now() + LIMITS.resumeGraceMs);
       }
     }
+    if (this.kind === 'g') this.statsDirty = true;
     if (this.kind !== 'p') this.markDirty();
     if (!this.sockets().filter((o) => o !== ws).length) { this.history = []; this.flushUsage(); }
     this.reportCount(true);

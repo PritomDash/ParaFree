@@ -605,16 +605,13 @@ describe('private groups owned by a Mask: invites without links, members, lifeti
     expect((await again.next('error')).code).toBe('group_closed');
     M.ws.close(); again.ws.close(); await sleep(200);
   });
-  it('lifetime: 25 days quiet → a warning to members; 30 days → deleted', async () => {
+  it('lifetime (Groups 2.0): a private group is never removed for being quiet', async () => {
     const owner = dev('grp3-own');
     const g = (await (await api('/api/group', { device: owner, title: 'Quiet' }, '203.0.113.79')).json()) as any;
     const stub: any = env.CHATROOM.get(env.CHATROOM.idFromName('g:' + g.id));
-    await (runInDurableObject as any)(stub, async (inst: any) => { await inst.ctx.storage.put('lastActivity', Date.now() - 26 * 86400000); });
+    await (runInDurableObject as any)(stub, async (inst: any) => { await inst.ctx.storage.put('lastActivity', Date.now() - 60 * 86400000); await inst.ctx.storage.setAlarm(Date.now() + 10); });
     await (runDurableObjectAlarm as any)(stub);
-    expect(await (runInDurableObject as any)(stub, (inst: any) => inst.ctx.storage.get('warned'))).toBe(true);
-    await (runInDurableObject as any)(stub, async (inst: any) => { await inst.ctx.storage.put('lastActivity', Date.now() - 31 * 86400000); });
-    await (runDurableObjectAlarm as any)(stub);
-    expect(await (runInDurableObject as any)(stub, (inst: any) => inst.ctx.storage.get('closed'))).toBe(true);
+    expect(await (runInDurableObject as any)(stub, (inst: any) => inst.ctx.storage.get('closed'))).toBe(false);
   });
 });
 

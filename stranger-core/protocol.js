@@ -58,6 +58,9 @@ const CLIENT = {
   invite: [],
   kick: ['target'],
   close_group: [],
+  edit_group: ['title', 'emoji', 'vibe'],        // Groups 2.0 owner: name, emoji, one-line description
+  pin: ['id'],                                   // owner: pin a message at the top (id null = unpin)
+  mute: ['target', 'on'],                        // owner: mute / unmute a member
   history: ['before'],
   members: [],
   group_invite: ['to', 'mask'],                  // invite a friend (friend key) or a Mask ID to this private group
