@@ -6,8 +6,8 @@
   "start_url": "/app?source=pwa",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#0f1311",
-  "theme_color": "#006A4E",
+  "background_color": "#063D2E",
+  "theme_color": "#0A6B4A",
   "lang": "en",
   "categories": [
     "social",
@@ -31,6 +31,12 @@
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
+    },
+    {
+      "src": "/icons/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
     },
     {
       "src": "/icons/icon.svg",

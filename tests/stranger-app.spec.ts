@@ -467,10 +467,10 @@ test('installed app: /app opens straight to Chats (no landing page) once the rul
   expect(await Q.locator('main').isVisible()).toBe(false);
   await c2.close();
   const man = JSON.parse(fs.readFileSync(path.join(ROOT, 'stranger', 'manifest.webmanifest'), 'utf8'));
-  expect(man).toMatchObject({ name: 'Stranger', short_name: 'Stranger', theme_color: '#006A4E', display: 'standalone', start_url: '/app?source=pwa', scope: '/' });
+  expect(man).toMatchObject({ name: 'Stranger', short_name: 'Stranger', theme_color: '#0A6B4A', display: 'standalone', start_url: '/app?source=pwa', scope: '/' });
   expect(man.icons.map((i: any) => i.sizes + ':' + i.purpose)).toEqual(expect.arrayContaining(['192x192:any', '512x512:any', '512x512:maskable']));
   const logo = fs.readFileSync(path.join(ROOT, 'stranger', 'icons', 'icon.svg'), 'utf8');
-  expect(logo).toContain('#006A4E'); expect(logo).toContain('#F42A41');
+  expect(logo).toContain('#063D2E'); expect(logo).toContain('#4ADE9E'); expect(logo).toContain('#FF6B6F'); expect(logo).not.toContain('#F42A41');   // the two-bubble logo on its dark green tile
   const sw = fs.readFileSync(path.join(ROOT, 'stranger', 'sw.js'), 'utf8');
   expect(sw).toMatch(/startsWith\('\/api\/'\)/); expect(sw).toMatch(/startsWith\('\/ws\/'\)/);
 });

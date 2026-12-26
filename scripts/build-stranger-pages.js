@@ -8,6 +8,7 @@
 // chat start screen. Static HTML only (no chat code until "Start chatting").
 // Usage: node scripts/build-stranger-pages.js
 'use strict';
+const LOGO_INLINE = require('./stranger-logo.js').inlineLogo(24, 'hl');
 const fs = require('fs'), path = require('path');
 const ROOT = path.join(__dirname, '..'), OUT = path.join(ROOT, 'stranger');
 const SITE = 'https://stranger.parafree.app';
@@ -45,7 +46,7 @@ const EN_OF = Object.fromEntries(Object.entries(PAIRS).map(([a, b]) => [b, a]));
 // structured data shared by every page (SEO §6)
 const ORG = { '@type': 'Organization', '@id': 'https://parafree.app/#org', name: 'ParaFree', url: 'https://parafree.app/', logo: 'https://parafree.app/logo.svg',
   sameAs: ["https://threads.net/@parafree", "https://www.facebook.com/profile.php?id=61591705310162", "https://www.instagram.com/parafree.ai", "https://x.com/parafree"] };
-const APP = { '@type': 'WebApplication', '@id': SITE + '/#app', name: 'Stranger', description: 'Free anonymous chat for Bangladesh. 1-to-1 chats end-to-end encrypted. No sign-up, no bots.', alternateName: ['Stranger BD', 'Stranger chat', 'অচেনা চ্যাট'], url: SITE + '/',
+const APP = { '@type': 'WebApplication', '@id': SITE + '/#app', name: 'Stranger', image: SITE + '/icons/icon-512.png', description: 'Free anonymous chat for Bangladesh. 1-to-1 chats end-to-end encrypted. No sign-up, no bots.', alternateName: ['Stranger BD', 'Stranger chat', 'অচেনা চ্যাট'], url: SITE + '/',
   applicationCategory: 'SocialNetworkingApplication', applicationSubCategory: 'Anonymous text chat', operatingSystem: 'Any (web browser)', browserRequirements: 'Requires JavaScript',
   inLanguage: ['bn', 'en'], areaServed: { '@type': 'Country', name: 'Bangladesh' }, isAccessibleForFree: true,
   offers: { '@type': 'Offer', price: '0', priceCurrency: 'BDT' }, publisher: { '@id': 'https://parafree.app/#org' } };
@@ -99,7 +100,7 @@ function page(p) {
 <meta name="description" content="${esc(p.description)}">${GSC ? `<meta name="google-site-verification" content="${esc(GSC)}">` : ''}
 <link rel="canonical" href="${url}">
 ${hreflang(p, bn)}
-<meta name="theme-color" content="#006A4E"><link rel="icon" href="${up}icons/icon.svg" type="image/svg+xml"><link rel="manifest" href="${up}manifest.webmanifest">
+<meta name="theme-color" content="#0A6B4A"><link rel="icon" href="${up}favicon.ico" sizes="32x32"><link rel="icon" href="${up}favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="${up}icons/apple-touch-icon.png"><link rel="manifest" href="${up}manifest.webmanifest">
 <meta property="og:type" content="article"><meta property="og:site_name" content="Stranger by ParaFree">
 <meta property="og:title" content="${esc(p.h1)}"><meta property="og:description" content="${esc(p.description)}"><meta property="og:url" content="${url}">
 <meta property="og:image" content="${SITE}/${bn ? 'og-stranger-bn.jpg' : 'og-stranger.jpg'}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
@@ -109,7 +110,7 @@ ${hreflang(p, bn)}
 <script type="application/ld+json">${JSON.stringify(schema)}</script>
 </head>
 <body>
-<header class="top"><div class="wrap"><a class="back-pf" href="https://parafree.app/" aria-label="Back to ParaFree">← ParaFree</a><a class="brand" href="${up}./"><svg width="26" height="26" viewBox="0 0 64 64" aria-hidden="true"><path d="M14 7h36a11 11 0 0 1 11 11v21a11 11 0 0 1-11 11H27l-12.5 9.5c-1 .8-2.5.1-2.5-1.2V50a11 11 0 0 1-9-10.8V18A11 11 0 0 1 14 7z" fill="#006A4E"/><circle cx="28.5" cy="28.5" r="11.5" fill="#F42A41"/></svg>Stranger <small>by ParaFree</small></a>
+<header class="top"><div class="wrap"><a class="back-pf" href="https://parafree.app/" aria-label="Back to ParaFree">← ParaFree</a><a class="brand" href="${up}./">${LOGO_INLINE} <small>by ParaFree</small></a>
 <nav><a href="${up}safety" class="hide-sm">${L.safety}</a><a href="${up}?start=1" class="btn btn-primary btn-sm" style="color:#fff">${L.start}</a></nav></div></header>
 <main class="wrap prose">
 <p class="crumbs"><a href="${up}./">Stranger</a> › ${esc(p.h1)}</p>

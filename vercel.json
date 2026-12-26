@@ -163,7 +163,7 @@
       "dest": "/stranger/bn/$1.html"
     },
     {
-      "src": "/((?:assets|js|icons|press)/.+|[A-Za-z0-9_.-]+\\.(?:js|webmanifest|jpg|png|svg|xml|txt))",
+      "src": "/((?:assets|js|icons|press|brand)/.+|[A-Za-z0-9_.-]+\\.(?:js|webmanifest|jpg|png|svg|xml|txt|ico))",
       "has": [
         {
           "type": "host",
