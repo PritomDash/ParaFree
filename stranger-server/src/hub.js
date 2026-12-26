@@ -14,7 +14,7 @@ import { pushEmpty, pushKind, pushData, cleanSub } from '../../stranger-core/pus
 import { AGAIN_WINDOW_MS, RATE_AFTER_MS } from '../../stranger-core/moderation.js';
 import { HUMAN, TURNSTILE_TEST, issueTicket, verifyTicket, verifyTurnstile, automationReason, machineRhythm, noteSend } from '../../stranger-core/human.js';
 import { CALL, callPerm, setMine, setTheirs, dropPerm, bothAllow, inQuiet, attemptOk, askOk, okCallId, cleanSignal, cleanQuiet, callState, END_REASONS } from '../../stranger-core/calls.js';
-import { GROUP, TEMPLATES, cleanTitle, cleanEmoji, checkGroupText, inferTags, uniqueSlug } from '../../stranger-core/groups.js';
+import { GROUP, bdDayStart, TEMPLATES, cleanTitle, cleanEmoji, checkGroupText, inferTags, uniqueSlug } from '../../stranger-core/groups.js';
 import { createHash, timingSafeEqual } from 'node:crypto';
 
 const sha256 = (s) => createHash('sha256').update(s).digest('hex');
@@ -302,10 +302,13 @@ export class Hub {
   }
   groupInfo(r, owner, pub) {
     const m = r.meta;
-    return { icon: m.icon, members: m.members.size, canInvite: owner || m.pub || m.canInvite, membersCanInvite: m.pub || m.canInvite, max: this.maxOf(m), v3: !!m.v3, pub: !!m.pub, vibe: m.vibe || '', tags: m.tags || [],
+    return { icon: m.icon, members: m.members.size, today: this.activeToday(r), canInvite: owner || m.pub || m.canInvite, membersCanInvite: m.pub || m.canInvite, max: this.maxOf(m), v3: !!m.v3, pub: !!m.pub, vibe: m.vibe || '', tags: m.tags || [],
       slug: m.slug || '', title: m.title, pinned: m.pinned || null, mutedMe: !!(m.muted && m.muted.has(pub)), ...(owner && !m.pub && m.v3 ? { code: m.code } : {}),
       brought: this.brought(r), invited: this.invitedTotal(r), wallGoal: GROUP.wallGoal };
   }
+  /** unique Masks among the open sockets (same rule as the worker) */
+  onlineCount(r) { const s = new Set(); for (const o of r.socks) if (o.meta?.who?.pub) s.add(o.meta.who.pub); return s.size; }
+  activeToday(r, now = this.now()) { let n = 0; const since = bdDayStart(now); for (const m of r.meta?.members?.values() || []) if ((m.lastmsg || 0) >= since) n++; return n; }
   maxOf(m) { return m.v3 ? (m.pub ? GROUP.publicMax : GROUP.privateMax) : LIMITS.groupMax; }
   /** one friend request per person, then 7 days (same as the worker) */
   sentOk(from, to) { const k = 'sent:' + to, at = Number(this.store.kv(from, k) || 0); if (at && Date.now() - at < 7 * 86400000) return false; this.store.setKv(from, k, String(Date.now())); return true; }
@@ -388,7 +391,7 @@ export class Hub {
   join(sock, who, name, r, info) {
     Object.assign(sock.meta, { kind: info.kind, key: name, owner: info.owner });
     r.socks.add(sock);
-    sock.send(frame('joined', { ...info, you: { pub: who.pub, nick: who.nick, emoji: who.emoji, hue: who.hue }, history: this.store.lines(name, LIMITS.groupHistoryMax), keepHours: 24, count: r.socks.size }));
+    sock.send(frame('joined', { ...info, you: { pub: who.pub, nick: who.nick, emoji: who.emoji, hue: who.hue }, history: this.store.lines(name, LIMITS.groupHistoryMax), keepHours: 24, count: this.onlineCount(r) }));
     r.dirty = true;
   }
   flushRooms() {
@@ -398,7 +401,7 @@ export class Hub {
       if (!r.dirty) continue;
       r.dirty = false;
       const names = [...r.typing.values()].map((v) => v.nick).slice(0, 3);
-      const f = frame('room_state', { count: r.socks.size, typing: names, typingMore: Math.max(0, r.typing.size - 3) });
+      const f = frame('room_state', { count: this.onlineCount(r), ...(name.startsWith('g:') && r.meta?.members ? { members: r.meta.members.size, today: this.activeToday(r, now) } : {}), typing: names, typingMore: Math.max(0, r.typing.size - 3) });
       for (const s of r.socks) s.send(f);
       if (!r.socks.size) { r.history = []; if (!name.startsWith('g:') || r.meta?.closed) this.rooms.delete(name); }
     }
@@ -604,7 +607,8 @@ export class Hub {
         this.dirTouch(sock.meta.key.slice(2), now);
         const mine = r.meta.members.get(me.device);
         this.notifyAway(r, sock.meta.key.slice(2), me, now);
-        if (mine) { mine.msgs = (mine.msgs || 0) + 1; if (mine.refby && mine.msgs === GROUP.realJoinMsgs) { const f2 = frame('invites', { pub: mine.refby, brought: this.brought(r)[mine.refby] || 0, invited: this.invitedTotal(r), wallGoal: GROUP.wallGoal }); for (const o of r.socks) o.send(f2); } }
+        r.dirty = true;   // room_state again (Active today), same as the worker's markDirty
+        if (mine) { mine.msgs = (mine.msgs || 0) + 1; mine.lastmsg = now; if (mine.refby && mine.msgs === GROUP.realJoinMsgs) { const f2 = frame('invites', { pub: mine.refby, brought: this.brought(r)[mine.refby] || 0, invited: this.invitedTotal(r), wallGoal: GROUP.wallGoal }); for (const o of r.socks) o.send(f2); } }
       }
       this.store.storeLine(sock.meta.key, line);
       if (r.typing.delete(me.pub)) r.dirty = true;

@@ -16,7 +16,7 @@ import { allowMessage, messageBucket, NEW_DEVICE_MS } from '../../stranger-core/
 import { RATE_AFTER_MS } from '../../stranger-core/moderation.js';
 import { parseMaskId } from '../../stranger-core/masks.js';
 import { friendKey, randomId, refKey, isRefKey } from '../../stranger-core/identity.js';
-import { GROUP, cleanTitle, cleanEmoji, checkGroupText, inferTags } from '../../stranger-core/groups.js';
+import { GROUP, bdDayStart, cleanTitle, cleanEmoji, checkGroupText, inferTags } from '../../stranger-core/groups.js';
 import { whoFrom, extraTerms, type Env, type Who } from './env';
 
 type Kind = 'p' | 'r' | 'g';
@@ -45,7 +45,7 @@ export class ChatRoomDO extends DurableObject<Env> {
       text TEXT, sticker TEXT, re TEXT, reacts TEXT NOT NULL DEFAULT '{}'); CREATE INDEX IF NOT EXISTS gmsg_at ON gmsg (at);
       CREATE TABLE IF NOT EXISTS gmem (device TEXT PRIMARY KEY, pub TEXT NOT NULL, friend TEXT, iph TEXT, nick TEXT, emoji TEXT, hue INTEGER, joined INTEGER NOT NULL, ref TEXT);`);
     // Groups 2.0 Part 3 (invites): my own invite code, who invited me (their pub, only if a real member), my message count
-    for (const col of ['myref TEXT', 'refby TEXT', 'msgs INTEGER NOT NULL DEFAULT 0', 'notified INTEGER NOT NULL DEFAULT 0', 'seen INTEGER NOT NULL DEFAULT 0']) { try { ctx.storage.sql.exec('ALTER TABLE gmem ADD COLUMN ' + col); } catch (_) { /* already there */ } }
+    for (const col of ['myref TEXT', 'refby TEXT', 'msgs INTEGER NOT NULL DEFAULT 0', 'notified INTEGER NOT NULL DEFAULT 0', 'seen INTEGER NOT NULL DEFAULT 0', 'lastmsg INTEGER NOT NULL DEFAULT 0']) { try { ctx.storage.sql.exec('ALTER TABLE gmem ADD COLUMN ' + col); } catch (_) { /* already there */ } }
     ctx.storage.sql.exec('CREATE INDEX IF NOT EXISTS gmem_myref ON gmem (myref); CREATE INDEX IF NOT EXISTS gmem_refby ON gmem (refby);');
     ctx.blockConcurrencyWhile(async () => {
       this.name = (await ctx.storage.get<string>('name')) || '';
@@ -97,6 +97,11 @@ export class ChatRoomDO extends DurableObject<Env> {
   brought() { const o: Record<string, number> = {}; for (const r of this.sql.exec('SELECT refby, COUNT(*) AS n FROM gmem WHERE refby IS NOT NULL AND msgs >= ? GROUP BY refby', GROUP.realJoinMsgs).toArray() as any[]) o[r.refby] = r.n; return o; }
   invitedTotal() { return (this.sql.exec('SELECT COUNT(*) AS n FROM gmem WHERE refby IS NOT NULL AND msgs >= ?', GROUP.realJoinMsgs).toArray()[0] as any).n as number; }
   delMember(device: string) { this.sql.exec('DELETE FROM gmem WHERE device = ?', device); }
+  /** people here now: unique Masks among the open sockets (a phone that reconnected while its old socket is still half-open,
+   *  or two tabs, is ONE person) */
+  onlineCount() { const s = new Set<string>(); for (const o of this.sockets()) { const a = this.att(o); if (a && a.pub) s.add(a.pub); } return s.size; }
+  /** unique members who sent a message today (Bangladesh day) */
+  activeToday(now = Date.now()) { return (this.sql.exec('SELECT COUNT(*) AS n FROM gmem WHERE lastmsg >= ?', bdDayStart(now)).toArray()[0] as any).n as number; }
   memberCount() { return (this.sql.exec('SELECT COUNT(*) AS n FROM gmem').toArray()[0] as any).n as number; }
   memberBy(device: string) { const r = this.sql.exec('SELECT * FROM gmem WHERE device = ?', device).toArray()[0] as any; return r ? { ...r } : null; }
   async gmembers() { return (this.sql.exec('SELECT * FROM gmem ORDER BY joined').toArray() as any[]).map((r) => ({ ...r })); }
@@ -301,7 +306,7 @@ export class ChatRoomDO extends DurableObject<Env> {
         kind: this.kind === 'g' ? 'group' : 'room', room: this.kind === 'g' ? (await this.ctx.storage.get('title')) : room,
         label: this.kind === 'g' ? (await this.ctx.storage.get('title')) : roomLabel(room, shard), shard, owner,
         you: { pub: who.pub, nick: who.nick, emoji: who.emoji, hue: who.hue }, history: this.lines(), keepHours: 24,
-        count: others.length + 1, slowModeMs: this.kind === 'g' ? LIMITS.groupSlowModeMs : 0,
+        count: this.onlineCount(), slowModeMs: this.kind === 'g' ? LIMITS.groupSlowModeMs : 0,
         ...(this.kind === 'g' ? { ...(await this.groupInfo(owner, who.pub)), myref: await refKey(this.env.HMAC_SECRET, who.device) } : {}),
       }));
       this.markDirty();
@@ -314,7 +319,7 @@ export class ChatRoomDO extends DurableObject<Env> {
   async groupInfo(owner: boolean, pub: string) {
     const m = await this.ctx.storage.get(['icon', 'canInvite', 'pub', 'vibe', 'tags', 'slug', 'pinned', 'muted', 'v3', 'code', 'title']);
     const v3 = !!m.get('v3'), isPub = !!m.get('pub');
-    return { icon: (m.get('icon') as string) || '🔒', members: this.memberCount(), canInvite: owner || isPub || !!m.get('canInvite'), membersCanInvite: isPub || !!m.get('canInvite'), max: await this.maxMembers(),
+    return { icon: (m.get('icon') as string) || '🔒', members: this.memberCount(), today: this.activeToday(), canInvite: owner || isPub || !!m.get('canInvite'), membersCanInvite: isPub || !!m.get('canInvite'), max: await this.maxMembers(),
       v3, pub: isPub, vibe: (m.get('vibe') as string) || '', tags: (m.get('tags') as string[]) || [], slug: (m.get('slug') as string) || '', title: m.get('title'), pinned: m.get('pinned') || null,
       mutedMe: ((m.get('muted') as string[]) || []).includes(pub), ...(owner && !isPub && v3 ? { code: m.get('code') } : {}),
       brought: this.brought(), invited: this.invitedTotal(), wallGoal: GROUP.wallGoal };
@@ -414,7 +419,7 @@ export class ChatRoomDO extends DurableObject<Env> {
     if (this.kind === 'g') {
       this.lastMsgAt = now; this.statsDirty = true; this.markDirty();
       // an invited member's 3rd message makes their invite real: the inviter's count (badge) and the group goal go up
-      const r = this.sql.exec('UPDATE gmem SET msgs = MIN(msgs + 1, 1000000) WHERE device = ? RETURNING msgs, refby', me.device).toArray()[0] as any;
+      const r = this.sql.exec('UPDATE gmem SET msgs = MIN(msgs + 1, 1000000), lastmsg = ? WHERE device = ? RETURNING msgs, refby', now, me.device).toArray()[0] as any;
       this.ctx.waitUntil(this.notifyAway(now, me).catch(() => {}));
       if (r && r.refby && r.msgs === GROUP.realJoinMsgs) this.broadcast(frame('invites', { pub: r.refby, brought: this.brought()[r.refby] || 0, invited: this.invitedTotal(), wallGoal: GROUP.wallGoal }));
     }
@@ -653,7 +658,7 @@ export class ChatRoomDO extends DurableObject<Env> {
     if (this.kind === 'g' && this.statsDirty) await this.pushStats(now);
     for (const [k, v] of this.typing) if (v.until < now) this.typing.delete(k);
     const names = [...this.typing.values()].map((v) => v.nick).slice(0, 3);
-    this.broadcast(frame('room_state', { count: this.sockets().length, typing: names, typingMore: Math.max(0, this.typing.size - 3) }));
+    this.broadcast(frame('room_state', { count: this.onlineCount(), ...(this.kind === 'g' ? { members: this.memberCount(), today: this.activeToday(now) } : {}), typing: names, typingMore: Math.max(0, this.typing.size - 3) }));
     if (this.typing.size || this.statsDirty) return this.markDirty();
     if (!this.sockets().length) this.history = [];
     let next = (this.sql.exec('SELECT COUNT(*) AS n FROM gmsg').toArray()[0] as any).n ? now + 3600 * 1000 : 0;   // hourly clean-up while messages exist
@@ -715,7 +720,7 @@ export class ChatRoomDO extends DurableObject<Env> {
     const now = Date.now();
     if (!force && now - this.lastReport < 10000) return;
     this.lastReport = now;
-    const n = this.sockets().length;
+    const n = this.onlineCount();   // people, not sockets (the "online" numbers on the home + topic lists)
     if (this.name) this.ctx.waitUntil(this.env.GUARD.get(this.env.GUARD.idFromName('global')).report(this.name, n).catch(() => {}));
   }
 }

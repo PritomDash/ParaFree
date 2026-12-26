@@ -359,6 +359,7 @@ test('live resume + never pulled away: 5 s offline mid-chat, a group member stay
 // the invited phone joins and after its 3rd message sees the invite banner; "Share as image" makes a 1080-px PNG.
 // (All test browsers share this machine's network, so the invite is — correctly — not counted: same-network rule.)
 test('live invites: ?ref= link, banner after the 3rd message, Share as image (360 px)', async ({ browser }) => {
+  test.setTimeout(150000);   // two new-device waits + 3 paced messages
   const phone = { viewport: { width: 360, height: 760 }, hasTouch: true, isMobile: true };
   const cO = await liveContext(browser, phone), cI = await liveContext(browser, phone);
   for (const c of [cO, cI]) await c.addInitScript(() => { (navigator as any).canShare = () => false; (navigator as any).share = undefined; try { (navigator as any).clipboard.writeText = async (t: string) => { (window as any).__copied = t; }; } catch (e) {} });

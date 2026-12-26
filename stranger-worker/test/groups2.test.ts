@@ -6,7 +6,7 @@ import { connect, dev, sleep } from './helpers';
 import { _test } from '../src/index';
 
 // devices seen an hour ago (no new-device 10 s wait)
-const OLD = ['g2-own', 'g2-mem', 'g2-pf', 'g2-rest', 'g3-own', 'g3-inv', 'g3-twin', 'g3-self', 'gn-a', 'gn-b'].map(dev);
+const OLD = ['g2-own', 'g2-mem', 'g2-pf', 'g2-rest', 'g3-own', 'g3-inv', 'g3-twin', 'g3-self', 'gn-a', 'gn-b', 'gm-own', 'gm-a', 'gm-b'].map(dev);
 beforeAll(async () => {
   await (runInDurableObject as any)(env.MODERATION.get(env.MODERATION.idFromName('global')), async (inst: any) => {
     for (const d of OLD) inst.sql.exec('INSERT OR REPLACE INTO devices (device, first_seen) VALUES (?, ?)', d, Date.now() - 3600 * 1000);
@@ -213,5 +213,24 @@ describe('group notifications', () => {
     expect(FB.frames.some((f: any) => f.t === 'group_activity')).toBe(false);
     await sleep(300);
     for (const x of [F, FB, A2, B]) x.ws.close();
+  });
+});
+
+describe('Phase 1.4: members = unique people', () => {
+  it('re-entering (a second socket from the same phone, a reconnect, two tabs) never adds a member or an "online" person; Active today counts unique writers', { timeout: 20000 }, async () => {
+    const g = await make(dev('gm-own'), { title: 'Unique count', pub: true }, '203.0.113.160');
+    const O = await connect('/ws/group/' + g.id, { device: dev('gm-own') }); expect((await O.next('joined')).members).toBe(1);
+    const A1 = await connect('/ws/group/' + g.id, { device: dev('gm-a') }); expect(await A1.next('joined')).toMatchObject({ members: 2, count: 2, today: 0 });
+    for (let i = 0; i < 3; i++) {   // the same phone again and again while its old sockets are still open
+      const again = await connect('/ws/group/' + g.id, { device: dev('gm-a'), resume: '1' });
+      expect(await again.next('joined')).toMatchObject({ members: 2, count: 2 });
+      if (i === 2) { again.send({ t: 'msg', id: 'um1', text: 'hi all' }); await again.next('sent'); again.send({ t: 'msg', id: 'um2', text: 'again' }); }
+    }
+    await sleep(3200);
+    const B = await connect('/ws/group/' + g.id, { device: dev('gm-b') });
+    expect(await B.next('joined')).toMatchObject({ members: 3, count: 3, today: 1 });
+    const st = await B.next('room_state');
+    expect(st).toMatchObject({ count: 3, members: 3, today: 1 });
+    for (const x of [O, A1, B]) x.ws.close();
   });
 });

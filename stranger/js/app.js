@@ -1628,7 +1628,7 @@ async function openRoom({ room, group, source }) {
     ],
   });
   let count = 0, typingNames = '', down = false;
-  let memberTotal = 0;
+  let memberTotal = 0, memberToday = 0;   // unique members (server) · unique people who messaged today
   const status = () => header.setStatus(downText(sock) || typingNames || (group && memberTotal ? t('onlineOfMembers', { on: count, all: memberTotal }) : t('members', count)), downText(sock) ? 'warn' : typingNames ? 'typing' : '');
   v.append(header.el, pinBar, goalBar, list.el, comp.el);
   v.style.display = 'flex'; v.style.flexDirection = 'column';
@@ -1660,7 +1660,7 @@ async function openRoom({ room, group, source }) {
   if (group) { inGroup = group; gunread.clear(group); refreshBadges(); }
 
   sock.on('joined', (f) => {
-    me = f.you; isOwner = !!f.owner; canInvite = !!f.canInvite; membersCanInvite = !!f.membersCanInvite; memberTotal = f.members || 0;
+    me = f.you; isOwner = !!f.owner; canInvite = !!f.canInvite; membersCanInvite = !!f.membersCanInvite; memberTotal = f.members || 0; memberToday = f.today || 0;
     if (group) {
       isPub = !!f.pub; slug = f.slug || slug; pinned = f.pinned || null; mutedMe = !!f.mutedMe; drawPin();
       if (f.myref) { myRef = f.myref; LS.set('stranger_ref', f.myref); }
@@ -1710,7 +1710,7 @@ async function openRoom({ room, group, source }) {
   });
   sock.on('invites', (f) => { if (f.pub) brought[f.pub] = f.brought; invited = f.invited || invited; wallGoal = f.wallGoal || wallGoal; redrawBadges(); drawGoal(); if (me && f.pub === me.pub) toast(t('inviteCounted')); });
   sock.on('blocked', (f) => { list.mark(f.id, 'blocked', t('blockedReason.' + f.reason)); if (CONTACT_SERVER.includes(f.reason)) return comp.contactNote(f.match ? { match: f.match, rule: f.rule } : null); toast(t('blockedReason.' + f.reason)); });
-  sock.on('room_state', (f) => { count = f.count; if (group) memberTotal = Math.max(memberTotal, count); typingNames = f.typing.length ? t('typingNames', f.typing.join(', ') + (f.typingMore ? ` +${f.typingMore}` : '')) : ''; status(); });
+  sock.on('room_state', (f) => { count = f.count; if (group && typeof f.members === 'number') { memberTotal = f.members; memberToday = f.today || 0; } typingNames = f.typing.length ? t('typingNames', f.typing.join(', ') + (f.typingMore ? ` +${f.typingMore}` : '')) : ''; status(); });
   sock.on('react', (f) => list.addReaction(f.id, f.emoji, false, f.off ? -1 : 1));
   sock.on('reported', () => toast(t('reported')));
   const addMembers = () => { sock.send({ t: 'members' }); pendingAdd = true; };
@@ -1727,7 +1727,8 @@ async function openRoom({ room, group, source }) {
     memberIds = (f.list || []).map((x) => x.nick);
     if (pendingAdd) { pendingAdd = false; return peoplePicker({ title: t('addMember'), cta: t('sendInvites'), exclude: memberIds, onDone: async (l) => { let n = 0; for (const x of l) if (await sendGroupInvite(group, x, true)) n++; toast(n ? t('invitesSent', n) : t('connError')); } }); }
     const list2 = (f.list || []).sort((a, b) => Number(b.online) - Number(a.online));
-    modal((box, close) => box.append(h('div', { class: 'sheet-head' }, h('h3', { text: t('membersMenu') + ' · ' + list2.length })),
+    modal((box, close) => box.append(h('div', { class: 'sheet-head' }, h('h3', { text: t('membersMenu') + ' · ' + (group && memberTotal ? memberTotal : list2.length) })),
+      group && memberTotal ? h('p', { class: 'muted member-stats', text: t('memberStats', { all: memberTotal, today: memberToday }) }) : null,
       h('div', { class: 'list members-list' }, ...list2.map((x) => {
         const fr = friendByMask(x.nick), isMe = me && x.pub === me.pub;
         return h('button', { type: 'button', class: 'item', onclick: () => { if (isMe) return; close(); card({ pub: x.pub, nick: x.nick, emoji: x.emoji, hue: x.hue }); } },

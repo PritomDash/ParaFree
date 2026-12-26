@@ -353,3 +353,21 @@ test('group notifications (same as the worker): a member not in the group hears 
   await msg(B, { t: 'msg', id: 'h2', text: 'hello?' });
   assert.equal(F.frames.filter((f) => f.t === 'group_activity').length, 1);
 });
+
+test('Phase 1.4 (same as the worker): re-entering the same group from the same phone never adds a member or an online person; Active today = unique writers', async () => {
+  const post = (path, body, ip) => hub.http('POST', path, new URLSearchParams(), { age: 18, ...body }, {}, ip, 'h');
+  const g = (await post('/api/group', { device: dev(410), title: 'Unique hub', pub: true }, '9.9.8.1')).body;
+  for (const d of [410, 411, 412]) old(dev(d));
+  const O = await open('/ws/group/' + g.id, { device: dev(410) });
+  const A = await open('/ws/group/' + g.id, { device: dev(411) });
+  assert.deepEqual([A.last('joined').members, A.last('joined').count, A.last('joined').today], [2, 2, 0]);
+  let again;
+  for (let i = 0; i < 3; i++) { again = await open('/ws/group/' + g.id, { device: dev(411), resume: '1' }); assert.deepEqual([again.last('joined').members, again.last('joined').count], [2, 2]); }
+  await msg(again, { t: 'msg', id: 'u1', text: 'hi all' });
+  const B = await open('/ws/group/' + g.id, { device: dev(412) });
+  assert.deepEqual([B.last('joined').members, B.last('joined').count, B.last('joined').today], [3, 3, 1]);
+  hub.flushRooms();
+  const st = B.last('room_state');
+  assert.deepEqual([st.count, st.members, st.today], [3, 3, 1]);
+  for (const s of [O, A, B, again]) s.close(1000);
+});

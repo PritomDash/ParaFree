@@ -23,6 +23,8 @@ export const GROUP = {
 };
 /** inviter badges (badge only — no rewards that skip any rule, never automatic messages) */
 export const INVITE_BADGES = [[20, '🚀'], [5, '🔥']];
+/** the start of today in Bangladesh (UTC+6, no DST) — "Active today" counts people who messaged since then */
+export function bdDayStart(now = Date.now()) { const day = 86400000, off = 6 * 3600000; return Math.floor((now + off) / day) * day - off; }
 export function inviteBadge(n) { for (const [min, e] of INVITE_BADGES) if ((n || 0) >= min) return { emoji: e, min }; return null; }
 
 // filter chips (All · Active now · New are not tags)
