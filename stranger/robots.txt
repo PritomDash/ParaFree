@@ -45,3 +45,4 @@ Disallow: /api/
 
 Sitemap: https://stranger.parafree.app/sitemap-index.xml
 Sitemap: https://stranger.parafree.app/sitemap.xml
+Sitemap: https://stranger.parafree.app/sitemap-groups.xml

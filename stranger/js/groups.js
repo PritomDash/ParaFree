@@ -6,7 +6,7 @@ export const GROUP = {
   titleMax: 40,
   vibeMax: 90,
   createsPerDay: 5,            // groups one device may create in 24 h
-  createsPerIpDay: 15,
+  createsPerIpDay: 50,         // per network (mobile networks put many people behind one address: kept generous)
   reportsToHide: 3,            // reports from different devices within 24 h → hidden (an admin can restore)
   reportWindowMs: 24 * 3600 * 1000,
   archiveMs: 7 * 24 * 3600 * 1000,   // a public group with no messages for 7 days "rests" (off public lists; members keep it)

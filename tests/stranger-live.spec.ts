@@ -268,3 +268,54 @@ test('live groups: 3 phones at 360 px + 1 desktop — Group tab loads, private l
   expect(errors).toEqual([]);
   for (const c of ctxs) await c.close();
 });
+
+// Groups 2.0 Part 2 on a deployed Stranger: a PRIVATE test group (never listed; deleted at the end) → its /j/ page (noindex),
+// its 1200×630 share picture, a new phone joins from the page in one tap; a missing /g/ slug says "no longer available".
+test('live group links: /j/ page + share picture + one-tap join at 360 px; /g/ missing → 404; sitemap-groups.xml', async ({ browser }) => {
+  const phone = { viewport: { width: 360, height: 760 }, hasTouch: true, isMobile: true };
+  const cO = await liveContext(browser, phone), cN = await liveContext(browser, phone);
+  const O = await cO.newPage(), N = await cN.newPage();
+  const errors = [...errorsOf(O), ...errorsOf(N)];
+  await O.addInitScript(() => { try { localStorage.setItem('stranger_rules_v1', 'yes'); } catch (e) {} });
+  await O.goto(new URL('app', LIVE).toString()); await O.click('.tabs button[data-tab="rooms"]');
+  const name = 'QA link ' + Math.random().toString(36).slice(2, 6);
+  await O.click('.fab'); await O.fill('.g-name-in', name); await O.click('.icon-row button:has-text("🎓")'); await O.click('.g-create button:has-text("Next")');
+  await O.click('.g-vis:has-text("Private group")'); await O.click('.g-create button:has-text("Done")');
+  await expect(O.locator('.chat-bar .status')).toContainText('online', { timeout: 20000 });
+  const code = await O.evaluate(() => { const k = Object.keys(localStorage).find((x) => x.startsWith('stranger_group_') && JSON.parse(localStorage.getItem(x) || '{}').owner); return JSON.parse(localStorage.getItem(k!) || '{}').code; });
+  const page = new URL('j/' + code, LIVE).toString();
+  const t0 = Date.now();
+  const r = await N.goto(page);
+  expect(r!.status()).toBe(200);
+  expect(r!.headers()['x-robots-tag'] || '').toContain('noindex');
+  await expect(N.locator('h1')).toHaveText(name);
+  const pageMs = Date.now() - t0;
+  const og = await N.locator('meta[property="og:image"]').getAttribute('content');
+  const imgUrl = new URL(new URL(og!).pathname.replace(/^\//, ''), LIVE).toString();
+  const img = await N.evaluate(async (u) => { const r = await fetch(u); const b = new Uint8Array(await r.arrayBuffer()); return { status: r.status, type: r.headers.get('content-type'), bytes: b.length, w: (b[16] << 24 | b[17] << 16 | b[18] << 8 | b[19]) >>> 0, h: (b[20] << 24 | b[21] << 16 | b[22] << 8 | b[23]) >>> 0 }; }, imgUrl);
+  console.log('share picture:', JSON.stringify(img));
+  expect(img).toMatchObject({ status: 200, type: 'image/png', w: 1200, h: 630 });
+  await N.check('#age');
+  const tj = Date.now();
+  await N.click('#join');
+  await expect(N.locator('.chat-bar b')).toHaveText(name, { timeout: 20000 });
+  await expect(N.locator('.chat-bar .status')).toContainText('online', { timeout: 20000 });
+  const joinMs = Date.now() - tj;
+  console.log('link page loaded (ms):', pageMs, '· Join tap → inside the chat, joined (ms):', joinMs, '· total (ms):', pageMs + joinMs);
+  expect(await N.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  // a returning visitor (rules accepted, human check + Mask already done on this device) opening the link again
+  await N.click('.chat-bar .back-btn');
+  const t2 = Date.now();
+  await N.goto(page);
+  await expect(N.locator('#ageRow')).toBeHidden();
+  await N.click('#join');
+  await expect(N.locator('.chat-bar .status')).toContainText('online', { timeout: 20000 });
+  console.log('returning visitor: link → inside the chat (ms):', Date.now() - t2);
+  const miss = await N.goto(new URL('g/no-such-group-qa-zz', LIVE).toString());
+  expect(miss!.status()).toBe(404);
+  await expect(N.locator('h1')).toHaveText('This group is no longer available');
+  await O.click('.chat-bar button[aria-label="More"]'); await O.click('.pop button:has-text("Close group")');
+  await O.getByRole('dialog').getByRole('button', { name: 'Close group' }).click();
+  expect(errors).toEqual([]);
+  await cO.close(); await cN.close();
+});

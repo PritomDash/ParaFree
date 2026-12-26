@@ -8,6 +8,14 @@
     },
     "api/stranger-sw.js": {
       "includeFiles": "stranger/sw.js"
+    },
+    "api/stranger-og.js": {
+      "includeFiles": "{api/_fonts/**,node_modules/@resvg/resvg-wasm/index_bg.wasm,node_modules/harfbuzzjs/hb.wasm,scripts/stranger-logo.js}",
+      "memory": 1024,
+      "maxDuration": 15
+    },
+    "api/stranger-group.js": {
+      "includeFiles": "scripts/stranger-logo.js"
     }
   },
   "routes": [
@@ -104,6 +112,60 @@
         "Location": "/group-chat"
       },
       "status": 301
+    },
+    {
+      "src": "/g/([a-z0-9-]{1,60})/?",
+      "has": [
+        {
+          "type": "host",
+          "value": "stranger.parafree.app"
+        }
+      ],
+      "dest": "/api/stranger-group?slug=$1"
+    },
+    {
+      "src": "/j/([a-z0-9]{6,32})/?",
+      "has": [
+        {
+          "type": "host",
+          "value": "stranger.parafree.app"
+        }
+      ],
+      "dest": "/api/stranger-group?code=$1",
+      "headers": {
+        "X-Robots-Tag": "noindex",
+        "Referrer-Policy": "no-referrer"
+      }
+    },
+    {
+      "src": "/og/g/([a-z0-9-]{1,60}).png",
+      "has": [
+        {
+          "type": "host",
+          "value": "stranger.parafree.app"
+        }
+      ],
+      "dest": "/api/stranger-og?slug=$1"
+    },
+    {
+      "src": "/og/j/([a-z0-9]{6,32}).png",
+      "has": [
+        {
+          "type": "host",
+          "value": "stranger.parafree.app"
+        }
+      ],
+      "dest": "/api/stranger-og?code=$1"
+    },
+    {
+      "src": "/sitemap-groups.xml",
+      "has": [
+        {
+          "type": "host",
+          "value": "stranger.parafree.app"
+        }
+      ],
+      "dest": "/api/stranger-group?sitemap=1"
     },
     {
       "src": "/m(?:/[^/]*)?/?",
@@ -246,6 +308,53 @@
         "Location": "/stranger/group-chat"
       },
       "status": 301
+    },
+    {
+      "src": "/stranger/g/([a-z0-9-]{1,60})/?",
+      "missing": [
+        {
+          "type": "host",
+          "value": "stranger.parafree.app"
+        }
+      ],
+      "dest": "/api/stranger-group?slug=$1",
+      "headers": {
+        "X-Robots-Tag": "noindex"
+      }
+    },
+    {
+      "src": "/stranger/j/([a-z0-9]{6,32})/?",
+      "missing": [
+        {
+          "type": "host",
+          "value": "stranger.parafree.app"
+        }
+      ],
+      "dest": "/api/stranger-group?code=$1",
+      "headers": {
+        "X-Robots-Tag": "noindex",
+        "Referrer-Policy": "no-referrer"
+      }
+    },
+    {
+      "src": "/stranger/og/g/([a-z0-9-]{1,60}).png",
+      "missing": [
+        {
+          "type": "host",
+          "value": "stranger.parafree.app"
+        }
+      ],
+      "dest": "/api/stranger-og?slug=$1"
+    },
+    {
+      "src": "/stranger/og/j/([a-z0-9]{6,32}).png",
+      "missing": [
+        {
+          "type": "host",
+          "value": "stranger.parafree.app"
+        }
+      ],
+      "dest": "/api/stranger-og?code=$1"
     },
     {
       "src": "/stranger/m(?:/[^/]*)?/?",
