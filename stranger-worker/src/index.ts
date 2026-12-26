@@ -42,8 +42,8 @@ export { GuardDO } from './guard';
 export { DirectoryDO } from './directory';
 
 // ── per-isolate state (approximate on purpose; Durable Objects hold the real state) ──
-const ipConnects = new Window(60, 60000);         // 60 new sockets per IP per minute (homes / campuses share one IP; sockets reconnect)
-const ipApi = new Window(60, 60000);               // 60 API calls per IP per minute
+const ipConnects = new Window(600, 60000);        // 600 new sockets per IP per minute: Bangladeshi mobile networks put many people behind ONE address (CGNAT); per-device limits + the human check stop abuse
+const ipApi = new Window(600, 60000);              // 600 API calls per IP per minute (same reason: shared mobile addresses)
 const deviceMatches = new Window(HUMAN.matchesPer10Min, 600000);
 const deviceJoins = new Window(30, 600000);   // group chat joins (public + private) per device in 10 minutes   // > 20 matches from one device in 10 minutes → refused (a bot)
 const deviceKnocks = new Window(KNOCK.perDevice10Min, 600000);   // anonymous links: knocks per device in 10 minutes

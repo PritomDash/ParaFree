@@ -2334,3 +2334,23 @@ test('Phase 1.2 (360 px): "Auto-connect after a chat ends" is OFF by default —
   expect(errors).toEqual([]);
   await ca.close(); await cb.close();
 });
+
+test('360 px: the message actions bar (reactions, reply, Share as image, report) stays fully on screen', async ({ browser }) => {
+  const ca = await browser.newContext({ viewport: { width: 360, height: 760 } }), cb = await browser.newContext({ viewport: { width: 360, height: 760 } });
+  await setup(ca, 'deviceplaywrightuniqmemaaaaaaaaa', { rulesAccepted: true }); await setup(cb, 'deviceplaywrightuniqmembbbbbbbbb', { rulesAccepted: true });
+  const A = await ca.newPage(), B = await cb.newPage();
+  await A.goto(ORIGIN + '/app'); await A.click('.tabs button[data-tab="rooms"]');
+  await A.click('.fab'); await A.fill('.g-name-in', 'Bar width'); await A.click('.g-create button:has-text("Next")'); await A.click('.g-create button:has-text("Done")');
+  await B.goto(ORIGIN + '/app'); await B.click('.tabs button[data-tab="rooms"]'); await B.fill('.g-search', 'bar width'); await B.click('.gcard:has-text("Bar width")');
+  await expect(B.locator('.chat-bar .status')).toContainText('online', { timeout: 8000 });
+  await B.fill('.composer textarea', 'tap me'); await B.press('.composer textarea', 'Enter');
+  await expect(A.locator('.msg', { hasText: 'tap me' })).toBeVisible({ timeout: 8000 });
+  await A.locator('.msg', { hasText: 'tap me' }).hover(); await A.click('.msg:has-text("tap me") .acts button[aria-label="React"]');
+  const bar = A.locator('.react-layer .react-bar');
+  await expect(bar).toBeVisible();
+  const box = (await bar.boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0); expect(box.x + box.width).toBeLessThanOrEqual(360);
+  const share = A.locator('.react-bar button[aria-label="Share as image"]');
+  const sb = (await share.boundingBox())!; expect(sb.x + sb.width).toBeLessThanOrEqual(360);
+  await ca.close(); await cb.close();
+});

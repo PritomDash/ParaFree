@@ -315,6 +315,9 @@ button.you-are { border: 0; background: none; color: inherit; font: inherit; dis
 /* QA 2: reactions — picker as an overlay layer (closes on choose / tap outside), chips overlap the bubble's bottom corner */
 .react-layer { position: fixed; inset: 0; z-index: 60; background: transparent; }
 .react-layer .react-bar { position: fixed; bottom: auto; right: auto; z-index: 61; }
+/* narrow phones: the reactions + actions wrap onto a second row instead of running off the screen */
+.react-layer .react-bar { max-width: calc(100vw - 16px); flex-wrap: wrap; justify-content: center; border-radius: 22px; }
+.react-layer .react-bar .xa { flex-wrap: wrap; }
 .msgs .bubble, .msgs .sticker { -webkit-touch-callout: none; }
 @media (hover: none) { .msgs .bubble, .msgs .sticker { -webkit-user-select: none; user-select: none; } }
 .msg.picking .bubble { filter: brightness(1.15); }
