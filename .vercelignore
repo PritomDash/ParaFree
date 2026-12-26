@@ -1,4 +1,6 @@
 # Not part of the site — keep out of Vercel deployments (still kept in git)
 backups/
 tests/
-scripts/
+scripts/*
+# the Stranger logo geometry is used by api/stranger-group.js + api/stranger-og.js (group link pages + share pictures)
+!scripts/stranger-logo.js
