@@ -187,7 +187,11 @@ if(/[?&]start=(1|chat|rooms|group-chat|friends)\b/.test(location.search)||/\/(gr
   function openApp(viewName) {
     var started = viewName === 'chat';   // 'home' = the app's Chats screen (the installed app, /app): no search yet
     if (window.gtag) window.gtag('event', 'stranger_start', { from: viewName });
-    import('./js/app.js').then(function (m) { m.start({ view: viewName, room: viewName === 'rooms' ? topic : '', autostart: started && !location.hash }); });
+    var auto = started && !location.hash;
+    // ?start=… is used once: it leaves the address bar now, so a reload (or Android bringing back a discarded tab) never
+    // starts a new search on its own — e.g. while you are in a group or a chat
+    try { var u0 = new URL(location.href); if (u0.searchParams.has('start') || u0.searchParams.has('room')) { u0.searchParams.delete('start'); u0.searchParams.delete('room'); history.replaceState(history.state, '', u0.pathname + (u0.search || '') + u0.hash); } } catch (e) {}
+    import('./js/app.js').then(function (m) { m.start({ view: viewName, room: viewName === 'rooms' ? topic : '', autostart: auto }); });
   }
   function gate(viewName) {
     pending = viewName;

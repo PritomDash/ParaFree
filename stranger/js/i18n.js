@@ -1,6 +1,8 @@
 // Stranger — UI text in English and Bangla. lang is remembered on the device ("stranger_lang").
 export const T = {
   en: {
+    searchOtherTab: 'Search stopped here — Stranger is open in another tab or the app.',
+    connLost: 'Connection lost — still trying…', openElsewhere: 'This chat is open in another tab or the app.',
     contactWhy: (m) => `This message seems to have a contact/link: “${m}”`, contactWrong: 'Is this wrong? Tell us', contactThanks: 'Thanks — we’ll check it 🙏',
     // Groups 2.0
     topicChats: 'Topic chats (always open)', createGroupShort: 'Create group', groupNamePh: 'Group name — e.g. Cricket adda', emojiKeyboard: 'Or type any emoji', templates: 'Templates', stepOf: (o) => `Step ${o.n} of ${o.of}`,
@@ -90,6 +92,8 @@ export const T = {
     install: 'Install app', safety: 'Safety', terms: 'Terms', privacy: 'Privacy', home: 'Home',
   },
   bn: {
+    searchOtherTab: 'এখানে খোঁজা বন্ধ — Stranger আরেকটা ট্যাবে বা অ্যাপে খোলা আছে।',
+    connLost: 'সংযোগ বিচ্ছিন্ন — আবার চেষ্টা চলছে…', openElsewhere: 'এই চ্যাট আরেকটা ট্যাবে বা অ্যাপে খোলা আছে।',
     contactWhy: (m) => `এই মেসেজে কন্টাক্ট/লিংক আছে বলে মনে হচ্ছে: '${m}'`, contactWrong: 'এটা ভুল? জানাও', contactThanks: 'ধন্যবাদ — দেখে ঠিক করব 🙏',
     // Groups 2.0
     topicChats: 'টপিক চ্যাট (সবসময় খোলা)', createGroupShort: 'গ্রুপ খোলো', groupNamePh: 'গ্রুপের নাম — যেমন ক্রিকেট আড্ডা', emojiKeyboard: 'অথবা যেকোনো ইমোজি লেখো', templates: 'টেমপ্লেট', stepOf: (o) => `ধাপ ${o.n} / ${o.of}`,

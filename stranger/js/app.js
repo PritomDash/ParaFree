@@ -321,13 +321,40 @@ const FINAL = new Set([1000, 1008, 4000, 4001, 4002, 4003, 4004]);
 // at once instead of waiting for the browser to notice (that can take 10 s or more).
 window.addEventListener('online', () => live.forEach((s) => s.check(true)));
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') live.forEach((s) => s.check(false)); });
+// Every socket reconnects by itself: backoff 0.5 s, 1 s, 2 s, 4 s, 8 s …; the server resumes the same chat / group (1-to-1:
+// a 60 s grace on the server; messages not confirmed go out again, ids make repeats harmless). Before each (re)connect a
+// fresh human ticket is fetched if the old one expired (an expired ticket used to make every reconnect fail for good).
+// opts.where = 'chat' | 'group' | 'match' | 'friend' … (only for the disconnect analytics)
+const dropSent = new Map();
+function logDrop(where, code, aliveMs) {
+  const k = where + ':' + code, now = Date.now();
+  if (now - (dropSent.get(k) || 0) < 60000) return;   // at most one per kind and close code a minute
+  dropSent.set(k, now);
+  ga('ws_disconnect', { where: where || 'other', code: String(code), alive_s: Math.round(aliveMs / 1000), app: standalone() ? 'app' : 'browser', online: navigator.onLine ? 'yes' : 'no', visible: document.visibilityState });
+}
+/** what to show while a socket is down: nothing for the first 4 s, then "Reconnecting…", and "Connection lost" only when
+ *  offline or after 30 s (it keeps trying all the while) */
+function downText(sock) {
+  const d = sock.downFor;
+  if (!d) return null;
+  if (!navigator.onLine || d >= 30000) return t('connLost');
+  return d >= 4000 ? t('reconnecting') : null;
+}
+/** call fn every second while the socket is down (and once when it's back) */
+function whileDown(sock, fn) {
+  let iv = null;
+  sock.on('drop', () => { if (!iv) iv = setInterval(() => { fn(); if (!sock.downFor) { clearInterval(iv); iv = null; } }, 1000); fn(); });
+  sock.on('open', () => { clearInterval(iv); iv = null; fn(); });
+}
 function connect(url, opts = {}) {
   const handlers = {};
-  let ws = null, ping = null, byUs = false, tries = 0, timer = null, queue = [], downSince = 0, slowDown = false, lastSeen = 0, probe = null;
+  let ws = null, ping = null, byUs = false, tries = 0, timer = null, queue = [], downSince = 0, slowDown = false, lastSeen = 0, probe = null, openedAt = 0, everOpen = false;
   const emit = (t, f) => (handlers[t] || []).forEach((fn) => { try { fn(f); } catch (e) { console.error(e); } });
   const api = {
     get ws() { return ws; },
     get up() { return !!ws && ws.readyState === 1; },
+    /** how long this socket has been down (0 = up) */
+    get downFor() { return downSince ? Date.now() - downSince : 0; },
     on(t, fn) { (handlers[t] = handlers[t] || []).push(fn); return api; },
     send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); else if (opts.reconnect && !byUs && o.t !== 'typing' && o.t !== 'ping') queue.push(o); },
     close() { byUs = true; clearTimeout(timer); live.delete(api); try { if (ws) ws.close(1000); } catch (_) {} },
@@ -350,18 +377,26 @@ function connect(url, opts = {}) {
     old.onopen = old.onmessage = old.onclose = old.onerror = null;
     try { old.close(4999, 'replaced'); } catch (_) {}
     if (!downSince) downSince = Date.now();
+    logDrop(opts.where, 'dead', Date.now() - openedAt);
     emit('drop', { code: 4999 });
     clearTimeout(timer); timer = null;
     tries = Math.max(tries, 1);   // so the next open counts as a reconnect ("reopen": unconfirmed messages go out again)
     open();
   }
-  function open() {
+  async function open() {
     timer = null;
+    if (byUs) return;
     lastSeen = Date.now();
-    if (humanTicket()) { try { const u = new URL(url); u.searchParams.set('ticket', humanTicket()); url = u.toString(); } catch (_) {} }
+    // an expired human ticket (12 h, or 10 min after an outage / bot reports): get a fresh one first, never reconnect with the old one
+    if (config && config.turnstile && !humanTicket()) {
+      const ok = await ensureHuman().catch(() => false);
+      if (byUs) return;
+      if (!ok) { if (!downSince) downSince = Date.now(); timer = setTimeout(open, 5000); return; }
+    }
+    try { const u = new URL(url); const tk = humanTicket(); if (tk) u.searchParams.set('ticket', tk); else u.searchParams.delete('ticket'); if (everOpen) u.searchParams.set('resume', '1'); url = u.toString(); } catch (_) {}
     ws = new WebSocket(url);
     ws.onopen = () => {
-      const again = tries > 0; tries = 0; downSince = 0;
+      const again = tries > 0 || everOpen; tries = 0; downSince = 0; openedAt = Date.now(); everOpen = true;
       // heartbeat: the server answers every ping; nothing heard for 35 s = a dead socket → replace it
       ping = setInterval(() => { if (ws.readyState !== 1) return; if (opts.reconnect && Date.now() - lastSeen > 35000) return kill(); ws.send('{"t":"ping"}'); }, 15000);
       emit('open');
@@ -373,17 +408,19 @@ function connect(url, opts = {}) {
       let f; try { f = JSON.parse(e.data); } catch (_) { return; }
       if (f.v && f.v !== PROTO) return;
       if (opts.reconnect && f.t === 'error' && f.code === 'slow_down') { slowDown = true; return; }   // too many new sockets from this network: wait, then retry
-      if (f.t === 'challenge' || (f.t === 'error' && f.code === 'human_required')) { LS.set(HUMAN_KEY, null); ensureHuman(true); }
+      if (f.t === 'challenge' || (f.t === 'error' && f.code === 'human_required')) { LS.set(HUMAN_KEY, null); if (f.t === 'challenge') ensureHuman(true); return; }   // (human_required: the next open() fetches a new ticket first)
       emit(f.t, f); emit('*', f);
     };
     ws.onclose = (e) => {
       clearInterval(ping);
+      if (!byUs) logDrop(opts.where, e.code, openedAt ? Date.now() - openedAt : 0);
+      if (e.code === 4001 && !byUs) { live.delete(api); emit('replaced', e); emit('close', e); return; }   // the same chat opened in another tab / the app
       if (slowDown && !byUs) { slowDown = false; if (!downSince) downSince = Date.now(); emit('drop', e); timer = setTimeout(open, 4000 + Math.random() * 4000); return; }
       const giveUp = opts.giveUpMs && downSince && Date.now() - downSince > opts.giveUpMs;
       if (!byUs && opts.reconnect && !FINAL.has(e.code) && !giveUp) {
         if (!downSince) downSince = Date.now();
         emit('drop', e);
-        timer = setTimeout(open, Math.min(10000, 400 * 2 ** tries++) + Math.random() * 300);
+        timer = setTimeout(open, Math.min(8000, 500 * 2 ** tries++) + Math.random() * 250);
         return;
       }
       live.delete(api);
@@ -890,20 +927,30 @@ async function startMatching(last) {
   const keys = await E2E.randomKeys();   // a fresh key pair for this match (memory only)
   const q = { region: s.region, interests: s.interests.join(','), last, pk: keys.pub };   // fixed for this search, also after reconnects
   const status = h('p', { class: 'muted', text: s.interests.length ? t('lookingInterests', s.interests.join(', ')) : t('looking') });
-  const sock = connect(wsUrl(config.ws, '/ws/match', q), { reconnect: true });
+  const sock = connect(wsUrl(config.ws, '/ws/match', q), { reconnect: true, where: 'match' });
   let matched = false;
   const cancel = () => { sock.close(); current = null; go('chat', { force: true }); };
   v.append(bar(t('findStranger'), null, null, [h('button', { class: 'icon-btn ghost', 'aria-label': t('cancel'), text: '×', onclick: cancel })]),
     h('div', { class: 'waiting' }, h('div', { class: 'spinner', role: 'progressbar', 'aria-label': t('looking') }), status,
       s.interests.length ? h('p', { class: 'small muted', text: t('anyoneSoon') }) : null, tipCard(), h('button', { class: 'btn btn-ghost', text: t('cancel'), onclick: cancel })));
-  current = { active: () => false, end: () => sock.close() };
+  const me = { active: () => false, isSearch: true, end: () => { gone = true; sock.close(); } };
+  let gone = false;
+  current = me;
+  tellTabs('search');
+  // matching runs ONLY while this "Looking for a stranger…" screen is shown: leaving it (another tab, a group, a friend
+  // chat, Back) ends the search on the server, and a match that still arrives then is thrown away — never a jump
+  const stillHere = () => !gone && current === me;
   pushNav({ onBack: () => cancel() });
-  sock.on('open', () => sock.send({ t: 'find', blocked: blocks.keys() }));
-  sock.on('matched', async (f) => { matched = true; sock.close(); current = null; ga('stranger_match', { region: q.region, interests: f.common.length ? 'shared' : 'none' });
-    try { f.session = await keys.finish(f.peerPk, f.chat); } catch (_) { toast(t('secureFail'), 3500); return startMatching(last); }
+  sock.on('open', () => { if (stillHere()) sock.send({ t: 'find', blocked: blocks.keys() }); else sock.close(); });
+  sock.on('matched', async (f) => {
+    matched = true; sock.close();
+    if (!stillHere()) { ga('stranger_match_discarded', { why: 'left_search' }); return; }
+    current = null; ga('stranger_match', { region: q.region, interests: f.common.length ? 'shared' : 'none' });
+    try { f.session = await keys.finish(f.peerPk, f.chat); } catch (_) { toast(t('secureFail'), 3500); return go('chat', { force: true }); }
+    if (current !== null || (rc && rc.active())) { ga('stranger_match_discarded', { why: 'moved_on' }); return; }   // the person went somewhere else meanwhile
     beep('match'); openChat(f); });
-  sock.on('*', (f) => { const r = refusal(f); if (r) { matched = true; sock.close(); current = null; toast(r, 5000); go('chat', { force: true }); } });
-  sock.on('close', () => { if (!matched) { current = null; toast(t('connError')); go('chat', { force: true }); } });   // only a final refusal gets here
+  sock.on('*', (f) => { const r = refusal(f); if (r) { matched = true; sock.close(); if (!stillHere()) return; current = null; toast(r, 5000); go('chat', { force: true }); } });
+  sock.on('close', () => { if (!matched && stillHere()) { current = null; toast(t('connError')); go('chat', { force: true }); } });   // only a final refusal gets here
 }
 
 /** Part D: one safety / friendship tip at a time, a soft fade every 5 s, random order, never the same twice in a row */
@@ -939,7 +986,13 @@ async function confirmNextOnce() {
   return !!ok;
 }
 
+// one device, one active chat: when this tab / the app starts a search or opens a chat, a search still running in another
+// tab of the same device (same localStorage) is cancelled there — it can never pull anyone into a second chat
+let tabs = null;
+try { tabs = new BroadcastChannel('stranger_tabs'); tabs.onmessage = (e) => { if (e.data && (e.data.t === 'search' || e.data.t === 'chat') && current && current.isSearch) { try { current.end(); } catch (_) {} current = null; toast(t('searchOtherTab'), 4000); go('chat', { force: true }); } }; } catch (_) { tabs = null; }
+const tellTabs = (kind) => { try { tabs && tabs.postMessage({ t: kind }); } catch (_) {} };
 function openChat(m) {
+  tellTabs('chat');
   LS.set('stranger_chatted', 1);   // (the notification card appears only after a first chat)
   if (rc) { try { rc.dispose(); } catch (_) {} }
   rc = createRandomChat(m);
@@ -973,7 +1026,7 @@ function createRandomChat(m) {
   const peerName = () => (friendState === 'friends' && peer.mask ? peer.mask : t('stranger'));
   const list = messageList({ onReact: (msg, e, off) => sock.send({ t: 'react', id: msg.id, emoji: e, ...(off ? { off: true } : {}) }), onReply: (msg) => { if (!ended) comp.setReply(msg, msg.mine ? t('you') : peerName()); }, nameOf: () => peerName() });
   // the chat socket resumes after drops (same chat token); the server keeps the chat for 60 s
-  const sock = connect(wsUrl(config.ws, '/ws/chat/' + m.chat, { token: m.token }), { reconnect: true, giveUpMs: 90000 });
+  const sock = connect(wsUrl(config.ws, '/ws/chat/' + m.chat, { token: m.token }), { reconnect: true, giveUpMs: 90000, where: 'chat' });
   const comp = composer({
     contactGuard: true, abuseGuard: true,
     onSend: (body) => {
@@ -1030,7 +1083,7 @@ function createRandomChat(m) {
   list.sys(m.again ? t('againConnected') : m.knock ? t(m.knock === 'visitor' ? 'knockIn' : 'knockOpened') : t('connected'));
   if (m.common.length) list.sys(t('common', m.common.join(', ')));
   let typingTimer = null;
-  const baseStatus = () => (ended ? null : meDown ? [t('reconnecting'), 'warn'] : peerAway ? [t('peerAway'), 'warn'] : [onlineText(), '']);
+  const baseStatus = () => { if (ended) return null; const d = downText(sock); return d ? [d, 'warn'] : peerAway ? [t('peerAway'), 'warn'] : [onlineText(), '']; };
   const setTyping = (on) => {
     list.typing(on); clearTimeout(typingTimer);
     if (on) { header.setStatus(t('statusTyping'), 'typing'); typingTimer = setTimeout(() => setTyping(false), 6000); }
@@ -1076,11 +1129,14 @@ function createRandomChat(m) {
     let left = 60, timer = null;
     const tick = () => { btn.textContent = t('talkWaiting', left); if (--left < 0) clearInterval(timer); };
     const againKeys = E2E.randomKeys();
-    againKeys.then((k) => { againSock = connect(wsUrl(config.ws, '/ws/match', { again: m.chat, token: m.token, pk: k.pub }), { reconnect: true, giveUpMs: 60000 }); wireAgain(); });
+    againKeys.then((k) => { againSock = connect(wsUrl(config.ws, '/ws/match', { again: m.chat, token: m.token, pk: k.pub }), { reconnect: true, giveUpMs: 60000, where: 'again' }); wireAgain(); });
     function wireAgain() {
     againSock.on('again_waiting', () => { if (!timer) { tick(); timer = setInterval(tick, 1000); } });
-    againSock.on('matched', async (f) => { clearInterval(timer); ga('stranger_talk_again', { result: 'matched' }); againSock.close(); againSock = null;
+    againSock.on('matched', async (f) => { clearInterval(timer); againSock.close(); againSock = null;
+      if (!S.mounted || current) { ga('stranger_match_discarded', { why: 'talk_again_left' }); return; }   // they left this screen: never pulled into a chat
+      ga('stranger_talk_again', { result: 'matched' });
       try { f.session = await (await againKeys).finish(f.peerPk, f.chat); } catch (_) { return toast(t('secureFail'), 3500); }
+      if (!S.mounted || current) return;
       beep('match'); openChat(f); });
     againSock.on('again_timeout', () => { clearInterval(timer); btn.textContent = t('talkTimeout'); ga('stranger_talk_again', { result: 'timeout' }); if (note) note.hidden = true; });
     againSock.on('*', (f) => { if (f.t === 'error') { clearInterval(timer); btn.textContent = t('talkTimeout'); } });
@@ -1107,8 +1163,8 @@ function createRandomChat(m) {
   sock.on('blocked', (f) => { list.mark(f.id, 'blocked', t('blockedReason.' + f.reason)); if (CONTACT_SERVER.includes(f.reason)) return comp.contactNote(f.match ? { match: f.match, rule: f.rule } : null); if (f.reason !== 'peer_gone' && f.reason !== 'peer_away') toast(t('blockedReason.' + f.reason)); });
   sock.on('typing', (f) => setTyping(!!f.on));
   sock.on('react', (f) => list.addReaction(f.id, f.emoji, false, f.off ? -1 : 1));
-  sock.on('drop', () => { if (!ended) { meDown = true; refreshStatus(); } });
-  sock.on('open', () => { if (meDown) { meDown = false; refreshStatus(); } });
+  whileDown(sock, () => { if (!ended) refreshStatus(); });
+  sock.on('replaced', () => { if (!ended) toast(t('openElsewhere'), 5000); });
   sock.on('chat_ready', (f) => { peerAway = !f.peerHere && transcript.length > 0; refreshStatus(); });
   sock.on('peer_away', () => { if (!ended) { peerAway = true; setTyping(false); refreshStatus(); } });
   sock.on('peer_here', () => { peerAway = false; refreshStatus(); });
@@ -1135,7 +1191,7 @@ function createRandomChat(m) {
       if (!ended) comp.ta.focus();
       sendRead();
     },
-    unmount() { S.mounted = false; },
+    unmount() { S.mounted = false; if (ended && againSock) { againSock.close(); againSock = null; } },   // left the ended chat: "Talk again" stops waiting
     leaveNow() { if (!ended) { finish('leave'); list.sys(t('youEndedChat')); showEnded(t('youEnded')); } },
     dispose() { finish('leave'); if (againSock) againSock.close(); },
   });
@@ -1432,7 +1488,7 @@ async function openRoom({ room, group, source }) {
   const v = viewEl();
   const mine = group ? LS.get('stranger_group_' + group) : null;
   const base = (mine && mine.base) || config.ws;
-  const sock = connect(group ? wsUrl(base, '/ws/group/' + group, { owner: mine && mine.owner, code: mine && mine.code }) : wsUrl(config.ws, '/ws/room/' + room), { reconnect: true });
+  const sock = connect(group ? wsUrl(base, '/ws/group/' + group, { owner: mine && mine.owner, code: mine && mine.code }) : wsUrl(config.ws, '/ws/room/' + room), { reconnect: true, where: group ? 'group' : 'room' });
   let canInvite = false, membersCanInvite = false, memberIds = [], isPub = !!(mine && mine.pub), slug = (mine && mine.slug) || '', pinned = null, mutedMe = false, mutedPubs = new Set();
   let me = null, isOwner = false, live = true, slowUntil = 0, joinedOnce = false, oldest = 0, more = true, loading = false;
   const blockedPubs = new Set(blocks.keys());
@@ -1496,7 +1552,7 @@ async function openRoom({ room, group, source }) {
   });
   let count = 0, typingNames = '', down = false;
   let memberTotal = 0;
-  const status = () => header.setStatus(down ? t('reconnecting') : typingNames || (group && memberTotal ? t('onlineOfMembers', { on: count, all: memberTotal }) : t('members', count)), down ? 'warn' : typingNames ? 'typing' : '');
+  const status = () => header.setStatus(downText(sock) || typingNames || (group && memberTotal ? t('onlineOfMembers', { on: count, all: memberTotal }) : t('members', count)), downText(sock) ? 'warn' : typingNames ? 'typing' : '');
   v.append(header.el, pinBar, list.el, comp.el);
   v.style.display = 'flex'; v.style.flexDirection = 'column';
   activeComposer = comp;
@@ -1561,8 +1617,7 @@ async function openRoom({ room, group, source }) {
     if ((f.lines || []).length < 100) more = false;
   });
   sock.on('purged', (f) => list.el.querySelectorAll('.msg').forEach((r) => { if (r.dataset.sender === f.from) r.remove(); }));
-  sock.on('drop', () => { down = true; status(); });
-  sock.on('open', () => { if (down) { down = false; status(); } });
+  whileDown(sock, () => status());
   sock.on('msg', (f) => { if (blockedPubs.has(f.from)) return; list.add({ id: f.id, mine: false, text: f.text, sticker: f.sticker, re: f.re, who: { nick: f.nick, emoji: f.emoji, hue: f.hue, pub: f.from }, at: f.at }); if (!muted()) beep(); });
   sock.on('sent', (f) => { list.mark(f.id); if (group) slowUntil = Date.now() + 3000; });
   sock.on('blocked', (f) => { list.mark(f.id, 'blocked', t('blockedReason.' + f.reason)); if (CONTACT_SERVER.includes(f.reason)) return comp.contactNote(f.match ? { match: f.match, rule: f.rule } : null); toast(t('blockedReason.' + f.reason)); });
@@ -1604,7 +1659,7 @@ async function openRoom({ room, group, source }) {
     out(f.code === 'kicked' ? t('kicked') : f.code === 'group_closed' || f.code === 'group_unavailable' || f.code === 'no_group' ? t('groupGone') : f.code === 'not_member' ? t('groupNeedsLink') : f.code === 'group_full' ? t('groupFull') : t('connError'));
   });
   sock.on('*', (f) => { const r = refusal(f); if (r) out(r); });
-  sock.on('close', () => out(t('connError')));
+  sock.on('close', (e) => out(e && e.code === 4001 ? t('openElsewhere') : t('connError')));
 }
 
 // ══════════ friend voice calls (consent-first; js/call.js) ══════════
@@ -1661,6 +1716,7 @@ function declineKnock(id) { notices.remove('kn:' + id); friendSock()?.send({ t: 
 /** the owner taps Chat: their key goes to the visitor through the same match as a random chat */
 async function answerKnock(id) {
   document.querySelectorAll('.knock-bar').forEach((b) => b.remove());
+  if (current) { try { current.end(); } catch (_) {} current = null; }   // a search (or a group) still running ends first: never two chats
   if (rc && rc.active()) {   // already in a random chat: it ends first (asks, like Back does)
     if (!(await confirmBox(t('endTitle'), t('leaveBody'), t('endChat'), t('stay')))) return;
     rc.leaveNow(); rc = null;
@@ -1757,7 +1813,7 @@ function ensureFriendSocket() {
   if (!config) return null;
   // the human check runs on Start / joining a group; a device that already has friends re-checks silently after expiry
   if (config.turnstile && !humanTicket()) { if (LS.get('stranger_has_friends')) ensureHuman().then((ok) => { if (ok) ensureFriendSocket(); }); return null; }
-  const s = connect(wsUrl(config.friendWs || config.ws, '/ws/friend'), { reconnect: true });
+  const s = connect(wsUrl(config.friendWs || config.ws, '/ws/friend'), { reconnect: true, where: 'friend' });
   state.friendSock = s;
   s.on('open', async () => { const id = E2E.supported() ? await E2E.identity().catch(() => null) : null;   // my public identity key (the private one never leaves this device)
     s.send({ t: 'settings', online: !!settings.get('onlineStatus'), invites: settings.get('groupInvites') !== false, metReq: settings.get('metRequests') !== false, calls: settings.get('callsFromFriends') !== false, link: !!settings.get('anonLink'), quiet: quietSettings(), ...(id ? { idk: id.pub } : {}) }); });
