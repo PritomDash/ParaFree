@@ -4,7 +4,7 @@
 // only its sender gets { t: "blocked", reason }.
 // The term lists are deliberately short and conservative; extra terms come from the BLOCKED_TERMS setting.
 // Contact sharing (Part C) uses ./contact-filter.js and applies only to random 1-to-1 chats and public group chats.
-import { contactBlock, CONTACT_STRIKES, CONTACT_COOLDOWN_MS } from './contact-filter.js';
+import { contactBlock } from './contact-filter.js';
 
 const LEET = { '0': 'o', '1': 'i', '3': 'e', '4': 'a', '5': 's', '7': 't', '@': 'a', '$': 's', '!': 'i', '|': 'i' };
 const BN_DIGITS = { '০': '0', '১': '1', '২': '2', '৩': '3', '৪': '4', '৫': '5', '৬': '6', '৭': '7', '৮': '8', '৯': '9' };
@@ -105,13 +105,8 @@ export function abuseReason(text, extraTerms) {
  */
 export function checkMessage(text, ctx = {}) {
   if (ctx.contact !== false) {   // random chats + public group chats (friend chats / private groups: contacts may be shared)
-    const now = ctx.now || Date.now(), st = ctx.strikes;
-    if (st && st.contactUntil > now) return 'contact_wait';
-    const c = contactBlock(text);
-    if (c) {
-      if (st) { st.contactStrikes = (st.contactStrikes || 0) + 1; if (st.contactStrikes >= CONTACT_STRIKES) { st.contactStrikes = 0; st.contactUntil = now + CONTACT_COOLDOWN_MS; } }
-      return c;
-    }
+    const c = contactBlock(text);   // a blocked message is just not sent — never a cooldown or ban for it
+    if (c) return c;
   }
   const a = abuseReason(text, ctx.extraTerms);
   if (a) return a;

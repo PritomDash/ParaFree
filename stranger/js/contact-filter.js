@@ -1,10 +1,17 @@
 // Stranger — the contact-sharing filter (random 1-to-1 chats and public group chats only; friend chats and private
 // groups are NOT filtered). Runs on the sender's device before sending AND on the server (same file: the app's copy
 // stranger/js/contact-filter.js must stay byte-identical — a test checks it).
-// Blocks phone numbers (English + Bangla digits, +880/880/01X), links, emails, @handles and app names / "give me your
-// id" phrases as WHOLE words (English, Bangla, Banglish). Never blocks short numbers ("I'm 22", "100 taka", "2 ghonta")
-// or words that merely contain those letters ("imogen" ≠ "imo"); "signal" / "snap" only as "signal app|id|number",
-// "snapchat", "snap id", "sc id".
+// A blocked message is simply not sent (the note under the box says why) — there is NO cooldown or ban for it.
+// Rules (v2, Dec 2026 — after a false positive on a message about groups):
+//   • always allowed: our own links (stranger.parafree.app incl. /g/ /j/ /i/, parafree.app) and words like "group",
+//     "গ্রুপ", "join", "link" on their own; a sentence that ends with "." before a word that is also a domain ending
+//     ("aso. link", "koro. app") is NOT a link — a link needs the dot attached ("abc.com") or written out ("abc dot com")
+//   • phone numbers: 10+ digits (separators allowed), or a Bangladesh mobile (01[3-9] + 8 digits, +880 / 880 …) —
+//     never dates, times, prices or years
+//   • app names (ig, fb, wp, tg, imo, snap, insta, whatsapp …) and "id" only when clearly about contact: next to a
+//     number / handle / link, or in a phrase like "amar ig", "id dao", "ig te aso", "wp number", "fb id" — never alone,
+//     never inside another word ("big", "wpm", "id card", "fb te post dekhlam" pass)
+//   • emails and @handles
 
 const BN_DIGITS = { '০': '0', '১': '1', '২': '2', '৩': '3', '৪': '4', '৫': '5', '৬': '6', '৭': '7', '৮': '8', '৯': '9' };
 /** lower-case, NFKC, zero-width characters removed, Bangla digits → 0-9 */
@@ -14,56 +21,86 @@ export function normalize(text) {
     .replace(/[০-৯]/g, (d) => BN_DIGITS[d]);
 }
 
+// ── our own links: always fine (group invites must work in every chat) ──
+const OWN_LINK = /(?:https?:\/\/)?(?:www\.)?(?:stranger\.)?parafree\.app(?:\/[^\s]*)?/gi;
+const stripOwn = (t) => t.replace(OWN_LINK, ' ');
+
 // ── phone numbers ──
-// 8+ digits in a row, a single space / dot / dash / bracket / slash allowed between digits
-const PHONE_RUN = /\d(?:[\s.\-()[\]_/]{0,2}\d){7,}/;
-// Bangladesh prefixes: +880 / 880 followed by digits, or 013–019 followed by 3+ more digits (a number sent in parts)
-const BD_PREFIX = /(?:\+\s?880|(?<!\d)880)(?:[\s.\-]?\d){4,}|(?<!\d)01[3-9](?:[\s.\-]?\d){3,}/;
+const SEP = '[\\s.\\-()]{0,2}';
+// a Bangladesh mobile number: 01[3-9] + 8 digits, optionally +880 / 880 / 88 before the 0 (separators allowed)
+const BD_MOBILE = new RegExp(`(?<!\\d)(?:\\+?${SEP}88${SEP})?0${SEP}1${SEP}[3-9](?:${SEP}\\d){8}(?!\\d)`);
+// any other number with 10+ digits, at most one separator between digits (and no ":" — never times)
+const LONG_NUM = /(?<![\d:])\+?\d(?:[\s.\-()]?\d){9,}(?![\d:])/;
 const SPELLED = { zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9,
   shunno: 0, sunno: 0, ek: 1, dui: 2, tin: 3, char: 4, pach: 5, panch: 5, choy: 6, chhoy: 6, sat: 7, aat: 8, noy: 9 };
-export function hasPhone(text) {
-  const t = normalize(text);
-  if (PHONE_RUN.test(t) || BD_PREFIX.test(t)) return true;
-  // spelled out: "zero one seven one …" (8+ number words / digits in a row)
-  const seq = t.split(/[^a-z0-9]+/).filter(Boolean).map((w) => (w in SPELLED ? String(SPELLED[w]) : /^\d+$/.test(w) ? w : '|')).join('');
-  return /\d{8,}/.test(seq);
+function phoneMatch(t) {
+  for (const re of [BD_MOBILE, LONG_NUM]) {
+    const m = t.match(re);
+    if (!m) continue;
+    const digits = m[0].replace(/\D/g, '');
+    // dates written as digits ("2025-12-26", "26.12.2025 to 31.12.2025") and plain year lists are not phone numbers
+    if (/^(19|20)\d{2}(19|20)\d{2}$/.test(digits) || /^(\d{1,2}[.\-/]\d{1,2}[.\-/](19|20)\d{2}\s*)+$/.test(m[0].trim())) continue;
+    if (re === LONG_NUM && /^(\d{1,3}(?:[,]\d{3})+|\d+\.\d{1,2})$/.test(m[0].trim())) continue;   // prices
+    return m[0].trim();
+  }
+  // spelled out: "zero one seven one …" (10+ number words / digits in a row)
+  const words = t.split(/[^a-z0-9]+/).filter(Boolean);
+  let run = [];
+  for (const w of words) {
+    if (w in SPELLED || /^\d$/.test(w)) { run.push(w); if (run.length >= 10) return run.join(' '); } else run = [];
+  }
+  return null;
 }
+export function hasPhone(text) { return !!phoneMatch(stripOwn(normalize(text))); }
 
 // ── links, emails, handles ──
 const TLDS = 'com|net|org|io|co|me|app|xyz|info|biz|ly|gg|tv|bd|in|pk|uk|us|ru|to|link|site|online|club|live|dev|ai|chat|top|vip|shop|store|page|fun|icu|cc|ws';
-const LINK = new RegExp(String.raw`(https?:\/\/|www\s*\.|\b(?:wa|t|m)\.me\b|\bfb\.(?:com|me|watch)\b|\binstagram\.com\b|\bbit\.ly\b|\b[a-z0-9-]{2,}\s*(?:\.|\[\.\]|\(\.\)|\bdot\b)\s*(?:${TLDS})\b)`, 'i');
-const EMAIL = /[a-z0-9._%+-]+(?:\s*(?:@|\(at\)|\[at\])\s*|\s+at\s+)[a-z0-9-]+\s*(?:\.|\(dot\)|\[dot\]|\bdot\b)\s*[a-z]{2,}/i;
-const HANDLE = /(?:^|[\s(:,])@[a-z0-9_.]{2,}/i;
+// a link: a scheme, "www.", a known short-link host, or a name with the dot ATTACHED to a domain ending ("abc.com",
+// "abc.com.bd") — or the dot written out ("abc dot com", "abc[.]com"). "aso. link" (a sentence ending) is not a link.
+const LINK = new RegExp(String.raw`(https?:\/\/\S+|www\s*\.\s*\S+|\b(?:wa|t|m)\.me\/?\S*|\bfb\.(?:com|me|watch)\S*|\binstagram\.com\S*|\bbit\.ly\S*|\b[a-z0-9][a-z0-9-]{1,}(?:\.|\[\.\]|\(\.\)|\[dot\]|\(dot\))(?:${TLDS})\b(?:\/\S*)?|\b(?!(?:the|and|for|our|its|this|that|an?)\s)[a-z0-9][a-z0-9-]{2,}\s+dot\s+(?:${TLDS})\b)`, 'i');
+const EMAIL = new RegExp(String.raw`[a-z0-9._%+-]+(?:\s*(?:@|\(at\)|\[at\])\s*)[a-z0-9-]+\s*(?:\.|\(dot\)|\[dot\]|\s+dot\s+)\s*[a-z]{2,}|[a-z0-9._%+-]+\s+at\s+[a-z0-9-]+\s+dot\s+(?:${TLDS})\b`, 'i');
+const HANDLE = /(?:^|[\s(:,])@[a-z0-9_.]{3,}/i;
 
-// ── app names and "give me your id" phrases: WHOLE words only ──
-export const APP_WORDS = [
-  'whatsapp', 'whatsap', 'watsap', 'watsapp', 'whatapp', 'wp', 'wapp', 'হোয়াটসঅ্যাপ', 'হোয়াটসঅ্যাপ', 'হোয়াটস্যাপ',
-  'insta', 'instagram', 'ig', 'ইনস্টা', 'ইনস্টাগ্রাম',
-  'facebook', 'fb', 'ফেসবুক', 'messenger', 'মেসেঞ্জার',
-  'imo', 'ইমো', 'telegram', 'tg', 'টেলিগ্রাম',
-  'snapchat', 'tiktok', 'tik tok', 'viber', 'discord',
-];
-// "signal" and "snap" are everyday words ("bad signal here", "oh snap"): only these phrases count
-export const ASK_PHRASES = ['signal app', 'signal id', 'signal number', 'snap id', 'sc id', 'my id', 'amar id', 'number dao', 'number daw', 'number den', 'id dao', 'id daw', 'নাম্বার দাও', 'নাম্বার দেন', 'নম্বর দাও', 'আইডি দাও'];
+// ── app names + contact intent ──
+const L = '(?<![\\p{L}\\p{M}\\p{N}_])', R = '(?![\\p{L}\\p{M}\\p{N}_])';
+const APPS = ['whatsapp', 'whatsap', 'watsap', 'watsapp', 'whatapp', 'wp', 'wapp', 'হোয়াটসঅ্যাপ', 'হোয়াটসঅ্যাপ', 'হোয়াটস্যাপ',
+  'insta', 'instagram', 'ig', 'ইনস্টা', 'ইনস্টাগ্রাম', 'facebook', 'fb', 'ফেসবুক', 'messenger', 'মেসেঞ্জার', 'imo', 'ইমো',
+  'telegram', 'tg', 'টেলিগ্রাম', 'snapchat', 'snap', 'sc', 'tiktok', 'viber', 'discord', 'signal'];
+export const APP_WORDS = APPS;
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+');
-const WHOLE = new RegExp(`(?<![\\p{L}\\p{M}\\p{N}_])(${[...APP_WORDS, ...ASK_PHRASES].map(esc).join('|')})(?![\\p{L}\\p{M}\\p{N}_])`, 'u');
-const SQUASH_SET = new Set(APP_WORDS.filter((w) => /^[a-z]+$/.test(w) && w.length >= 4));
+const APP = `(?:${APPS.map(esc).join('|')})`;
+// "fb id", "ig: ...", "wp number", "ig te aso", "imo te knock", "insta username", "snap id"
+const AFTER = '(?:id|i\\.d|আইডি|number|num|nmbr|no\\.?|nambar|নাম্বার|নম্বর|username|user\\s*name|handle|link|লিংক|dao|daw|den|din|deo|দাও|দেন|দিন|[:=>]|(?:e|te|এ|তে)\\s+(?:aso|asho|ashen|ashun|ay|aye|add|knock|nok|nock|msg|message|text|dm|kotha|নক|আসো|আসেন|এড|অ্যাড|মেসেজ))';
+const APP_INTENT = new RegExp(`${L}${APP}\\s*${AFTER}${R}`, 'iu');
+// "amar ig", "my wp", "আমার ফেসবুক", "amar id" (not "amar id card"), "amr number"
+const MINE = new RegExp(`${L}(?:amar|amr|my|আমার|amake|আমাকে)\\s+(?:${APPS.map(esc).join('|')}|id|আইডি|number|nambar|নাম্বার|নম্বর)${R}(?!\\s*(?:card|kard|কার্ড|card\\b))`, 'iu');
+// "id dao", "number den", "নাম্বার দাও", "add me on ig", "knock koro fb te"
+const ASK = new RegExp(`${L}(?:(?:id|আইডি|number|nambar|নাম্বার|নম্বর)\\s+(?:dao|daw|den|din|diba|diben|dite\\s+paro|দাও|দেন|দিন|দিবা)|(?:add|follow|knock|nock|nok|dm|text|msg|message)\\s+(?:me|koro|koren|den|dao|diyo|করো|দাও)\\b.{0,20}${APP})${R}`, 'iu');
+// an app name right next to a handle / number / link is contact sharing too ("ig sakib_22", "wp 0171…")
+const APP_NEAR = new RegExp(`${L}${APP}\\s*[:\\-]?\\s+@?(?:(?=[a-z0-9_.]*[a-z])(?=[a-z0-9_.]*\\d)[a-z0-9_.]{4,}|[a-z0-9]+_[a-z0-9_.]+|\\d{6,})${R}`, 'iu');
+const SQUASH_SET = new Set(APPS.filter((w) => /^[a-z]+$/.test(w) && w.length >= 5));
 
 /**
- * → null (fine) or why it can't be sent to a stranger: 'phone' | 'link' | 'email' | 'handle' (an @handle, an app name or an "id dao" phrase)
+ * → null (fine) or { reason, match, rule }: reason 'phone' | 'link' | 'email' | 'handle'; match = the part that looks like a
+ *   contact (shown to the sender: "this looks like a contact/link: '…'"); rule = which rule (for "This is wrong? Tell us")
  * @param {string} text
  */
-export function contactBlock(text) {
-  const t = normalize(text);
-  if (EMAIL.test(t)) return 'email';
-  if (LINK.test(t)) return 'link';
-  if (hasPhone(t)) return 'phone';
-  if (HANDLE.test(t)) return 'handle';
-  if (WHOLE.test(t)) return 'handle';
-  // spelled with spaces or dots between letters: "w h a t s a p p", "i.n.s.t.a"
-  for (const run of t.match(/(?:(?<![\p{L}\p{M}])\p{L}[\s.\-_*]+){3,}\p{L}(?![\p{L}\p{M}])/gu) || []) if (SQUASH_SET.has(run.replace(/[\s.\-_*]+/g, ''))) return 'handle';
+export function contactMatch(text) {
+  const t = stripOwn(normalize(text));
+  let m;
+  if ((m = t.match(EMAIL))) return { reason: 'email', match: m[0].trim(), rule: 'email' };
+  if ((m = t.match(LINK))) return { reason: 'link', match: m[0].trim(), rule: 'link' };
+  const p = phoneMatch(t);
+  if (p) return { reason: 'phone', match: p, rule: 'phone' };
+  if ((m = t.match(HANDLE))) return { reason: 'handle', match: m[0].trim(), rule: 'at_handle' };
+  for (const [re, rule] of [[APP_INTENT, 'app_intent'], [MINE, 'my_app'], [ASK, 'ask_contact'], [APP_NEAR, 'app_near_handle']]) if ((m = t.match(re))) return { reason: 'handle', match: m[0].trim(), rule };
+  // an app name spelled with spaces or dots between letters ("w h a t s a p p", "i.n.s.t.a.g.r.a.m"): only done to dodge
+  for (const run of t.match(/(?:(?<![\p{L}\p{M}])\p{L}[\s.\-_*]+){3,}\p{L}(?![\p{L}\p{M}])/gu) || []) if ([...SQUASH_SET].some((w) => run.replace(/[\s.\-_*]+/g, '').startsWith(w))) return { reason: 'handle', match: run, rule: 'spaced_app' };
   return null;
 }
+/** → null (fine) or the reason: 'phone' | 'link' | 'email' | 'handle' */
+export function contactBlock(text) { const m = contactMatch(text); return m ? m.reason : null; }
 export const CONTACT_REASONS = ['phone', 'link', 'email', 'handle'];
-/** 3 blocked attempts in one chat → the sender waits 30 s (the other person sees nothing) */
-export const CONTACT_STRIKES = 3, CONTACT_COOLDOWN_MS = 30000;
+export const CONTACT_RULES = ['email', 'link', 'phone', 'at_handle', 'app_intent', 'my_app', 'ask_contact', 'app_near_handle', 'spaced_app'];
+/** what "This is wrong? Tell us" sends: the rule and the matched part with every digit masked — never the message, never who */
+export function feedbackPattern(m) { return m ? { rule: m.rule, match: String(m.match).slice(0, 40).replace(/\d/g, '#') } : null; }

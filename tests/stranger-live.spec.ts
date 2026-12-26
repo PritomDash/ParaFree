@@ -30,8 +30,11 @@ function testKey(): string {
   } catch { return ''; }
 }
 
+// real people are on production now: our test browsers share a private interest tag, so they match each other first
+const TAG = 'pflive' + Math.random().toString(36).slice(2, 8);
 async function liveContext(browser: any, opts: any = {}): Promise<BrowserContext> {
   const ctx: BrowserContext = await browser.newContext(opts);
+  await ctx.addInitScript((tg) => { try { const s = JSON.parse(localStorage.getItem('stranger_settings') || '{}'); s.interests = [tg]; localStorage.setItem('stranger_settings', JSON.stringify(s)); } catch (e) {} }, TAG);
   const key = testKey();
   if (key) await ctx.addInitScript((k) => { try { localStorage.setItem('stranger_test_key', JSON.stringify(k)); } catch (e) {} }, key);
   const origin = new URL(LIVE).origin, secret = bypassSecret();
@@ -72,11 +75,11 @@ test('live: two devices match → message → link & phone blocked → friends b
 
   await A.fill('.composer textarea', 'visit www.example.com');
   await A.keyboard.press('Enter');
-  await expect(A.locator('.contact-note')).toContainText('Contact details can’t be shared with strangers', { timeout: 10000 });   // stopped on the device (Part C)
+  await expect(A.locator('.contact-note')).toContainText('This message seems to have a contact/link', { timeout: 10000 });   // stopped on the device (Part C)
   await A.fill('.composer textarea', '');
   await A.fill('.composer textarea', 'call me 01712 345678');
   await A.keyboard.press('Enter');
-  await expect(A.locator('.contact-note')).toContainText('Contact details can’t be shared with strangers', { timeout: 10000 });
+  await expect(A.locator('.contact-note')).toContainText('This message seems to have a contact/link', { timeout: 10000 });
   expect(await A.locator('.msg.mine .bubble', { hasText: /\d{8}/ }).count()).toBe(0);   // never sent
   await A.fill('.composer textarea', '');
   await A.waitForTimeout(1500);

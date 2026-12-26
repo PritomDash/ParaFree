@@ -74,6 +74,7 @@
   <section style="margin-top:12px"><h2>Bot reports (“This is a bot 🤖”)</h2><div id="sbotreports"><p class="empty">—</p></div></section>
   <section style="margin-top:12px"><h2>Call reports (friend voice calls · metadata only)</h2><div id="scallreports"><p class="empty">—</p></div></section>
   <section style="margin-top:12px"><h2>Active bans</h2><div id="sbans"><p class="empty">—</p></div></section>
+  <section style="margin-top:12px"><h2>Contact filter: “Is this wrong?” reports</h2><p class="empty">Only the rule and the matched part (digits shown as #) — never the message or who sent it. Use these to fix false positives.</p><div id="sfilterfb"><p class="empty">—</p></div></section>
   <section style="margin-top:12px"><h2>Groups (hide / restore)</h2><p class="empty">3 reports from different devices in 24 h hide a group automatically; restore it here after a look.</p><div id="sgroups"><p class="empty">—</p></div></section>
   </div>
 </main>
@@ -159,7 +160,7 @@
       out.appendChild(table('Online now', { total: o.total || 0, 'waiting to match': o.match || 0, '1-to-1 chats': o.chat || 0, 'group chats': o.room || 0, 'private groups': o.group || 0 }));
       out.appendChild(table('Moderation', ov.moderation || {}));
       if (ov.today) out.appendChild(table('Today', ov.today));
-      await sreports(); await sbans(); await scallreports().catch(() => {}); await sgroups().catch(() => {});
+      await sreports(); await sbans(); await scallreports().catch(() => {}); await sgroups().catch(() => {}); await sfilterfb().catch(() => {});
       $('sstatus').textContent = 'Updated ' + new Date().toLocaleTimeString();
     } catch (e) { $('sstatus').className = 'err'; $('sstatus').textContent = 'Could not load: ' + e.message; }
   }
@@ -200,6 +201,12 @@
       u.addEventListener('click', async () => { u.disabled = true; try { await sapi('/admin/unban', { ban: b.id }); await sbans(); } catch (e) { alertless(e); } });
       acts.appendChild(u); d.appendChild(acts); box.appendChild(d);
     }
+  }
+  async function sfilterfb() {
+    const box = $('sfilterfb'); if (!box) return; box.textContent = '';
+    const { feedback } = await sapi('/admin/filter-feedback');
+    if (!feedback || !feedback.length) { box.appendChild(el('p', 'empty', 'No reports.')); return; }
+    for (const f of feedback) box.appendChild(el('div', 'rep', f.n + '× · rule ' + f.rule + ' · matched “' + f.match + '” · last ' + new Date(f.last).toLocaleString()));
   }
   async function sgroups() {
     const box = $('sgroups'); if (!box) return; box.textContent = '';

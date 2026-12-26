@@ -11,7 +11,7 @@ describe('filters', () => {
   const blocked: [string, string][] = [
     ['visit www.example.com', 'link'], ['go to https://x.io/a', 'link'], ['example dot com', 'link'], ['t.me/someone', 'link'],
     ['mail me a.b@gmail.com', 'email'], ['abc at gmail dot com', 'email'],
-    ['01712 345 678', 'phone'], ['+880 1712-345678', 'phone'], ['০১৭১২৩৪৫৬৭৮', 'phone'], ['zero one seven one two three four five six', 'phone'],
+    ['01712 345 678', 'phone'], ['+880 1712-345678', 'phone'], ['০১৭১২৩৪৫৬৭৮', 'phone'], ['zero one seven one two three four five six seven eight', 'phone'],
     ['@coolguy123 hi', 'handle'], ['add me on insta: cool_guy', 'handle'], ['whatsapp e knock dao', 'handle'], ['my telegram id is x', 'handle'],
     ['f u c k you', 'language'], ['you are a b1tch', 'language'], ['send nudes', 'language'],
     ['tui ekta khanki', 'language'], ['shuorer bachcha', 'language'], ['শালা খানকি', 'language'], ['মাদারচোদ', 'language'],

@@ -30,6 +30,7 @@ import { usageStage, RATE_AFTER_MS } from '../../stranger-core/moderation.js';
 import { parseMaskId } from '../../stranger-core/masks.js';
 import { KNOCK, okKnockId, parseLinkMask } from '../../stranger-core/knock.js';
 import { HUMAN, TURNSTILE_TEST, issueTicket, verifyTicket, verifyTurnstile, automationReason } from '../../stranger-core/human.js';
+import { CONTACT_RULES } from '../../stranger-core/contact-filter.js';
 import { GROUP, cleanTitle, cleanEmoji, checkGroupText, inferTags, TEMPLATES } from '../../stranger-core/groups.js';
 import { json, safeEqual, whoHeaders, extraTerms, type Env, type Who } from './env';
 
@@ -175,6 +176,17 @@ export default {
       const similar = (await d.similar(g ? g.tags : [], g ? g.id : '', 4)).map(card);
       const body = open ? { ok: true, group: { ...card(g), pub: g.pub, resting: g.resting, back: g.back, ...(code ? { code } : {}) }, similar } : { ok: false, gone: true, similar };
       return json(body, open ? 200 : 404, { ...h, 'cache-control': 'public, max-age=30' });
+    }
+    // "This is wrong? Tell us" on a blocked message: the rule + the matched part with digits masked; no device, no message
+    if (path === '/filter-feedback' && req.method === 'POST') {
+      if (!ipApi.hit(ip)) return json({ ok: false, error: 'slow_down' }, 429, h);
+      const reqOrigin = req.headers.get('origin');
+      if (reqOrigin && !originAllowed(reqOrigin, env)) return json({ ok: false, error: 'origin' }, 403, h);
+      const b = await readJson(req);
+      const rule = String(b.rule || ''), match = String(b.match || '').slice(0, 40).replace(/\d/g, '#');
+      if (!CONTACT_RULES.includes(rule) || !match) return json({ ok: false, error: 'bad_feedback' }, 400, h);
+      await moderation(env).filterFeedback(rule, match);
+      return json({ ok: true }, 200, h);
     }
     if (path === '/groups-sitemap' && req.method === 'GET') return json({ ok: true, groups: await directory(env).sitemap() }, 200, { ...h, 'cache-control': 'public, max-age=600' });
 
@@ -376,6 +388,7 @@ export default {
       if (path === '/admin/call-reports') return json({ ok: true, reports: await (mod as any).listCallReports() }, 200, h);
       if (path === '/admin/reports') return json({ ok: true, reports: await mod.listReports(url.searchParams.get('status') || 'open') }, 200, h);
       if (path === '/admin/bans') return json({ ok: true, bans: await mod.listBans() }, 200, h);
+      if (path === '/admin/filter-feedback') return json({ ok: true, feedback: await (mod as any).listFilterFeedback() }, 200, h);
       if (path === '/admin/groups') return json({ ok: true, groups: await directory(env).adminList() }, 200, h);
       if (req.method === 'POST') {
         const b = await readJson(req);

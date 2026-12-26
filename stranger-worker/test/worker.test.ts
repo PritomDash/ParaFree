@@ -84,7 +84,7 @@ describe('random 1-to-1 chat', () => {
     expect(await ca.next('error')).toMatchObject({ code: 'bad_cipher' });
     expect(cb.frames.filter((f) => f.t === 'msg').length).toBe(1);
   });
-  it('group chats (not end-to-end encrypted) are filtered on the server: links, numbers, abuse; 3 contact tries → 30 s cooldown', async () => {
+  it('group chats (not end-to-end encrypted) are filtered on the server: links, numbers, abuse — a blocked message says what matched; NO cooldown', async () => {
     const A = await connect('/ws/room/study', { device: D[3] }), B = await connect('/ws/room/study', { device: D[4] });
     await A.next('joined'); await B.next('joined');
     for (const [text, reason] of [['f u c k', 'language'], ['www.example.com', 'link'], ['01712345678', 'phone']]) {
@@ -93,12 +93,12 @@ describe('random 1-to-1 chat', () => {
     }
     A.send({ t: 'msg', text: "ok, I'm 22", id: 'ok' });
     expect((await B.next('msg')).text).toBe("ok, I'm 22");
-    A.send({ t: 'msg', text: 'whatsapp?', id: 'wa' });
-    expect(await A.next('blocked')).toMatchObject({ id: 'wa', reason: 'handle' });
-    A.send({ t: 'msg', text: 'hello', id: 'cool' });
-    expect(await A.next('blocked')).toMatchObject({ id: 'cool', reason: 'contact_wait' });
-    A.send({ t: 'msg', text: 'abc' + String.fromCharCode(0x202E) + 'gnp.exe', id: 'bidi' });   // (still cooling down → blocked; checked in security.test.ts)
-    expect(B.frames.filter((f) => f.t === 'msg').length).toBe(1);
+    A.send({ t: 'msg', text: 'whatsapp e aso', id: 'wa' });
+    expect(await A.next('blocked')).toMatchObject({ id: 'wa', reason: 'handle', match: 'whatsapp e aso', rule: 'app_intent' });
+    A.send({ t: 'msg', text: 'group e asho. link pathacchi: stranger.parafree.app/g/adda', id: 'grp' });   // today's false positive: sent now
+    expect((await B.next('msg')).text).toBe('group e asho. link pathacchi: stranger.parafree.app/g/adda');
+    A.send({ t: 'msg', text: 'abc' + String.fromCharCode(0x202E) + 'gnp.exe', id: 'bidi' });   // direction overrides are stripped (security.test.ts)
+    expect(B.frames.filter((f) => f.t === 'msg').length).toBeGreaterThanOrEqual(2);
   });
   it('flooding is slowed, then muted', async () => {
     const { ca } = await pair(D[5], D[6]);
