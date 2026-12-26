@@ -10,6 +10,7 @@ const SITE = 'https://stranger.parafree.app';
 const httpBase = (u) => String(u || '').trim().replace(/^wss:/, 'https:').replace(/^ws:/, 'http:').replace(/\/+$/, '');
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const bnNum = (n) => Number(n || 0).toLocaleString('bn-BD');
+const WORKER_ORIGIN = () => { try { return new URL(httpBase(process.env.STRANGER_CF_URL)).origin; } catch (_) { return SITE; } };
 
 async function getJson(url, ms = 3500) {
   try { const r = await fetch(url, { signal: AbortSignal.timeout(ms), headers: { accept: 'application/json' } }); return await r.json(); } catch (_) { return null; }
@@ -42,7 +43,7 @@ ${noindex ? '<meta name="robots" content="noindex">' : ''}${canonical ? `<link r
 <meta property="og:type" content="website"><meta property="og:site_name" content="Stranger"><meta property="og:title" content="${esc(g ? g.emoji + ' ' + g.title : 'Stranger')}">
 <meta property="og:description" content="${esc(g ? 'বেনামে যোগ দাও — নাম লাগে না · Join anonymously — no sign-up' : desc)}"><meta property="og:image" content="${esc(ogAbs)}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 ${canonical ? `<meta property="og:url" content="${canonical}">` : ''}<meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="${esc(ogAbs)}">
-<meta name="theme-color" content="#0A6B4A"><link rel="icon" href="${base}/favicon.ico" sizes="32x32"><link rel="icon" href="${base}/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="${base}/icons/apple-touch-icon.png"><link rel="manifest" href="${base}/manifest.webmanifest">
+<meta name="theme-color" content="#0A6B4A">${g ? `<link rel="preconnect" href="${esc(WORKER_ORIGIN())}" crossorigin>` + ['app', 'i18n', 'store', 'avatars', 'stickers', 'icebreakers', 'call', 'contact-filter', 'tips', 'e2e', 'filters', 'groups'].map((m) => `<link rel="modulepreload" href="${base}/js/${m}.js">`).join('') + `<link rel="prefetch" href="${base}/assets/stranger.css" as="style">` : ''}<link rel="icon" href="${base}/favicon.ico" sizes="32x32"><link rel="icon" href="${base}/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="${base}/icons/apple-touch-icon.png"><link rel="manifest" href="${base}/manifest.webmanifest">
 <style>
 :root{--bg:#f7f5f0;--surface:#fff;--text:#13261E;--text2:#4b5b53;--border:#e2ddd4;--accent:#0A6B4A;--accent2:#12936A;--red:#F2545B}
 @media (prefers-color-scheme:dark){:root{--bg:#0f1311;--surface:#171c19;--text:#F2FBF6;--text2:#aab5af;--border:#2b3430;--accent:#12936A;--accent2:#4ADE9E}}
@@ -96,6 +97,7 @@ ${g ? `<script>
   var age=document.getElementById('age'),join=document.getElementById('join'),row=document.getElementById('ageRow');
   var ok=false;try{ok=localStorage.getItem('stranger_rules_v1')==='yes';}catch(e){}
   if(ok){row.hidden=true;join.disabled=false;}
+  try{fetch('/api/stranger-config',{cache:'no-store'}).then(function(r){return r.json();}).then(function(c){if(c&&c.configured&&c.ws)localStorage.setItem('stranger_config',JSON.stringify(c));}).catch(function(){});}catch(e){}
   age.addEventListener('change',function(){join.disabled=!age.checked;});
   join.addEventListener('click',function(){
     if(!ok&&!age.checked)return;
