@@ -325,6 +325,8 @@ test('Groups 2.0 Part 3 (same as the worker): ?ref= credits the inviter after 3 
   assert.equal(O.frames.filter((f) => f.t === 'invites').length, 1);
   await msg(O, { t: 'members' });
   assert.equal(O.last('members').list.find((m) => m.pub === jo.you.pub).brought, 1);
+});
+
 test('no ghost matches (same as the worker): a searcher silent for 35+ s is closed and never matched', async () => {
   old(dev(500)); old(dev(501)); old(dev(502));
   const tag = 'ghost' + Math.random().toString(36).slice(2, 6);
