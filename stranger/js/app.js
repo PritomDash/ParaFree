@@ -1189,7 +1189,18 @@ function createRandomChat(m) {
   sock.on('chat_ready', (f) => { peerAway = !f.peerHere && transcript.length > 0; refreshStatus(); });
   sock.on('peer_away', () => { if (!ended) { peerAway = true; setTyping(false); refreshStatus(); } });
   sock.on('peer_here', () => { peerAway = false; refreshStatus(); });
-  sock.on('peer_left', (f) => { if (f && f.how && f.how !== 'leave') noAgain = true; if (ended) return; list.sys(t('strangerLeft')); showEnded(); gotLine(); });
+  sock.on('peer_left', (f) => { if (f && f.how && f.how !== 'leave') noAgain = true; if (ended) return; list.sys(t('strangerLeft')); showEnded(); gotLine(); autoConnect(); });
+  // Settings → "Auto-connect after a chat ends" (OFF by default): only when the stranger left, only while this ended chat is
+  // still on screen, with a 3 s countdown you can cancel. Never from another screen, never after you ended it yourself.
+  function autoConnect() {
+    if (!settings.get('autoConnect')) return;
+    let n = 3, stop = false;
+    const note = h('p', { class: 'small muted auto-next', role: 'status' }), cancel = h('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: t('cancel'), onclick: () => { stop = true; row.remove(); } });
+    const row = h('div', { class: 'auto-next-row' }, note, cancel);
+    endPanel.prepend(row);
+    const tick = () => { if (stop || !S.mounted || view !== 'chat') return row.remove(); if (n <= 0) { row.remove(); return findNew(); } note.textContent = t('autoNextIn', n); n--; setTimeout(tick, 1000); };
+    tick();
+  }
   sock.on('friend_pending', () => { friendState = 'pending'; setAdd('sent'); if (pendingLine) pendingLine.remove(); pendingLine = list.sys(t('friendPending')); });
   sock.on('friend_asked', () => { if (friendState !== 'friends') setAdd('asked'); if (askedLine) askedLine.remove(); askedLine = list.sys(t('friendAsked'), h('div', { class: 'banner' }, h('button', { class: 'btn btn-primary btn-sm', text: t('addFriend'), onclick: (e) => { sock.send({ t: 'friend_add' }); e.target.disabled = true; } }))); gotLine(); });
   sock.on('friend_added', (f) => { friendState = 'friends'; setAdd('friends'); if (askedLine) { askedLine.remove(); askedLine = null; } if (pendingLine) { pendingLine.remove(); pendingLine = null; } peer.mask = f.nick; header.setName(peerName()); list.sys(t('nowFriends')); knownFriends.add(f.friend); notices.add('friends_now', { nick: f.nick, friend: f.friend }, 'fn:' + f.friend); ga('stranger_friend_add', { where: 'chat' }); ensureFriendSocket(); });
@@ -2342,6 +2353,7 @@ function settingsView() {
       toggle('sounds', '🔔 ' + t('sounds')),
       toggle('readReceipts', '✓✓ ' + t('readReceipts')),
       toggle('skipConfirm', '⏭ ' + t('skipConfirm')),
+      toggle('autoConnect', '🔁 ' + t('autoConnect')),
       isIOS() && !standalone() ? row('🔔', t('alerts'), () => toast(t('pushIosTip'), 6000)) : pushPossible() ? row('🔔', t('alerts'), () => enablePush(), h('span', { class: 'chev', text: Notification.permission === 'granted' ? '✓' : '›' })) : null,
       toggle('saveRandom', '💾 ' + t('saveRandom'))),
     group(t('mePrivacy'),
