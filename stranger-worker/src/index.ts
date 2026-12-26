@@ -9,6 +9,8 @@
 //   GET  /ws/room/<room>?device&nick                   → ChatRoomDO "r:<room>#<shard>"
 //   POST /api/group {device,title,icon,pub,vibe,template} → a group (public or private) + owner token (5 per device a day)
 //   GET  /groups                                       → open public groups (Group tab: Trending, New, search) — real numbers only
+//   GET  /group-info?slug|code                         → one group's public card for its /g/ or /j/ page (+ similar open groups)
+//   GET  /groups-sitemap                               → public groups that aren't resting (sitemap-groups.xml)
 //   GET  /ws/group/<id>?device&owner&nick              → ChatRoomDO "g:<id>"
 //   GET  /ws/friend?device&nick                        → FriendDO (your friend address)
 //   POST /api/friend/redeem {device,to,code,nick}      → friend invite link
@@ -162,6 +164,19 @@ export default {
       }
       return new Response(groupsCache.body, { headers: { ...h, 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=10' } });
     }
+
+    // a group's public card for its link page (/g/<slug> public, /j/<code> private) — never member lists or messages
+    if (path === '/group-info' && req.method === 'GET') {
+      const slug = (url.searchParams.get('slug') || '').toLowerCase().slice(0, 60), code = (url.searchParams.get('code') || '').slice(0, 32);
+      const d = directory(env);
+      const g: any = /^[a-z0-9-]{1,60}$/.test(slug) ? await d.get({ slug }) : /^[a-z0-9]{6,32}$/.test(code) ? await d.get({ code }) : null;
+      const open = g && !g.hidden && !g.deleted && !g.archived && (slug ? g.pub : !g.pub);
+      const card = (x: any) => ({ id: x.id, slug: x.slug, title: x.title, emoji: x.emoji, vibe: x.vibe, tags: x.tags, members: x.members, online: x.online, joinsWeek: x.joinsWeek, last: x.last, created: x.created });
+      const similar = (await d.similar(g ? g.tags : [], g ? g.id : '', 4)).map(card);
+      const body = open ? { ok: true, group: { ...card(g), pub: g.pub, resting: g.resting, back: g.back, ...(code ? { code } : {}) }, similar } : { ok: false, gone: true, similar };
+      return json(body, open ? 200 : 404, { ...h, 'cache-control': 'public, max-age=30' });
+    }
+    if (path === '/groups-sitemap' && req.method === 'GET') return json({ ok: true, groups: await directory(env).sitemap() }, 200, { ...h, 'cache-control': 'public, max-age=600' });
 
     // ── WebSockets ──
     if (path.startsWith('/ws/')) {

@@ -140,3 +140,23 @@ describe('Groups 2.0: resting, reports, admin', () => {
     back.ws.close();
   });
 });
+
+describe('Groups 2.0 Part 2: link pages data', () => {
+  it('/group-info: a public group by slug, a private one only by its current code; gone → 404 + similar; /groups-sitemap lists public, not resting', async () => {
+    const pub = await make(dev('g2-link-a'), { title: 'Link test cricket', icon: '🏏', pub: true }, '203.0.113.140');
+    const priv = await make(dev('g2-link-b'), { title: 'Link test private', pub: false }, '203.0.113.141');
+    const a = (await (await SELF.fetch('https://stranger.test/group-info?slug=' + pub.slug)).json()) as any;
+    expect(a).toMatchObject({ ok: true, group: { id: pub.id, title: 'Link test cricket', emoji: '🏏', pub: true, resting: false } });
+    expect(a.group.code).toBeUndefined();
+    const bySlug = await SELF.fetch('https://stranger.test/group-info?slug=' + priv.slug);   // a private group is never found by slug
+    expect(bySlug.status).toBe(404);
+    const b = (await (await SELF.fetch('https://stranger.test/group-info?code=' + priv.code)).json()) as any;
+    expect(b).toMatchObject({ ok: true, group: { id: priv.id, pub: false, code: priv.code } });
+    const none = await SELF.fetch('https://stranger.test/group-info?slug=no-such-group-here');
+    expect(none.status).toBe(404);
+    expect(((await none.json()) as any).gone).toBe(true);
+    const sm = (await (await SELF.fetch('https://stranger.test/groups-sitemap')).json()) as any;
+    expect(sm.groups.some((g: any) => g.slug === pub.slug)).toBe(true);
+    expect(sm.groups.some((g: any) => g.slug === priv.slug)).toBe(false);
+  });
+});

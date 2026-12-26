@@ -1493,7 +1493,8 @@ async function openRoom({ room, group, source }) {
   v.append(header.el, pinBar, list.el, comp.el);
   v.style.display = 'flex'; v.style.flexDirection = 'column';
   activeComposer = comp;
-  const groupLink = () => SITE_URL + '/' + '?ref=invite#group=' + group + (isPub ? '' : '.' + ((LS.get('stranger_group_' + group) || {}).code || ''));
+  // the group's link: /g/<slug> (public, a page with a preview picture) or /j/<code> (private); ?ref= says who shared it
+  const groupLink = () => { const g = LS.get('stranger_group_' + group) || {}; return isPub && slug ? SITE_URL + '/g/' + slug + '?ref=invite' : g.code ? SITE_URL + '/j/' + g.code + '?ref=invite' : SITE_URL + '/' + '?ref=invite#group=' + group; };
   function editGroupSheet() {
     const cur = LS.get('stranger_group_' + group) || {};
     let icon = cur.icon || '💬';
@@ -2310,7 +2311,13 @@ export async function start(opts = {}) {
   ensureMask().then(() => { refreshMeTab(); if (!hadMask && MASK && view === 'chat' && !current && !(rc && rc.mounted) && !state.openFriend) go('chat', { force: true }); });
   ensureFriendSocket();   // friend requests, messages and notices arrive live
   const hash = new URLSearchParams(location.hash.slice(1));
-  if (hash.get('group')) { const [gid, code] = hash.get('group').split('.'); if (code) keepGroup(gid, { code, title: (LS.get('stranger_group_' + gid) || {}).title || t('privateGroup') }); return openRoom({ group: gid }); }
+  if (hash.get('group')) {   // from a /g/ or /j/ page (or an older #group= link): straight into the group
+    const [gid, code] = hash.get('group').split('.');
+    if (code) keepGroup(gid, { code, title: (LS.get('stranger_group_' + gid) || {}).title || t('privateGroup') });
+    const ref = new URLSearchParams(location.search).get('ref') || '';
+    try { history.replaceState(null, '', location.pathname); } catch (_) {}
+    return openRoom({ group: gid, source: /^(glink|jlink)$/.test(ref) || !ref ? 'link' : 'invite' });
+  }
   if (hash.get('add')) { history.replaceState(null, '', location.pathname); toast(t('friendLinksGone'), 5000); }
   if (location.hash === '#notifications') { history.replaceState(null, '', location.pathname); go('chat', { force: true }); return openNotices(); }
   if (opts.view === 'rooms' && ROOMS.includes(opts.room)) return openRoom({ room: opts.room });

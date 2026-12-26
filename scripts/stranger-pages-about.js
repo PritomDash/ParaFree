@@ -77,6 +77,7 @@ module.exports.push({
       + '<a href="press/screenshot-call.png" download><img src="press/screenshot-call.png" alt="Incoming voice call from a friend" width="120" height="253" loading="lazy"><span>Friend voice call</span></a>'
       + '<a href="og-stranger.jpg" download><img src="og-stranger.jpg" alt="Stranger share image" width="240" height="126" loading="lazy"><span>Share image (1200×630)</span></a>'
       + '</div>'],
+    ['Credits', P('Group share pictures use the Noto Sans Bengali font (SIL Open Font License 1.1) and Noto Emoji images (Apache License 2.0), both by the Noto project.')],
     ['Contact', P('For press questions, interviews or corrections, email <a href="mailto:' + PRESS_EMAIL + '?subject=Press%20—%20Stranger">' + PRESS_EMAIL + '</a>. Founder: Pritom Dash, ParaFree.')],
   ],
   faq: [

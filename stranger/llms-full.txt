@@ -3,7 +3,7 @@
 > Stranger is a free, text-only chat for adults (18+): random 1-to-1 chats with strangers, group chats and friends,
 > in Bangla and English, at https://stranger.parafree.app/. Made by ParaFree. Launched 23 December 2026.
 
-## Facts (verified 2026-12-25)
+## Facts (verified 2026-12-26)
 - What: a free, text-only chat for adults (18+): random 1-to-1 chat with strangers, topic group chats, private groups (up to 20, invited from the app) and friends (both must agree).
 - Who makes it: ParaFree (https://parafree.app/), a Bangladesh-founded project by Pritom Dash. Launched 23 December 2026. Not affiliated with any other chat app or website.
 - Where: Bangladesh ("Only Bangladesh" queue; the default for direct visitors) and worldwide. Interface in Bangla and English.

@@ -814,6 +814,18 @@ export class Hub {
       return { status: 200, body: { proto: PROTO, backend: 'oracle', ws: `wss://${host}`, online: o.total, rooms: TOPIC_ROOMS.map((r) => ({ room: r, online: o.rooms[r] || 0 })),
         regions: REGIONS, roomsOpen: true, full: false, overflow: false, vapid: this.o.vapid?.VAPID_PUBLIC_KEY || null, turnstile: this.turnstile.enabled ? this.turnstile.siteKey || null : null } };
     }
+    if (path === '/group-info' && method === 'GET') {
+      const slug = String(q.get('slug') || '').toLowerCase(), code = String(q.get('code') || '');
+      const d = [...this.dir.values()].find((x) => (slug ? x.slug === slug : !!code && x.jcode === code));
+      const row = d ? this.dirRow(d) : null;
+      const open = row && !row.hidden && !row.deleted && (slug ? row.pub : !row.pub);
+      const card = (x) => ({ id: x.id, slug: x.slug, title: x.title, emoji: x.emoji, vibe: x.vibe, tags: x.tags, members: x.members, online: x.online, joinsWeek: x.joinsWeek, last: x.last, created: x.created });
+      const tags = row ? row.tags : [];
+      const all = this.dirList().filter((x) => !row || x.id !== row.id);
+      const similar = [...all.filter((x) => x.tags.some((t) => tags.includes(t))), ...all].filter((x, i, a) => a.indexOf(x) === i).slice(0, 4).map(card);
+      return open ? { status: 200, body: { ok: true, group: { ...card(row), pub: row.pub, resting: row.resting, back: row.back, ...(code ? { code } : {}) }, similar } } : { status: 404, body: { ok: false, gone: true, similar } };
+    }
+    if (path === '/groups-sitemap' && method === 'GET') return { status: 200, body: { ok: true, groups: this.dirList().map((g) => ({ slug: g.slug, last: g.last })) } };
     if (path === '/groups' && method === 'GET') {
       return { status: 200, body: { ok: true, at: this.now(), groups: this.dirList().map(({ pub, hidden, deleted, resting, back, ...g }) => ({ ...g, ...(back ? { back: true } : {}) })) } };
     }
