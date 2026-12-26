@@ -310,6 +310,23 @@ test('Groups 2.0 (same as the worker): public join without a code, /groups never
   assert.equal(g2.back, true);
 });
 
+test('Groups 2.0 Part 3 (same as the worker): ?ref= credits the inviter after 3 messages; same network or a stranger code never counts', async () => {
+  const post = (path, body, ip) => hub.http('POST', path, new URLSearchParams(), { age: 18, ...body }, {}, ip, 'h');
+  const g = (await post('/api/group', { device: dev(400), title: 'Invite hub', pub: true }, '9.9.9.1')).body;
+  for (const d of [400, 401, 402]) old(dev(d));
+  const O = sock(); await hub.open('/ws/group/' + g.id, new URLSearchParams({ age: '18', device: dev(400) }), '9.9.9.1', O);
+  const jo = O.last('joined');
+  assert.match(jo.myref, /^r[0-9a-f]{12}$/); assert.equal(jo.wallGoal, 10);
+  const twin = sock(); await hub.open('/ws/group/' + g.id, new URLSearchParams({ age: '18', device: dev(401), ref: jo.myref }), '9.9.9.1', twin);
+  const I = sock(); await hub.open('/ws/group/' + g.id, new URLSearchParams({ age: '18', device: dev(402), ref: jo.myref }), '9.9.9.2', I);
+  for (let i = 0; i < 3; i++) { if (i) await new Promise((r) => setTimeout(r, 3050)); await msg(I, { t: 'msg', id: 'hi' + i, text: 'hi ' + i }); }
+  assert.deepEqual([O.last('invites').brought, O.last('invites').invited], [1, 1]);
+  for (let i = 0; i < 3; i++) { if (i) await new Promise((r) => setTimeout(r, 3050)); await msg(twin, { t: 'msg', id: 'tw' + i, text: 'tw ' + i }); }
+  assert.equal(O.frames.filter((f) => f.t === 'invites').length, 1);
+  await msg(O, { t: 'members' });
+  assert.equal(O.last('members').list.find((m) => m.pub === jo.you.pub).brought, 1);
+});
+
 test('no ghost matches (same as the worker): a searcher silent for 35+ s is closed and never matched', async () => {
   old(dev(500)); old(dev(501)); old(dev(502));
   const tag = 'ghost' + Math.random().toString(36).slice(2, 6);
@@ -321,4 +338,69 @@ test('no ghost matches (same as the worker): a searcher silent for 35+ s is clos
   const C = await open('/ws/match', { device: dev(502), interests: tag }); await msg(C, { t: 'find', blocked: [] });
   for (let i = 0; i < 200 && !(B.last('matched') && C.last('matched')); i++) await new Promise((r) => setTimeout(r, 10));
   assert.equal(B.last('matched').chat, C.last('matched').chat);
+});
+
+test('group notifications (same as the worker): a member not in the group hears "N new messages" on their friend socket, at most every 2 minutes', async () => {
+  const post = (path, body, ip) => hub.http('POST', path, new URLSearchParams(), { age: 18, ...body }, {}, ip, 'h');
+  for (const d of [600, 601]) old(dev(d));
+  const g = (await post('/api/group', { device: dev(600), title: 'Notify hub', icon: '🔔', pub: true }, '6.6.6.1')).body;
+  const A = await open('/ws/group/' + g.id, { device: dev(600) }), B = await open('/ws/group/' + g.id, { device: dev(601) });
+  A.close(1000);
+  const F = await open('/ws/friend', { device: dev(600) });
+  await msg(B, { t: 'msg', id: 'h1', text: 'anyone?' });
+  assert.deepEqual([F.last('group_activity').group, F.last('group_activity').n, F.last('group_activity').title], [g.id, 1, 'Notify hub']);
+  await new Promise((r) => setTimeout(r, 3100));
+  await msg(B, { t: 'msg', id: 'h2', text: 'hello?' });
+  assert.equal(F.frames.filter((f) => f.t === 'group_activity').length, 1);
+});
+
+test('Phase 1.4 (same as the worker): re-entering the same group from the same phone never adds a member or an online person; Active today = unique writers', async () => {
+  const post = (path, body, ip) => hub.http('POST', path, new URLSearchParams(), { age: 18, ...body }, {}, ip, 'h');
+  const g = (await post('/api/group', { device: dev(410), title: 'Unique hub', pub: true }, '9.9.8.1')).body;
+  for (const d of [410, 411, 412]) old(dev(d));
+  const O = await open('/ws/group/' + g.id, { device: dev(410) });
+  const A = await open('/ws/group/' + g.id, { device: dev(411) });
+  assert.deepEqual([A.last('joined').members, A.last('joined').count, A.last('joined').today], [2, 2, 0]);
+  let again;
+  for (let i = 0; i < 3; i++) { again = await open('/ws/group/' + g.id, { device: dev(411), resume: '1' }); assert.deepEqual([again.last('joined').members, again.last('joined').count], [2, 2]); }
+  await msg(again, { t: 'msg', id: 'u1', text: 'hi all' });
+  const B = await open('/ws/group/' + g.id, { device: dev(412) });
+  assert.deepEqual([B.last('joined').members, B.last('joined').count, B.last('joined').today], [3, 3, 1]);
+  hub.flushRooms();
+  const st = B.last('room_state');
+  assert.deepEqual([st.count, st.members, st.today], [3, 3, 1]);
+  for (const s of [O, A, B, again]) s.close(1000);
+});
+
+test('Phase 2.3 (same as the worker): @mention / reply reach an away member at once with the last message; batched push 2 h, quiet hours, 2-day "come back"', async () => {
+  const post = (path, body, ip) => hub.http('POST', path, new URLSearchParams(), { age: 18, ...body }, {}, ip, 'h');
+  const g = (await post('/api/group', { device: dev(420), title: 'Mention hub', pub: true }, '9.9.7.1')).body;
+  for (const d of [420, 421]) old(dev(d));
+  const A = await open('/ws/group/' + g.id, { device: dev(420) }); const me = A.last('joined').you;
+  const B = await open('/ws/group/' + g.id, { device: dev(421) });
+  await msg(A, { t: 'msg', id: 'hm0', text: 'mine' });
+  A.close(1000);
+  const F = await open('/ws/friend', { device: dev(420) });
+  await msg(B, { t: 'msg', id: 'hm1', text: 'kemon aso' });
+  assert.equal(F.last('group_activity').last.text, 'kemon aso');
+  await new Promise((r) => setTimeout(r, 3050));
+  await msg(B, { t: 'msg', id: 'hm2', text: 'hi @' + me.nick });
+  assert.equal(F.last('group_activity').mention, 'mention');
+  await new Promise((r) => setTimeout(r, 3050));
+  await msg(B, { t: 'msg', id: 'hm3', text: 'ha', re: 'hm0' });
+  assert.equal(F.last('group_activity').mention, 'reply');
+  F.close(1000); B.close(1000);
+  const fk = 'push-rules-hub', noon = Date.UTC(2026, 11, 28, 6), night = Date.UTC(2026, 11, 27, 21);
+  const realPush = hub.pushTo; hub.pushTo = async () => 'pushed';
+  hub.store.setKv(fk, 'seen', String(noon - 3600000));
+  const a = { group: 'hX', title: 'আড্ডা', icon: '💬', n: 5 };
+  assert.equal(hub.groupActivity(fk, a, noon), 'push');
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(hub.groupActivity(fk, a, noon + 3600000), 'throttled');
+  assert.equal(hub.groupActivity(fk, { ...a, group: 'hY' }, night), 'quiet');
+  assert.equal(hub.groupActivity(fk, { ...a, group: 'hY', mention: 'mention' }, night), 'mention');
+  hub.store.setKv(fk, 'seen', String(noon - 3 * 86400000));
+  assert.equal(hub.groupActivity(fk, { ...a, group: 'hZ' }, noon), 'reengaged');
+  assert.equal(hub.groupActivity(fk, { ...a, group: 'hW' }, noon + 86400000), 'throttled');
+  hub.pushTo = realPush;
 });

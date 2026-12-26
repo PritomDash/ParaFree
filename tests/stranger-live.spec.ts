@@ -41,9 +41,11 @@ async function liveContext(browser: any, opts: any = {}): Promise<BrowserContext
   await ctx.route(/googletagmanager|google-analytics|doubleclick|googlesyndication/, (r) => r.abort());
   // the bypass header goes to the preview host only (not to the worker or anything else)
   if (secret) await ctx.route((u) => u.origin === origin, (r) => r.continue({ headers: { ...r.request().headers(), 'x-vercel-protection-bypass': secret } }));
+  if (process.env.STRANGER_LIVE_DEBUG) ctx.on('page', (pg) => pg.on('requestfailed', (r) => { if (/api/.test(r.url())) console.log('FAILED', new URL(r.url()).pathname, r.failure()?.errorText); }));
+  if (process.env.STRANGER_LIVE_DEBUG) ctx.on('page', (pg) => pg.on('console', (m) => { if (/error|warn/i.test(m.type())) console.log('console', m.type(), m.text().slice(0, 160)); }));
   if (process.env.STRANGER_LIVE_DEBUG) {   // print every chat frame (no secrets in frames)
     const tag = opts.isMobile ? 'B' : 'A';
-    ctx.on('page', (pg) => pg.on('websocket', (ws) => { const path = new URL(ws.url()).pathname.split('/').slice(0, 3).join('/'); if (!path.includes('/ws/chat')) return;
+    ctx.on('page', (pg) => pg.on('websocket', (ws) => { const path = new URL(ws.url()).pathname.split('/').slice(0, 3).join('/'); if (!path.includes('/ws/chat') && !path.includes('/ws/group')) return;
       console.log(tag, 'open', path); ws.on('framereceived', (f) => { const d = String(f.payload); if (!/pong|typing/.test(d)) console.log(tag, '<-', d.slice(0, 100)); });
       ws.on('framesent', (f) => { const d = String(f.payload); if (!/ping|typing/.test(d)) console.log(tag, '->', d.slice(0, 100)); }); ws.on('close', () => console.log(tag, 'close', path)); }));
   }
@@ -240,7 +242,6 @@ test('live groups: 3 phones at 360 px + 1 desktop — Group tab loads, private l
   const listMs = await A.evaluate(() => (window as any).__strangerGroupsMs);
   console.log('group list load (ms):', listMs);
   // create a private group
-  A.on('response', async (r) => { if (/\/api\/group$/.test(r.url())) console.log('POST /api/group →', r.status(), (await r.text().catch(() => '')).replace(/"ownerToken":"[^"]+"/, '"ownerToken":"…"').slice(0, 160)); });
   A.on('requestfailed', (r) => { if (/api\/group/.test(r.url())) console.log('request failed', r.failure()?.errorText); });
   const name = 'QA test ' + Math.random().toString(36).slice(2, 6);
   await A.click('.fab'); await A.fill('.g-name-in', name); await A.click('.g-create button:has-text("Next")');
@@ -254,8 +255,8 @@ test('live groups: 3 phones at 360 px + 1 desktop — Group tab loads, private l
     await expect(p.locator('.chat-bar b')).toHaveText(name, { timeout: 20000 });
     console.log('link → inside the chat (ms):', Date.now() - t0);
   }
-  await A.waitForTimeout(3200);   // slow mode
-  const marker = 'hello ' + Date.now();
+  await A.waitForTimeout(10500);   // slow mode + a brand-new device waits 10 s before its first message
+  const marker = 'hello ' + Date.now().toString(36);
   // each receiver notes (in the page) the moment the message appears; the sender notes the moment Enter is pressed
   for (const p of [B, C, D]) await p.evaluate((mk) => { new MutationObserver((_, o) => { if (document.body.innerText.includes(mk)) { (window as any).__gotAt = Date.now(); o.disconnect(); } }).observe(document.body, { childList: true, subtree: true, characterData: true }); }, marker);
   await A.fill('.composer textarea', marker);
@@ -354,4 +355,43 @@ test('live resume + never pulled away: 5 s offline mid-chat, a group member stay
   await expect(G.locator('.sys', { hasText: 'You are chatting with a stranger' })).toHaveCount(0);
   expect(errors).toEqual([]);
   for (const c of [cA, cB, cG]) await c.close();
+});
+
+// Groups 2.0 Part 3 on a deployed Stranger (private test group, deleted after): the invite sheet's link carries ?ref=r…,
+// the invited phone joins and after its 3rd message sees the invite banner; "Share as image" makes a 1080-px PNG.
+// (All test browsers share this machine's network, so the invite is — correctly — not counted: same-network rule.)
+test('live invites: ?ref= link, banner after the 3rd message, Share as image (360 px)', async ({ browser }) => {
+  test.setTimeout(150000);   // two new-device waits + 3 paced messages
+  const phone = { viewport: { width: 360, height: 760 }, hasTouch: true, isMobile: true };
+  const cO = await liveContext(browser, { viewport: { width: 360, height: 760 } }), cI = await liveContext(browser, phone);   // the owner without touch: hover opens the message actions
+  for (const c of [cO, cI]) await c.addInitScript(() => { (navigator as any).canShare = () => false; (navigator as any).share = undefined; try { (navigator as any).clipboard.writeText = async (t: string) => { (window as any).__copied = t; }; } catch (e) {} });
+  const O = await cO.newPage(), I = await cI.newPage();
+  const errors = [...errorsOf(O), ...errorsOf(I)];
+  await O.addInitScript(() => { try { localStorage.setItem('stranger_rules_v1', 'yes'); } catch (e) {} });
+  await O.goto(new URL('app', LIVE).toString()); await O.click('.tabs button[data-tab="rooms"]');
+  const name = 'QA invite ' + Math.random().toString(36).slice(2, 6);
+  await O.click('.fab'); await O.fill('.g-name-in', name); await O.click('.g-create button:has-text("Next")');
+  await O.click('.g-vis:has-text("Private group")'); await O.click('.g-create button:has-text("Done")');
+  await expect(O.locator('.chat-bar .status')).toContainText('online', { timeout: 20000 });
+  await expect(O.locator('.goal-bar')).toContainText('0/10');
+  await O.click('.chat-bar .invite-btn');
+  await expect(O.getByRole('dialog')).toContainText(/👉 https:\/\/stranger\.parafree\.app\/j\/[a-z0-9]+\?ref=r[0-9a-f]{12}/);
+  await O.getByRole('dialog').getByRole('button', { name: /Copy link/ }).click();
+  const link = await O.evaluate(() => (window as any).__copied as string);
+  await I.goto(new URL('j/' + new URL(link).pathname.split('/')[2] + new URL(link).search, LIVE).toString());
+  await I.check('#age'); await I.click('#join');
+  await expect(I.locator('.chat-bar .status')).toContainText('online', { timeout: 20000 });
+  await I.waitForTimeout(10500);   // a brand-new device waits 10 s before its first message (anti-bot rule)
+  for (let i = 1; i <= 3; i++) { if (i > 1) await I.waitForTimeout(3200); await I.fill('.composer textarea', 'live invite test ' + i); await I.press('.composer textarea', 'Enter'); }
+  await expect(I.locator('.invite-banner')).toBeVisible({ timeout: 10000 });
+  await expect(O.locator('.msg', { hasText: 'live invite test 3' })).toBeVisible({ timeout: 10000 });
+  await O.locator('.msg', { hasText: 'live invite test 3' }).hover(); await O.click('.msg:has-text("live invite test 3") .acts button[aria-label="React"]');
+  const dl = O.waitForEvent('download');
+  await O.click('.react-bar button[aria-label="Share as image"]');
+  const d = await dl; const buf = fs.readFileSync(await d.path());
+  expect(buf.slice(1, 4).toString()).toBe('PNG'); expect(buf.readUInt32BE(16)).toBe(1080);
+  await O.click('.chat-bar button[aria-label="More"]'); await O.click('.pop button:has-text("Close group")');
+  await O.getByRole('dialog').getByRole('button', { name: 'Close group' }).click();
+  expect(errors).toEqual([]);
+  await cO.close(); await cI.close();
 });

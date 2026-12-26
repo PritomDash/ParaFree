@@ -26,9 +26,15 @@ self.addEventListener('fetch', (e) => {
 });
 // ── push: Messenger-style notifications. The push is encrypted (RFC 8291) and says only what happened and who
 // ({ k, n: Mask name, f: friend, c: call }); never message text — friend chats are end-to-end encrypted. ──
+const bnNum = (x) => String(x).replace(/[0-9]/g, (c) => '০১২৩৪৫৬৭৮৯'[c]);
 const NOTE = {
   msg: (d) => ({ title: d.n ? 'New message from ' + d.n : 'New message', body: d.n ? d.n + '-এর নতুন মেসেজ' : 'নতুন মেসেজ', tag: 'msg-' + (d.f || ''), open: d.f ? 'app#friend=' + d.f : 'app' }),
   req: (d) => ({ title: (d.n || 'Someone') + ' wants to be friends', body: (d.n || 'কেউ') + ' বন্ধু হতে চান', tag: 'req-' + (d.f || ''), open: 'app#friends' }),
+  // groups: name only, never message text. "আড্ডা: ৫টা নতুন মেসেজ 💬" (batched, at most 1 per group per 2 h)
+  group: (d) => ({ title: (d.n || 'গ্রুপ') + ': ' + (d.c ? bnNum(d.c) + 'টা ' : '') + 'নতুন মেসেজ 💬', body: (d.c ? d.c + ' new message' + (d.c === '1' ? '' : 's') : 'New messages') + ' in ' + (d.n || 'your group'), tag: 'group-' + (d.f || ''), open: d.f ? 'app#group=' + d.f : 'app' }),
+  gmention: (d) => ({ title: (d.c || 'কেউ') + ' তোমাকে মেনশন করেছে · ' + (d.n || 'গ্রুপ'), body: (d.c || 'Someone') + ' mentioned you in ' + (d.n || 'your group'), tag: 'gm-' + (d.f || ''), open: d.f ? 'app#group=' + d.f : 'app' }),
+  greply: (d) => ({ title: (d.c || 'কেউ') + ' তোমার মেসেজের রিপ্লাই দিয়েছে · ' + (d.n || 'গ্রুপ'), body: (d.c || 'Someone') + ' replied to you in ' + (d.n || 'your group'), tag: 'gm-' + (d.f || ''), open: d.f ? 'app#group=' + d.f : 'app' }),
+  greengage: (d) => ({ title: 'তোমার গ্রুপে কথা চলছে 👀', body: (d.n || 'Your group') + ' is talking — come say hi', tag: 'group-' + (d.f || ''), open: d.f ? 'app#group=' + d.f : 'app' }),
   knock: () => ({ title: 'Someone wants to chat with you 👀', body: 'আপনার বেনামি লিংক থেকে কেউ অপেক্ষায় আছেন · From your anonymous link', tag: 'knock', open: 'app#notifications' }),
   call_ask: (d) => ({ title: (d.n || 'A friend') + ' wants to turn on calls 📞', body: 'কল চালু করার অনুরোধ', tag: 'ask-' + (d.f || ''), open: d.f ? 'app#friend=' + d.f : 'app' }),
   missed: (d) => ({ title: 'Missed call' + (d.n ? ' from ' + d.n : ''), body: 'মিসড কল', tag: 'call-' + (d.c || d.f || ''), open: d.f ? 'app#friend=' + d.f : 'app' }),
@@ -43,7 +49,7 @@ self.addEventListener('push', (e) => {
   if (!make) return e.waitUntil(self.registration.showNotification('Stranger', { body: 'Something new for you · আপনার জন্য নতুন কিছু', icon, tag: 'stranger-new', renotify: true, data: { open: 'app#notifications' } }));
   const n = make(d);
   e.waitUntil(self.registration.showNotification(n.title, { body: n.body, icon, badge: icon, tag: n.tag, renotify: true, requireInteraction: !!n.requireInteraction,
-    vibrate: n.vibrate || [200], actions: n.actions || [], data: { open: n.open, kind: d.k, at: Date.now() } }));
+    silent: d.s === '1', vibrate: d.s === '1' ? undefined : (n.vibrate || [200]), actions: n.actions || [], data: { open: n.open, kind: d.k, at: Date.now() } }));
 });
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();

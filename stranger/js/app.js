@@ -14,7 +14,7 @@ import { contactMatch, feedbackPattern } from './contact-filter.js';
 import { TIPS, TIP_MS, tipOrder } from './tips.js';
 import * as E2E from './e2e.js';
 import { abuseReason } from './filters.js';
-import { GROUP, TAGS, TEMPLATES, QUICK_EMOJI, cleanTitle, cleanEmoji, checkGroupText, searchGroups, filterGroups, trending, newest, trendScore } from './groups.js';
+import { GROUP, TAGS, TEMPLATES, QUICK_EMOJI, inviteBadge, cleanTitle, cleanEmoji, checkGroupText, searchGroups, filterGroups, trending, newest, trendScore } from './groups.js';
 // for tests: how many random-chat key sessions are alive right now (a count only — never keys)
 try { window.__strangerE2E = { live: () => E2E.liveSessions() }; } catch (_) {}
 
@@ -46,6 +46,12 @@ function toast(msg, ms = 2600) {
   const el = h('div', { class: 'toast', role: 'status', text: msg });
   document.body.append(el);
   setTimeout(() => el.remove(), ms);
+}
+/** a toast with one action ("Open") */
+function toastAct(msg, label, fn, ms = 5000) {
+  document.querySelectorAll('.toast.act').forEach((x) => x.remove());
+  const el = h('div', { class: 'toast act', role: 'status' }, h('span', { text: msg }), h('button', { type: 'button', class: 'toast-btn', text: label, onclick: () => { el.remove(); fn(); } }));
+  document.body.append(el); setTimeout(() => el.remove(), ms);
 }
 function modal(build, cls = '') {
   return new Promise((resolve) => {
@@ -447,7 +453,18 @@ let rc = null;                        // the random 1-to-1 chat: keeps running w
 const state = { friendSock: null, friends: [], requests: [], you: null, presence: {}, openFriend: null };
 
 const unread = { get: () => LS.get('stranger_unread', {}), add(k) { const u = this.get(); u[k] = (u[k] || 0) + 1; LS.set('stranger_unread', u); }, clear(k) { const u = this.get(); if (u[k]) { delete u[k]; LS.set('stranger_unread', u); } }, total() { return Object.values(this.get()).reduce((a, b) => a + b, 0); } };
-const chatBadge = () => unread.total() + (rc && !rc.mounted ? rc.unread : 0);
+// group notifications: "N new messages" per group while you aren't in it (kept on this device; cleared when you open it)
+const gunread = {
+  all() { const o = LS.get('stranger_gunread', {}); return o && typeof o === 'object' ? o : {}; },
+  get(id) { return Number(this.all()[id]) || 0; },
+  add(id, n) { const o = this.all(); o[id] = Math.min(999, (Number(o[id]) || 0) + Math.max(1, Number(n) || 1)); LS.set('stranger_gunread', o); },
+  clear(id) { const o = this.all(); if (o[id]) { delete o[id]; LS.set('stranger_gunread', o); } },
+  total() { return Object.entries(this.all()).filter(([id]) => LS.get('stranger_group_' + id)).reduce((a, [, n]) => a + (Number(n) || 0), 0); },
+};
+let inGroup = null;   // the group open on screen right now (its messages never count as unread)
+const mutedGroups = () => Object.keys(localStorage).filter((k) => k.startsWith('stranger_mute_') && LS.get(k)).map((k) => k.slice('stranger_mute_'.length)).filter((id) => /^[a-z0-9]{6,32}$/.test(id));
+const syncGroupMutes = () => { try { state.friendSock && state.friendSock.send({ t: 'settings', gmute: mutedGroups() }); } catch (_) {} };
+const chatBadge = () => unread.total() + gunread.total() + (rc && !rc.mounted ? rc.unread : 0);
 
 function shell() {
   activeComposer = null;
@@ -464,6 +481,8 @@ function shell() {
 function refreshBadges() {
   const n = chatBadge(), b = root.querySelector('.tabs [data-tab="chat"] .tab-badge');
   if (b) { b.hidden = !n; b.textContent = n > 99 ? '99+' : String(n); }
+  const g = gunread.total(), gb = root.querySelector('.tabs [data-tab="rooms"] .tab-badge');
+  if (gb) { gb.hidden = !g; gb.textContent = g > 99 ? '99+' : String(g); }
   const k = notices.unread();
   document.querySelectorAll('.bell .badge').forEach((x) => { x.hidden = !k; x.textContent = k > 99 ? '99+' : String(k); });
 }
@@ -684,7 +703,8 @@ function messageList(opts) {
       quote = h('button', { type: 'button', class: 'quote', onclick: () => { const r = byId.get(m.re); if (r) { r.scrollIntoView({ block: 'center', behavior: 'smooth' }); r.classList.add('flash'); setTimeout(() => r.classList.remove('flash'), 900); } } },
         h('span', { class: 'qn', text: '↩ ' + (q ? t('replyingTo', nameOf(q)) : t('replyingTo', '…')) }), h('span', { class: 'qt', text: q ? snippet(q) : t('aMessage') }));
     }
-    const whoEl = m.who && !m.mine && opts.showNames && !cont ? h('div', { class: 'who', text: m.who.nick }) : null;
+    const badge = m.who && opts.badgeOf ? opts.badgeOf(m.who.pub) : '';
+    const whoEl = m.who && !m.mine && opts.showNames && !cont ? h('div', { class: 'who', 'data-pub': m.who.pub || '' }, h('span', { class: 'who-n', text: m.who.nick }), h('span', { class: 'inv-badge', text: badge, hidden: !badge })) : null;
     if (whoEl && opts.onAvatar) { whoEl.classList.add('tap'); whoEl.addEventListener('click', () => opts.onAvatar(m.who)); }
     const col = h('div', { class: 'col' }, whoEl, quote, body,
       h('div', { class: 'reacts' }), h('div', { class: 'meta' }, h('span', { class: 'time', text: timeOf(at) }), m.mine && m.status ? h('span', { class: 'st', text: m.status }) : null));
@@ -886,7 +906,8 @@ async function inbox() {
   for (const k of Object.keys(localStorage).filter((x) => x.startsWith('stranger_group_'))) {
     const g = LS.get(k); const id = k.slice('stranger_group_'.length);
     const pi = pinOrder.indexOf(id);
-    if (g && g.title !== undefined) items.push({ at: g.at || 0, pin: pi >= 0 ? GROUP.pinsMax - pi : 0, el: chatRow({ av: h('span', { class: 'room-ic big', 'aria-hidden': 'true', text: g.icon || '🔒' }), name: (pi >= 0 ? '📌 ' : '') + (g.title || t('privateGroup')), preview: g.pub ? t('publicGroup') : t('privateGroupT'), at: g.at, badge: 0, onclick: () => openRoom({ group: id, source: 'mine' }) }) });
+    const gu = gunread.get(id);
+    if (g && g.title !== undefined) items.push({ at: Math.max(g.at || 0, gu ? (g.lastNew || 0) : 0), pin: pi >= 0 ? GROUP.pinsMax - pi : 0, el: chatRow({ av: h('span', { class: 'room-ic big', 'aria-hidden': 'true', text: g.icon || '🔒' }), name: (pi >= 0 ? '📌 ' : '') + (g.title || t('privateGroup')), preview: gu ? t('newInGroup', gu) : (g.pub ? t('publicGroup') : t('privateGroupT')), at: gu ? (g.lastNew || g.at) : g.at, badge: gu, onclick: () => openRoom({ group: id, source: 'mine' }) }) });
   }
   const saved = [];   // saved random chats (72 h, this device) are read-only, under Me → Saved chats — never a way to contact anyone
   saved.forEach((c) => { const last = c.lines[c.lines.length - 1]; items.push({ at: c.at, el: chatRow({ av: avatar(c.peer, 46), name: c.peer.nick, preview: t('savedChat') + (last ? ' · ' + snippet(last) : ''), at: c.at, badge: 0, onclick: () => showSaved(c) }) }); });
@@ -1168,7 +1189,18 @@ function createRandomChat(m) {
   sock.on('chat_ready', (f) => { peerAway = !f.peerHere && transcript.length > 0; refreshStatus(); });
   sock.on('peer_away', () => { if (!ended) { peerAway = true; setTyping(false); refreshStatus(); } });
   sock.on('peer_here', () => { peerAway = false; refreshStatus(); });
-  sock.on('peer_left', (f) => { if (f && f.how && f.how !== 'leave') noAgain = true; if (ended) return; list.sys(t('strangerLeft')); showEnded(); gotLine(); });
+  sock.on('peer_left', (f) => { if (f && f.how && f.how !== 'leave') noAgain = true; if (ended) return; list.sys(t('strangerLeft')); showEnded(); gotLine(); autoConnect(); });
+  // Settings → "Auto-connect after a chat ends" (OFF by default): only when the stranger left, only while this ended chat is
+  // still on screen, with a 3 s countdown you can cancel. Never from another screen, never after you ended it yourself.
+  function autoConnect() {
+    if (!settings.get('autoConnect')) return;
+    let n = 3, stop = false;
+    const note = h('p', { class: 'small muted auto-next', role: 'status' }), cancel = h('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: t('cancel'), onclick: () => { stop = true; row.remove(); } });
+    const row = h('div', { class: 'auto-next-row' }, note, cancel);
+    endPanel.prepend(row);
+    const tick = () => { if (stop || !S.mounted || view !== 'chat') return row.remove(); if (n <= 0) { row.remove(); return findNew(); } note.textContent = t('autoNextIn', n); n--; setTimeout(tick, 1000); };
+    tick();
+  }
   sock.on('friend_pending', () => { friendState = 'pending'; setAdd('sent'); if (pendingLine) pendingLine.remove(); pendingLine = list.sys(t('friendPending')); });
   sock.on('friend_asked', () => { if (friendState !== 'friends') setAdd('asked'); if (askedLine) askedLine.remove(); askedLine = list.sys(t('friendAsked'), h('div', { class: 'banner' }, h('button', { class: 'btn btn-primary btn-sm', text: t('addFriend'), onclick: (e) => { sock.send({ t: 'friend_add' }); e.target.disabled = true; } }))); gotLine(); });
   sock.on('friend_added', (f) => { friendState = 'friends'; setAdd('friends'); if (askedLine) { askedLine.remove(); askedLine = null; } if (pendingLine) { pendingLine.remove(); pendingLine = null; } peer.mask = f.nick; header.setName(peerName()); list.sys(t('nowFriends')); knownFriends.add(f.friend); notices.add('friends_now', { nick: f.nick, friend: f.friend }, 'fn:' + f.friend); ga('stranger_friend_add', { where: 'chat' }); ensureFriendSocket(); });
@@ -1260,7 +1292,7 @@ function peoplePicker({ title, cta, exclude = [], onDone }) {
       h('div', { class: 'row' }, h('button', { class: 'btn btn-ghost', text: t('cancel'), onclick: () => close() }), go2));
   }, 'sheet');
 }
-const groupErrText = (r) => (r && r.error === 'bad_name' ? t('badName.' + (r.reason || 'language')) : r && r.error === 'too_many_groups' ? t('tooManyGroups', GROUP.createsPerDay) : r && r.error === 'too_many_groups_network' ? t('tooManyGroupsNet') : r && r.error === 'rooms_full' ? t('roomsFull') : t('connError'));
+const groupErrText = (r) => (r && r.error === 'bad_name' ? t('badName.' + (r.reason || 'language')) : r && r.error === 'too_many_groups' ? t('tooManyGroups', GROUP.createsPerDay) : r && r.error === 'too_many_groups_network' ? t('tooManyGroupsNet') : r && r.error === 'rooms_full' ? t('roomsFull') : r && r.error === 'slow_down' ? t('slowDownTry') : t('connError'));
 /** "+ Create group": (1) name + emoji (templates, quick picks or the emoji keyboard) → (2) Public / Private → Done */
 function createGroupFlow(prefill = '') {
   let icon = '💬', vibe = '', template = '', pub = true;
@@ -1406,6 +1438,8 @@ function roomsView() {
     const toCard = (g, isPinned) => {
       const d = live.get(g.id) || {};
       const c = groupCard({ ...d, id: g.id, title: g.title || d.title || t('privateGroup'), emoji: g.icon || d.emoji || '💬', vibe: g.vibe || d.vibe, pub: g.pub, last: d.last || g.at, online: d.online || 0, av: d.av, members: d.members }, { pinned: isPinned, source: 'mine' });
+      const gu = gunread.get(g.id);
+      c.querySelector('.g-r1').append(h('span', { class: 'g-unread', 'data-gunread': g.id, 'aria-label': t('newInGroup', gu), text: String(gu), hidden: !gu }));
       const wrap = h('div', { class: 'gwrap', 'data-gid': g.id }, c,
         isPinned ? h('button', { type: 'button', class: 'g-drag', 'aria-label': t('dragToReorder'), text: '⠿' }) : null,
         h('button', { type: 'button', class: 'g-more icon-btn ghost', 'aria-label': t('more'), 'aria-haspopup': 'menu', text: '⋮', onclick: (e) => groupMenu(e.currentTarget, g, draw) }));
@@ -1490,6 +1524,10 @@ async function openRoom({ room, group, source }) {
   const base = (mine && mine.base) || config.ws;
   const sock = connect(group ? wsUrl(base, '/ws/group/' + group, { owner: mine && mine.owner, code: mine && mine.code }) : wsUrl(config.ws, '/ws/room/' + room), { reconnect: true, where: group ? 'group' : 'room' });
   let canInvite = false, membersCanInvite = false, memberIds = [], isPub = !!(mine && mine.pub), slug = (mine && mine.slug) || '', pinned = null, mutedMe = false, mutedPubs = new Set();
+  let brought = {}, invited = 0, wallGoal = GROUP.wallGoal, myRef = LS.get('stranger_ref') || '';
+  const moments = [];   // recent lines of this group (for "Share as image"): { id, mine, name, text, sticker }
+  const badgeText = (pub) => { const b = inviteBadge(brought[pub]); return b ? b.emoji + ' ' + t('broughtBadge', b.min) : ''; };
+  const redrawBadges = () => list.el.querySelectorAll('.who[data-pub]').forEach((w) => { const b = w.querySelector('.inv-badge'); const tx = badgeText(w.dataset.pub); b.textContent = tx; b.hidden = !tx; });
   let me = null, isOwner = false, live = true, slowUntil = 0, joinedOnce = false, oldest = 0, more = true, loading = false;
   const blockedPubs = new Set(blocks.keys());
   const muteKey = 'stranger_mute_' + (group || room), muted = () => !!LS.get(muteKey);
@@ -1504,7 +1542,54 @@ async function openRoom({ room, group, source }) {
     extraActions: (m) => m.mine || !m.who ? null : h('span', { class: 'xa' },
       h('button', { type: 'button', title: t('report'), 'aria-label': t('report'), text: '⚑', onclick: () => reportFlow((reason) => { sock.send({ t: 'report', reason, target: m.who.pub }); ga('stranger_report', { where: group ? 'private_group' : 'group_chat' }); }) }),
       isOwner ? h('button', { type: 'button', title: t('kick'), 'aria-label': t('kick'), text: '🚪', onclick: () => sock.send({ t: 'kick', target: m.who.pub }) }) : null),
-    ownerActions: (m) => (group && isOwner && m.id ? h('button', { type: 'button', class: 'xa-pin', title: t('pinMessage'), 'aria-label': t('pinMessage'), text: '📌', onclick: () => sock.send({ t: 'pin', id: m.id }) }) : null) });
+    badgeOf: (pub) => (group ? badgeText(pub) : ''),
+    ownerActions: (m) => h('span', { class: 'xa' },
+      group && m.id && (m.text || m.sticker) ? h('button', { type: 'button', class: 'xa-pin', title: t('shareAsImage'), 'aria-label': t('shareAsImage'), text: '🖼', onclick: () => shareMoment(m.id) }) : null,
+      group && isOwner && m.id ? h('button', { type: 'button', class: 'xa-pin', title: t('pinMessage'), 'aria-label': t('pinMessage'), text: '📌', onclick: () => sock.send({ t: 'pin', id: m.id }) }) : null) });
+  const goalBar = h('div', { class: 'goal-bar', hidden: true });
+  const drawGoal = () => {
+    goalBar.innerHTML = '';
+    if (!group || !isOwner) { goalBar.hidden = true; return; }
+    goalBar.hidden = false;
+    const n = Math.min(invited, wallGoal), done = invited >= wallGoal;
+    goalBar.append(h('span', { class: 'goal-t', text: done ? t('wallUnlocked') : t('wallGoal', { n, goal: wallGoal }) }),
+      h('span', { class: 'goal-track', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': String(wallGoal), 'aria-valuenow': String(n) }, h('span', { class: 'goal-fill', style: 'width:' + Math.round((n / wallGoal) * 100) + '%' })));
+  };
+  // invite friends: the system share sheet, WhatsApp, Messenger, Facebook, Copy — prefilled, never sent automatically
+  function inviteSheet(where = 'header') {
+    const link = groupLink(), text = t('groupInviteText', link);
+    const go3 = (method, href) => { ga('group_invite_shared', { method, where, visibility: isPub ? 'public' : 'private' }); if (href) window.open(href, '_blank', 'noopener'); };
+    modal((box, close) => box.append(h('h3', { text: t('inviteFriendsTitle') }), h('p', { class: 'small muted', text: text }),
+      h('div', { class: 'list share-list' },
+        navigator.share ? h('button', { type: 'button', class: 'item', onclick: async () => { try { await navigator.share({ title: (LS.get('stranger_group_' + group) || {}).title || 'Stranger', text }); go3('system'); close(); } catch (_) {} } }, '📤 ', t('shareMore')) : null,
+        h('button', { type: 'button', class: 'item', onclick: () => { go3('whatsapp', 'https://wa.me/?text=' + encodeURIComponent(text)); close(); } }, '🟢 WhatsApp'),
+        h('button', { type: 'button', class: 'item', onclick: () => { go3('messenger', /android|iphone|ipad/i.test(navigator.userAgent) ? 'fb-messenger://share/?link=' + encodeURIComponent(link) : 'https://www.facebook.com/sharer/sharer.php?u=' + encodeURIComponent(link)); close(); } }, '💬 Messenger'),
+        h('button', { type: 'button', class: 'item', onclick: () => { go3('facebook', 'https://www.facebook.com/sharer/sharer.php?u=' + encodeURIComponent(link)); close(); } }, '📘 Facebook'),
+        h('button', { type: 'button', class: 'item', onclick: () => { go3('copy'); copyText(link); close(); } }, '🔗 ', t('copyLink'))),
+      h('div', { class: 'row' }, h('button', { class: 'btn btn-ghost', text: t('back'), onclick: () => close() }))), 'sheet');
+  }
+  // the banner after my 3rd message in this group (once per group; ✕ hides it for good)
+  const inviteBanner = () => h('div', { class: 'invite-banner', role: 'note' }, h('span', { class: 'ib-t', text: t('bringFriends') }),
+    h('span', { class: 'ib-btns' },
+      h('button', { type: 'button', class: 'chip', text: 'WhatsApp', onclick: () => { const tx = t('groupInviteText', groupLink()); ga('group_invite_shared', { method: 'whatsapp', where: 'banner' }); window.open('https://wa.me/?text=' + encodeURIComponent(tx), '_blank', 'noopener'); } }),
+      h('button', { type: 'button', class: 'chip', text: 'Messenger', onclick: () => { const l = groupLink(); ga('group_invite_shared', { method: 'messenger', where: 'banner' }); window.open(/android|iphone|ipad/i.test(navigator.userAgent) ? 'fb-messenger://share/?link=' + encodeURIComponent(l) : 'https://www.facebook.com/sharer/sharer.php?u=' + encodeURIComponent(l), '_blank', 'noopener'); } }),
+      h('button', { type: 'button', class: 'chip', text: 'Facebook', onclick: () => { ga('group_invite_shared', { method: 'facebook', where: 'banner' }); window.open('https://www.facebook.com/sharer/sharer.php?u=' + encodeURIComponent(groupLink()), '_blank', 'noopener'); } }),
+      h('button', { type: 'button', class: 'chip', text: t('copyLink'), onclick: () => { ga('group_invite_shared', { method: 'copy', where: 'banner' }); copyText(groupLink()); } })),
+    h('button', { type: 'button', class: 'icon-btn ghost ib-x', 'aria-label': t('close'), text: '✕', onclick: (e) => { LS.set('stranger_ginvb_' + group, 1); e.currentTarget.closest('.invite-banner').remove(); } }));
+  async function shareMoment(id) {
+    const i = moments.findIndex((x) => x.id === id); if (i < 0) return;
+    const g = LS.get('stranger_group_' + group) || {};
+    try {
+      const [{ momentImage }, { LOGO: MARK }] = await Promise.all([import('./moment.js'), import('./story.js')]);
+      const file = await momentImage({ title: g.title || '', emoji: g.icon || '💬', link: isPub && slug ? 'stranger.parafree.app/g/' + slug : 'stranger.parafree.app', lines: moments.slice(Math.max(0, i - 2), i + 1),
+        you: t('you'), logo: MARK, stickerSvg, cta: t('joinAnon'), subtitle: t('groupOnStranger') });
+      ga('share_as_image', { visibility: isPub ? 'public' : 'private' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], text: isPub && slug ? groupLink() : '' }); return; } catch (_) { return; } }
+      const url = URL.createObjectURL(file), a = h('a', { href: url, download: file.name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000);
+      toast(t('imageSaved'));
+      try { window.__strangerMoment = { size: file.size, type: file.type }; } catch (_) {}
+    } catch (_) { toast(t('connError')); }
+  }
   const pinBar = h('div', { class: 'pin-bar', hidden: true, role: 'note' });
   const drawPin = () => {
     pinBar.innerHTML = '';
@@ -1522,6 +1607,7 @@ async function openRoom({ room, group, source }) {
       if (Date.now() < slowUntil) return toast(t('blockedReason.slow_mode'));
       const id = newId();
       list.add({ id, mine: true, ...body, who: me, at: Date.now() });
+      remember({ id, mine: true, name: me && me.nick, text: body.text, sticker: body.sticker });
       sock.send({ t: 'msg', id, ...body });
       if (body.re) ga('stranger_reply', { where: group ? 'private_group' : 'group_chat' });
     },
@@ -1535,12 +1621,14 @@ async function openRoom({ room, group, source }) {
   const header = chatBar({
     av: h('span', { class: 'room-ic g-head-ic', 'aria-hidden': 'true', text: group ? ((mine && mine.icon) || '💬') : (ROOM_ICON[room] || '👥') }),
     name: group ? (mine && mine.title) || '…' : t('roomNames.' + room), status: '', back: () => go(group ? 'chat' : 'rooms', { force: true }),
+    extra: group ? [h('button', { type: 'button', class: 'icon-btn ghost invite-btn', 'aria-label': t('inviteFriendsTitle'), title: t('inviteFriendsTitle'), onclick: () => (canInvite || isPub ? inviteSheet('header') : toast(t('groupErr.not_allowed'))) }, h('span', { 'aria-hidden': 'true', text: '👥' }), h('span', { class: 'ib-plus', 'aria-hidden': 'true', text: '+' }))] : [],
     menu: () => [
       { icon: '👥', label: t('membersMenu'), onclick: () => { sock.send({ t: 'members' }); } },
-      { icon: muted() ? '🔔' : '🔕', label: muted() ? t('unmuteGroup') : t('muteGroup'), onclick: () => { LS.set(muteKey, muted() ? null : 1); toast(muted() ? t('mutedToast') : t('unmutedToast')); } },
+      { icon: muted() ? '🔔' : '🔕', label: muted() ? t('unmuteGroup') : t('muteGroup'), onclick: () => { LS.set(muteKey, muted() ? null : 1); toast(muted() ? t('mutedToast') : t('unmutedToast')); syncGroupMutes(); } },
       { icon: '⚑', label: t('reportGroup'), onclick: () => reportFlow((reason) => { sock.send({ t: 'report', reason, target: 'group' }); ga('stranger_report', { where: 'group_whole' }); }) },
       group && canInvite ? { icon: '➕', label: t('addMember'), onclick: () => addMembers() } : null,
       group && canInvite ? { icon: '🔗', label: t('inviteLink'), onclick: () => (isPub ? copyText(groupLink()) : sock.send({ t: 'invite_link' })) } : null,
+      group && canInvite ? { icon: '👥', label: t('inviteFriendsTitle'), onclick: () => inviteSheet('menu') } : null,
       group && isOwner ? { icon: '✏️', label: t('editGroup'), onclick: () => editGroupSheet() } : null,
       group && pinned && isOwner ? { icon: '📌', label: t('unpinMessage'), onclick: () => sock.send({ t: 'pin', id: null }) } : null,
       group ? { icon: gpins.has(group) ? '📍' : '📌', label: gpins.has(group) ? t('unpin') : t('pin'), onclick: () => { const r = gpins.toggle(group); if (r !== null) toast(r ? t('pinnedToast') : t('unpinnedToast')); } } : null,
@@ -1551,13 +1639,13 @@ async function openRoom({ room, group, source }) {
     ],
   });
   let count = 0, typingNames = '', down = false;
-  let memberTotal = 0;
+  let memberTotal = 0, memberToday = 0;   // unique members (server) · unique people who messaged today
   const status = () => header.setStatus(downText(sock) || typingNames || (group && memberTotal ? t('onlineOfMembers', { on: count, all: memberTotal }) : t('members', count)), downText(sock) ? 'warn' : typingNames ? 'typing' : '');
-  v.append(header.el, pinBar, list.el, comp.el);
+  v.append(header.el, pinBar, goalBar, list.el, comp.el);
   v.style.display = 'flex'; v.style.flexDirection = 'column';
   activeComposer = comp;
   // the group's link: /g/<slug> (public, a page with a preview picture) or /j/<code> (private); ?ref= says who shared it
-  const groupLink = () => { const g = LS.get('stranger_group_' + group) || {}; return isPub && slug ? SITE_URL + '/g/' + slug + '?ref=invite' : g.code ? SITE_URL + '/j/' + g.code + '?ref=invite' : SITE_URL + '/' + '?ref=invite#group=' + group; };
+  const groupLink = () => { const g = LS.get('stranger_group_' + group) || {}, r = myRef || 'invite'; return isPub && slug ? SITE_URL + '/g/' + slug + '?ref=' + r : g.code ? SITE_URL + '/j/' + g.code + '?ref=' + r : SITE_URL + '/' + '?ref=invite#group=' + group; };
   function editGroupSheet() {
     const cur = LS.get('stranger_group_' + group) || {};
     let icon = cur.icon || '💬';
@@ -1578,13 +1666,16 @@ async function openRoom({ room, group, source }) {
   }
   const end = () => { live = false; sock.send({ t: 'leave' }); sock.close(); };
   // switching tabs never "leaves" a group: no question, the history stays (24 h) and you're back in one tap
-  current = { active: () => false, end: () => { live = false; sock.close(); } };
+  current = { active: () => false, end: () => { live = false; sock.close(); if (inGroup === group) inGroup = null; } };
   if (mine) LS.set('stranger_group_' + group, { ...mine, at: Date.now() });
+  if (group) { inGroup = group; gunread.clear(group); refreshBadges(); }
 
   sock.on('joined', (f) => {
-    me = f.you; isOwner = !!f.owner; canInvite = !!f.canInvite; membersCanInvite = !!f.membersCanInvite; memberTotal = f.members || 0;
+    me = f.you; isOwner = !!f.owner; canInvite = !!f.canInvite; membersCanInvite = !!f.membersCanInvite; memberTotal = f.members || 0; memberToday = f.today || 0;
     if (group) {
       isPub = !!f.pub; slug = f.slug || slug; pinned = f.pinned || null; mutedMe = !!f.mutedMe; drawPin();
+      if (f.myref) { myRef = f.myref; LS.set('stranger_ref', f.myref); }
+      brought = f.brought || {}; invited = f.invited || 0; wallGoal = f.wallGoal || GROUP.wallGoal; drawGoal(); redrawBadges();
       keepGroup(group, { title: f.room || (mine && mine.title), ...(f.icon ? { icon: f.icon } : {}), pub: isPub, slug, vibe: f.vibe || '', ...(f.code ? { code: f.code } : {}) });
       header.el.querySelector('.g-head-ic') && (header.el.querySelector('.g-head-ic').textContent = f.icon || '💬');
       if (mutedMe) list.sys(t('youAreMuted'));
@@ -1603,7 +1694,9 @@ async function openRoom({ room, group, source }) {
     ga('stranger_group_chat_join', { kind: f.kind === 'room' ? 'public' : 'private', group: f.kind === 'room' ? f.room : 'private' });
     if (group && !(mine && mine.joinedOnce)) { keepGroup(group, { joinedOnce: true }); ga('group_joined', { source: source === 'invite' ? 'invite' : source === 'link' ? 'link' : 'list', visibility: isPub ? 'public' : 'private' }); }
   });
+  const remember = (x, top) => { if (!group || !x.id || moments.some((y) => y.id === x.id)) return; if (top) moments.unshift(x); else moments.push(x); if (moments.length > 300) moments.shift(); };
   function showLine(l, top = false) {
+    remember({ id: l.id, mine: !!me && l.from === me.pub, name: l.nick, text: l.text, sticker: l.sticker }, top);
     list.add({ id: l.id, mine: !!me && l.from === me.pub, text: l.text, sticker: l.sticker, re: l.re, who: { nick: l.nick, emoji: l.emoji, hue: l.hue, pub: l.from }, at: l.at }, { top });
     for (const [e, n] of Object.entries(l.reacts || {})) for (let i = 0; i < n; i++) list.addReaction(l.id, e);
   }
@@ -1618,10 +1711,17 @@ async function openRoom({ room, group, source }) {
   });
   sock.on('purged', (f) => list.el.querySelectorAll('.msg').forEach((r) => { if (r.dataset.sender === f.from) r.remove(); }));
   whileDown(sock, () => status());
-  sock.on('msg', (f) => { if (blockedPubs.has(f.from)) return; list.add({ id: f.id, mine: false, text: f.text, sticker: f.sticker, re: f.re, who: { nick: f.nick, emoji: f.emoji, hue: f.hue, pub: f.from }, at: f.at }); if (!muted()) beep(); });
-  sock.on('sent', (f) => { list.mark(f.id); if (group) slowUntil = Date.now() + 3000; });
+  sock.on('msg', (f) => { if (blockedPubs.has(f.from)) return; remember({ id: f.id, mine: false, name: f.nick, text: f.text, sticker: f.sticker }); list.add({ id: f.id, mine: false, text: f.text, sticker: f.sticker, re: f.re, who: { nick: f.nick, emoji: f.emoji, hue: f.hue, pub: f.from }, at: f.at }); if (!muted()) beep(); });
+  sock.on('sent', (f) => {
+    list.mark(f.id);
+    if (!group) return;
+    slowUntil = Date.now() + 3000;
+    const k = 'stranger_gsent_' + group, n = (Number(LS.get(k)) || 0) + 1; LS.set(k, n);
+    if (n === 3 && !LS.get('stranger_ginvb_' + group) && !comp.el.parentNode.querySelector('.invite-banner')) comp.el.before(inviteBanner());
+  });
+  sock.on('invites', (f) => { if (f.pub) brought[f.pub] = f.brought; invited = f.invited || invited; wallGoal = f.wallGoal || wallGoal; redrawBadges(); drawGoal(); if (me && f.pub === me.pub) toast(t('inviteCounted')); });
   sock.on('blocked', (f) => { list.mark(f.id, 'blocked', t('blockedReason.' + f.reason)); if (CONTACT_SERVER.includes(f.reason)) return comp.contactNote(f.match ? { match: f.match, rule: f.rule } : null); toast(t('blockedReason.' + f.reason)); });
-  sock.on('room_state', (f) => { count = f.count; if (group) memberTotal = Math.max(memberTotal, count); typingNames = f.typing.length ? t('typingNames', f.typing.join(', ') + (f.typingMore ? ` +${f.typingMore}` : '')) : ''; status(); });
+  sock.on('room_state', (f) => { count = f.count; if (group && typeof f.members === 'number') { memberTotal = f.members; memberToday = f.today || 0; } typingNames = f.typing.length ? t('typingNames', f.typing.join(', ') + (f.typingMore ? ` +${f.typingMore}` : '')) : ''; status(); });
   sock.on('react', (f) => list.addReaction(f.id, f.emoji, false, f.off ? -1 : 1));
   sock.on('reported', () => toast(t('reported')));
   const addMembers = () => { sock.send({ t: 'members' }); pendingAdd = true; };
@@ -1636,14 +1736,16 @@ async function openRoom({ room, group, source }) {
   sock.on('invite_sent', () => toast(t('inviteSentToast')));
   sock.on('members', (f) => {
     memberIds = (f.list || []).map((x) => x.nick);
+    if (group && typeof f.members === 'number') { memberTotal = f.members; memberToday = f.today || 0; status(); }
     if (pendingAdd) { pendingAdd = false; return peoplePicker({ title: t('addMember'), cta: t('sendInvites'), exclude: memberIds, onDone: async (l) => { let n = 0; for (const x of l) if (await sendGroupInvite(group, x, true)) n++; toast(n ? t('invitesSent', n) : t('connError')); } }); }
     const list2 = (f.list || []).sort((a, b) => Number(b.online) - Number(a.online));
-    modal((box, close) => box.append(h('div', { class: 'sheet-head' }, h('h3', { text: t('membersMenu') + ' · ' + list2.length })),
+    modal((box, close) => box.append(h('div', { class: 'sheet-head' }, h('h3', { text: t('membersMenu') + ' · ' + (group && memberTotal ? memberTotal : list2.length) })),
+      group && memberTotal ? h('p', { class: 'muted member-stats', text: t('memberStats', { all: memberTotal, today: memberToday }) }) : null,
       h('div', { class: 'list members-list' }, ...list2.map((x) => {
         const fr = friendByMask(x.nick), isMe = me && x.pub === me.pub;
         return h('button', { type: 'button', class: 'item', onclick: () => { if (isMe) return; close(); card({ pub: x.pub, nick: x.nick, emoji: x.emoji, hue: x.hue }); } },
           h('span', { class: 'av-wrap' }, avatar(x, 36), x.online ? h('span', { class: 'on-dot', 'aria-label': t('onlineWord') }) : null),
-          h('span', { class: 'grow' }, h('b', { text: x.nick + (isMe ? ' (' + t('you') + ')' : '') }), fr ? h('span', { class: 'badge-friend', text: t('friendBadge') }) : null));
+          h('span', { class: 'grow' }, h('b', { text: x.nick + (isMe ? ' (' + t('you') + ')' : '') }), fr ? h('span', { class: 'badge-friend', text: t('friendBadge') }) : null, x.brought && inviteBadge(x.brought) ? h('span', { class: 'inv-badge', text: badgeText(x.pub) }) : null));
       })),
       h('div', { class: 'row' }, h('button', { class: 'btn btn-ghost', text: t('back'), onclick: () => close() }))));
   });
@@ -1815,6 +1917,7 @@ function ensureFriendSocket() {
   if (config.turnstile && !humanTicket()) { if (LS.get('stranger_has_friends')) ensureHuman().then((ok) => { if (ok) ensureFriendSocket(); }); return null; }
   const s = connect(wsUrl(config.friendWs || config.ws, '/ws/friend'), { reconnect: true, where: 'friend' });
   state.friendSock = s;
+  s.on('open', () => setTimeout(syncGroupMutes, 300));
   s.on('open', async () => { const id = E2E.supported() ? await E2E.identity().catch(() => null) : null;   // my public identity key (the private one never leaves this device)
     s.send({ t: 'settings', online: !!settings.get('onlineStatus'), invites: settings.get('groupInvites') !== false, metReq: settings.get('metRequests') !== false, calls: settings.get('callsFromFriends') !== false, link: !!settings.get('anonLink'), quiet: quietSettings(), ...(id ? { idk: id.pub } : {}) }); });
   s.on('keys', (k) => { for (const [f, pub] of Object.entries(k.keys || {})) if (pub) pinKey(f, pub); keyWaiters.splice(0).forEach((w) => w()); });
@@ -1846,6 +1949,21 @@ function ensureFriendSocket() {
   s.on('group_answer', (f) => {
     if (f.ok && f.joined) { keepGroup(f.group, { title: f.title, code: f.code }); ga('stranger_group_join_invite'); return openRoom({ group: f.group }); }
     if (!f.ok) toast(t('groupErr.' + f.error) === 'groupErr.' + f.error ? t('connError') : t('groupErr.' + f.error), 3500);
+  });
+  // a group I'm in got messages while I'm elsewhere: a badge (Chat + Group tabs, the group's row), a short toast + sound
+  // unless I muted that group; a system notification when the app is in the background
+  s.on('group_activity', (f) => {
+    if (!f || !f.group || !LS.get('stranger_group_' + f.group) || inGroup === f.group) return;
+    gunread.add(f.group, f.n);
+    { const gg = LS.get('stranger_group_' + f.group); if (gg) LS.set('stranger_group_' + f.group, { ...gg, lastNew: Date.now(), ...(f.last ? { last: { nick: String(f.last.nick || ''), text: String(f.last.text || '').slice(0, 80), sticker: !!f.last.sticker, at: Number(f.last.at) || Date.now() } } : {}) }); }
+    refreshBadges();
+    document.querySelectorAll('[data-gunread="' + f.group + '"]').forEach((x) => { x.textContent = String(gunread.get(f.group)); x.hidden = false; });
+    if (LS.get('stranger_mute_' + f.group)) return;
+    // the server tells the open app every 20 s (badges + Chat list); a toast at most every 2 minutes per group — a mention / reply always
+    const tk = 'stranger_gtoast_' + f.group, quietToast = !f.mention && Date.now() - (Number(sessionStorage.getItem(tk)) || 0) < GROUP.toastEveryMs;
+    if (document.visibilityState === 'visible') { if (!quietToast) { try { sessionStorage.setItem(tk, String(Date.now())); } catch (_) {} toastAct(f.mention ? t(f.mention === 'reply' ? 'groupReplied' : 'groupMentioned', { who: f.from || '', title: f.title || '' }) : t('groupNew', { n: gunread.get(f.group) || f.n || 1, title: f.title || '' }), t('open'), () => openRoom({ group: f.group, source: 'notification' })); beep('msg'); } }
+    else localNotify('group', { n: f.title || '', f: f.group });
+    if (view === 'chat' && !current && !(rc && rc.mounted) && !state.openFriend) go('chat', { force: true });
   });
   s.on('notice_item', (n) => { if (n.kind === 'call_missed') { const m = { id: newId(), sys: true, text: '📞 ' + t('callMissed'), at: n.at || Date.now() }; friendChats.add(n.from, m); if (state.openFriend === n.from && state.onFriendSys) state.onFriendSys(m.text); }
     if (n.kind === 'call_ask') { LS.set('stranger_callask_' + n.from, Date.now()); if (state.openFriend === n.from && state.onCallAsk) state.onCallAsk(); else toast('📞 ' + t('callAskCard', (state.friends.find((x) => x.friend === n.from) || {}).nick || t('friends')), 4000); }
@@ -2074,6 +2192,7 @@ async function localNotify(kind, d) {
     const icon = new URL('icons/icon-192.png', reg.scope).toString();
     if (kind === 'msg') reg.showNotification(t('pushMsgTitle', d.n), { body: '', icon, tag: 'msg-' + d.f, renotify: true, data: { open: 'app#friend=' + d.f, kind: 'msg', at: Date.now() } });
     if (kind === 'req') reg.showNotification(t('nFriendRequest', d.n), { icon, tag: 'req-' + d.f, data: { open: 'app#friends', kind: 'req', at: Date.now() } });
+    if (kind === 'group') reg.showNotification('💬 ' + t('groupNewTitle', d.n), { icon, tag: 'group-' + d.f, renotify: true, data: { open: 'app#group=' + d.f, kind: 'group', at: Date.now() } });
     if (kind === 'knock') reg.showNotification(t('nKnock'), { icon, tag: 'knock', renotify: true, data: { open: 'app#notifications', kind: 'knock', at: Date.now() } });
     if (kind === 'call') reg.showNotification('📞 ' + t('pushCallTitle', d.n), { body: t('pushCallBody'), icon, tag: 'call-' + d.c, renotify: true, requireInteraction: true, vibrate: [500, 300, 500, 300, 500],
       actions: [{ action: 'answer', title: t('accept') }, { action: 'decline', title: t('decline') }], data: { open: 'app#call=' + d.c + '&from=' + d.f, kind: 'call', at: Date.now() } });
@@ -2088,6 +2207,7 @@ function handleOpen(hash) {
   try { history.replaceState(history.state, '', location.pathname + location.search); } catch (_) {}
   if (q.has('friend') && fr(q.get('friend'))) return openFriendChat(fr(q.get('friend')));
   if (q.has('friends')) return go('friends');
+  if (q.has('group') && /^[a-z0-9]{6,32}/.test(q.get('group'))) return openRoom({ group: q.get('group').split('.')[0], source: 'notification' });
   if (q.has('notifications')) return openNotices();
   if (q.has('call')) {   // still ringing → the incoming sheet is already up (from the "friends" frame); else: missed
     if (calls().active) return;
@@ -2233,6 +2353,7 @@ function settingsView() {
       toggle('sounds', '🔔 ' + t('sounds')),
       toggle('readReceipts', '✓✓ ' + t('readReceipts')),
       toggle('skipConfirm', '⏭ ' + t('skipConfirm')),
+      toggle('autoConnect', '🔁 ' + t('autoConnect')),
       isIOS() && !standalone() ? row('🔔', t('alerts'), () => toast(t('pushIosTip'), 6000)) : pushPossible() ? row('🔔', t('alerts'), () => enablePush(), h('span', { class: 'chev', text: Notification.permission === 'granted' ? '✓' : '›' })) : null,
       toggle('saveRandom', '💾 ' + t('saveRandom'))),
     group(t('mePrivacy'),

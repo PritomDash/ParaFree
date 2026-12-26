@@ -20,6 +20,9 @@ async function hmac(secret, data, len = 16) {
 export const publicKey = (secret, device) => hmac(secret, 'pub:' + device, 10);
 export const friendKey = (secret, device) => hmac(secret, 'friend:' + device, 12);
 export const ipHash = (secret, ip) => hmac(secret, 'ip:' + (ip || ''), 12);
+/** this device's invite code for ?ref= ("r" + 12 hex): stable, not linkable to the other keys, never the device id */
+export const refKey = async (secret, device) => 'r' + (await hmac(secret, 'ref:' + device, 6));
+export const isRefKey = (r) => typeof r === 'string' && /^r[0-9a-f]{12}$/.test(r);
 /** A short signed token: proves a matchmaker sent this device to this chat. */
 export const chatToken = (secret, chat, device) => hmac(secret, 'chat:' + chat + ':' + device, 12);
 
