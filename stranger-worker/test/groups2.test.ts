@@ -6,7 +6,7 @@ import { connect, dev, sleep } from './helpers';
 import { _test } from '../src/index';
 
 // devices seen an hour ago (no new-device 10 s wait)
-const OLD = ['g2-own', 'g2-mem', 'g2-pf', 'g2-rest', 'g3-own', 'g3-inv', 'g3-twin', 'g3-self', 'gn-a', 'gn-b', 'gm-own', 'gm-a', 'gm-b'].map(dev);
+const OLD = ['g2-own', 'g2-mem', 'g2-pf', 'g2-rest', 'g3-own', 'g3-inv', 'g3-twin', 'g3-self', 'gn-a', 'gn-b', 'gm-own', 'gm-a', 'gm-b', 'gp-a', 'gp-b', 'gp-c'].map(dev);
 beforeAll(async () => {
   await (runInDurableObject as any)(env.MODERATION.get(env.MODERATION.idFromName('global')), async (inst: any) => {
     for (const d of OLD) inst.sql.exec('INSERT OR REPLACE INTO devices (device, first_seen) VALUES (?, ?)', d, Date.now() - 3600 * 1000);
@@ -192,7 +192,7 @@ describe('Groups 2.0 Part 3: invites', () => {
 });
 
 describe('group notifications', () => {
-  it('a member who is not in the group hears "N new messages in <group>" on their friend socket — at most every 2 minutes', { timeout: 20000 }, async () => {
+  it('a member who is not in the group hears "N new messages in <group>" on their friend socket — at most every 20 s (the app shows a toast at most every 2 min)', { timeout: 20000 }, async () => {
     const g = await make(dev('gn-a'), { title: 'Notify test', icon: '🔔', pub: true }, '203.0.113.160');
     const A = await connect('/ws/group/' + g.id, { device: dev('gn-a') }); await A.next('joined');
     const B = await connect('/ws/group/' + g.id, { device: dev('gn-b') }); await B.next('joined');
@@ -203,7 +203,7 @@ describe('group notifications', () => {
     await sleep(3100);
     B.send({ t: 'msg', id: 'n2', text: 'hello??' }); await B.next('sent');
     await sleep(500);
-    expect(F.frames.filter((f: any) => f.t === 'group_activity').length).toBe(1);   // throttled: one per 2 minutes
+    expect(F.frames.filter((f: any) => f.t === 'group_activity').length).toBe(1);   // throttled: one per 20 s
     // a member who IS in the group hears nothing on the friend socket
     const FB = await connect('/ws/friend', { device: dev('gn-b') }); await FB.next('friends');
     A.ws.close();
@@ -232,5 +232,49 @@ describe('Phase 1.4: members = unique people', () => {
     const st = await B.next('room_state');
     expect(st).toMatchObject({ count: 3, members: 3, today: 1 });
     for (const x of [O, A1, B]) x.ws.close();
+  });
+});
+
+describe('Phase 2.3: group pushes', () => {
+  it('an @mention or a reply reaches the member at once (even inside the 20 s window); the live frame carries the last message for the Chat list', { timeout: 20000 }, async () => {
+    const g = await make(dev('gp-a'), { title: 'Mention test', pub: true }, '203.0.113.170');
+    const A = await connect('/ws/group/' + g.id, { device: dev('gp-a') }); const ja = await A.next('joined');
+    const B = await connect('/ws/group/' + g.id, { device: dev('gp-b') }); await B.next('joined');
+    A.send({ t: 'msg', id: 'pm0', text: 'my message' }); await A.next('sent');
+    A.ws.close(); await sleep(200);
+    const F = await connect('/ws/friend', { device: dev('gp-a') }); await F.next('friends');
+    B.send({ t: 'msg', id: 'pm1', text: 'kemon aso sobai' }); await B.next('sent');
+    expect(await F.next('group_activity', 4000)).toMatchObject({ n: 1, last: { text: 'kemon aso sobai' } });
+    await sleep(3100);
+    B.send({ t: 'msg', id: 'pm2', text: 'hey @' + ja.you.nick + ' tumi?' }); await B.next('sent');
+    expect(await F.next('group_activity', 4000)).toMatchObject({ mention: 'mention' });
+    await sleep(3100);
+    B.send({ t: 'msg', id: 'pm3', text: 'ha', re: 'pm0' }); await B.next('sent');
+    expect(await F.next('group_activity', 4000)).toMatchObject({ mention: 'reply' });
+    for (const x of [F, B]) x.ws.close();
+  });
+  it('app closed: batched push at most once per group per 2 h, none in quiet hours (1–8 AM BD); mentions always (silent at night); 2+ days away → one "come back" push per 2 days; muted → nothing', async () => {
+    const stub = env.FRIEND.get(env.FRIEND.idFromName('push-rules-test')) as any;
+    await (runInDurableObject as any)(stub, async (inst: any) => {
+      const sent: any[] = []; inst.pushTo = async (d: any) => { sent.push(d); return 'pushed'; };
+      const day = Date.UTC(2026, 11, 28, 6) - 6 * 3600000;          // 06:00 BD = 00:00 UTC … use noon BD below
+      const noon = Date.UTC(2026, 11, 28, 6), night = Date.UTC(2026, 11, 27, 21);   // 12:00 BD, 03:00 BD
+      inst.setKv('seen', String(noon - 3600000));
+      const a = { group: 'gX', title: 'আড্ডা', icon: '💬', n: 5 };
+      expect(await inst.groupActivity(a, noon)).toBe('pushed');
+      expect(sent.at(-1)).toMatchObject({ k: 'group', n: 'আড্ডা', c: '5' });
+      expect(await inst.groupActivity(a, noon + 3600000)).toBe('throttled');           // within 2 h
+      expect(await inst.groupActivity(a, noon + 2 * 3600000 + 1)).toBe('pushed');
+      expect(await inst.groupActivity({ ...a, group: 'gY' }, night)).toBe('quiet');      // quiet hours
+      expect(await inst.groupActivity({ ...a, group: 'gY', mention: 'mention', from: 'Tiger-1' }, night)).toBe('pushed');
+      expect(sent.at(-1)).toMatchObject({ k: 'gmention', c: 'Tiger-1', s: '1' });
+      inst.setKv('seen', String(noon - 3 * 86400000));                                   // away 3 days
+      expect(await inst.groupActivity({ ...a, group: 'gZ' }, noon)).toBe('reengaged');
+      expect(sent.at(-1)).toMatchObject({ k: 'greengage' });
+      expect(await inst.groupActivity({ ...a, group: 'gW' }, noon + 86400000)).toBe('throttled');   // once per 2 days
+      inst.setKv('gmute', JSON.stringify(['gM']));
+      expect(await inst.groupActivity({ ...a, group: 'gM', mention: 'reply' }, noon)).toBe('muted');
+      expect(day).toBeLessThan(noon);
+    });
   });
 });

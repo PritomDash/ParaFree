@@ -371,3 +371,36 @@ test('Phase 1.4 (same as the worker): re-entering the same group from the same p
   assert.deepEqual([st.count, st.members, st.today], [3, 3, 1]);
   for (const s of [O, A, B, again]) s.close(1000);
 });
+
+test('Phase 2.3 (same as the worker): @mention / reply reach an away member at once with the last message; batched push 2 h, quiet hours, 2-day "come back"', async () => {
+  const post = (path, body, ip) => hub.http('POST', path, new URLSearchParams(), { age: 18, ...body }, {}, ip, 'h');
+  const g = (await post('/api/group', { device: dev(420), title: 'Mention hub', pub: true }, '9.9.7.1')).body;
+  for (const d of [420, 421]) old(dev(d));
+  const A = await open('/ws/group/' + g.id, { device: dev(420) }); const me = A.last('joined').you;
+  const B = await open('/ws/group/' + g.id, { device: dev(421) });
+  await msg(A, { t: 'msg', id: 'hm0', text: 'mine' });
+  A.close(1000);
+  const F = await open('/ws/friend', { device: dev(420) });
+  await msg(B, { t: 'msg', id: 'hm1', text: 'kemon aso' });
+  assert.equal(F.last('group_activity').last.text, 'kemon aso');
+  await new Promise((r) => setTimeout(r, 3050));
+  await msg(B, { t: 'msg', id: 'hm2', text: 'hi @' + me.nick });
+  assert.equal(F.last('group_activity').mention, 'mention');
+  await new Promise((r) => setTimeout(r, 3050));
+  await msg(B, { t: 'msg', id: 'hm3', text: 'ha', re: 'hm0' });
+  assert.equal(F.last('group_activity').mention, 'reply');
+  F.close(1000); B.close(1000);
+  const fk = 'push-rules-hub', noon = Date.UTC(2026, 11, 28, 6), night = Date.UTC(2026, 11, 27, 21);
+  const realPush = hub.pushTo; hub.pushTo = async () => 'pushed';
+  hub.store.setKv(fk, 'seen', String(noon - 3600000));
+  const a = { group: 'hX', title: 'আড্ডা', icon: '💬', n: 5 };
+  assert.equal(hub.groupActivity(fk, a, noon), 'push');
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(hub.groupActivity(fk, a, noon + 3600000), 'throttled');
+  assert.equal(hub.groupActivity(fk, { ...a, group: 'hY' }, night), 'quiet');
+  assert.equal(hub.groupActivity(fk, { ...a, group: 'hY', mention: 'mention' }, night), 'mention');
+  hub.store.setKv(fk, 'seen', String(noon - 3 * 86400000));
+  assert.equal(hub.groupActivity(fk, { ...a, group: 'hZ' }, noon), 'reengaged');
+  assert.equal(hub.groupActivity(fk, { ...a, group: 'hW' }, noon + 86400000), 'throttled');
+  hub.pushTo = realPush;
+});

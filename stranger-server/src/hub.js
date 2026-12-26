@@ -14,7 +14,7 @@ import { pushEmpty, pushKind, pushData, cleanSub } from '../../stranger-core/pus
 import { AGAIN_WINDOW_MS, RATE_AFTER_MS } from '../../stranger-core/moderation.js';
 import { HUMAN, TURNSTILE_TEST, issueTicket, verifyTicket, verifyTurnstile, automationReason, machineRhythm, noteSend } from '../../stranger-core/human.js';
 import { CALL, callPerm, setMine, setTheirs, dropPerm, bothAllow, inQuiet, attemptOk, askOk, okCallId, cleanSignal, cleanQuiet, callState, END_REASONS } from '../../stranger-core/calls.js';
-import { GROUP, bdDayStart, TEMPLATES, cleanTitle, cleanEmoji, checkGroupText, inferTags, uniqueSlug } from '../../stranger-core/groups.js';
+import { GROUP, bdDayStart, inQuietHours, mentionsIn, TEMPLATES, cleanTitle, cleanEmoji, checkGroupText, inferTags, uniqueSlug } from '../../stranger-core/groups.js';
 import { createHash, timingSafeEqual } from 'node:crypto';
 
 const sha256 = (s) => createHash('sha256').update(s).digest('hex');
@@ -470,21 +470,39 @@ export class Hub {
   }
   /** group notifications (same rules as the worker): members not in the group hear "N new messages" at most every 2 minutes;
    *  with no tab open, a push at most once an hour per group (never when they muted it) */
-  notifyAway(r, group, me, now) {
+  /** same rules as the worker (ChatRoomDO.notifyAway + FriendDO.groupActivity) */
+  notifyAway(r, group, me, now, line) {
     const here = new Set([...r.socks].map((s) => s.meta.who.device));
     const lines = this.store.lines('g:' + group, 1000);
+    const named = mentionsIn(line && line.text);
+    const repliedTo = line && line.re ? ((lines.find((l) => l.id === line.re) || {}).from || '') : '';
+    const last = line ? { nick: me.nick, text: line.text ? String(line.text).slice(0, 80) : '', sticker: !!line.sticker, at: now } : undefined;
     for (const m of r.meta.members.values()) {
-      if (!m.friend || m.device === me.device || here.has(m.device) || now - (m.notified || 0) < GROUP.notifyEveryMs) continue;
+      if (!m.friend || m.device === me.device || here.has(m.device)) continue;
+      const mention = repliedTo && m.pub === repliedTo ? 'reply' : m.nick && named.has(String(m.nick).toLowerCase()) ? 'mention' : '';
+      if (!mention && now - (m.notified || 0) < GROUP.notifyEveryMs) continue;
       const since = Math.max(m.notified || 0, m.seen || 0, now - LIMITS.groupKeepMs);
       const n = lines.filter((l) => l.at > since).length || 1;
       m.notified = now;
-      const a = { group, title: r.meta.title, icon: r.meta.icon, n, from: me.nick };
-      if (this.toFriend(m.friend, 'group_activity', a)) continue;
-      if (JSON.parse(this.store.kv(m.friend, 'gmute') || '[]').includes(group)) continue;
-      const last = Number(this.store.kv(m.friend, 'gpush:' + group) || 0);
-      if (now - last < GROUP.pushEveryMs) continue;
-      this.pushTo(m.friend, { k: 'group', n: String(r.meta.title || '').slice(0, 60), f: group }).then((x) => { if (x === 'pushed') this.store.setKv(m.friend, 'gpush:' + group, String(now)); }).catch(() => {});
+      this.groupActivity(m.friend, { group, title: r.meta.title, icon: r.meta.icon, n, from: me.nick, last, ...(mention ? { mention } : {}) }, now);
     }
+  }
+  groupActivity(friend, a, now = Date.now()) {
+    if (this.toFriend(friend, 'group_activity', a)) return 'live';
+    if (JSON.parse(this.store.kv(friend, 'gmute') || '[]').includes(a.group)) return 'muted';
+    const title = String(a.title || '').slice(0, 60), quiet = inQuietHours(now);
+    const push = (d, after) => this.pushTo(friend, d).then((x) => { if (x === 'pushed' && after) after(); }).catch(() => {});
+    if (a.mention) { push({ k: a.mention === 'reply' ? 'greply' : 'gmention', n: title, f: a.group, c: String(a.from || '').slice(0, 40), ...(quiet ? { s: '1' } : {}) }); return 'mention'; }
+    if (quiet) return 'quiet';
+    const seen = Number(this.store.kv(friend, 'seen') || 0);
+    if (seen && now - seen >= GROUP.reengageAwayMs) {
+      if (now - Number(this.store.kv(friend, 'greengage') || 0) < GROUP.reengageAwayMs) return 'throttled';
+      this.store.setKv(friend, 'greengage', String(now)); this.store.setKv(friend, 'gpush:' + a.group, String(now));
+      push({ k: 'greengage', n: title, f: a.group }); return 'reengaged';
+    }
+    if (now - Number(this.store.kv(friend, 'gpush:' + a.group) || 0) < GROUP.pushEveryMs) return 'throttled';
+    push({ k: 'group', n: title, f: a.group, c: String(Math.max(1, Math.min(999, a.n | 0))) }, () => this.store.setKv(friend, 'gpush:' + a.group, String(now)));
+    return 'push';
   }
   toFriend(f, t, data) { const set = this.friendSocks.get(f); if (set) for (const s of set) s.send(frame(t, data)); return set && set.size > 0; }
   async deliver(to, m) {
@@ -606,7 +624,7 @@ export class Hub {
       if (isGroup) {
         this.dirTouch(sock.meta.key.slice(2), now);
         const mine = r.meta.members.get(me.device);
-        this.notifyAway(r, sock.meta.key.slice(2), me, now);
+        this.notifyAway(r, sock.meta.key.slice(2), me, now, line);
         r.dirty = true;   // room_state again (Active today), same as the worker's markDirty
         if (mine) { mine.msgs = (mine.msgs || 0) + 1; mine.lastmsg = now; if (mine.refby && mine.msgs === GROUP.realJoinMsgs) { const f2 = frame('invites', { pub: mine.refby, brought: this.brought(r)[mine.refby] || 0, invited: this.invitedTotal(r), wallGoal: GROUP.wallGoal }); for (const o of r.socks) o.send(f2); } }
       }
@@ -619,7 +637,7 @@ export class Hub {
     }
     if (m.t === 'typing') { if (m.on) r.typing.set(me.pub, { nick: me.nick, until: this.now() + 4000 }); else r.typing.delete(me.pub); r.dirty = true; return; }
     if (m.t === 'react') { if (this.limits(sock).bucket.take(0.5)) { const f = frame('react', { id: m.id, emoji: m.emoji, from: me.pub, nick: me.nick, ...(m.off ? { off: true } : {}) }); for (const o of r.socks) if (o !== sock) o.send(f); this.store.react(sock.meta.key, m.id, m.emoji, m.off ? -1 : 1); } return; }
-    if (m.t === 'members') { const seen = new Map(); for (const o of r.socks) { const w = o.meta.who; if (!seen.has(w.pub)) seen.set(w.pub, { pub: w.pub, nick: w.nick, emoji: w.emoji, hue: w.hue, online: true }); } if (isGroup && r.meta.members) for (const w of r.meta.members.values()) if (!seen.has(w.pub)) seen.set(w.pub, { pub: w.pub, nick: w.nick, emoji: w.emoji, hue: w.hue, online: false }); if (isGroup) { const b = this.brought(r); for (const [k, v] of seen) if (b[k]) v.brought = b[k]; } return sock.send(frame('members', { list: [...seen.values()].slice(0, 100) })); }
+    if (m.t === 'members') { const seen = new Map(); for (const o of r.socks) { const w = o.meta.who; if (!seen.has(w.pub)) seen.set(w.pub, { pub: w.pub, nick: w.nick, emoji: w.emoji, hue: w.hue, online: true }); } if (isGroup && r.meta.members) for (const w of r.meta.members.values()) if (!seen.has(w.pub)) seen.set(w.pub, { pub: w.pub, nick: w.nick, emoji: w.emoji, hue: w.hue, online: false }); if (isGroup) { const b = this.brought(r); for (const [k, v] of seen) if (b[k]) v.brought = b[k]; } return sock.send(frame('members', { list: [...seen.values()].slice(0, 100), ...(isGroup && r.meta.members ? { members: r.meta.members.size, today: this.activeToday(r) } : {}) })); }
     if (isGroup && m.t === 'group_invite') { const res = await this.groupInvite(me, sock.meta.key.slice(2), { friend: typeof m.to === 'string' ? m.to : undefined, mask: typeof m.mask === 'string' ? m.mask : undefined }); return sock.send(res.ok ? frame('invite_sent', {}) : frame('error', { code: res.error })); }
     if (isGroup && (m.t === 'invite_link' || m.t === 'reset_link')) { const owner = sock.meta.owner; if (!(owner || r.meta.canInvite) || (m.t === 'reset_link' && !owner)) return sock.send(frame('error', { code: 'not_allowed' })); if (m.t === 'reset_link') { r.meta.code = randomId(8); const d = this.dir.get(sock.meta.key.slice(2)); if (d && !d.pub) d.jcode = r.meta.code; } return sock.send(frame('invite_link', { group: sock.meta.key.slice(2), code: r.meta.code })); }
     if (isGroup && m.t === 'set_invites') { if (!sock.meta.owner) return sock.send(frame('error', { code: 'not_allowed' })); r.meta.canInvite = m.on === true; for (const o of r.socks) o.send(frame('group_settings', { membersCanInvite: r.meta.canInvite })); return; }

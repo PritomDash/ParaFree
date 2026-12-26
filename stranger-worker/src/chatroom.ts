@@ -16,7 +16,7 @@ import { allowMessage, messageBucket, NEW_DEVICE_MS } from '../../stranger-core/
 import { RATE_AFTER_MS } from '../../stranger-core/moderation.js';
 import { parseMaskId } from '../../stranger-core/masks.js';
 import { friendKey, randomId, refKey, isRefKey } from '../../stranger-core/identity.js';
-import { GROUP, bdDayStart, cleanTitle, cleanEmoji, checkGroupText, inferTags } from '../../stranger-core/groups.js';
+import { GROUP, bdDayStart, mentionsIn, cleanTitle, cleanEmoji, checkGroupText, inferTags } from '../../stranger-core/groups.js';
 import { whoFrom, extraTerms, type Env, type Who } from './env';
 
 type Kind = 'p' | 'r' | 'g';
@@ -381,7 +381,7 @@ export class ChatRoomDO extends DurableObject<Env> {
       case 'edit_group': return this.onEdit(ws, me, m);
       case 'pin': return this.onPin(ws, me, m);
       case 'mute': return this.onMute(ws, me, m);
-      case 'members': if (this.kind !== 'p') ws.send(frame('members', { list: await this.memberList() })); return;
+      case 'members': if (this.kind !== 'p') ws.send(frame('members', { list: await this.memberList(), ...(this.kind === 'g' ? { members: this.memberCount(), today: this.activeToday() } : {}) })); return;
       case 'history': if (this.kind !== 'p') ws.send(frame('history', { lines: this.lines(LIMITS.groupHistoryMax, Number(m.before) || Date.now()) })); return;
     }
   }
@@ -420,7 +420,7 @@ export class ChatRoomDO extends DurableObject<Env> {
       this.lastMsgAt = now; this.statsDirty = true; this.markDirty();
       // an invited member's 3rd message makes their invite real: the inviter's count (badge) and the group goal go up
       const r = this.sql.exec('UPDATE gmem SET msgs = MIN(msgs + 1, 1000000), lastmsg = ? WHERE device = ? RETURNING msgs, refby', now, me.device).toArray()[0] as any;
-      this.ctx.waitUntil(this.notifyAway(now, me).catch(() => {}));
+      this.ctx.waitUntil(this.notifyAway(now, me, line).catch(() => {}));
       if (r && r.refby && r.msgs === GROUP.realJoinMsgs) this.broadcast(frame('invites', { pub: r.refby, brought: this.brought()[r.refby] || 0, invited: this.invitedTotal(), wallGoal: GROUP.wallGoal }));
     }
     if (this.typing.delete(me.pub)) this.markDirty();
@@ -592,18 +592,30 @@ export class ChatRoomDO extends DurableObject<Env> {
   /** group notifications: every member who isn't in this group right now hears "N new messages in <group>" through their
    *  friend address (live in the app, or a push when it's closed) — at most every 2 minutes per member, counted from when
    *  they last were here / were told */
-  async notifyAway(now: number, me: any) {
+  /** members who are not in the group right now: an @mention of their Mask or a reply to their message reaches them at once
+   *  (push too, silent in quiet hours); everything else as "N new messages" (+ the last message, for their open app's Chat
+   *  list) at most every 20 s — and as a push at most once per 2 hours (FriendDO decides). */
+  async notifyAway(now: number, me: any, line?: any) {
     const here = new Set(this.sockets().map((o) => this.att(o).device));
+    const named = mentionsIn(line && line.text);
+    let repliedTo = '';
+    if (line && line.re) repliedTo = ((this.sql.exec('SELECT from_pub FROM gmsg WHERE id = ?', line.re).toArray()[0] as any) || {}).from_pub || '';
+    const direct = (named.size || repliedTo) ? (this.sql.exec('SELECT device, friend, pub, nick, seen, notified FROM gmem WHERE friend IS NOT NULL AND device != ? LIMIT 2000', me.device).toArray() as any[])
+      .filter((r) => r.pub === repliedTo || (r.nick && named.has(String(r.nick).toLowerCase()))) : [];
+    const directDev = new Set(direct.map((r) => r.device));
     const rows = this.sql.exec('SELECT device, friend, notified, seen FROM gmem WHERE friend IS NOT NULL AND device != ? AND notified < ? LIMIT 500', me.device, now - GROUP.notifyEveryMs).toArray() as any[];
-    if (!rows.length) return;
+    if (!rows.length && !direct.length) return;
     const meta = await this.ctx.storage.get(['title', 'icon']);
     const title = (meta.get('title') as string) || 'Group', icon = (meta.get('icon') as string) || '💬', group = this.name.slice(2);
-    for (const r of rows) {
-      if (here.has(r.device)) continue;
-      const n = (this.sql.exec('SELECT COUNT(*) AS n FROM gmsg WHERE at > ?', Math.max(r.notified || 0, r.seen || 0, now - LIMITS.groupKeepMs)).toArray()[0] as any).n || 1;
+    const last = line ? { nick: me.nick, text: line.text ? String(line.text).slice(0, 80) : '', sticker: !!line.sticker, at: now } : undefined;
+    const count = (r: any) => (this.sql.exec('SELECT COUNT(*) AS n FROM gmsg WHERE at > ?', Math.max(r.notified || 0, r.seen || 0, now - LIMITS.groupKeepMs)).toArray()[0] as any).n || 1;
+    const tell = (r: any, mention: '' | 'mention' | 'reply') => {
+      const n = count(r);
       this.sql.exec('UPDATE gmem SET notified = ? WHERE device = ?', now, r.device);
-      this.ctx.waitUntil((this.env.FRIEND.get(this.env.FRIEND.idFromName(r.friend)) as any).groupActivity({ group, title, icon, n, from: me.nick }).catch(() => {}));
-    }
+      this.ctx.waitUntil((this.env.FRIEND.get(this.env.FRIEND.idFromName(r.friend)) as any).groupActivity({ group, title, icon, n, from: me.nick, last, ...(mention ? { mention } : {}) }).catch(() => {}));
+    };
+    for (const r of direct) if (!here.has(r.device)) tell(r, r.pub === repliedTo ? 'reply' : 'mention');
+    for (const r of rows) if (!here.has(r.device) && !directDev.has(r.device)) tell(r, '');
   }
   /** real numbers for the directory: people here now (+ up to 5 avatars), messages in the last hour, members, joins this week */
   async pushStats(now = Date.now()) {

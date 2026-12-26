@@ -11,7 +11,7 @@
 //   • app names (ig, fb, wp, tg, imo, snap, insta, whatsapp …) and "id" only when clearly about contact: next to a
 //     number / handle / link, or in a phrase like "amar ig", "id dao", "ig te aso", "wp number", "fb id" — never alone,
 //     never inside another word ("big", "wpm", "id card", "fb te post dekhlam" pass)
-//   • emails and @handles
+//   • emails and @handles (but an @mention of a Mask ID, "@SilentTiger#4821", is fine)
 
 const BN_DIGITS = { '০': '0', '১': '1', '২': '2', '৩': '3', '৪': '4', '৫': '5', '৬': '6', '৭': '7', '৮': '8', '৯': '9' };
 /** lower-case, NFKC, zero-width characters removed, Bangla digits → 0-9 */
@@ -23,7 +23,9 @@ export function normalize(text) {
 
 // ── our own links: always fine (group invites must work in every chat) ──
 const OWN_LINK = /(?:https?:\/\/)?(?:www\.)?(?:stranger\.)?parafree\.app(?:\/[^\s]*)?/gi;
-const stripOwn = (t) => t.replace(OWN_LINK, ' ');
+// @mentions of a Mask ID ("@SilentTiger#4821") are how people mention each other in groups: never a social-media handle
+const MASK_MENTION = /@[\p{L}\p{M}\p{N}_]{3,20}\s?#\d{4}(?!\d)/gu;
+const stripOwn = (t) => t.replace(OWN_LINK, ' ').replace(MASK_MENTION, ' ');
 
 // ── phone numbers ──
 const SEP = '[\\s.\\-()]{0,2}';

@@ -18,9 +18,17 @@ export const GROUP = {
   newDays: 7,                  // "✨ New" = created in the last 7 days
   realJoinMsgs: 3,             // an invited person counts once they have sent this many messages in the group
   wallGoal: 10,                // owner goal: 10 real invited joins → a custom group wallpaper
-  notifyEveryMs: 2 * 60 * 1000,  // "new messages in <group>" to a member who isn't in it: at most every 2 minutes (with a count)
-  pushEveryMs: 60 * 60 * 1000,   // …and as a push (app closed, notifications on, not muted): at most once an hour per group
+  notifyEveryMs: 20 * 1000,     // "new messages in <group>" (count + last message) to a member's open app who isn't in it: at most every 20 s
+  toastEveryMs: 2 * 60 * 1000,  // …the app shows it as a toast at most every 2 minutes per group (badges + the Chat list update every time)
+  pushEveryMs: 2 * 3600 * 1000, // as a push (app closed, notifications on, not muted): at most one per group per 2 hours ("আড্ডা: ৫টা নতুন মেসেজ 💬")
+  quietFrom: 1, quietTo: 8,     // quiet hours, Bangladesh time: no batched or "come back" pushes; mentions/replies still arrive, silently
+  reengageAwayMs: 2 * 86400000, // unread + 2 days away → one push "তোমার গ্রুপে কথা চলছে 👀", at most once every 2 days
 };
+/** Bangladesh hour (0–23) */
+export function bdHour(now = Date.now()) { return new Date(now + 6 * 3600000).getUTCHours(); }
+export function inQuietHours(now = Date.now()) { const h = bdHour(now); return h >= GROUP.quietFrom && h < GROUP.quietTo; }
+/** "@SilentTiger#4821" mentions in a message → the Mask IDs it mentions (lower-case) */
+export function mentionsIn(text) { const out = new Set(); for (const m of String(text || '').matchAll(/(?:^|[^\p{L}\p{M}\p{N}_])@([\p{L}\p{M}\p{N}_]{3,20})\s?#(\d{4})(?!\d)/gu)) out.add((m[1] + '#' + m[2]).toLowerCase()); return out; }
 /** inviter badges (badge only — no rewards that skip any rule, never automatic messages) */
 export const INVITE_BADGES = [[20, '🚀'], [5, '🔥']];
 /** the start of today in Bangladesh (UTC+6, no DST) — "Active today" counts people who messaged since then */

@@ -10,7 +10,7 @@ import { parseMaskId } from '../../stranger-core/masks.js';
 import { pushEmpty, pushKind, pushData } from './push';
 import { CALL, callPerm, setMine, setTheirs, dropPerm, bothAllow, inQuiet, attemptOk, askOk, okCallId, cleanSignal, cleanQuiet, callState, END_REASONS } from '../../stranger-core/calls.js';
 import { KNOCK, okKnockId } from '../../stranger-core/knock.js';
-import { GROUP } from '../../stranger-core/groups.js';
+import { GROUP, inQuietHours } from '../../stranger-core/groups.js';
 import { whoFrom, extraTerms, type Env, type Who } from './env';
 
 export interface FriendCard { friend: string; nick: string; emoji: string; hue: number }
@@ -38,7 +38,7 @@ export class FriendDO extends DurableObject<Env> {
   /** a friend's Mask name as I know it (for "New message from …" pushes) */
   nickOf(f: string) { return (this.sql.exec('SELECT nick FROM friends WHERE friend = ?', f).toArray()[0]?.nick as string) || ''; }
   /** a push that says what happened and from whom (no message text) — only when no tab is open */
-  async pushTo(data: { k: string; n?: string; f?: string; c?: string }, ttl = 3600, urgency = 'normal') {
+  async pushTo(data: { k: string; n?: string; f?: string; c?: string; s?: string }, ttl = 3600, urgency = 'normal') {
     const sub = this.kv('push');
     if (!sub) return 'offline';
     const r = await pushData(JSON.parse(sub), this.env, data, ttl, urgency);
@@ -371,14 +371,28 @@ export class FriendDO extends DurableObject<Env> {
   touchSeen() { const m = Math.floor(Date.now() / 60000) * 60000; if (String(m) !== this.kv('seen')) this.setKv('seen', String(m)); }
   /** "new messages in <group>" (from the group's object; this person isn't in that group right now): live to my open tabs,
    *  else — app closed, notifications on, group not muted — a push at most once an hour per group (never message text) */
-  async groupActivity(a: { group: string; title: string; icon: string; n: number; from?: string }) {
+  /** a group I'm in had activity while I wasn't in it. App open → a live frame (badges, Chat list, maybe a toast).
+   *  App closed → a push with the group's name only (never message text): an @mention / reply at once (silent in quiet
+   *  hours 1–8 AM Bangladesh time); otherwise at most one per group per 2 hours, none in quiet hours, and after 2+ days
+   *  away one "your group is talking 👀" instead (at most once every 2 days). Never for a muted group. */
+  async groupActivity(a: { group: string; title: string; icon: string; n: number; from?: string; last?: any; mention?: string }, now = Date.now()) {
     const socks = this.sockets();
     if (socks.length) { for (const w of socks) try { w.send(frame('group_activity', a)); } catch (_) {} return 'live'; }
     if ((JSON.parse(this.kv('gmute') || '[]') as string[]).includes(a.group)) return 'muted';
+    const title = String(a.title || '').slice(0, 60), quiet = inQuietHours(now);
+    if (a.mention) return this.pushTo({ k: a.mention === 'reply' ? 'greply' : 'gmention', n: title, f: a.group, c: String(a.from || '').slice(0, 40), ...(quiet ? { s: '1' } : {}) }, 3600, quiet ? 'low' : 'high');
+    if (quiet) return 'quiet';
+    const seen = Number(this.kv('seen') || 0);
+    if (seen && now - seen >= GROUP.reengageAwayMs) {   // away 2+ days
+      if (now - Number(this.kv('greengage') || 0) < GROUP.reengageAwayMs) return 'throttled';
+      const r = await this.pushTo({ k: 'greengage', n: title, f: a.group }, 86400);
+      if (r === 'pushed') { this.setKv('greengage', String(now)); this.setKv('gpush:' + a.group, String(now)); }
+      return r === 'pushed' ? 'reengaged' : r;
+    }
     const k = 'gpush:' + a.group, last = Number(this.kv(k) || 0);
-    if (Date.now() - last < GROUP.pushEveryMs) return 'throttled';
-    const r = await this.pushTo({ k: 'group', n: String(a.title || '').slice(0, 60), f: a.group });
-    if (r === 'pushed') this.setKv(k, String(Date.now()));
+    if (now - last < GROUP.pushEveryMs) return 'throttled';
+    const r = await this.pushTo({ k: 'group', n: title, f: a.group, c: String(Math.max(1, Math.min(999, a.n | 0))) });
+    if (r === 'pushed') this.setKv(k, String(now));
     return r;
   }
   setPush(sub: unknown) { this.setKv('push', sub ? JSON.stringify(sub) : null); return true; }

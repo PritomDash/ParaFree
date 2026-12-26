@@ -1725,6 +1725,7 @@ async function openRoom({ room, group, source }) {
   sock.on('invite_sent', () => toast(t('inviteSentToast')));
   sock.on('members', (f) => {
     memberIds = (f.list || []).map((x) => x.nick);
+    if (group && typeof f.members === 'number') { memberTotal = f.members; memberToday = f.today || 0; status(); }
     if (pendingAdd) { pendingAdd = false; return peoplePicker({ title: t('addMember'), cta: t('sendInvites'), exclude: memberIds, onDone: async (l) => { let n = 0; for (const x of l) if (await sendGroupInvite(group, x, true)) n++; toast(n ? t('invitesSent', n) : t('connError')); } }); }
     const list2 = (f.list || []).sort((a, b) => Number(b.online) - Number(a.online));
     modal((box, close) => box.append(h('div', { class: 'sheet-head' }, h('h3', { text: t('membersMenu') + ' · ' + (group && memberTotal ? memberTotal : list2.length) })),
@@ -1943,11 +1944,13 @@ function ensureFriendSocket() {
   s.on('group_activity', (f) => {
     if (!f || !f.group || !LS.get('stranger_group_' + f.group) || inGroup === f.group) return;
     gunread.add(f.group, f.n);
-    { const gg = LS.get('stranger_group_' + f.group); if (gg) LS.set('stranger_group_' + f.group, { ...gg, lastNew: Date.now() }); }
+    { const gg = LS.get('stranger_group_' + f.group); if (gg) LS.set('stranger_group_' + f.group, { ...gg, lastNew: Date.now(), ...(f.last ? { last: { nick: String(f.last.nick || ''), text: String(f.last.text || '').slice(0, 80), sticker: !!f.last.sticker, at: Number(f.last.at) || Date.now() } } : {}) }); }
     refreshBadges();
     document.querySelectorAll('[data-gunread="' + f.group + '"]').forEach((x) => { x.textContent = String(gunread.get(f.group)); x.hidden = false; });
     if (LS.get('stranger_mute_' + f.group)) return;
-    if (document.visibilityState === 'visible') { toastAct(t('groupNew', { n: f.n || 1, title: f.title || '' }), t('open'), () => openRoom({ group: f.group, source: 'notification' })); beep('msg'); }
+    // the server tells the open app every 20 s (badges + Chat list); a toast at most every 2 minutes per group — a mention / reply always
+    const tk = 'stranger_gtoast_' + f.group, quietToast = !f.mention && Date.now() - (Number(sessionStorage.getItem(tk)) || 0) < GROUP.toastEveryMs;
+    if (document.visibilityState === 'visible') { if (!quietToast) { try { sessionStorage.setItem(tk, String(Date.now())); } catch (_) {} toastAct(f.mention ? t(f.mention === 'reply' ? 'groupReplied' : 'groupMentioned', { who: f.from || '', title: f.title || '' }) : t('groupNew', { n: gunread.get(f.group) || f.n || 1, title: f.title || '' }), t('open'), () => openRoom({ group: f.group, source: 'notification' })); beep('msg'); } }
     else localNotify('group', { n: f.title || '', f: f.group });
     if (view === 'chat' && !current && !(rc && rc.mounted) && !state.openFriend) go('chat', { force: true });
   });
