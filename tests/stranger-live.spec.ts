@@ -30,8 +30,11 @@ function testKey(): string {
   } catch { return ''; }
 }
 
+// real people are on production now: our test browsers share a private interest tag, so they match each other first
+const TAG = 'pflive' + Math.random().toString(36).slice(2, 8);
 async function liveContext(browser: any, opts: any = {}): Promise<BrowserContext> {
   const ctx: BrowserContext = await browser.newContext(opts);
+  await ctx.addInitScript((tg) => { try { const s = JSON.parse(localStorage.getItem('stranger_settings') || '{}'); s.interests = [tg]; localStorage.setItem('stranger_settings', JSON.stringify(s)); } catch (e) {} }, TAG);
   const key = testKey();
   if (key) await ctx.addInitScript((k) => { try { localStorage.setItem('stranger_test_key', JSON.stringify(k)); } catch (e) {} }, key);
   const origin = new URL(LIVE).origin, secret = bypassSecret();
