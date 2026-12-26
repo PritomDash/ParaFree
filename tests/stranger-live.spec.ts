@@ -322,3 +322,36 @@ test('live group links: /j/ page + share picture + one-tap join at 360 px; /g/ m
   expect(errors).toEqual([]);
   await cO.close(); await cN.close();
 });
+
+// Urgent fix (Dec 2026) on a deployed Stranger: a 5 s network drop mid-chat resumes the SAME chat; a third phone that is in
+// a group the whole time while the other two search and chat is never pulled into a chat.
+test('live resume + never pulled away: 5 s offline mid-chat, a group member stays put (3 phones)', async ({ browser }) => {
+  const phone = { viewport: { width: 360, height: 760 }, hasTouch: true, isMobile: true };
+  const [cA, cB, cG] = [await liveContext(browser, phone), await liveContext(browser, phone), await liveContext(browser, phone)];
+  const [A, B, G] = [await cA.newPage(), await cB.newPage(), await cG.newPage()];
+  const errors = [A, B, G].flatMap((p) => errorsOf(p));
+  await G.addInitScript(() => { try { localStorage.setItem('stranger_rules_v1', 'yes'); } catch (e) {} });
+  await G.goto(new URL('app', LIVE).toString()); await G.click('.tabs button[data-tab="rooms"]'); await G.click('.list .item:has-text("Late Night")');
+  await expect(G.locator('.chat-bar .status')).toContainText(/here|online|member/i, { timeout: 20000 });
+  for (const p of [A, B]) { await p.goto(new URL('?start=1', LIVE).toString()); await p.check('#agree'); await p.click('#agreeBtn'); }
+  await expect(A.locator('.sys').first()).toContainText('You are chatting with a stranger', { timeout: 30000 });
+  await expect(B.locator('.sys').first()).toContainText('You are chatting with a stranger', { timeout: 30000 });
+  await A.waitForTimeout(10500);   // brand-new devices wait 10 s before their first message
+  await A.fill('.composer textarea', 'before the drop'); await A.press('.composer textarea', 'Enter');
+  await expect(B.locator('.msg:not(.mine) .bubble').last()).toHaveText('before the drop', { timeout: 10000 });
+  await cA.setOffline(true); await A.evaluate(() => window.dispatchEvent(new Event('offline')));
+  await A.waitForTimeout(2000);
+  await A.fill('.composer textarea', 'sent while offline'); await A.press('.composer textarea', 'Enter');
+  await A.waitForTimeout(3000);
+  await cA.setOffline(false); await A.evaluate(() => window.dispatchEvent(new Event('online')));
+  const t0 = Date.now();
+  await expect(B.locator('.msg:not(.mine) .bubble', { hasText: 'sent while offline' })).toHaveCount(1, { timeout: 20000 });
+  console.log('back online → the message sent while offline arrived (ms):', Date.now() - t0);
+  await B.fill('.composer textarea', 'same chat still'); await B.press('.composer textarea', 'Enter');
+  await expect(A.locator('.msg:not(.mine) .bubble').last()).toHaveText('same chat still', { timeout: 10000 });
+  for (const p of [A, B]) expect(await p.locator('.sys').allTextContents()).not.toContain('Stranger left the chat.');
+  await expect(G.locator('.chat-bar b')).toContainText('Late Night');
+  await expect(G.locator('.sys', { hasText: 'You are chatting with a stranger' })).toHaveCount(0);
+  expect(errors).toEqual([]);
+  for (const c of [cA, cB, cG]) await c.close();
+});

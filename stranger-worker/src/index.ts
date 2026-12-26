@@ -210,7 +210,9 @@ export default {
       // Part E: every socket needs this device's human ticket (scripts that skip the website have none)
       if (turnstileOn(env) && !(await verifyTicket(env.HMAC_SECRET, who!.device, url.searchParams.get('ticket') || ''))) {
         ctx.waitUntil(guard(env).count('ws_no_ticket'));
-        return new Response('human ticket required', { status: 403 });
+        // said ON the socket (an HTTP 403 can't be read by a browser: the app kept retrying with the expired ticket and never
+        // came back). 4401 is not final: the app fetches a fresh ticket and reconnects
+        return wsSay('error', { code: 'human_required' }, 4401);
       }
       const fwd = (stub: { fetch: (r: Request) => Promise<Response> }, params: Record<string, string>) => {
         const u = new URL('https://do/' + path);
@@ -253,7 +255,8 @@ export default {
         if (!safeEqual(expect, url.searchParams.get('token') || '')) return wsSay('error', { code: 'bad_token' });
         return fwd(env.CHATROOM.get(env.CHATROOM.idFromName('p:' + m[1])), { name: 'p:' + m[1] });
       }
-      if ((path.startsWith('/ws/room/') || path.startsWith('/ws/group/')) && !deviceJoins.hit(who!.device)) return wsSay('error', { code: 'slow_down' });
+      // (a reconnect of a socket that was already in — resume=1 — is not a new join; the per-IP limit above still applies)
+      if ((path.startsWith('/ws/room/') || path.startsWith('/ws/group/')) && url.searchParams.get('resume') !== '1' && !deviceJoins.hit(who!.device)) return wsSay('error', { code: 'slow_down' });
       m = path.match(/^\/ws\/room\/([a-z]+)$/);
       if (m) {
         if (!TOPIC_ROOMS.includes(m[1])) return wsSay('error', { code: 'no_room' });

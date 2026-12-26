@@ -12,7 +12,7 @@ const ORIGIN = 'http://localhost:7799';   // a loopback origin: Chrome only lets
 const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json', '.json': 'application/json' };
 const PORT = 19000 + Math.floor(Math.random() * 900);
 const DB = path.join(os.tmpdir(), `stranger-pw-${process.pid}.db`);
-const SEEDED = ['deviceplaywrightinviteaaaaaaaaaa', 'deviceplaywrightinvitebbbbbbbbbb', 'deviceplaywrightinvitecccccccccc', 'deviceplaywrightglinkaaaaaaaaaaa', 'deviceplaywrightglinkbbbbbbbbbbb', 'deviceplaywrightgroupsaaaaaaaaaa', 'deviceplaywrightgroupsbbbbbbbbbb', 'deviceplaywrightlinkaaaaaaaaaaaa', 'deviceplaywrightlinkbbbbbbbbbbbb', 'deviceplaywrightlinkcccccccccccc', 'deviceplaywrighttopicaaaaaaaaaaa', 'deviceplaywrightreactaaaaaaaaaaa', 'deviceplaywrightreactbbbbbbbbbbb', 'deviceplaywrighttypingaaaaaaaaaa', 'deviceplaywrighttypingbbbbbbbbbb', 'deviceplaywrightnavaaaaaaaaaaaaa', 'deviceplaywrightnavbbbbbbbbbbbbb', 'deviceplaywrightinstallaaaaaaaaa', 'deviceplaywrightinstallbbbbbbbbb', 'deviceplaywrightcardaaaaaaaaaaaa', 'deviceplaywrightcardbbbbbbbbbbbb', 'deviceplaywrightgroupaaaaaaaaaaa', 'deviceplaywrightgroupbbbbbbbbbbb', 'deviceplaywrightmetaaaaaaaaaaaaa', 'deviceplaywrightmetbbbbbbbbbbbbb', 'deviceplaywrightbootaaaaaaaaaaaa', 'deviceplaywrightbootbbbbbbbbbbbb', 'deviceplaywrightbootcccccccccccc', 'deviceplaywrightactiveaaaaaaaaaa', 'deviceplaywrightactivebbbbbbbbbb', 'deviceplaywrightaddbtnaaaaaaaaaa', 'deviceplaywrightaddbtnbbbbbbbbbb', 'deviceplaywrightbackaaaaaaaaaaaa', 'deviceplaywrightbackbbbbbbbbbbbb', 'deviceplaywrightfastbootaaaaaaaa', 'deviceplaywrightleftaaaaaaaaaaaa', 'deviceplaywrightleftbbbbbbbbbbbb', 'deviceplaywrightnexttapaaaaaaaaa', 'deviceplaywrightnexttapbbbbbbbbb', 'deviceplaywrightprivaaaaaaaaaaaa', 'deviceplaywrightprivbbbbbbbbbbbb', 'deviceplaywrightfriendsaaaaaaaax', 'deviceplaywrightfriendsbbbbbbbbx', 'deviceplaywrightfriendsaaaaaaaay', 'deviceplaywrightfriendsbbbbbbbby', 'deviceplaywrightpolishaaaaaaaaax', 'deviceplaywrightpolishbbbbbbbbbx', 'deviceplaywrightpolishaaaaaaaaay', 'deviceplaywrightpolishbbbbbbbbby', 'deviceplaywrightdesktopaaaaaaaaa', 'deviceplaywrightdesktopbbbbbbbbb', 'deviceplaywrightbubbleaaaaaaaaaa', 'deviceplaywrightbubblebbbbbbbbbb', 'deviceplaywrightcallaaaaaaaaaaaa', 'deviceplaywrightcallbbbbbbbbbbbb', 'deviceplaywrightfilteraaaaaaaaaa', 'deviceplaywrightfilterbbbbbbbbbb', 'deviceplaywrighttipsaaaaaaaaaaaa', 'deviceplaywrighttipsbbbbbbbbbbbb', 'deviceplaywrighthumanaaaaaaaaaaa', 'deviceplaywrighthumanbbbbbbbbbbb', 'deviceplaywrightxssaaaaaaaaaaaaa', 'deviceplaywrightxssbbbbbbbbbbbbb', 'deviceplaywrighte2eaaaaaaaaaaaaa', 'deviceplaywrighte2ebbbbbbbbbbbbb', 'deviceplaywrighte2ecccccccccccccc', 'deviceplaywrighte2edddddddddddddd', 'deviceplaywrighte2eeeeeeeeeeeeeee', 'deviceplaywrighte2effffffffffffff', 'deviceplaywrightfixaaaaaaaaaaaaaa', 'deviceplaywrightfixbbbbbbbbbbbbbb', 'deviceplaywrightfixcccccccccccccc', 'deviceplaywrightpushaaaaaaaaaaaaa', 'deviceplaywrightpushbbbbbbbbbbbbb'];   // more devices without the new-device wait
+const SEEDED = ['deviceplaywrightstayaaaaaaaaaaaa', 'deviceplaywrightstaybbbbbbbbbbbb', 'deviceplaywrightstaycccccccccccc', 'deviceplaywrightstaydddddddddddd', 'deviceplaywrightstayeeeeeeeeeeee', 'deviceplaywrightinviteaaaaaaaaaa', 'deviceplaywrightinvitebbbbbbbbbb', 'deviceplaywrightinvitecccccccccc', 'deviceplaywrightglinkaaaaaaaaaaa', 'deviceplaywrightglinkbbbbbbbbbbb', 'deviceplaywrightgroupsaaaaaaaaaa', 'deviceplaywrightgroupsbbbbbbbbbb', 'deviceplaywrightlinkaaaaaaaaaaaa', 'deviceplaywrightlinkbbbbbbbbbbbb', 'deviceplaywrightlinkcccccccccccc', 'deviceplaywrighttopicaaaaaaaaaaa', 'deviceplaywrightreactaaaaaaaaaaa', 'deviceplaywrightreactbbbbbbbbbbb', 'deviceplaywrighttypingaaaaaaaaaa', 'deviceplaywrighttypingbbbbbbbbbb', 'deviceplaywrightnavaaaaaaaaaaaaa', 'deviceplaywrightnavbbbbbbbbbbbbb', 'deviceplaywrightinstallaaaaaaaaa', 'deviceplaywrightinstallbbbbbbbbb', 'deviceplaywrightcardaaaaaaaaaaaa', 'deviceplaywrightcardbbbbbbbbbbbb', 'deviceplaywrightgroupaaaaaaaaaaa', 'deviceplaywrightgroupbbbbbbbbbbb', 'deviceplaywrightmetaaaaaaaaaaaaa', 'deviceplaywrightmetbbbbbbbbbbbbb', 'deviceplaywrightbootaaaaaaaaaaaa', 'deviceplaywrightbootbbbbbbbbbbbb', 'deviceplaywrightbootcccccccccccc', 'deviceplaywrightactiveaaaaaaaaaa', 'deviceplaywrightactivebbbbbbbbbb', 'deviceplaywrightaddbtnaaaaaaaaaa', 'deviceplaywrightaddbtnbbbbbbbbbb', 'deviceplaywrightbackaaaaaaaaaaaa', 'deviceplaywrightbackbbbbbbbbbbbb', 'deviceplaywrightfastbootaaaaaaaa', 'deviceplaywrightleftaaaaaaaaaaaa', 'deviceplaywrightleftbbbbbbbbbbbb', 'deviceplaywrightnexttapaaaaaaaaa', 'deviceplaywrightnexttapbbbbbbbbb', 'deviceplaywrightprivaaaaaaaaaaaa', 'deviceplaywrightprivbbbbbbbbbbbb', 'deviceplaywrightfriendsaaaaaaaax', 'deviceplaywrightfriendsbbbbbbbbx', 'deviceplaywrightfriendsaaaaaaaay', 'deviceplaywrightfriendsbbbbbbbby', 'deviceplaywrightpolishaaaaaaaaax', 'deviceplaywrightpolishbbbbbbbbbx', 'deviceplaywrightpolishaaaaaaaaay', 'deviceplaywrightpolishbbbbbbbbby', 'deviceplaywrightdesktopaaaaaaaaa', 'deviceplaywrightdesktopbbbbbbbbb', 'deviceplaywrightbubbleaaaaaaaaaa', 'deviceplaywrightbubblebbbbbbbbbb', 'deviceplaywrightcallaaaaaaaaaaaa', 'deviceplaywrightcallbbbbbbbbbbbb', 'deviceplaywrightfilteraaaaaaaaaa', 'deviceplaywrightfilterbbbbbbbbbb', 'deviceplaywrighttipsaaaaaaaaaaaa', 'deviceplaywrighttipsbbbbbbbbbbbb', 'deviceplaywrighthumanaaaaaaaaaaa', 'deviceplaywrighthumanbbbbbbbbbbb', 'deviceplaywrightxssaaaaaaaaaaaaa', 'deviceplaywrightxssbbbbbbbbbbbbb', 'deviceplaywrighte2eaaaaaaaaaaaaa', 'deviceplaywrighte2ebbbbbbbbbbbbb', 'deviceplaywrighte2ecccccccccccccc', 'deviceplaywrighte2edddddddddddddd', 'deviceplaywrighte2eeeeeeeeeeeeeee', 'deviceplaywrighte2effffffffffffff', 'deviceplaywrightfixaaaaaaaaaaaaaa', 'deviceplaywrightfixbbbbbbbbbbbbbb', 'deviceplaywrightfixcccccccccccccc', 'deviceplaywrightpushaaaaaaaaaaaaa', 'deviceplaywrightpushbbbbbbbbbbbbb'];   // more devices without the new-device wait
 const DEV = { a: 'deviceplaywrightaaaaaaaaaaaaaaaa', b: 'deviceplaywrightbbbbbbbbbbbbbbbb', c: 'deviceplaywrightcccccccccccccccc' };
 let server: ChildProcess;
 test.setTimeout(120000);
@@ -2160,4 +2160,89 @@ test('Groups 2.0 Part 3 (3 phones at 360 px): invite sheet with the prefilled te
   for (const p of [A, B, C]) expect(await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   expect(errors).toEqual([]);
   await ca.close(); await cb.close(); await cc.close();
+// ── URGENT live bugs (Dec 2026): "Connection lost" while online + being pulled into a chat with someone else ──
+const STAY = ['deviceplaywrightstayaaaaaaaaaaaa', 'deviceplaywrightstaybbbbbbbbbbbb', 'deviceplaywrightstaycccccccccccc', 'deviceplaywrightstaydddddddddddd', 'deviceplaywrightstayeeeeeeeeeeee'];
+test('bug 2: ?start=1 is used once — a reload (or Android restoring a discarded tab) while in a group never starts a search', async ({ browser }) => {
+  const c = await browser.newContext({ viewport: { width: 360, height: 760 } }); await setup(c, STAY[0], { rulesAccepted: true });
+  const P = await c.newPage(); const errors = errorsOf(P); const sockets: string[] = [];
+  P.on('websocket', (ws) => sockets.push(new URL(ws.url()).pathname));
+  await P.goto(ORIGIN + '/?start=1&region=bd');
+  await expect(P.locator('.waiting')).toBeVisible({ timeout: 8000 });          // the link's one search
+  expect(new URL(P.url()).searchParams.has('start')).toBe(false);              // …and the parameter is gone from the address bar
+  await P.click('.waiting .btn-ghost');                                        // Cancel
+  await P.click('.tabs button[data-tab="rooms"]'); await P.click('.list .item:has-text("Music")');
+  await expect(P.locator('.chat-bar b')).toContainText('Music');
+  const before = sockets.filter((x) => x === '/ws/match').length;
+  await P.reload();
+  await P.waitForTimeout(2500);
+  expect(sockets.filter((x) => x === '/ws/match').length, 'no new search after a reload').toBe(before);
+  await expect(P.locator('.waiting')).toHaveCount(0);
+  expect(errors).toEqual([]);
+  await c.close();
+});
+
+test('bug 2: after "Talk again", leaving for a group means the other side tapping "Talk again" never pulls you into a chat', async ({ browser }) => {
+  const ca = await browser.newContext({ viewport: { width: 360, height: 760 } }), cb = await browser.newContext({ viewport: { width: 360, height: 760 } });
+  await setup(ca, STAY[1], { rulesAccepted: true }); await setup(cb, STAY[2], { rulesAccepted: true });
+  const A = await ca.newPage(), B = await cb.newPage(); const errors = [...errorsOf(A), ...errorsOf(B)];
+  await startBoth(A, B);
+  await A.click('.chat-bar button[aria-label="More"]'); await A.click('.pop button:has-text("Leave chat")');
+  await A.getByRole('dialog').getByRole('button', { name: 'End chat' }).click();
+  await expect(B.locator('.ended button:has-text("Talk again")')).toBeVisible({ timeout: 8000 });
+  await B.click('.ended button:has-text("Talk again")');                       // B waits for A…
+  await expect(B.locator('.ended button:has-text("Waiting for the stranger")')).toBeVisible();
+  await B.click('.chat-bar .back-btn'); { const e = B.getByRole('dialog').getByRole('button', { name: 'End chat' }); if (await e.isVisible({ timeout: 800 }).catch(() => false)) await e.click(); }
+  await B.click('.tabs button[data-tab="rooms"]'); await B.click('.list .item:has-text("Movies")');   // …then goes into a group
+  await expect(B.locator('.chat-bar b')).toContainText('Movies');
+  await A.click('.ended button:has-text("Talk again")');                       // A taps Talk again now
+  await A.waitForTimeout(4000);
+  await expect(B.locator('.chat-bar b')).toContainText('Movies');              // B is still in the group
+  await expect(B.locator('.sys', { hasText: 'You are talking again' })).toHaveCount(0);
+  expect(errors).toEqual([]);
+  await ca.close(); await cb.close();
+});
+
+test('bug 1: a 5 s network drop mid-chat resumes the SAME chat (messages sent while down arrive once); no "Reconnecting" pill before 4 s', async ({ browser }) => {
+  const ca = await browser.newContext({ viewport: { width: 360, height: 760 } }), cb = await browser.newContext({ viewport: { width: 360, height: 760 } });
+  await setup(ca, STAY[3], { rulesAccepted: true }); await setup(cb, STAY[4], { rulesAccepted: true });
+  const A = await ca.newPage(), B = await cb.newPage(); const errors = [...errorsOf(A), ...errorsOf(B)];
+  await startBoth(A, B);
+  await A.fill('.composer textarea', 'before the drop'); await A.press('.composer textarea', 'Enter');
+  await expect(B.locator('.msg:not(.mine) .bubble').last()).toHaveText('before the drop');
+  await ca.setOffline(true);
+  await A.evaluate(() => window.dispatchEvent(new Event('offline')));
+  await A.waitForTimeout(2000);
+  await expect(A.locator('.chat-bar .status')).not.toHaveText(/Reconnecting/);   // a short blip shows nothing
+  await A.fill('.composer textarea', 'sent while offline'); await A.press('.composer textarea', 'Enter');
+  await A.waitForTimeout(3000);
+  await ca.setOffline(false);
+  await A.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect(B.locator('.msg:not(.mine) .bubble', { hasText: 'sent while offline' })).toHaveCount(1, { timeout: 15000 });
+  await B.fill('.composer textarea', 'still the same chat'); await B.press('.composer textarea', 'Enter');
+  await expect(A.locator('.msg:not(.mine) .bubble').last()).toHaveText('still the same chat', { timeout: 10000 });
+  for (const p of [A, B]) expect(await p.locator('.sys').allTextContents()).not.toContain('Stranger left the chat.');
+  await A.waitForTimeout(1500);
+  expect(await B.locator('.msg:not(.mine) .bubble', { hasText: 'sent while offline' }).count(), 'no duplicate').toBe(1);
+  expect(errors).toEqual([]);
+  await ca.close(); await cb.close();
+});
+
+test('bug 2: someone in a group for 2 minutes while 3 others keep searching is never pulled away', async ({ browser }) => {
+  test.setTimeout(240000);
+  const cg = await browser.newContext({ viewport: { width: 360, height: 760 } }); await setup(cg, STAY[0], { rulesAccepted: true });
+  const G = await cg.newPage(); const errors = errorsOf(G);
+  await G.goto(ORIGIN + '/app'); await G.click('.tabs button[data-tab="rooms"]'); await G.click('.list .item:has-text("Gaming")');
+  await expect(G.locator('.chat-bar b')).toContainText('Gaming');
+  const searchers = [];
+  for (const d of [STAY[1], STAY[2], STAY[3]]) { const c = await browser.newContext(); await setup(c, d, { rulesAccepted: true }); const p = await c.newPage(); await p.goto(ORIGIN + '/?start=1'); searchers.push({ c, p }); }
+  const until = Date.now() + 120000;
+  while (Date.now() < until) {
+    await G.waitForTimeout(10000);
+    await expect(G.locator('.chat-bar b')).toContainText('Gaming');
+    await expect(G.locator('.sys', { hasText: 'You are chatting with a stranger' })).toHaveCount(0);
+    for (const s of searchers) if (await s.p.locator('.ended:not([hidden])').count()) { await s.p.goto(ORIGIN + '/?start=1'); }   // keep them searching
+  }
+  expect(errors).toEqual([]);
+  for (const s of searchers) await s.c.close();
+  await cg.close();
 });

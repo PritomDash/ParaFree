@@ -99,8 +99,16 @@ export class MatchmakerDO extends DurableObject<Env> {
   }
   closeKnocks() { for (const x of this.knocks()) this.endKnock(x.ws, 'knock_off'); }
 
+  /** people searching right now. A socket we haven't heard from for 35 s (the app pings every 15 s) is a ghost — a phone
+   *  that left while offline, so its goodbye never came: it is closed and never matched (someone would get an empty chat) */
   waiting(except?: WebSocket) {
-    return this.ctx.getWebSockets().filter((w) => w !== except && w.readyState === WebSocket.OPEN).map((w) => ({ ws: w, a: w.deserializeAttachment() as Att })).filter((x) => x.a && x.a.ready && !(x.a as any).taken);   // (taken = being paired right now)
+    const now = Date.now();
+    return this.ctx.getWebSockets().filter((w) => w !== except && w.readyState === WebSocket.OPEN).filter((w) => {
+      const a = w.deserializeAttachment() as any;
+      const heard = Math.max(this.ctx.getWebSocketAutoResponseTimestamp(w)?.getTime() || 0, a?.since || 0, a?.heard || 0);
+      if (now - heard > LIMITS.staleSocketMs - 10000) { try { w.close(4005, 'stale'); } catch (_) {} return false; }
+      return true;
+    }).map((w) => ({ ws: w, a: w.deserializeAttachment() as Att })).filter((x) => x.a && x.a.ready && !(x.a as any).taken);   // (taken = being paired right now)
   }
   toW(x: { ws: WebSocket; a: Att }) { return { id: x.a.device, key: x.a.pub, interests: x.a.interests, since: x.a.since, blocked: x.a.blocked, last: x.a.last, ws: x.ws, a: x.a }; }
 
@@ -110,6 +118,7 @@ export class MatchmakerDO extends DurableObject<Env> {
     const m = p.msg;
     if (m.t === 'find') {
       const a = ws.deserializeAttachment() as Att;
+      (a as any).heard = Date.now();
       if (a.again || (a as any).knock) return;   // "Talk again" and anonymous-link sockets never join the random pool
       a.blocked = m.blocked; a.ready = true;
       ws.serializeAttachment(a);

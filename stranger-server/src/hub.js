@@ -80,7 +80,7 @@ export class Hub {
     // Part E: every socket needs this device's human ticket (the worker answers 403; here the socket is already open)
     if (this.turnstile.enabled && !(await verifyTicket(this.o.secret, who.device, q.get('ticket') || ''))) return this.say(sock, 'error', { code: 'human_required' }, 4401);
     if (path === '/ws/match' && !q.get('again') && !q.get('knock') && !q.get('answer') && !this.deviceMatches.hit(who.device)) return this.say(sock, 'error', { code: 'slow_down' });
-    if ((path.startsWith('/ws/room/') || path.startsWith('/ws/group/')) && !this.deviceJoins.hit(who.device)) return this.say(sock, 'error', { code: 'slow_down' });
+    if ((path.startsWith('/ws/room/') || path.startsWith('/ws/group/')) && q.get('resume') !== '1' && !this.deviceJoins.hit(who.device)) return this.say(sock, 'error', { code: 'slow_down' });
     sock.meta = { who, kind: '', key: '', st: null, pk: /^[A-Za-z0-9_-]{80,100}$/.test(q.get('pk') || '') ? q.get('pk') : '' };   // this search's public key (end-to-end encryption)
     let m;
     if (path === '/ws/match' && q.get('again')) return this.openAgain(sock, who, q.get('again'), q.get('token') || '');
@@ -175,6 +175,9 @@ export class Hub {
   }
   w(sock) { const m = sock.meta; return { id: m.who.device, key: m.who.pub, interests: m.interests, since: m.since, blocked: m.blocked, last: m.last, sock }; }
   tryMatch(sock) {
+    // a searcher not heard from for 35 s is a ghost (left while offline): never matched (same as the worker)
+    const now = this.now(), ghosts = [...this.pools.get(sock.meta.key)].filter((s) => s !== sock && now - Math.max(s.meta.heard || 0, s.meta.since || 0) > LIMITS.staleSocketMs - 10000);
+    for (const g of ghosts) { this.pools.get(sock.meta.key)?.delete(g); try { g.close(4005, 'stale'); } catch (_) {} }
     const pool = [...this.pools.get(sock.meta.key)].filter((s) => s !== sock && s.meta.ready).map((s) => this.w(s));
     const hit = pickPartner(this.w(sock), pool, this.now());
     if (hit) this.pair(sock, hit.partner.sock, hit.common);
@@ -489,6 +492,7 @@ export class Hub {
     if (!p.ok) return sock.send(frame('error', { code: p.code }));
     const m = p.msg, meta = sock.meta;
     if (!meta || !meta.who) return;
+    meta.heard = this.now();
     if (m.t === 'ping') return sock.send('{"t":"pong"}');
     if (meta.kind === 'match') {
       if (m.t === 'find') { meta.blocked = m.blocked; meta.ready = true; return this.tryMatch(sock); }
