@@ -2160,6 +2160,8 @@ test('Groups 2.0 Part 3 (3 phones at 360 px): invite sheet with the prefilled te
   for (const p of [A, B, C]) expect(await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   expect(errors).toEqual([]);
   await ca.close(); await cb.close(); await cc.close();
+});
+
 // ── URGENT live bugs (Dec 2026): "Connection lost" while online + being pulled into a chat with someone else ──
 const STAY = ['deviceplaywrightstayaaaaaaaaaaaa', 'deviceplaywrightstaybbbbbbbbbbbb', 'deviceplaywrightstaycccccccccccc', 'deviceplaywrightstaydddddddddddd', 'deviceplaywrightstayeeeeeeeeeeee'];
 test('bug 2: ?start=1 is used once — a reload (or Android restoring a discarded tab) while in a group never starts a search', async ({ browser }) => {
