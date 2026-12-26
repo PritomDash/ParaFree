@@ -11,7 +11,7 @@ const MAIL = 'parafree.tool@gmail.com';
 const UPDATED = { en: '25 December 2026', bn: '২৫ ডিসেম্বর ২০২৬' };
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 
-const LOGO = '<svg width="26" height="26" viewBox="0 0 64 64" aria-hidden="true"><path d="M14 7h36a11 11 0 0 1 11 11v21a11 11 0 0 1-11 11H27l-12.5 9.5c-1 .8-2.5.1-2.5-1.2V50a11 11 0 0 1-9-10.8V18A11 11 0 0 1 14 7z" fill="#006A4E"/><circle cx="28.5" cy="28.5" r="11.5" fill="#F42A41"/></svg>';
+const LOGO = require('./stranger-logo.js').inlineLogo(24, 'hl');
 const NAV = {
   bn: { stranger: 'Stranger', safety: 'নিরাপত্তা', terms: 'শর্তাবলি', privacy: 'গোপনীয়তা', follow: 'আমাদের ফলো করুন', updated: 'সর্বশেষ হালনাগাদ', toggle: 'English' },
   en: { stranger: 'Stranger', safety: 'Safety', terms: 'Terms', privacy: 'Privacy', follow: 'Follow us', updated: 'Last updated', toggle: 'বাংলা' },
@@ -220,13 +220,13 @@ ${p[l].trim()}
 <meta name="description" content="${esc(p.description)}">
 <link rel="canonical" href="${SITE}/${slug}">
 <meta property="og:title" content="${esc(p.title.en)}"><meta property="og:description" content="${esc(p.description)}"><meta property="og:url" content="${SITE}/${slug}"><meta property="og:image" content="${SITE}/og-stranger-bn.jpg">
-<meta name="theme-color" content="#006A4E"><link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#0A6B4A"><link rel="icon" href="favicon.ico" sizes="32x32"><link rel="icon" href="favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="stylesheet" href="assets/stranger.css">
 <script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [{ '@type': 'ListItem', position: 1, name: 'Stranger', item: SITE + '/' }, { '@type': 'ListItem', position: 2, name: p.h1.en, item: `${SITE}/${slug}` }] })}</script>
 <style>.legal h2.h1{font-size:2em;margin:.4em 0 .2em}.legal .callout{background:var(--surface2);border-radius:12px;padding:10px 14px}.lang-toggle{margin-left:auto;background:none;border:1px solid var(--border);color:var(--text);border-radius:999px;padding:5px 12px;font:inherit;font-size:14px;cursor:pointer}.top .wrap{display:flex;align-items:center}</style>
 </head>
 <body>
-<header class="top"><div class="wrap"><a class="brand" href="./">${LOGO}Stranger <small>by ParaFree</small></a><button type="button" class="lang-toggle" id="langToggle" lang="en">English</button></div></header>
+<header class="top"><div class="wrap"><a class="brand" href="./">${LOGO} <small>by ParaFree</small></a><button type="button" class="lang-toggle" id="langToggle" lang="en">English</button></div></header>
 <main class="wrap prose">
 ${section('bn')}
 ${section('en')}

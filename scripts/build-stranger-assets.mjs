@@ -1,11 +1,8 @@
-// Builds Stranger's static images with Playwright's Chromium (already a dev dependency) — no other tools:
+// Builds Stranger's world map SVG (no other tools):
 //   stranger/assets/world-dots.svg   our own dot-matrix world map (rough continent outlines drawn for ParaFree), with
 //                                     animated curved connection lines; CSS-only, honours prefers-reduced-motion
-//   stranger/icons/icon-192.png, icon-512.png, icon-maskable-512.png
-//   stranger/og-stranger.jpg         1200×630 Open Graph / Twitter image
 // Usage: node scripts/build-stranger-assets.mjs
-import { chromium } from '@playwright/test';
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { writeFileSync, mkdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -80,42 +77,4 @@ mkdirSync(out('assets'), { recursive: true });
 writeFileSync(out('assets/world-dots.svg'), map);
 console.log(`world-dots.svg: ${dots.length} dots, ${(map.length / 1024).toFixed(1)} KB`);
 
-const icon = readFileSync(out('icons/icon.svg'), 'utf8');
-const og = `<html><body style="margin:0"><div style="width:1200px;height:630px;background:linear-gradient(135deg,#0f2a1e,#2d6a4f 60%,#52b788);position:relative;overflow:hidden;font-family:'Segoe UI',system-ui,sans-serif">
-<div style="position:absolute;right:-40px;top:70px;width:780px;opacity:.9">${map.replace('<svg ', '<svg width="780" ')}</div>
-<div style="position:absolute;left:70px;top:90px;color:#fff;max-width:560px">
-<div style="display:flex;align-items:center;gap:16px"><div style="width:84px">${icon}</div><div style="font-size:30px;font-weight:700;color:#d8f3dc">Stranger · by ParaFree</div></div>
-<div style="font-size:74px;font-weight:900;line-height:1.02;margin-top:30px;letter-spacing:-2px">Talk to strangers.<br>Free.</div>
-<div style="font-size:30px;margin-top:24px;color:#d8f3dc">Random text chat · Group chats · Friends</div>
-<div style="font-size:24px;margin-top:30px;color:#fff;opacity:.85">No sign-up · Text only · 18+</div></div>
-<div style="position:absolute;right:120px;top:120px;background:#fff;color:#1a1814;padding:14px 22px;border-radius:24px 24px 24px 6px;font-size:28px;font-weight:600;box-shadow:0 10px 30px rgba(0,0,0,.25)">Hi from Dhaka 👋</div>
-<div style="position:absolute;right:220px;bottom:110px;background:#f4a261;color:#3b2205;padding:12px 20px;border-radius:24px 24px 6px 24px;font-size:26px;font-weight:700;box-shadow:0 10px 30px rgba(0,0,0,.25)">Connected ✓</div>
-</div></body></html>`;
-
-const browser = await chromium.launch();
-const page = await browser.newPage();
-for (const [size, file, pad] of [[192, 'icons/icon-192.png', 0], [512, 'icons/icon-512.png', 0], [512, 'icons/icon-maskable-512.png', 0.12]]) {
-  await page.setViewportSize({ width: size, height: size });
-  await page.setContent(`<html><body style="margin:0;background:${pad ? '#2d6a4f' : 'transparent'}"><div style="padding:${size * pad}px;width:${size}px;height:${size}px;box-sizing:border-box">${icon.replace('<svg ', `<svg width="${size * (1 - 2 * pad)}" height="${size * (1 - 2 * pad)}" `)}</div></body></html>`);
-  await page.screenshot({ path: out(file), omitBackground: !pad });
-}
-await page.setViewportSize({ width: 1200, height: 630 });
-await page.setContent(og);
-await page.screenshot({ path: out('og-stranger.jpg'), type: 'jpeg', quality: 86 });
-// the Bangla Open Graph image (same design, Bangla copy) for the Bangla pages and Bangla shares
-const ogBn = og.replace('Talk to strangers.<br>Free.', `<span style="font-family:'Nirmala UI','Hind Siliguri','Noto Sans Bengali',sans-serif;letter-spacing:0">অচেনা মানুষের<br>সাথে চ্যাট। ফ্রি।</span>`)
-  .replace('Random text chat · Group chats · Friends', `<span style="font-family:'Nirmala UI','Hind Siliguri',sans-serif">র‍্যান্ডম চ্যাট · গ্রুপ চ্যাট · বন্ধু</span>`)
-  .replace('No sign-up · Text only · 18+', `<span style="font-family:'Nirmala UI','Hind Siliguri',sans-serif">সাইন-আপ নেই · শুধু টেক্সট · ১৮+</span>`)
-  .replace('Connected ✓', `<span style="font-family:'Nirmala UI','Hind Siliguri',sans-serif">সংযুক্ত ✓</span>`)
-  .replace('Hi from Dhaka 👋', `<span style="font-family:'Nirmala UI','Hind Siliguri',sans-serif">কেমন আছেন? 👋</span>`);
-await page.setContent(ogBn);
-await page.screenshot({ path: out('og-stranger-bn.jpg'), type: 'jpeg', quality: 86 });
-// the card for "My anonymous link" pages (/m/<Mask>): the same picture for everyone, no names on it
-const bnFont = "font-family:'Nirmala UI','Hind Siliguri','Noto Sans Bengali',sans-serif";
-await page.setContent(`<html><body style="margin:0"><div style="width:1200px;height:630px;background:linear-gradient(135deg,#0f2a1e,#006A4E 60%,#1DB87A);color:#fff;font-family:'Segoe UI',system-ui,sans-serif;box-sizing:border-box;padding:64px 70px;display:flex;flex-direction:column;justify-content:space-between">
-<div style="display:flex;align-items:center;gap:16px"><div style="width:72px">${icon}</div><div style="font-size:30px;font-weight:700;color:#d8f3dc">Stranger · by ParaFree</div></div>
-<div><div style="${bnFont};font-size:68px;font-weight:800;line-height:1.25">আমার সাথে বেনামে চ্যাট করো 👀</div><div style="font-size:52px;font-weight:800;margin-top:10px;letter-spacing:-1px">Chat with me anonymously</div></div>
-<div style="font-size:27px;color:#d8f3dc">Free · No sign-up · Text only · 18+ &nbsp; | &nbsp; stranger.parafree.app</div></div></body></html>`);
-await page.screenshot({ path: out('og-link.jpg'), type: 'jpeg', quality: 86 });
-await browser.close();
-console.log('icons + og-stranger.jpg + og-stranger-bn.jpg written');
+// icons, favicons and the Open Graph images are drawn by scripts/build-stranger-logo.mjs (the logo lives in scripts/stranger-logo.js)
