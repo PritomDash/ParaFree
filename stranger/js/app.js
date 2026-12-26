@@ -1197,7 +1197,7 @@ function peoplePicker({ title, cta, exclude = [], onDone }) {
       h('div', { class: 'row' }, h('button', { class: 'btn btn-ghost', text: t('cancel'), onclick: () => close() }), go2));
   }, 'sheet');
 }
-const groupErrText = (r) => (r && r.error === 'bad_name' ? t('badName.' + (r.reason || 'language')) : r && r.error === 'too_many_groups' ? t('tooManyGroups', GROUP.createsPerDay) : r && r.error === 'rooms_full' ? t('roomsFull') : t('connError'));
+const groupErrText = (r) => (r && r.error === 'bad_name' ? t('badName.' + (r.reason || 'language')) : r && r.error === 'too_many_groups' ? t('tooManyGroups', GROUP.createsPerDay) : r && r.error === 'too_many_groups_network' ? t('tooManyGroupsNet') : r && r.error === 'rooms_full' ? t('roomsFull') : t('connError'));
 /** "+ Create group": (1) name + emoji (templates, quick picks or the emoji keyboard) → (2) Public / Private → Done */
 function createGroupFlow(prefill = '') {
   let icon = '💬', vibe = '', template = '', pub = true;

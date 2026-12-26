@@ -34,11 +34,12 @@ export class DirectoryDO extends DurableObject<Env> {
     this.sql.exec('DELETE FROM gcreate WHERE at < ?', now - 86400000);
     const d = (this.sql.exec('SELECT COUNT(*) AS n FROM gcreate WHERE dev = ?', dev).toArray()[0] as any).n;
     const i = (this.sql.exec('SELECT COUNT(*) AS n FROM gcreate WHERE iph = ?', iph).toArray()[0] as any).n;
-    return d < GROUP.createsPerDay && i < GROUP.createsPerIpDay;
+    return d >= GROUP.createsPerDay ? 'too_many_groups' : i >= GROUP.createsPerIpDay ? 'too_many_groups_network' : null;
   }
   /** Register a new group (after the name check): a unique slug, the join code of a private group. */
   create(g: { id: string; title: string; emoji: string; vibe: string; tags: string[]; pub: boolean; jcode: string; dev: string; iph: string }, now = Date.now()) {
-    if (!this.canCreate(g.dev, g.iph, now)) return { ok: false, error: 'too_many_groups' };
+    const no = this.canCreate(g.dev, g.iph, now);
+    if (no) return { ok: false, error: no };
     const taken = (s: string) => !!this.sql.exec('SELECT 1 FROM grp WHERE slug = ?', s).toArray().length;
     const slug = g.pub ? uniqueSlug(g.title, taken) : 'p-' + g.id;
     this.sql.exec('INSERT INTO grp (id, slug, title, emoji, vibe, tags, pub, jcode, created, last, creator, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',

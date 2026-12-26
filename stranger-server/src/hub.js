@@ -261,7 +261,7 @@ export class Hub {
   // ── the directory (Trending / New / search list; guardrails) ──
   canCreate(dev, iph) {
     const now = this.now(); this.dirCreates = this.dirCreates.filter((c) => now - c.at < 86400000);
-    return this.dirCreates.filter((c) => c.dev === dev).length < GROUP.createsPerDay && this.dirCreates.filter((c) => c.iph === iph).length < GROUP.createsPerIpDay;
+    return this.dirCreates.filter((c) => c.dev === dev).length >= GROUP.createsPerDay ? 'too_many_groups' : this.dirCreates.filter((c) => c.iph === iph).length >= GROUP.createsPerIpDay ? 'too_many_groups_network' : null;
   }
   dirRow(d) {
     const r = this.rooms.get('g:' + d.id), now = this.now(), seen = new Map();
@@ -869,7 +869,8 @@ export class Hub {
         const vibe = cleanTitle(typeof body.vibe === 'string' ? body.vibe : '', GROUP.vibeMax);
         const bad = checkGroupText(title, this.o.extraTerms) || checkGroupText(vibe, this.o.extraTerms, { allowEmpty: true });
         if (bad) return { status: 400, body: { ok: false, error: 'bad_name', reason: bad } };
-        if (!this.canCreate(who.pub, who.iph)) return { status: 429, body: { ok: false, error: 'too_many_groups' } };
+        const no = this.canCreate(who.pub, who.iph);
+        if (no) return { status: 429, body: { ok: false, error: no } };
         this.dirCreates.push({ dev: who.pub, iph: who.iph, at: this.now() });
         const pub = body.pub === true, tags = inferTags(title, vibe, tpl && tpl.id);
         const slug = pub ? uniqueSlug(title, (x) => [...this.dir.values()].some((d) => d.slug === x)) : '';
