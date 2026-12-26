@@ -303,6 +303,14 @@ test('live group links: /j/ page + share picture + one-tap join at 360 px; /g/ m
   const joinMs = Date.now() - tj;
   console.log('link page loaded (ms):', pageMs, '· Join tap → inside the chat, joined (ms):', joinMs, '· total (ms):', pageMs + joinMs);
   expect(await N.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  // a returning visitor (rules accepted, human check + Mask already done on this device) opening the link again
+  await N.click('.chat-bar .back-btn');
+  const t2 = Date.now();
+  await N.goto(page);
+  await expect(N.locator('#ageRow')).toBeHidden();
+  await N.click('#join');
+  await expect(N.locator('.chat-bar .status')).toContainText('online', { timeout: 20000 });
+  console.log('returning visitor: link → inside the chat (ms):', Date.now() - t2);
   const miss = await N.goto(new URL('g/no-such-group-qa-zz', LIVE).toString());
   expect(miss!.status()).toBe(404);
   await expect(N.locator('h1')).toHaveText('This group is no longer available');
