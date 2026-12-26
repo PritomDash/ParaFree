@@ -24,7 +24,7 @@ ok('favicon.ico holds 16, 32 and 48', ico.readUInt16LE(4) === 3 && [0, 1, 2].map
 
 // maskable: everything drawn must sit inside the 80 % safe circle (radius 0.4 of the size around the centre)
 {
-  const pad = 0.24, sc = 1 - 2 * pad, pts = [];
+  const pad = 0.215, sc = 1 - 2 * pad, pts = [];
   for (const d of [L.BACK, L.FRONT]) for (const m of d.matchAll(/(-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?)/g)) pts.push([+m[1], +m[2]]);
   const far = Math.max(...pts.map(([x, y]) => Math.hypot((64 * pad + x * sc) / 64 - 0.5, (64 * pad + 0.6 + y * sc) / 64 - 0.5)));
   ok(`maskable icon: bubbles inside the safe circle (farthest point ${far.toFixed(3)} ≤ 0.40)`, far <= 0.4);

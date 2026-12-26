@@ -51,7 +51,7 @@ function ico(pngs) {
   // PWA + Apple icons: the full rounded tile for "any"; maskable = a square tile with the bubbles inside the 80 % safe circle
   writeFileSync(out('icons/icon-192.png'), await shot(iconSvg(), 192));
   writeFileSync(out('icons/icon-512.png'), await shot(iconSvg(), 512));
-  writeFileSync(out('icons/icon-maskable-512.png'), await shot(iconSvg({ pad: 0.24, radius: 0 }), 512));
+  writeFileSync(out('icons/icon-maskable-512.png'), await shot(iconSvg({ pad: 0.215, radius: 0 }), 512));
   writeFileSync(out('icons/apple-touch-icon.png'), await shot(iconSvg({ pad: 0.17, radius: 0 }), 180));   // iOS rounds the corners itself
   const fav = [];
   for (const size of [16, 32, 48]) fav.push({ size, buf: await shot(size <= 32 ? markSvg({ theme: 'fav', gap: 3.6, gradient: false, id: 'x' }) : markSvg({ theme: 'fav', gap: 3, gradient: false, id: 'x' }), size) });
