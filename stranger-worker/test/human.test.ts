@@ -40,10 +40,20 @@ describe('human tickets (core)', () => {
 
 describe('Turnstile on', () => {
   beforeAll(() => _test.turnstile(true, (token) => token === 'good-token'));
-  it('no ticket → every WebSocket is refused (403); a valid ticket → works', async () => {
+  // refused ON the socket with "human_required" + close 4401 (not final: the app fetches a fresh ticket and reconnects —
+  // an HTTP 403 can't be read by a browser and left apps retrying an expired ticket forever)
+  const refusedFor = async (url: string) => {
+    const r = await SELF.fetch(url, { headers: { upgrade: 'websocket', origin: 'https://stranger.parafree.app' } });
+    const ws = r.webSocket!; const got: any[] = []; let code = 0;
+    ws.addEventListener('message', (e) => got.push(JSON.parse(e.data as string))); const closed = new Promise<void>((res) => ws.addEventListener('close', (e) => { code = e.code; res(); }));
+    ws.accept(); await closed;
+    return { frame: got[0], code };
+  };
+  it('no ticket → every WebSocket is refused (human_required, 4401); a valid ticket → works', async () => {
     for (const p of ['/ws/match', '/ws/room/everyone', '/ws/friend']) {
-      const r = await SELF.fetch('https://w.test' + p + '?device=' + D[0] + '&age=18', { headers: { upgrade: 'websocket', origin: 'https://stranger.parafree.app' } });
-      expect(r.status).toBe(403);
+      const r = await refusedFor('https://w.test' + p + '?device=' + D[0] + '&age=18');
+      expect(r.frame).toMatchObject({ t: 'error', code: 'human_required' });
+      expect(r.code).toBe(4401);
     }
     const res = await api('/api/human', { device: D[0], token: 'good-token', sig: { wd: false, hl: false, it: true } });
     const j: any = await res.json();
@@ -51,8 +61,8 @@ describe('Turnstile on', () => {
     const F = await connect('/ws/friend', { device: D[0], ticket: j.ticket });
     expect((await F.next('friends')).t).toBe('friends');
     // someone else's ticket doesn't work
-    const r2 = await SELF.fetch('https://w.test/ws/friend?device=' + D[1] + '&age=18&ticket=' + encodeURIComponent(j.ticket), { headers: { upgrade: 'websocket', origin: 'https://stranger.parafree.app' } });
-    expect(r2.status).toBe(403);
+    const r2 = await refusedFor('https://w.test/ws/friend?device=' + D[1] + '&age=18&ticket=' + encodeURIComponent(j.ticket));
+    expect(r2.frame).toMatchObject({ code: 'human_required' });
   });
   it('a bad token → challenge; navigator.webdriver → refused even with a good token; no interaction → hard challenge', async () => {
     expect(await (await api('/api/human', { device: D[1], token: 'bad', sig: { it: true } })).json()).toMatchObject({ ok: false, error: 'challenge' });

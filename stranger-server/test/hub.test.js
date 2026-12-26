@@ -309,3 +309,16 @@ test('Groups 2.0 (same as the worker): public join without a code, /groups never
   const g2 = (await hub.http('GET', '/groups', new URLSearchParams(), {}, {}, '1.1.1.1', 'h')).body.groups.find((g) => g.id === pubG.id);
   assert.equal(g2.back, true);
 });
+
+test('no ghost matches (same as the worker): a searcher silent for 35+ s is closed and never matched', async () => {
+  old(dev(500)); old(dev(501)); old(dev(502));
+  const tag = 'ghost' + Math.random().toString(36).slice(2, 6);
+  const G = await open('/ws/match', { device: dev(500), interests: tag }); await msg(G, { t: 'find', blocked: [] });
+  G.meta.since = Date.now() - 60000; G.meta.heard = Date.now() - 60000;
+  const B = await open('/ws/match', { device: dev(501), interests: tag }); await msg(B, { t: 'find', blocked: [] });
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(G.closed, 4005); assert.equal(B.last('matched'), undefined);
+  const C = await open('/ws/match', { device: dev(502), interests: tag }); await msg(C, { t: 'find', blocked: [] });
+  for (let i = 0; i < 200 && !(B.last('matched') && C.last('matched')); i++) await new Promise((r) => setTimeout(r, 10));
+  assert.equal(B.last('matched').chat, C.last('matched').chat);
+});

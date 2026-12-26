@@ -23,7 +23,7 @@ export const LIMITS = {
   repeatAfterMs: 10000,   // the stranger you just met again: only when no one else is there, after this long waiting   // interest match first, any stranger after this
   typingEveryMs: 1500,   // typing events are batched / throttled to this
   reportTranscriptMax: 60,
-  resumeGraceMs: 30000,  // a dropped 1-to-1 socket (phone locked, app switched, network blip) can come back within 30 s
+  resumeGraceMs: 60000,  // a dropped 1-to-1 socket (phone locked, app switched, network blip) can come back within 60 s — both sides
   staleSocketMs: 45000,  // no ping heard for this long = a dead socket (an app killed without a goodbye)
 };
 
