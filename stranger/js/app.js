@@ -1796,7 +1796,7 @@ async function openRoom({ room, group, source }) {
   const moments = [];   // recent lines of this group (for "Share as image"): { id, mine, name, text, sticker }
   const badgeText = (pub) => { const b = inviteBadge(brought[pub]); return b ? b.emoji + ' ' + t('broughtBadge', b.min) : ''; };
   const redrawBadges = () => list.el.querySelectorAll('.who[data-pub]').forEach((w) => { const b = w.querySelector('.inv-badge'); const tx = badgeText(w.dataset.pub); b.textContent = tx; b.hidden = !tx; });
-  let me = null, isOwner = false, live = true, slowUntil = 0, joinedOnce = false, oldest = 0, more = true, loading = false;
+  let me = null, isOwner = false, live = true, slowUntil = 0, lastSendAt = 0, joinedOnce = false, oldest = 0, more = true, loading = false;
   const blockedPubs = new Set(blocks.keys());
   const muteKey = 'stranger_mute_' + (group || room), muted = () => !!LS.get(muteKey);
   const card = (who) => maskCard(who, {
@@ -1874,6 +1874,7 @@ async function openRoom({ room, group, source }) {
     onSend: (body) => {
       if (Date.now() < slowUntil) return toast(t('blockedReason.slow_mode'));
       const id = newId();
+      if (group) lastSendAt = Date.now();   // slow mode counts from the moment I press send (the server's own check is the real one)
       list.add({ id, mine: true, ...body, who: me, at: Date.now() });
       remember({ id, mine: true, name: me && me.nick, text: body.text, sticker: body.sticker });
       if (gcfRef) gcfRef.noteMsg(me && me.pub || 'me');
@@ -1990,7 +1991,7 @@ async function openRoom({ room, group, source }) {
   sock.on('sent', (f) => {
     list.mark(f.id);
     if (!group) return;
-    slowUntil = Date.now() + 3000;
+    slowUntil = Math.max(slowUntil, (lastSendAt || Date.now()) + 2900);
     const k = 'stranger_gsent_' + group, n = (Number(LS.get(k)) || 0) + 1; LS.set(k, n);
     if (n === 3 && !LS.get('stranger_ginvb_' + group) && !comp.el.parentNode.querySelector('.invite-banner')) comp.el.before(inviteBanner());
   });

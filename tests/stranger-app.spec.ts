@@ -499,7 +499,7 @@ test('no sideways scrolling at 320 / 360 / 390 / 414 px (landing, start screen, 
       await p.waitForTimeout(150);
       const r = await p.evaluate(() => {
         const de = document.documentElement;
-        const wide = [...document.querySelectorAll('body *')].filter((el) => { const b = (el as HTMLElement).getBoundingClientRect(); const cs = getComputedStyle(el as HTMLElement); return b.width > 0 && cs.visibility !== 'hidden' && cs.position !== 'fixed' && b.right > de.clientWidth + 1 && !(el as HTMLElement).closest('.msgs, .stickers, .panel, .chips-scroll'); })
+        const wide = [...document.querySelectorAll('body *')].filter((el) => { const b = (el as HTMLElement).getBoundingClientRect(); const cs = getComputedStyle(el as HTMLElement); return b.width > 0 && cs.visibility !== 'hidden' && cs.position !== 'fixed' && b.right > de.clientWidth + 1 && !(el as HTMLElement).closest('.msgs, .stickers, .panel, .chips-scroll, .scene'); })   // .scene clips its own drifting art (overflow: hidden)
           .slice(0, 3).map((el) => (el as HTMLElement).tagName + '.' + (el as HTMLElement).className);
         const small = [...document.querySelectorAll('input:not([type=checkbox]):not([type=radio]), textarea, select')].filter((el) => (el as HTMLElement).offsetParent && parseFloat(getComputedStyle(el as HTMLElement).fontSize) < 16).map((el) => (el as HTMLElement).tagName);
         return { sw: de.scrollWidth, cw: de.clientWidth, wide, small };
@@ -2419,12 +2419,12 @@ test('Phase 0 (360 px): bar = [Next] [😊] [💡] [box] [send]; 😊 opens "Emo
   await ca.close(); await cb.close();
 });
 
-test('Phase 0 nav: 4 tabs Chat · Groups · Friends · Me; "Live" on Chat only during a chat; desktop rail has theme + settings', async ({ browser }) => {
+test('Phase 0 nav: 5 tabs Chat · Groups · Friends · Confess · Me; "Live" on Chat only during a chat; desktop rail has theme + settings', async ({ browser }) => {
   const ca = await browser.newContext({ viewport: { width: 360, height: 760 } }), cb = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   await setup(ca, 'deviceplaywrightemojiaaaaaaaaaaaa', { rulesAccepted: true }); await setup(cb, 'deviceplaywrightemojibbbbbbbbbbbb', { rulesAccepted: true });
   const A = await ca.newPage(), B = await cb.newPage();
   await A.goto(ORIGIN + '/app');
-  await expect(A.locator('.tabs > button')).toHaveText([/Chat/, /Groups/, /Friends/, /Me/]);
+  await expect(A.locator('.tabs > button')).toHaveText([/Chat/, /Groups/, /Friends/, /Confess/, /Me/]);   // 🌙 Midnight Confession
   await expect(A.locator('.tabs .live-badge')).toBeHidden();
   await expect(A.locator('.rail-tools')).toBeHidden();                       // phone: only the 4 items
   await startBoth(A, B);
