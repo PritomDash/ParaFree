@@ -150,7 +150,7 @@ test('live: two devices match → message → link & phone blocked → friends b
   const line = A.locator('.msg:not(.mine)', { hasText: 'joined without a link' }).last();
   await expect(line).toBeVisible({ timeout: 15000 });
   await line.locator('.avatar').click();
-  await expect(A.getByRole('dialog').locator('.mask-id')).toHaveText(/#\d{4}$/);
+  await expect(A.getByRole('dialog').locator('.mask-num')).toHaveText(/^#\d{4}$/);
   await A.getByRole('dialog').getByRole('button', { name: /Back/ }).click();
   await A.click('.chat-bar .back-btn'); await expect(A.getByRole('dialog')).toHaveCount(0);   // no "Leave this chat?"
   await A.click('.tabs button[data-tab="rooms"]'); await A.locator('.g-mine .gcard', { hasText: 'Live test group' }).first().click();
