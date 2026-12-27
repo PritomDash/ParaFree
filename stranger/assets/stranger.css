@@ -1219,12 +1219,12 @@ button:active:not(:disabled), .btn:active:not(:disabled) { transform: scale(.97)
 .gp-howto { position: absolute; inset: 0; z-index: 3; background: var(--surface); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 16px; text-align: center; }
 .ht-h { font-size: 17px; }
 .ht-ill { font-size: 64px; }
-.ht-ill.pop { animation: htpop .5s ease; }
+.ht-ill.ht-pop { animation: htpop .5s ease; }
 @keyframes htpop { from { transform: scale(.6) rotate(-8deg); opacity: 0; } to { transform: none; opacity: 1; } }
 .ht-t { max-width: 320px; font-size: 15px; margin: 0; }
 .ht-dots { display: flex; gap: 6px; } .ht-dots span { width: 8px; height: 8px; border-radius: 50%; background: var(--border); } .ht-dots span.on { background: var(--accent); }
 .ht-btns { display: flex; gap: 8px; }
-@media (prefers-reduced-motion: reduce) { .ht-ill.pop { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .ht-ill.ht-pop { animation: none; } }
 @media (min-width: 900px) {
   .view.has-game { position: relative; padding-left: 55%; }
   .view.has-game > .gp { position: absolute; left: 0; top: 0; bottom: 0; width: 55%; border-bottom: 0; border-right: 1px solid var(--border); }
