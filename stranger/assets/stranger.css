@@ -994,3 +994,9 @@ button:active:not(:disabled), .btn:active:not(:disabled) { transform: scale(.97)
 .hc-scene, .lp-scene, .w-scene { width: 100%; }
 @media (max-width: 999px) { .hc-scene, .lp-scene { aspect-ratio: auto; height: min(42vh, 66vw, 380px); min-height: 190px; max-height: none; } }
 .w-scene { aspect-ratio: auto; height: min(46vh, 66vw, 460px); max-height: none; }
+/* performance (60 fps on mid phones): no per-frame filters on animated scene parts; chips don't float over the moving scene */
+.scene .sc-bulb, .scene .sc-person, .scene .sc-sun { filter: none; }
+.scene .sc-fogband { filter: none; opacity: calc(var(--fogop) * .8); }
+.scene .sc-blur { filter: none; opacity: .8; }
+@media (prefers-reduced-motion: no-preference) { .glass-chip { animation: chipIn .5s ease both; } }
+.scene .sc-L { will-change: auto; }
