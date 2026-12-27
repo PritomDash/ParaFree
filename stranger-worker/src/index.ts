@@ -40,6 +40,7 @@ export { FriendDO } from './friend';
 export { ModerationDO } from './moderation';
 export { GuardDO } from './guard';
 export { DirectoryDO } from './directory';
+export { ConfessionDO } from './confession';
 
 // ── per-isolate state (approximate on purpose; Durable Objects hold the real state) ──
 const ipConnects = new Window(600, 60000);        // 600 new sockets per IP per minute: Bangladeshi mobile networks put many people behind ONE address (CGNAT); per-device limits + the human check stop abuse
@@ -58,6 +59,7 @@ const moderation = (env: Env): any => env.MODERATION.get(env.MODERATION.idFromNa
 const directory = (env: Env): any => env.DIRECTORY.get(env.DIRECTORY.idFromName('global'));
 let mergedCache: { at: number; map: Record<string, any> } | null = null;   // Phase 3: merged duplicate groups (dup id → main)
 const mergedMap = async (env: Env) => { if (!mergedCache || Date.now() - mergedCache.at > 30000) mergedCache = { at: Date.now(), map: await directory(env).merged() }; return mergedCache.map; };
+const confession = (env: Env): any => env.CONFESSION.get(env.CONFESSION.idFromName('global'));
 let groupsCache: { at: number; body: string } | null = null;   // the public list, per isolate, 10 s
 
 /** Count this request; every 25 requests (or 20 s) the isolate's tally goes to GuardDO and the stage comes back. */
@@ -241,6 +243,16 @@ export default {
         ctx.waitUntil(guard(env).count('knock'));
         return fwd(env.MATCHMAKER.get(env.MATCHMAKER.idFromName('knock:' + owner)), { shard: 'knock', knock: 'ask', kid, owner, pk: matchPk(url) });
       }
+      if (path === '/ws/match' && url.searchParams.get('cknock')) {   // "✉️ মেসেজ" on a confession: the writer allowed it; their friend key stays on the server
+        const kid = url.searchParams.get('kid') || '';
+        if (!okKnockId(kid)) return wsSay('error', { code: 'bad_knock' });
+        if (!deviceKnocks.hit(who!.device)) return wsSay('error', { code: 'slow_down' });
+        const t: any = await confession(env).thread(who!.device, url.searchParams.get('cknock')!);
+        if (!t.ok) return wsSay(t.error === 'threads_full' ? 'knock_busy' : 'knock_off');
+        if (t.owner === who!.friend) return wsSay('error', { code: 'mask_is_you' });
+        ctx.waitUntil(guard(env).count('confess_knock'));
+        return fwd(env.MATCHMAKER.get(env.MATCHMAKER.idFromName('knock:' + t.owner)), { shard: 'knock', knock: 'ask', kid, owner: t.owner, src: 'confess', pk: matchPk(url) });
+      }
       if (path === '/ws/match' && url.searchParams.get('answer')) {   // the owner lets a visitor in (only ever their own door)
         const kid = url.searchParams.get('answer')!;
         if (!okKnockId(kid)) return wsSay('error', { code: 'bad_knock' });
@@ -372,6 +384,22 @@ export default {
         const r: any = await moderation(env).rate({ rater: who!.device, chat, target: peer.device, targetPub: peer.pub, targetIph: peer.iph || '', up: !!body.up });
         return json({ ok: !!r.ok, error: r.error }, r.ok ? 200 : 409, h);
       }
+      // ── মাঝরাতের কনফেশন (stranger-core/confess.js): one shared wall; the device / friend key never leave the server ──
+      if (path.startsWith('/api/confess')) {
+        const c = confession(env), dev = who!.device, op = path.slice('/api/confess'.length) || '/wall';
+        let r: any;
+        if (op === '/wall') r = await c.wall(dev, body.peek === true);
+        else if (op === '/summary') { const [s, a] = await Promise.all([c.summary(), c.activity(dev)]); r = { ...s, activity: a.total }; }
+        else if (op === '/post') r = await c.post(dev, who!.iph, body, who!.friend);
+        else if (op === '/react') r = await c.react(dev, String(body.id || ''), String(body.kind || ''));
+        else if (op === '/comments') r = await c.comments(dev, String(body.id || ''));
+        else if (op === '/comment') r = await c.comment(dev, String(body.id || ''), body);
+        else if (op === '/report') r = await c.report(dev, String(body.target || ''), String(body.reason || ''));
+        else if (op === '/remind') r = await c.remind(who!.friend, body.on !== false);
+        else return json({ ok: false, error: 'not_found' }, 404, h);
+        const code = r.ok ? 200 : r.error === 'slow_down' || r.error === 'limit' ? 429 : r.error === 'closed' ? 409 : r.error === 'gone' ? 404 : 400;
+        return json(r, code, h);
+      }
       if (path === '/api/push/subscribe') {
         const sub = body.subscription;
         const ok = sub === null || (sub && typeof sub.endpoint === 'string' && /^https:\/\//.test(sub.endpoint) && sub.endpoint.length < 1000);
@@ -398,9 +426,15 @@ export default {
       if (path === '/admin/bans') return json({ ok: true, bans: await mod.listBans() }, 200, h);
       if (path === '/admin/filter-feedback') return json({ ok: true, feedback: await (mod as any).listFilterFeedback() }, 200, h);
       if (path === '/admin/groups') return json({ ok: true, groups: await directory(env).adminList() }, 200, h);
+      if (path === '/admin/confessions') return json({ ok: true, posts: await confession(env).reviewQueue() }, 200, h);
       if (req.method === 'POST') {
         const b = await readJson(req);
         if (path === '/admin/ban') return json(await mod.banFromReport(Number(b.report), b.duration === 'permanent' ? 'permanent' : '7d', String(b.reason || 'admin').slice(0, 100)), 200, h);
+        if (path === '/admin/confession') {   // the review queue: approve | delete | ban (deletes, then bans the device 7 days)
+          const r: any = await confession(env).adminAct(String(b.id || ''), String(b.action || ''));
+          if (r.ok && r.ban) { await (mod as any).banDirect(r.ban.dev, r.ban.iph, '7d', 'confession'); return json({ ok: true, banned: true }, 200, h); }
+          return json(r, 200, h);
+        }
         if (path === '/admin/unban') return json(await mod.unban(Number(b.ban)), 200, h);
         if (path === '/admin/dismiss') return json(await mod.dismiss(Number(b.report)), 200, h);
         if (path === '/admin/group-hide') { groupsCache = null; return json(await directory(env).setHidden(String(b.id || ''), b.on !== false), 200, h); }

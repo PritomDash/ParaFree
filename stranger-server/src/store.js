@@ -140,6 +140,11 @@ export function openStore(file = ':memory:') {
     },
     /** the people with an open report against the person behind report `id` (to tell them action was taken) */
     reportersOf(id) { const r = q('SELECT target FROM reports WHERE id = ?').get(id); return r ? q("SELECT DISTINCT reporter FROM reports WHERE target = ? AND status = 'open' AND reporter != 'ratings'").all(r.target).map((x) => x.reporter) : []; },
+    banDirect(device, iph, duration, reason) {   // Midnight Confession admin queue ("ban device"), same as the worker
+      const ms = BAN_DURATIONS[duration], until = ms === null || ms === undefined ? null : Date.now() + ms;
+      q('INSERT INTO bans (device, iph, until, reason, at, kind) VALUES (?, ?, ?, ?, ?, ?)').run(device, iph || '', until, reason, Date.now(), duration);
+      return { ok: true, until };
+    },
     unban(id) { q('DELETE FROM bans WHERE id = ?').run(id); return { ok: true }; },
     dismiss(id) { q("UPDATE reports SET status = 'dismissed' WHERE id = ?").run(id); return { ok: true }; },
     counts() {
