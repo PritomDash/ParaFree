@@ -936,6 +936,8 @@ test('QA 12 + 17: chats kept on this device belong to one identity — a new ide
   await expect(P.locator('.tabs')).toBeVisible();
   const count = () => P.evaluate(() => new Promise<number>((res) => { const r = indexedDB.open('stranger'); r.onsuccess = () => { const c = r.result.transaction('friendmsgs').objectStore('friendmsgs').count(); c.onsuccess = () => res(c.result); }; }));
   const seed = () => P.evaluate(async () => { const st: any = await import('/js/store.js'); await st.friendChats.add('ffffffffffffffffffffffff', { id: 'old1', mine: true, text: 'from the old identity', at: Date.now() }); await st.savedChats.save({ id: 's1', at: Date.now(), peer: { nick: 'X' }, lines: [] }); });
+  // the app claims the storage for its identity in the background (≤ 400 ms before it stops waiting): seed only after that
+  await expect.poll(() => P.evaluate(() => new Promise<boolean>((res) => { const r = indexedDB.open('stranger'); r.onsuccess = () => { try { const g = r.result.transaction('saved').objectStore('saved').get('__owner__'); g.onsuccess = () => res(!!g.result); g.onerror = () => res(false); } catch (e) { res(false); } }; r.onerror = () => res(false); })), { timeout: 8000 }).toBe(true);
   await seed();
   expect(await count()).toBe(1);
   // the same browser, another identity (a different device id) → the old messages are gone
