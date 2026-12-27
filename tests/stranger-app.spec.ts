@@ -2567,9 +2567,25 @@ test('Midnight Confession: closed + empty (examples), shared link with 18+ check
   await A.check('#agree'); await A.click('#agreeBtn');
   await expect(A.locator('.cf')).toBeVisible({ timeout: 12000 });
   expect(new URL(A.url()).pathname).toBe('/confess');
-  await expect(A.locator('.cf-h1')).toContainText('আজকের কনফেশন শেষ');
-  await expect(A.locator('.cf-closed')).toBeVisible();
-  await expect(A.locator('.cf-fab')).toBeHidden();
+  // straight into the FEED: no headline / lock box / countdown card; a slim bar with the pill; the first-visit strip
+  await expect(A.locator('.cf-h1, .cf-lock, .cf-strip, .cf-moon')).toHaveCount(0);
+  expect((await A.locator('.cf-head').boundingBox())!.height).toBeLessThanOrEqual(57);
+  await expect(A.locator('.cf-pill-t')).toContainText('পোস্ট বন্ধ ·');
+  await expect(A.locator('.cf-info')).toContainText('রাত ১২:০০–১২:৩০ পোস্ট করা যায়');
+  await A.click('.cf-info .cf-link');
+  await expect(A.locator('.cf-what')).toContainText('কিছুই নিজে থেকে পোস্ট হয় না');
+  await A.click('.cf-panel .cf-x');
+  await A.click('.cf-pill');
+  await expect(A.locator('.cf-rules-now')).toContainText('এখন পোস্ট বন্ধ');
+  await A.click('.cf-panel .cf-x');
+  await expect(A.locator('.cf-fab-sm')).toHaveText('📝 ড্রাফট লেখো');
+  await expect(A.locator('.cf-fab:not(.cf-fab-sm)')).toBeHidden();
+  // one compact action row under each poster: 5 reactions · আমিও · 💬 · ↗️ — on one line at 360 px
+  const row = A.locator('.cf-card.is-ex').first().locator('.cf-row');
+  await expect(row.locator('.cf-rx')).toHaveCount(5); await expect(row.locator('.cf-amio')).toHaveCount(1); await expect(row.locator('.cf-t')).toHaveCount(2);
+  const rb = (await row.boundingBox())!; expect(rb.height).toBeLessThan(60);
+  expect(await row.evaluate((r) => r.scrollWidth - r.clientWidth)).toBeLessThanOrEqual(1);
+  const cardBox = (await A.locator('.cf-card').first().boundingBox())!; expect(Math.round(cardBox.x)).toBe(12);   // full width, 12 px side margin
   await expect(A.locator('.cf-empty')).toContainText('আজ রাতে প্রথম কনফেশনটা তুমিই দাও');
   await expect(A.locator('.cf-card.is-ex')).toHaveCount(7);
   await expect(A.locator('.cf-card.is-ex .cf-ex').first()).toHaveText('উদাহরণ');
@@ -2578,8 +2594,8 @@ test('Midnight Confession: closed + empty (examples), shared link with 18+ check
   await expect(A.locator('.toast').last()).toContainText('উদাহরণ — আজ রাতে আসল কনফেশন আসবে');
   await A.screenshot({ path: path.join(CF_SHOTS, 'closed-empty-360.png') });
   // the editor outside the window: drafts only
-  await expect(A.locator('.cf-closed .cf-link')).toContainText('এখন লিখে রাখো, রাত ১২টায় এসে পোস্ট করো');
-  await A.click('.cf-closed .cf-link');
+  await expect(A.locator('.cf-fab-sm')).toHaveAttribute('title', 'এখন লিখে রাখো, রাত ১২টায় এসে পোস্ট করো');
+  await A.click('.cf-fab-sm');
   await expect(A.locator('.cf-ahead')).toContainText('এখন লিখে রাখো, রাত ১২টায় এসে পোস্ট করো');
   await expect(A.locator('.cf-post')).toHaveText('ড্রাফট সেভ করো 📝');
   await expect(A.locator('.cf-panel .cf-ghost', { hasText: '১২টায় মনে করিয়ে দাও' })).toBeVisible();
@@ -2605,9 +2621,12 @@ test('Midnight Confession: closed + empty (examples), shared link with 18+ check
   await confessClock(bdAt(0, 2, 0, 10));
   await A.reload();
   await expect(A.locator('.cf')).toBeVisible({ timeout: 12000 });
-  await expect(A.locator('.cf-h1')).toContainText('আজ রাতে বলে ফেলো', { timeout: 8000 });
-  await expect(A.locator('.cf-sl')).toHaveText('⏳ পোস্ট করার সময় বাকি');
-  await expect(A.locator('.cf-pill-t')).toContainText('লেখা চলছে');
+  await expect(A.locator('.cf-pill-t')).toContainText('লেখা চলছে · ', { timeout: 8000 });
+  await expect(A.locator('.cf-fab:not(.cf-fab-sm)')).toHaveText('✍️ কনফেস করো');
+  await expect(A.locator('.cf-info')).toBeVisible();   // not dismissed yet
+  await A.click('.cf-info-x'); await A.reload();
+  await expect(A.locator('.cf')).toBeVisible({ timeout: 12000 });
+  await expect(A.locator('.cf-info')).toBeHidden();   // dismissed once → never again on this device
   await expect(A.locator('.cf-card:not(.is-ex)')).toHaveCount(0);
   await expect(A.locator('.cf-sched')).toContainText('তোমার ড্রাফট তৈরি — এক চাপে পোস্ট করো');
   await A.click('.cf-sched');
@@ -2643,10 +2662,12 @@ test('Midnight Confession: closed + empty (examples), shared link with 18+ check
   await expect(B.locator('.cf-card:not(.is-ex)')).toHaveCount(2, { timeout: 12000 });
   const funny = B.locator('.cf-card:not(.is-ex)', { hasText: 'প্রেজেন্টেশনের' });
   await expect(funny.locator('.cf-yours')).toHaveCount(0);
-  await expect(funny.getByRole('button', { name: 'মেসেজ' })).toBeVisible();   // the writer allowed messages
+  await expect(funny.getByRole('button', { name: 'মেসেজ' })).toHaveCount(0);   // the feed row stays compact: ✉️ lives in the comments sheet
   await funny.locator('.cf-amio').click();
-  await expect(funny.locator('.cf-amio span')).toHaveText('১ জন বলেছে আমিও');
+  await expect(funny.locator('.cf-amio .cf-n')).toHaveText('১');
   await funny.locator('.cf-q').click();
+  await expect(B.locator('.cf-panel').getByRole('button', { name: 'মেসেজ' })).toBeVisible();   // the writer allowed messages
+  await expect(B.locator('.cf-panel').getByRole('button', { name: 'রিপোর্ট' }).first()).toBeVisible();
   await B.click('.cf-quick button:has-text("তোমার কথা বুঝলাম")');
   await B.click('.cf-rf button');
   await expect(B.locator('.cf-msg', { hasText: 'তোমার কথা বুঝলাম' })).toBeVisible();
@@ -2657,7 +2678,7 @@ test('Midnight Confession: closed + empty (examples), shared link with 18+ check
   await A.reload();
   await expect(A.locator('.cf')).toBeVisible({ timeout: 12000 });
   const mine = A.locator('.cf-card:not(.is-ex)', { hasText: 'প্রেজেন্টেশনের' });
-  await expect(mine.locator('.cf-amio span')).toHaveText('১ জন বলেছে আমিও', { timeout: 8000 });
+  await expect(mine.locator('.cf-amio .cf-n')).toHaveText('১', { timeout: 8000 });
   await mine.locator('.cf-q').click();
   await A.locator('.cf-msg', { hasText: 'তোমার কথা বুঝলাম' }).getByRole('button', { name: 'রিপ্লাই' }).click();
   await A.fill('.cf-ri', 'ধন্যবাদ, ভালো লাগলো 💚');

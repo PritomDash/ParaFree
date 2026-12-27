@@ -77,30 +77,36 @@ export function openConfess(ctx) {
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   // ── frame ──
-  const sky = el('div', { class: 'cf-sky', 'aria-hidden': 'true' }, el('div', { class: 'cf-moon' }));
-  for (let i = 0; i < 60; i++) sky.append(el('i', { class: 'cf-star', style: { left: Math.random() * 100 + '%', top: Math.random() * 70 + '%', animationDelay: (Math.random() * 3).toFixed(2) + 's', opacity: (0.3 + Math.random() * 0.7).toFixed(2) } }));
-  const pillTxt = el('span', { class: 'cf-pill-t' }), pill = el('div', { class: 'cf-pill', role: 'timer' }, el('span', { class: 'cf-dot' }), pillTxt);
+  const sky = el('div', { class: 'cf-sky', 'aria-hidden': 'true' });   // subtle night sky (no moon over the content)
+  for (let i = 0; i < 36; i++) sky.append(el('i', { class: 'cf-star', style: { left: Math.random() * 100 + '%', top: Math.random() * 70 + '%', animationDelay: (Math.random() * 3).toFixed(2) + 's', opacity: (0.3 + Math.random() * 0.7).toFixed(2) } }));
+  const pillTxt = el('span', { class: 'cf-pill-t' }), pill = el('button', { type: 'button', class: 'cf-pill', role: 'timer', 'aria-label': 'পোস্ট করার নিয়ম', onclick: () => rulesSheet() }, el('span', { class: 'cf-dot' }), pillTxt);
   const head = el('header', { class: 'cf-head' }, el('div', { class: 'cf-hd' },
     el('button', { type: 'button', class: 'cf-back', 'aria-label': 'ফিরে যাও', text: '←', onclick: () => ctx.back() }),
-    el('div', { class: 'cf-logo', 'aria-hidden': 'true' }, el('i'), el('i')),
-    el('div', { class: 'cf-ttl' }, el('b', { text: 'মাঝরাতের কনফেশন' }), el('small', { text: 'Stranger Chat BD · প্রতি রাত ১২টা' })), pill));
+    el('div', { class: 'cf-ttl' }, el('b', { text: '🌙 মাঝরাতের কনফেশন' })), pill));
   const h1 = el('h1', { class: 'cf-h1' });
   const lock = el('p', { class: 'cf-lock' }, el('span', { class: 'cf-lock-i', text: '🔒' }), el('span', {}, el('b', { text: 'বেনামে পোস্ট। ' }), 'তোমার নাম, ছবি বা আইডি কেউ কখনো দেখবে না — কেউ জানবে না এটা তুমি।'));
   const sL = el('span', { class: 'cf-sl' }), sX = el('span', { class: 'cf-sx' }), sD = el('div', { class: 'cf-sd' }), sP = el('i');
   const strip = el('div', { class: 'cf-strip' }, el('div', {}, sL, sX), sD, el('div', { class: 'cf-sbar' }, sP));
   const sched = el('button', { type: 'button', class: 'cf-sched', hidden: true, onclick: () => openEditor() });   // 📝 my saved draft
-  const hero = el('section', { class: 'cf-hero' }, h1, lock, strip, sched);
+  // first visit only: one slim dismissible strip (the full story lives in the "কী এটা?" sheet)
+  const INFO_K = 'stranger_cf_info_off';
+  const info = el('div', { class: 'cf-info', role: 'note', hidden: !!localStorage.getItem(INFO_K) },
+    el('span', { class: 'cf-info-t', text: '🔒 বেনামে পোস্ট · রাত ১২:০০–১২:৩০ পোস্ট করা যায়' }),
+    el('button', { type: 'button', class: 'cf-link', text: 'কী এটা?', onclick: () => whatSheet() }),
+    el('button', { type: 'button', class: 'cf-info-x', 'aria-label': 'বন্ধ করো', text: '✕', onclick: () => { try { localStorage.setItem(INFO_K, '1'); } catch (_) {} info.remove(); } }));
+  const hero = el('div', { class: 'cf-top' }, info, sched);
   const chips = el('div', { class: 'cf-filters', role: 'tablist', 'aria-label': 'ধরন' });
   const note = el('p', { class: 'cf-note', hidden: true, text: 'নিচের "উদাহরণ" পোস্টারগুলো শুধু দেখানোর জন্য লেখা — আসল মানুষের কনফেশন না। আজ রাতে আসল কনফেশন আসবে।' });
   const empty = el('div', { class: 'cf-empty', hidden: true }, el('b', { text: 'আজ রাতে প্রথম কনফেশনটা তুমিই দাও 🌙' }),
-    el('button', { type: 'button', class: 'cf-ghost', text: 'মাঝরাতে মনে করিয়ে দাও 🔔', onclick: () => remind() }));
+    el('button', { type: 'button', class: 'cf-ghost', text: '🔔 ১২টায় মনে করিয়ে দাও', onclick: () => remind() }));
   const fresh = el('button', { type: 'button', class: 'cf-fresh', hidden: true, text: 'নতুন কনফেশন এসেছে · দেখো ↑', onclick: () => load(true) });
   const wall = el('main', { class: 'cf-wall', 'aria-live': 'polite' });
   const fab = el('button', { type: 'button', class: 'cf-fab', text: '✍️ কনফেস করো', onclick: () => openEditor() });
-  const closedBar = el('div', { class: 'cf-closed', hidden: true }, el('b', { text: '🔒 আজকের পোস্ট করা বন্ধ · কাল রাত ১২টায় আবার খুলবে' }),
-    el('small', {}, 'পড়া, রিয়েক্ট, কমেন্ট আর শেয়ার চলবে · ', el('button', { type: 'button', class: 'cf-link', text: '✍️ ' + WRITE_LINE, onclick: () => openEditor() })));
+  const more = el('div', { class: 'cf-more-s', 'aria-hidden': 'true' });   // infinite scroll: the sentinel + skeletons
+  // outside 12:00–12:30: a smaller "📝 ড্রাফট লেখো" in the same spot (drafts stay on this device)
+  const closedBar = el('button', { type: 'button', class: 'cf-fab cf-fab-sm', hidden: true, title: WRITE_LINE, 'aria-label': 'ড্রাফট লেখো — ' + WRITE_LINE, text: '📝 ড্রাফট লেখো', onclick: () => openEditor() });
   const pull = el('div', { class: 'cf-pull', 'aria-hidden': 'true', text: '↻' });
-  const scroll = el('div', { class: 'cf-scroll' }, pull, hero, chips, note, empty, fresh, wall);
+  const scroll = el('div', { class: 'cf-scroll' }, pull, hero, chips, note, empty, fresh, wall, more);
   const root = el('div', { class: 'cf', role: 'main', 'aria-label': 'মাঝরাতের কনফেশন' }, sky, head, scroll, fab, closedBar);
   document.body.append(root);
   document.documentElement.classList.add('cf-on');
@@ -128,7 +134,7 @@ export function openConfess(ctx) {
     sD.textContent = '';
     if (p === 'open') {
       const left = leftOpen(t), [hh, m, s] = hms(left);
-      pillTxt.textContent = 'লেখা চলছে · ' + mmss(left) + ' বাকি';
+      pillTxt.textContent = 'লেখা চলছে · ' + mmss(left);
       const last5 = left <= 5 * 60000;
       sL.textContent = last5 ? '🔥 শেষ ৫ মিনিট' : '⏳ পোস্ট করার সময় বাকি';
       sL.classList.toggle('hot', last5); pill.classList.toggle('hot', last5);
@@ -159,8 +165,17 @@ export function openConfess(ctx) {
     return el('div', { class: 'cf-poster t-' + p.tpl }, tags, el('span', { class: 'cf-deco', 'aria-hidden': 'true', text: t[1] }),
       el('div', { class: 'cf-q', style: { fontSize: (big ? p.size + 2 : p.size) + 'px' }, text: p.text }), who);
   }
-  function bar(p) {
+  function bar(p, full) {
     const c = p.counts || {}, mine = p.mine || {};
+    if (!full) {   // the feed: one compact row — 🫂 ❤️ 😢 😂 🔥 · [আমিও 🙋 342] · 💬 · ↗️
+      const rx = RX.map(([k, e, l]) => el('button', { type: 'button', class: 'cf-rx' + (mine[k] ? ' on' : ''), 'data-r': k, 'aria-pressed': String(!!mine[k]), 'aria-label': (l || e) + ' ' + (c[k] || 0),
+        onclick: (ev) => { ev.stopPropagation(); react(p, k); } }, el('span', { class: 'cf-e', text: e }), c[k] ? el('span', { class: 'cf-n', text: bn(c[k]) }) : null));
+      return el('div', { class: 'cf-row' }, ...rx,
+        el('button', { type: 'button', class: 'cf-amio cf-amio-s' + (mine.amio ? ' on' : ''), 'aria-pressed': String(!!mine.amio), 'aria-label': 'আমিও ' + (c.amio || 0), onclick: (ev) => { ev.stopPropagation(); react(p, 'amio'); } },
+          'আমিও 🙋', p.example ? null : el('span', { class: 'cf-n', text: bn(c.amio || 0) })),
+        el('button', { type: 'button', class: 'cf-t', 'aria-label': 'কমেন্ট ' + (p.comments || 0), onclick: (ev) => { ev.stopPropagation(); openDetail(p); } }, '💬', p.comments ? el('span', { class: 'cf-n', text: bn(p.comments) }) : null),
+        el('button', { type: 'button', class: 'cf-t', 'aria-label': 'শেয়ার', onclick: (ev) => { ev.stopPropagation(); share(p); } }, '↗️'));
+    }
     const rx = RX.map(([k, e, l]) => el('button', { type: 'button', class: 'cf-rx' + (mine[k] ? ' on' : ''), 'data-r': k, 'aria-pressed': String(!!mine[k]), 'aria-label': (l || e) + ' ' + (c[k] || 0),
       onclick: (ev) => { ev.stopPropagation(); react(p, k); } }, e + ' ' + (l ? l + ' ' : '') + bn(c[k] || 0)));
     const amio = el('button', { type: 'button', class: 'cf-amio' + (mine.amio ? ' on' : ''), 'aria-pressed': String(!!mine.amio), onclick: (ev) => { ev.stopPropagation(); react(p, 'amio'); } },
@@ -177,11 +192,27 @@ export function openConfess(ctx) {
       onclick: () => openDetail(p), onkeydown: (e) => { if (e.key === 'Enter') openDetail(p); } }, poster(p), bar(p));
     return a;
   }
+  // the feed: 8 posters at a time; the rest come in as you scroll (skeletons while they draw)
+  const PAGE = 8;
+  let feed = [], shown = 0;
+  const skel = (n) => Array.from({ length: n }, () => el('div', { class: 'cf-skel', 'aria-hidden': 'true' }, el('i'), el('b')));
+  function more1() {
+    if (shown >= feed.length) { more.textContent = ''; return; }
+    const next = feed.slice(shown, shown + PAGE);
+    wall.append(...next.map(({ p, ex }, i) => card(p, ex ? i : i)));
+    shown += next.length;
+    more.textContent = ''; if (shown < feed.length) more.append(...skel(1));
+  }
+  const io = 'IntersectionObserver' in window ? new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) setTimeout(more1, reduce ? 0 : 180); }, { root: scroll, rootMargin: '600px 0px' }) : null;
+  if (io) io.observe(more);
+  wall.append(...skel(3));   // skeletons until the wall arrives
   function render() {
     const list = data.posts.filter((p) => filter === 'all' || p.tpl === filter);
-    const ex = data.real < CONFESS.realForNoExamples ? EXAMPLES.filter((p) => filter === 'all' || p.tpl === filter) : [];
-    wall.textContent = '';
-    wall.append(...list.map(card), ...ex.map((p, i) => card(p, list.length + i)));
+    const ex = data.real < CONFESS.realForNoExamples ? EXAMPLES.filter((p) => filter === 'all' || p.tpl === filter) : [];   // examples stay until 6 real posts
+    feed = [...list.map((p) => ({ p })), ...ex.map((p) => ({ p, ex: true }))];
+    wall.textContent = ''; shown = 0;
+    more1();
+    if (!io) while (shown < feed.length) more1();
     note.hidden = !ex.length; empty.hidden = data.real > 0;
     drawDraft();
   }
@@ -326,6 +357,25 @@ export function openConfess(ctx) {
     retitle(); prev();
   }
 
+  // "কী এটা?": the full explanation (what the big headline / lock box / countdown card used to say)
+  function whatSheet() {
+    sheet('মাঝরাতের কনফেশন কী? 🌙', el('div', { class: 'cf-what' },
+      el('p', { text: 'প্রতি রাত ১২:০০ থেকে ১২:৩০ (বাংলাদেশ সময়) সবাই একটা দেয়ালে বেনামে মনের কথা লিখতে পারে।' }),
+      el('p', { text: '🔒 তোমার নাম, ছবি বা আইডি কেউ দেখবে না — প্রতিটা কনফেশন পায় একটা এলোমেলো কাব্যিক নাম। তবু নিজের লেখায় এমন কিছু দিও না যাতে তোমাকে চেনা যায়।' }),
+      el('p', { text: '📝 দিনের বেলা লিখে ড্রাফট রাখা যায় — এখন লিখে রাখো, রাত ১২টায় এসে পোস্ট করো। কিছুই নিজে থেকে পোস্ট হয় না।' }),
+      el('p', { text: '💬 পড়া, রিয়েক্ট, কমেন্ট আর শেয়ার সারাদিন চলে। কনফেশন থাকে পরের রাতের নতুন কনফেশন আসা পর্যন্ত (সর্বোচ্চ ৭ দিন)।' }),
+      el('p', { text: '🚫 কোনো আসল নাম, ফোন নম্বর, লিংক বা কাউকে ছোট করা যাবে না। খারাপ কিছু দেখলে ⋯ থেকে রিপোর্ট করো।' }),
+      el('button', { type: 'button', class: 'cf-ghost', text: '🔔 ১২টায় মনে করিয়ে দাও', onclick: () => remind() })));
+  }
+  // the countdown pill → the posting rules
+  function rulesSheet() {
+    const p = phase(now());
+    sheet('পোস্ট করার নিয়ম', el('div', { class: 'cf-what' },
+      el('p', { class: 'cf-rules-now', text: p === 'open' ? '🔴 এখন লেখা চলছে — ১২:৩০ পর্যন্ত পোস্ট করা যাবে।' : '🔒 এখন পোস্ট বন্ধ — রাত ১২:০০ তে আবার খুলবে। এখন লিখে রাখো, রাত ১২টায় এসে পোস্ট করো।' }),
+      el('ul', {}, el('li', { text: 'পোস্ট করা যায় শুধু রাত ১২:০০–১২:৩০ (বাংলাদেশ সময়)।' }), el('li', { text: 'এক রাতে একজন সর্বোচ্চ ২টা কনফেশন।' }),
+        el('li', { text: 'সর্বোচ্চ ৪০০ অক্ষর · কোনো নাম, নম্বর বা লিংক না।' }), el('li', { text: 'ড্রাফট থাকে শুধু তোমার ফোনে — কিছুই নিজে থেকে পোস্ট হয় না।' }))));
+  }
+
   // after saving a draft: offer the opt-in 11:58 PM reminder (the push opens /confess with the draft ready)
   function savedSheet() {
     const yes = el('button', { type: 'button', class: 'cf-post', text: '🔔 ১২টায় মনে করিয়ে দাও', onclick: async () => { sv.close(); await remind(); } });
@@ -351,7 +401,7 @@ export function openConfess(ctx) {
       el('button', { type: 'button', class: 'cf-link cf-rep', text: 'রিপ্লাই', onclick: () => setParent(c) }),
       c.mine ? null : el('button', { type: 'button', class: 'cf-link cf-rep', text: 'রিপোর্ট', onclick: () => report({ id: 'c:' + c.id }) }));
     function redraw() {
-      top.textContent = ''; top.append(el('div', { class: 'cf-card cf-static' }, poster(p, true), bar(p)));
+      top.textContent = ''; top.append(el('div', { class: 'cf-card cf-static' }, poster(p, true), bar(p, true)));
       rc.textContent = '💬 ' + bn(comments.length) + 'টা কমেন্ট — সবাই বেনামি';
       th.textContent = '';
       const tops = comments.filter((c) => !c.parent);
