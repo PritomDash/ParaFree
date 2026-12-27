@@ -8,7 +8,7 @@ import { abuseReason } from './filters.js';
 export const CONFESS = {
   windowMs: 30 * 60 * 1000,       // 12:00:00 → 12:30:00 AM
   graceMs: 1000,                  // a post sent at 12:30:00.xxx still counts; 12:30:01 is refused
-  perNight: 2,                    // confessions per device per night (posted + scheduled)
+  perNight: 2,                    // confessions per device per night
   maxLen: 400, commentMax: 300,
   commentsPerHour: 30, reactsPer10s: 10,
   keepMs: 7 * 86400000,           // hard privacy cap
@@ -93,18 +93,13 @@ export class ConfessEngine {
     }
     return ids.length;
   }
-  /** the 7-day privacy cap + housekeeping; scheduled posts publish once the window is open */
+  /** the 7-day privacy cap + housekeeping. Nothing is ever published automatically: a draft lives on the writer's device
+   *  until they post it themselves inside 12:00–12:30 (the old write-ahead queue is emptied, never published) */
   tidy(now = Date.now()) {
     this.dropPosts('at < ?', now - CONFESS.keepMs);
     this.db.run('DELETE FROM crate WHERE at < ?', now - 3600000);
-    this.db.run('DELETE FROM cqueue WHERE at < ?', now - CONFESS.keepMs);
-    const w = windowState(now);
-    this.db.run('DELETE FROM cqueue WHERE night < ?', w.night);   // a night that has passed: never published late
-    if (w.open) for (const q of this.db.all('SELECT * FROM cqueue WHERE night = ? ORDER BY at', w.night)) {
-      this.db.run('DELETE FROM cqueue WHERE id = ?', q.id);
-      this.insert({ tpl: q.tpl, size: q.size, text: q.text, allowMsg: !!q.allow_msg, selfharm: !!q.selfharm, dev: q.dev, iph: q.iph, owner: q.owner }, now);
-    }
-    return w;
+    this.db.run('DELETE FROM cqueue');   // no auto-posting (table kept only so old databases still open)
+    return windowState(now);
   }
   pickAlias(night) {
     const used = new Set(this.db.all('SELECT alias FROM cpost WHERE night = ?', night).map((r) => r.alias));
@@ -140,13 +135,12 @@ export class ConfessEngine {
     // weighted random order (Efraimidis–Spirakis): weight 1 / (1 + views/20)
     const keyed = rows.map((r) => ({ r, k: Math.pow(rand() || 1e-9, 1 + r.views / 20) })).sort((a, b) => b.k - a.k).map((x) => x.r);
     if (!peek) for (const r of keyed) this.db.run('UPDATE cpost SET views = views + 1 WHERE id = ?', r.id);   // a live-count refresh (peek) is not a view
-    const scheduled = this.n('SELECT COUNT(*) FROM cqueue WHERE dev = ?', dev);
-    return { ok: true, window: w, night: night || null, real: rows.filter((r) => !r.hidden).length, posts: keyed.map((r) => this.view(r, dev, now)), scheduled,
+    return { ok: true, window: w, night: night || null, real: rows.filter((r) => !r.hidden).length, posts: keyed.map((r) => this.view(r, dev, now)),
       left: Math.max(0, CONFESS.perNight - this.usedTonight(dev, w.open ? w.night : w.nextNight)) };
   }
-  usedTonight(dev, night) { return this.n('SELECT COUNT(*) FROM cpost WHERE dev = ? AND night = ?', dev, night) + this.n('SELECT COUNT(*) FROM cqueue WHERE dev = ? AND night = ?', dev, night); }
+  usedTonight(dev, night) { return this.n('SELECT COUNT(*) FROM cpost WHERE dev = ? AND night = ?', dev, night); }
 
-  /** post now (12:00:00–12:30:00) or schedule for the next midnight (write-ahead) — 2 per device per night */
+  /** post now — only inside 12:00:00–12:30:00 (+1 s grace); outside it the server says "closed" (drafts stay on the device) — 2 per device per night */
   post(dev, iph, body, now = Date.now(), owner = '') {
     const w = this.tidy(now);
     const tpl = TEMPLATES.includes(body.tpl) ? body.tpl : null, size = SIZES.includes(Number(body.size)) ? Number(body.size) : 22;
@@ -155,13 +149,7 @@ export class ConfessEngine {
     const bad = checkConfessText(text, CONFESS.maxLen, this.extraTerms);
     if (bad) return { ok: false, ...bad };
     const sh = selfHarm(text);
-    if (body.schedule === true || !w.open) {
-      if (body.schedule !== true && body.now === true) return { ok: false, error: 'closed', window: w };   // the client asked to post now, but the window is shut
-      if (this.usedTonight(dev, w.open ? w.night : w.nextNight) >= CONFESS.perNight) return { ok: false, error: 'limit' };
-      if (w.open) return this.post(dev, iph, { ...body, schedule: false }, now, owner);
-      this.db.run('INSERT INTO cqueue (id, night, tpl, size, text, allow_msg, selfharm, at, dev, iph, owner) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', rid(), w.nextNight, tpl, size, text, body.allowMsg ? 1 : 0, sh ? 1 : 0, now, dev, iph || '', owner || '');
-      return { ok: true, scheduled: true, opensAt: w.opensAt, selfharm: sh };
-    }
+    if (!w.open) return { ok: false, error: 'closed', window: w };   // never queued, never auto-posted
     if (this.usedTonight(dev, w.night) >= CONFESS.perNight) return { ok: false, error: 'limit' };
     const id = this.insert({ tpl, size, text, allowMsg: !!body.allowMsg, selfharm: sh, dev, iph, owner }, now);
     return { ok: true, scheduled: false, post: this.view(this.one('SELECT * FROM cpost WHERE id = ?', id), dev, now), selfharm: sh };

@@ -1034,3 +1034,29 @@ button:active:not(:disabled), .btn:active:not(:disabled) { transform: scale(.97)
 @keyframes cfPopIn { from { opacity: 0; transform: translateY(-14px); } }
 @keyframes cfPopOut { to { opacity: 0; transform: translateY(-14px); } }
 @media (prefers-reduced-motion: reduce) { .cfb-sky i, .cf-banner.live, .cf-pop, .cf-pop.out { animation: none; } }
+
+/* ── 📲 Install app: the green pill in the sticky header, the hero button, the sheet (js/install.js) ── */
+.inst-pill { flex: none; background: #1f9d55; color: #fff; border: 0; border-radius: 999px; font-weight: 750; white-space: nowrap; padding: 7px 14px; box-shadow: 0 3px 10px rgba(31,157,85,.3); }
+.inst-pill:hover { background: #188a49; } .inst-pill:active { transform: scale(.97); }
+.inst-pill[hidden], [data-install][hidden] { display: none !important; }
+@media (max-width: 720px) { .inst-pill { margin-left: auto; } .inst-pill + .menu-btn { margin-left: 0; } }
+@media (max-width: 400px) { .inst-pill { padding: 6px 10px; font-size: 13px; } .top .wrap { gap: 6px; } }
+@media (max-width: 340px) { .top .back-pf { display: none; } }
+#installHero { border-color: #1f9d55; color: #1f9d55; font-weight: 700; }
+[data-theme="dark"] #installHero { color: #4ade9e; border-color: #4ade9e; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) #installHero { color: #4ade9e; border-color: #4ade9e; } }
+.inst-line { margin: 8px 0 0; text-align: center; font-size: 12.5px; }
+.inst-bg { position: fixed; inset: 0; z-index: 90; background: rgba(0,0,0,.45); display: flex; align-items: flex-end; justify-content: center; }
+.inst-sheet { position: relative; width: min(460px, 100vw); box-sizing: border-box; background: var(--surface, #fff); color: var(--text, #111); border-radius: 22px 22px 0 0; padding: 20px 20px calc(18px + env(safe-area-inset-bottom)); box-shadow: 0 -10px 40px rgba(0,0,0,.25); }
+@media (min-width: 720px) { .inst-bg { align-items: center; } .inst-sheet { border-radius: 22px; } }
+.inst-sheet h3 { margin: 0 0 8px; font-size: 18px; }
+.inst-p { margin: 0 0 10px; line-height: 1.5; }
+.inst-steps { list-style: none; margin: 6px 0 12px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.inst-steps li { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--border, #e5e5e5); border-radius: 14px; font-weight: 600; }
+.inst-ic { display: inline-flex; width: 42px; height: 42px; align-items: center; justify-content: center; border-radius: 12px; background: rgba(0,122,255,.1); color: #0a7aff; flex: none; }
+.inst-n { width: 22px; height: 22px; border-radius: 50%; background: #1f9d55; color: #fff; font-size: 12px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.inst-row { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+.inst-row .btn { min-height: 44px; }
+
+.inst-sheet { animation: instUp .2s ease-out; } @keyframes instUp { from { transform: translateY(24px); } }
+@media (prefers-reduced-motion: reduce) { .inst-sheet { animation: none; } }

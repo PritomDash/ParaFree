@@ -1,5 +1,6 @@
 // ConfessionDO ("global") — মাঝরাতের কনফেশন: one shared wall. The rules live in stranger-core/confess.js (the hub runs the
-// same engine). An alarm sends the opt-in 11:58 PM reminder pushes and publishes write-ahead posts at 12:00 AM (Asia/Dhaka).
+// same engine). An alarm sends the opt-in 11:58 PM reminder pushes and tidies up at 12:00 AM (Asia/Dhaka).
+// Nothing is ever posted automatically: drafts stay on the writer's device until they post them inside 12:00–12:30.
 import { DurableObject } from 'cloudflare:workers';
 import { ConfessEngine, bdMsOfDay } from '../../stranger-core/confess.js';
 import type { Env } from './env';
@@ -15,7 +16,7 @@ export class ConfessionDO extends DurableObject<Env> {
       { extraTerms: (env.BLOCKED_TERMS || '').split(',').map((x) => x.trim()).filter(Boolean) });
     ctx.blockConcurrencyWhile(async () => { if (!(await ctx.storage.getAlarm())) await this.plan(); });
   }
-  /** the next alarm: 11:58 PM (reminders) or 12:00:02 AM (publish the queue), whichever comes first */
+  /** the next alarm: 11:58 PM (reminders) or 12:00:02 AM (housekeeping), whichever comes first */
   async plan(now = Date.now()) {
     const m = bdMsOfDay(now), mid = now - m;
     const next = [mid + OPEN_AT, mid + REMIND_AT, mid + 86400000 + OPEN_AT].find((t) => t > now + 500)!;

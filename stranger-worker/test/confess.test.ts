@@ -49,8 +49,11 @@ describe('Midnight Confession (worker)', () => {
     const r = await api('/api/confess/post', { device: dev('cf-poster'), tpl: 'dream', size: 22, text: 'একটা স্বপ্ন', now: true });
     const j: any = await r.json();
     if (j.ok) expect(j.scheduled).toBe(false); else { expect(r.status).toBe(409); expect(j.error).toBe('closed'); }
-    const s: any = await (await api('/api/confess/post', { device: dev('cf-poster2'), tpl: 'dream', size: 22, text: 'আগে থেকে লিখে রাখলাম', schedule: true })).json();
-    expect(s.ok).toBe(true);
+    // no auto-posting: "schedule" is gone — outside the window it is refused like any post (drafts live on the device)
+    const sr = await api('/api/confess/post', { device: dev('cf-poster2'), tpl: 'dream', size: 22, text: 'আগে থেকে লিখে রাখলাম', schedule: true });
+    const s: any = await sr.json();
+    expect(s.scheduled).toBeFalsy();
+    if (!s.ok) { expect(sr.status).toBe(409); expect(s.error).toBe('closed'); }
   });
   it('"✉️ মেসেজ": a confession knock reaches the writer\'s door (allowed), refused on a poster that did not allow it', async () => {
     const w: any = await (await api('/api/confess/wall', { device: dev('cf-knocker') })).json();
