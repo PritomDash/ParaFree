@@ -40,6 +40,7 @@ export class ChatRoomDO extends DurableObject<Env> {
   lastMsgAt = 0;
   games: GameHost | null = null;              // games inside this chat (groups + 1-to-1); state kept in storage 'game'
   gameTimer: any = null;
+  noGame = false;                             // (unused flag kept false: the host loads once per object life, then lives in memory)
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -450,7 +451,7 @@ export class ChatRoomDO extends DurableObject<Env> {
       const bad = checkMessage(m.text, { recent: s.recent, now, extraTerms: extraTerms(this.env), contact: this.kind !== 'g' || !!(await this.ctx.storage.get('pub')), strikes: s });   // private groups may share contacts; public ones may not
       if (bad) return ws.send(frame('blocked', { id: m.id, reason: bad, ...(CONTACT_REASONS.includes(bad) ? { match: (contactMatch(m.text) || {}).match, rule: (contactMatch(m.text) || {}).rule } : {}) }));   // the sender sees why
       remember(s.recent, m.text, now);
-      if (this.kind !== 'p' && (this.games || (await this.ctx.storage.get('game'))) && (await this.gameHost()).blocksChat(me.pub, m.text)) return ws.send(frame('blocked', { id: m.id, reason: 'game_word' }));   // the drawer can't type the word
+      if (this.kind !== 'p' && (this.games || !this.noGame) && (await this.gameHost()).blocksChat(me.pub, m.text)) return ws.send(frame('blocked', { id: m.id, reason: 'game_word' }));   // the drawer can't type the word
     }
     if (!guess) s.lastSent = now;
     const body: any = m.e !== undefined ? { e: m.e, n: m.n } : m.sticker ? { sticker: m.sticker } : { text: m.text };   // ciphertext is relayed as it is
