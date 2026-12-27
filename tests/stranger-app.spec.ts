@@ -1979,7 +1979,7 @@ test('My anonymous link (360 px): off → on in Me, 9:16 share picture; a visito
   await toTab(O, '.tabs button[data-tab="chat"]');
   await W.goto(ORIGIN + PATH); await W.click('#askBtn');
   await expect(O.locator('.knock-bar')).toBeVisible({ timeout: 15000 });
-  await O.locator('.knock-bar .icon-btn').click();
+  await O.locator('.knock-bar .kb-no').click();
   await expect(W.locator('.knock-wait .spinner')).toHaveCount(0, { timeout: 10000 });
   await expect(W.locator('.knock-acts .btn-primary')).toBeVisible(); await noSideScroll(W);
   // a broken link
@@ -2960,4 +2960,134 @@ test('Mobile fixes (390 px + 360×740): focus stays in the box after send (rando
   expect(fbn).toBe(fe);
   await cl.close();
   expect(errs).toEqual([]);
+});
+
+// ── Phase 2: anonymous link upgrade — 3 sessions (owner + 2 visitors), leave a message, 💌 inbox, own link, off link ──
+test('Anonymous link upgrade (375 px, 3 sessions): two visitors wait at once ("Waiting for <name> to accept…"), the owner accepts one; the other leaves a 💌 message → Me badge → inbox card with Reply / story / delete / report / block; 3 a day per link; own link → "This is your link"; off → "This link isn\'t active"', async ({ browser }) => {
+  test.setTimeout(180000);
+  const phone = { viewport: { width: 375, height: 812 } };
+  const co = await browser.newContext(phone), c1 = await browser.newContext(phone), c2 = await browser.newContext(phone);
+  await setup(co, 'deviceplaywrightamsgownerxxxxxxx', { rulesAccepted: true });
+  await setup(c1, 'deviceplaywrightamsgvisit1xxxxxxx', { rulesAccepted: true });
+  await setup(c2, 'deviceplaywrightamsgvisit2xxxxxxx', { rulesAccepted: true });
+  const O = await co.newPage(), V1 = await c1.newPage(), V2 = await c2.newPage();
+  const errors = [...errorsOf(O), ...errorsOf(V1), ...errorsOf(V2)];
+  const SH = path.join(__dirname, 'screenshots', 'phase2'); fs.mkdirSync(SH, { recursive: true });
+  await O.goto(ORIGIN + '/app'); await expect(O.locator('#view .who-line')).toBeVisible({ timeout: 15000 });
+  await O.click('.tabs button[data-tab="settings"]');
+  const card = O.locator('.my-link'); await card.locator('input[type=checkbox]').check();
+  await expect(card.locator('.link-on')).toBeVisible();
+  const link = (await card.locator('.link-chip b').textContent())!, PATH = '/' + link.split('/').slice(1).join('/');
+  const name = await O.evaluate(() => JSON.parse(localStorage.getItem('stranger_mask') || '{}').id as string);
+  await O.waitForTimeout(400);
+  // the link page: two buttons
+  await V1.goto(ORIGIN + PATH); await expect(V1.locator('#askBtn')).toBeVisible(); await expect(V1.locator('#leaveBtn')).toBeVisible();
+  await V1.screenshot({ path: path.join(SH, 'link-page-375.png') });
+  // two visitors ask at the same time — each gets their own request
+  await V1.click('#askBtn');
+  await V2.goto(ORIGIN + PATH); await V2.click('#askBtn');
+  for (const V of [V1, V2]) { await expect(V.locator('.knock-title')).toHaveText('Waiting for ' + name + ' to accept…', { timeout: 15000 }); await expect(V.locator('.knock-leave')).toBeVisible(); }
+  await V2.screenshot({ path: path.join(SH, 'waiting-375.png') });
+  await expect(O.locator('.knock-bar')).toHaveCount(2, { timeout: 10000 });
+  await O.screenshot({ path: path.join(SH, 'owner-requests-375.png') });
+  await O.locator('.knock-bar').first().locator('.btn-primary').click();   // accept one
+  await expect(O.locator('.composer textarea')).toBeVisible({ timeout: 15000 });
+  const accepted = (await V1.locator('.composer textarea').isVisible({ timeout: 8000 }).catch(() => false)) ? V1 : V2, other = accepted === V1 ? V2 : V1;
+  await expect(accepted.locator('.composer textarea')).toBeVisible({ timeout: 15000 });
+  // the other one isn't dropped: they leave a message instead
+  await expect(other.locator('.knock-title')).toContainText('Waiting for');
+  await other.click('.knock-leave');
+  await expect(other.locator('.am-compose h3')).toHaveText('Leave an anonymous message 💌');
+  await other.fill('.am-ta', 'call me 01712345678'); await other.click('.am-send');
+  await expect(other.locator('.am-note')).toContainText('No numbers, links or @handles');   // the contact filter, on this device first
+  await other.fill('.am-ta', 'You were the kindest person in our class.'); await other.click('.am-send');
+  await expect(other.locator('.am-done')).toContainText('Sent anonymously 💌');
+  // the owner: Me badge → 💌 Messages
+  await O.locator('.chat-bar .back-btn').dispatchEvent('click');   // (the other request's bar sits over the header)
+  { const end = O.getByRole('dialog').getByRole('button', { name: 'End chat' }); if (await end.isVisible({ timeout: 1500 }).catch(() => false)) await end.click(); }
+  await expect(O.locator('.tabs [data-tab="settings"] .tab-badge')).toHaveText('1', { timeout: 10000 });
+  await O.click('.tabs button[data-tab="settings"]');
+  await O.click('.am-row-me');
+  await expect(O.locator('.am-card .am-text')).toHaveText('You were the kindest person in our class.');
+  await expect(O.locator('.am-card .am-anon')).toContainText('anonymous');
+  for (const b of ['💬 Reply', '📸 Share to story', 'Delete', 'Report', 'Block']) await expect(O.locator('.am-acts button', { hasText: b })).toBeVisible();
+  await expect(O.locator('.am-inbox')).not.toContainText(/visit2|visit1|#\d{4}/);   // never who
+  await O.screenshot({ path: path.join(SH, 'inbox-375.png') });
+  await O.locator('.am-acts button', { hasText: '📸 Share to story' }).click();
+  const img = O.locator('.modal .story-prev').last(); await expect.poll(() => img.evaluate((i: HTMLImageElement) => i.naturalWidth + 'x' + i.naturalHeight), { timeout: 15000 }).toBe('1080x1920');
+  await O.screenshot({ path: path.join(SH, 'message-story-sheet-375.png') });
+  await O.locator('.modal').last().getByRole('button', { name: 'Back' }).click();
+  await expect(O.locator('.tabs [data-tab="settings"] .tab-badge')).toBeHidden();   // read
+  // 💬 Reply: an anonymous chat request back to whoever left it — they see "They replied to your message 💬"
+  await other.goto(ORIGIN + '/app'); await expect(other.locator('#view .who-line')).toBeVisible({ timeout: 15000 });
+  await O.locator('.am-acts button', { hasText: '💬 Reply' }).click();
+  await expect(O.locator('.knock-title')).toBeVisible({ timeout: 10000 });
+  const rbar = other.locator('.knock-bar', { hasText: 'They replied to your message 💬' });
+  await expect(rbar).toBeVisible({ timeout: 15000 });
+  await rbar.locator('.btn-primary').click();
+  await expect(other.locator('.composer textarea')).toBeVisible({ timeout: 15000 });
+  await expect(O.locator('.composer textarea')).toBeVisible({ timeout: 15000 });
+  for (const P of [O, other]) { await P.locator('.chat-bar .back-btn').dispatchEvent('click'); const end = P.getByRole('dialog').getByRole('button', { name: 'End chat' }); if (await end.isVisible({ timeout: 1500 }).catch(() => false)) await end.click(); }
+  // 3 a day per link (the visitor already left 1)
+  for (const n of [2, 3]) { await other.goto(ORIGIN + PATH); await other.click('#leaveBtn'); await other.fill('.am-ta', 'message number ' + n); await other.click('.am-send'); await expect(other.locator('.am-done')).toBeVisible(); }
+  await other.goto(ORIGIN + PATH); await other.click('#leaveBtn'); await other.fill('.am-ta', 'one too many'); await other.click('.am-send');
+  await expect(other.locator('.am-note')).toHaveText('You can leave 3 messages on this link a day.');
+  // my own link
+  await O.keyboard.press('Escape');
+  await O.goto(ORIGIN + PATH); await O.click('#askBtn');
+  await expect(O.locator('.knock-title')).toHaveText('This is your link.', { timeout: 15000 });
+  await expect(O.locator('.knock-acts .btn-primary')).toHaveText('📸 Share to story / status');
+  // switched off → "This link isn't active."
+  await O.goto(ORIGIN + '/app'); await O.click('.tabs button[data-tab="settings"]'); await O.locator('.my-link input[type=checkbox]').uncheck(); await O.waitForTimeout(400);
+  await other.goto(ORIGIN + PATH); await other.click('#askBtn');
+  await expect(other.locator('.knock-title')).toHaveText("This link isn't active.", { timeout: 15000 });
+  await expect(other.locator('.knock-acts .btn-primary')).toHaveText('Go to the home page');
+  expect(errors).toEqual([]);
+  for (const c of [co, c1, c2]) await c.close();
+});
+
+test('Notifications first (375 px): the first "Copy link" shows "🔔 নোটিফিকেশন চালু করো…" / Turn on / Later; Later still copies and the card shows "🔕 Notifications off" + Turn on (→ the browser prompt → gone); never twice; iPhone (not installed) → Add to Home Screen steps', async ({ browser }) => {
+  const cfg = { proto: 1, configured: true, backend: 'cf', ws: `ws://127.0.0.1:${PORT}`, friendWs: `ws://127.0.0.1:${PORT}`, api: `http://127.0.0.1:${PORT}`, friendApi: `http://127.0.0.1:${PORT}`,
+    online: 3, rooms: [{ room: 'everyone', online: 2 }], roomsOpen: true, full: false, vapid: 'BHdj5ow8v6gwkJlcSamIvMO6UnylCyWCUgn4fP_BiRbXV9hU-PuWmYFXjhCRjoV6k3JDE4gjke_mM5G3NexJUvQ' };
+  const stub = (ctx: BrowserContext) => ctx.addInitScript(() => {
+    let perm = 'default'; (window as any).__asked = 0;
+    Object.defineProperty(Notification, 'permission', { get: () => perm });
+    (Notification as any).requestPermission = async () => { (window as any).__asked++; perm = 'granted'; return perm; };
+    (PushManager.prototype as any).subscribe = async () => ({ endpoint: 'https://push.example/sub2', toJSON: () => ({ endpoint: 'https://push.example/sub2', keys: { p256dh: 'x', auth: 'y' } }) });
+  });
+  const ctx = await browser.newContext({ viewport: { width: 375, height: 812 }, permissions: ['clipboard-read', 'clipboard-write'] });
+  await setup(ctx, 'deviceplaywrightnotiffirstaaaaaaa', { rulesAccepted: true, config: cfg }); await stub(ctx);
+  const p = await ctx.newPage(); const errors = errorsOf(p);
+  await p.route('**/api/push/subscribe', (r) => r.fulfill({ json: { ok: true } }));
+  await p.goto(ORIGIN + '/app'); await expect(p.locator('#view .who-line')).toBeVisible({ timeout: 15000 });
+  await p.click('.tabs button[data-tab="settings"]');
+  const card = p.locator('.my-link'); await card.locator('input[type=checkbox]').check(); await expect(card.locator('.link-on')).toBeVisible();
+  await expect(card.locator('.notif-off')).toContainText('🔕 Notifications off — you may miss messages');
+  await card.locator('.link-chip').click();
+  const sheet = p.locator('.modal.notif-first');
+  await expect(sheet.locator('h3')).toHaveText('🔔 Turn on notifications — otherwise you won’t know when someone messages you');
+  await expect(sheet.getByRole('button', { name: 'Turn on notifications' })).toBeVisible();
+  fs.mkdirSync(path.join(__dirname, 'screenshots', 'phase2'), { recursive: true });
+  await p.screenshot({ path: path.join(__dirname, 'screenshots', 'phase2', 'notif-sheet-375.png') });
+  await sheet.getByRole('button', { name: 'Later' }).click();
+  await expect.poll(() => p.evaluate(() => navigator.clipboard.readText())).toContain('/m/');   // still copied
+  await card.locator('.link-chip').click(); await expect(p.locator('.modal.notif-first')).toHaveCount(0);   // never twice
+  await card.locator('.notif-off button').click();
+  await expect.poll(() => p.evaluate(() => (window as any).__asked)).toBe(1);
+  await expect(card.locator('.notif-off')).toHaveCount(0);
+  expect(errors).toEqual([]);
+  await ctx.close();
+  // iPhone Safari, not on the Home Screen: the steps instead of a button
+  const ios = await browser.newContext({ viewport: { width: 375, height: 812 }, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1', permissions: ['clipboard-read', 'clipboard-write'] });
+  await setup(ios, 'deviceplaywrightnotiffirstiosaaaa', { rulesAccepted: true, config: cfg }); await stub(ios);
+  const q = await ios.newPage();
+  await q.goto(ORIGIN + '/app'); await expect(q.locator('#view .who-line')).toBeVisible({ timeout: 15000 });
+  await q.click('.tabs button[data-tab="settings"]');
+  const c2 = q.locator('.my-link'); await c2.locator('input[type=checkbox]').check();
+  await c2.locator('.share-link-btn').click();
+  await expect(q.locator('.modal.notif-first .ios-first')).toContainText('Add Stranger to your Home Screen first');
+  await expect(q.locator('.modal.notif-first li')).toHaveCount(3);
+  await q.locator('.modal.notif-first').getByRole('button', { name: 'Later' }).click();
+  await expect(q.locator('.story-prev')).toBeVisible({ timeout: 15000 });   // then the share sheet as before
+  await ios.close();
 });

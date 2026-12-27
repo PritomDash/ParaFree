@@ -15,6 +15,8 @@ export const CONFESS = {
   newMs: 10 * 60 * 1000,          // "নতুন" badge
   reportsToHide: 3,
   msgThreadsMax: 5,
+  msgPerHour: 5,                  // "💬 মেসেজ" requests per person per hour (one waiting at a time: the knock door)
+  clikesPer10s: 15,
   realForNoExamples: 6,           // example posters show only while fewer real posters exist
 };
 export const TEMPLATES = ['rain', 'love', 'regret', 'dream', 'funny', 'friend'];
@@ -75,11 +77,17 @@ export const CONFESS_SCHEMA = [
   'CREATE TABLE IF NOT EXISTS crate (dev TEXT NOT NULL, kind TEXT NOT NULL, at INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS cthread (post TEXT NOT NULL, dev TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (post, dev))',
   'CREATE TABLE IF NOT EXISTS cremind (owner TEXT PRIMARY KEY, at INTEGER NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS cclike (comment TEXT NOT NULL, dev TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (comment, dev))',
 ];
+// added later (old databases): "👤 আমার Stranger নাম" — the writer chose to show their Mask (name, avatar, colour)
+const CONFESS_ALTER = ['ALTER TABLE cpost ADD COLUMN named INTEGER NOT NULL DEFAULT 0', "ALTER TABLE cpost ADD COLUMN av TEXT NOT NULL DEFAULT ''", 'ALTER TABLE cpost ADD COLUMN hue INTEGER NOT NULL DEFAULT 0'];
 
 export class ConfessEngine {
   /** @param {{ all: (sql: string, ...a: any[]) => any[], run: (sql: string, ...a: any[]) => void }} db */
-  constructor(db, opts = {}) { this.db = db; this.extraTerms = opts.extraTerms; for (const s of CONFESS_SCHEMA) db.run(s); }
+  constructor(db, opts = {}) {
+    this.db = db; this.extraTerms = opts.extraTerms; for (const s of CONFESS_SCHEMA) db.run(s);
+    for (const a of CONFESS_ALTER) { try { db.run(a); } catch (_) { /* already there */ } }
+  }
   one(sql, ...a) { return this.db.all(sql, ...a)[0]; }
   n(sql, ...a) { const r = this.one(sql, ...a); return r ? Number(Object.values(r)[0]) || 0 : 0; }
 
@@ -88,7 +96,7 @@ export class ConfessEngine {
     const ids = this.db.all(`SELECT id FROM cpost WHERE ${where}`, ...a).map((r) => r.id);
     for (const id of ids) {
       this.db.run('DELETE FROM creact WHERE post = ?', id); this.db.run('DELETE FROM calias WHERE post = ?', id); this.db.run('DELETE FROM cthread WHERE post = ?', id);
-      for (const c of this.db.all('SELECT id FROM ccomment WHERE post = ?', id)) this.db.run('DELETE FROM creport WHERE target = ?', 'c:' + c.id);
+      for (const c of this.db.all('SELECT id FROM ccomment WHERE post = ?', id)) { this.db.run('DELETE FROM creport WHERE target = ?', 'c:' + c.id); this.db.run('DELETE FROM cclike WHERE comment = ?', c.id); }
       this.db.run('DELETE FROM ccomment WHERE post = ?', id); this.db.run('DELETE FROM creport WHERE target = ?', id); this.db.run('DELETE FROM cpost WHERE id = ?', id);
     }
     return ids.length;
@@ -111,8 +119,10 @@ export class ConfessEngine {
     // a new night's first post takes over: last night's batch is removed (a night with no posts keeps the old batch)
     this.dropPosts('night < ?', night);
     const id = rid();
-    this.db.run('INSERT INTO cpost (id, night, tpl, size, text, alias, allow_msg, selfharm, at, dev, iph, review, owner) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      id, night, p.tpl, p.size, p.text, this.pickAlias(night), p.allowMsg && !p.selfharm ? 1 : 0, p.selfharm ? 1 : 0, now, p.dev, p.iph || '', p.selfharm ? 1 : 0, p.owner || '');
+    const named = p.named && p.mask && p.mask.nick ? p.mask : null;   // "👤 আমার Stranger নাম": the Mask's name, avatar and colour (else a random poetic name)
+    this.db.run('INSERT INTO cpost (id, night, tpl, size, text, alias, allow_msg, selfharm, at, dev, iph, review, owner, named, av, hue) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      id, night, p.tpl, p.size, p.text, named ? String(named.nick).slice(0, 40) : this.pickAlias(night), p.allowMsg && !p.selfharm ? 1 : 0, p.selfharm ? 1 : 0, now, p.dev, p.iph || '', p.selfharm ? 1 : 0, p.owner || '',
+      named ? 1 : 0, named ? String(named.emoji || '').slice(0, 24) : '', named ? Number(named.hue) || 0 : 0);
     return id;
   }
   countsOf(id) {
@@ -123,6 +133,7 @@ export class ConfessEngine {
   view(r, dev, now) {
     const mine = Object.fromEntries(this.db.all('SELECT kind FROM creact WHERE post = ? AND dev = ?', r.id, dev).map((x) => [x.kind, true]));
     return { id: r.id, tpl: r.tpl, size: r.size, text: r.text, alias: r.alias, at: r.at, isNew: now - r.at < CONFESS.newMs, counts: this.countsOf(r.id), mine,
+      ...(r.named ? { named: true, av: r.av, hue: r.hue } : {}),
       comments: this.n('SELECT COUNT(*) FROM ccomment WHERE post = ? AND hidden = 0', r.id), canMsg: !!r.allow_msg && r.threads < CONFESS.msgThreadsMax, yours: r.dev === dev };
   }
 
@@ -141,13 +152,13 @@ export class ConfessEngine {
   /** /c/<id> (a shared poster's link + its preview picture): the poster only — no counts, no device, nothing hidden */
   publicPost(id) {
     if (!/^[0-9a-z]{6,20}$/.test(String(id))) return null;
-    const r = this.one('SELECT id, tpl, size, text, alias, at FROM cpost WHERE id = ? AND hidden = 0 AND review = 0', id);
-    return r ? { id: r.id, tpl: r.tpl, size: r.size, text: r.text, alias: r.alias, at: r.at } : null;
+    const r = this.one('SELECT id, tpl, size, text, alias, at, named, av, hue FROM cpost WHERE id = ? AND hidden = 0 AND review = 0', id);
+    return r ? { id: r.id, tpl: r.tpl, size: r.size, text: r.text, alias: r.alias, at: r.at, ...(r.named ? { named: true, av: r.av, hue: r.hue } : {}) } : null;
   }
   usedTonight(dev, night) { return this.n('SELECT COUNT(*) FROM cpost WHERE dev = ? AND night = ?', dev, night); }
 
   /** post now — only inside 12:00:00–12:30:00 (+1 s grace); outside it the server says "closed" (drafts stay on the device) — 2 per device per night */
-  post(dev, iph, body, now = Date.now(), owner = '') {
+  post(dev, iph, body, now = Date.now(), owner = '', mask = null) {
     const w = this.tidy(now);
     const tpl = TEMPLATES.includes(body.tpl) ? body.tpl : null, size = SIZES.includes(Number(body.size)) ? Number(body.size) : 22;
     if (!tpl) return { ok: false, error: 'bad_template' };
@@ -157,7 +168,7 @@ export class ConfessEngine {
     const sh = selfHarm(text);
     if (!w.open) return { ok: false, error: 'closed', window: w };   // never queued, never auto-posted
     if (this.usedTonight(dev, w.night) >= CONFESS.perNight) return { ok: false, error: 'limit' };
-    const id = this.insert({ tpl, size, text, allowMsg: !!body.allowMsg, selfharm: sh, dev, iph, owner }, now);
+    const id = this.insert({ tpl, size, text, allowMsg: !!body.allowMsg, selfharm: sh, dev, iph, owner, named: body.named === true, mask }, now);
     return { ok: true, scheduled: false, post: this.view(this.one('SELECT * FROM cpost WHERE id = ?', id), dev, now), selfharm: sh };
   }
 
@@ -191,8 +202,9 @@ export class ConfessEngine {
   }
   comments(dev, postId) {
     const r = this.live(postId); if (!r) return { ok: false, error: 'gone' };
-    const list = this.db.all('SELECT * FROM ccomment WHERE post = ? AND (hidden = 0 OR dev = ?) ORDER BY at', r.id, dev)
-      .map((c) => ({ id: c.id, parent: c.parent || null, alias: c.alias, author: !!c.author, text: c.text, at: c.at, mine: c.dev === dev }));
+    const list = this.db.all('SELECT * FROM ccomment WHERE post = ? AND (hidden = 0 OR dev = ?) ORDER BY at DESC', r.id, dev)   // newest first
+      .map((c) => ({ id: c.id, parent: c.parent || null, alias: c.alias, author: !!c.author, text: c.text, at: c.at, mine: c.dev === dev,
+        likes: this.n('SELECT COUNT(*) FROM cclike WHERE comment = ?', c.id), liked: !!this.one('SELECT 1 AS x FROM cclike WHERE comment = ? AND dev = ?', c.id, dev) }));
     return { ok: true, comments: list };
   }
   comment(dev, postId, body, now = Date.now()) {
@@ -210,7 +222,16 @@ export class ConfessEngine {
     if (!this.rate(dev, 'c', CONFESS.commentsPerHour, 3600000, now)) return { ok: false, error: 'slow_down' };
     const id = rid(), alias = this.aliasFor(r, dev);
     this.db.run('INSERT INTO ccomment (id, post, parent, alias, author, text, at, dev) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', id, r.id, parent, alias, r.dev === dev ? 1 : 0, text, now, dev);
-    return { ok: true, comment: { id, parent, alias, author: r.dev === dev, text, at: now, mine: true } };
+    return { ok: true, comment: { id, parent, alias, author: r.dev === dev, text, at: now, mine: true, likes: 0, liked: false } };
+  }
+  /** ♡ on a comment (one tap toggles) */
+  likeComment(dev, commentId, now = Date.now()) {
+    const c = this.one('SELECT id, post FROM ccomment WHERE id = ? AND hidden = 0', String(commentId || ''));
+    if (!c || !this.live(c.post)) return { ok: false, error: 'gone' };
+    if (!this.rate(dev, 'l', CONFESS.clikesPer10s, 10000, now)) return { ok: false, error: 'slow_down' };
+    const had = this.one('SELECT 1 AS x FROM cclike WHERE comment = ? AND dev = ?', c.id, dev);
+    if (had) this.db.run('DELETE FROM cclike WHERE comment = ? AND dev = ?', c.id, dev); else this.db.run('INSERT INTO cclike (comment, dev, at) VALUES (?, ?, ?)', c.id, dev, now);
+    return { ok: true, on: !had, likes: this.n('SELECT COUNT(*) FROM cclike WHERE comment = ?', c.id) };
   }
   /** 3 reports from different devices → hidden until an admin looks */
   report(dev, target, reason, now = Date.now()) {
@@ -233,13 +254,14 @@ export class ConfessEngine {
     if (!r.allow_msg || r.selfharm) return { ok: false, error: 'not_allowed' };
     if (r.dev === dev) return { ok: false, error: 'yours' };
     if (!r.owner) return { ok: false, error: 'not_allowed' };
+    if (!this.rate(dev, 'm', CONFESS.msgPerHour, 3600000, now)) return { ok: false, error: 'slow_down' };   // 5 requests an hour
     const had = this.one('SELECT 1 AS x FROM cthread WHERE post = ? AND dev = ?', r.id, dev);
     if (!had) {
       if (r.threads >= CONFESS.msgThreadsMax) return { ok: false, error: 'threads_full' };
       this.db.run('INSERT INTO cthread (post, dev, at) VALUES (?, ?, ?)', r.id, dev, now);
       this.db.run('UPDATE cpost SET threads = threads + 1 WHERE id = ?', r.id);
     }
-    return { ok: true, owner: r.owner };   // the writer's friend key: server-side only, never sent to the browser
+    return { ok: true, owner: r.owner, alias: r.alias };   // the writer's friend key: server-side only, never sent to the browser
   }
   /** activity on my own posters (badge on the 🌙 tab): reactions + আমিও + comments by others */
   activity(dev) {
@@ -248,7 +270,7 @@ export class ConfessEngine {
     for (const id of ids) n += this.n('SELECT COUNT(*) FROM creact WHERE post = ? AND dev != ?', id, dev) + this.n('SELECT COUNT(*) FROM ccomment WHERE post = ? AND dev != ?', id, dev);
     return { ok: true, total: n, posts: ids.length };
   }
-  /** "মাঝরাতে মনে করিয়ে দাও 🔔": one push at 11:58 PM to everyone who asked (the list is emptied once sent) */
+  /** "🔔 মনে করিয়ে দিও": one push at 12:00 AM ("🌙 কনফেশন এখন খোলা — ১২:৩০ পর্যন্ত") to everyone who asked (the list is emptied once sent) */
   remind(owner, on = true, now = Date.now()) {
     if (!owner) return { ok: false, error: 'no_push' };
     if (on) this.db.run('INSERT OR REPLACE INTO cremind (owner, at) VALUES (?, ?)', owner, now); else this.db.run('DELETE FROM cremind WHERE owner = ?', owner);

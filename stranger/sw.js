@@ -2,7 +2,7 @@
 // "New message" — the push carries no content at all, so the notification can't say who or what.
 // The app shell only — never API answers or WebSockets (sockets don't go through fetch at all).
 const VERSION = 'stranger-v6';   // replaced per deploy with the commit (api/stranger-sw.js)
-const SHELL = ['./', 'app', 'assets/stranger.css', 'js/app.js', 'js/call.js', 'js/story.js', 'js/contact-filter.js', 'js/tips.js', 'js/e2e.js', 'js/filters.js', 'js/i18n.js', 'js/store.js', 'js/stickers.js', 'js/icebreakers.js', 'js/install.js', 'icons/icon.svg', 'icons/icon-192.png', 'manifest.webmanifest'];
+const SHELL = ['./', 'app', 'assets/stranger.css', 'js/app.js', 'js/call.js', 'js/story.js', 'js/amsg.js', 'js/contact-filter.js', 'js/tips.js', 'js/e2e.js', 'js/filters.js', 'js/i18n.js', 'js/store.js', 'js/stickers.js', 'js/icebreakers.js', 'js/install.js', 'icons/icon.svg', 'icons/icon-192.png', 'manifest.webmanifest'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL.map((p) => new URL(p, self.registration.scope).toString()))).then(() => self.skipWaiting()));
@@ -35,8 +35,11 @@ const NOTE = {
   gmention: (d) => ({ title: (d.c || 'কেউ') + ' তোমাকে মেনশন করেছে · ' + (d.n || 'গ্রুপ'), body: (d.c || 'Someone') + ' mentioned you in ' + (d.n || 'your group'), tag: 'gm-' + (d.f || ''), open: d.f ? 'app#group=' + d.f : 'app' }),
   greply: (d) => ({ title: (d.c || 'কেউ') + ' তোমার মেসেজের রিপ্লাই দিয়েছে · ' + (d.n || 'গ্রুপ'), body: (d.c || 'Someone') + ' replied to you in ' + (d.n || 'your group'), tag: 'gm-' + (d.f || ''), open: d.f ? 'app#group=' + d.f : 'app' }),
   greengage: (d) => ({ title: 'তোমার গ্রুপে কথা চলছে 👀', body: (d.n || 'Your group') + ' is talking — come say hi', tag: 'group-' + (d.f || ''), open: d.f ? 'app#group=' + d.f : 'app' }),
-  confess: () => ({ title: '🌙 মাঝরাতের কনফেশন ২ মিনিটে শুরু', body: 'তোমার ড্রাফট তৈরি — ১২টায় এসে পোস্ট করো · Midnight Confession opens at 12:00', tag: 'confess', open: 'confess?from=remind#confess=remind' }),
-  knock: () => ({ title: 'Someone wants to chat with you 👀', body: 'আপনার বেনামি লিংক থেকে কেউ অপেক্ষায় আছেন · From your anonymous link', tag: 'knock', open: 'app#notifications' }),
+  confess: () => ({ title: '🌙 কনফেশন এখন খোলা — ১২:৩০ পর্যন্ত', body: 'Midnight Confession is open until 12:30', tag: 'confess', open: 'confess?from=remind#confess=remind' }),
+  knock: () => ({ title: 'Someone wants to chat with you anonymously 👀', body: 'তোমার বেনামি লিংক থেকে কেউ চ্যাট করতে চায় · From your anonymous link', tag: 'knock', open: 'app#notifications' }),
+  // 💌 a message left at my link / a reply to a message I left — never the text
+  amsg: () => ({ title: 'You got a new anonymous message 💌', body: 'তোমার বেনামি লিংকে নতুন মেসেজ', tag: 'amsg', open: 'app#messages' }),
+  reply: () => ({ title: 'They replied to your message 💬', body: 'তোমার বেনামি মেসেজের উত্তর এসেছে — চ্যাট করতে ট্যাপ করো', tag: 'reply', open: 'app#notifications' }),
   call_ask: (d) => ({ title: (d.n || 'A friend') + ' wants to turn on calls 📞', body: 'কল চালু করার অনুরোধ', tag: 'ask-' + (d.f || ''), open: d.f ? 'app#friend=' + d.f : 'app' }),
   missed: (d) => ({ title: 'Missed call' + (d.n ? ' from ' + d.n : ''), body: 'মিসড কল', tag: 'call-' + (d.c || d.f || ''), open: d.f ? 'app#friend=' + d.f : 'app' }),
   call: (d) => ({ title: '📞 ' + (d.n || 'A friend') + ' is calling…', body: 'Tap to answer · ধরতে ট্যাপ করুন', tag: 'call-' + (d.c || ''), open: 'app#call=' + (d.c || '') + '&from=' + (d.f || ''),

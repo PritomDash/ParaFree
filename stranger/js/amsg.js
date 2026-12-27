@@ -1,0 +1,118 @@
+// Stranger — 💌 Messages: anonymous messages left at my link (/m/<code>). The cards look like the confession posters:
+// a soft gradient, a rounded card, the message in large Bangla-friendly type, an "anonymous" label and a small logo.
+// Also the 1080 × 1920 "Share to story" picture (message on top, my optional reply under it, my link at the bottom).
+// Drawn on this device; nothing is uploaded.
+import { LOGO } from './story.js';
+
+// 8 colour themes: [from, to, ink, label background]
+export const THEMES = [
+  ['#ff7aa2', '#b8336a', '#ffffff', 'rgba(255,255,255,.22)'],
+  ['#5b3bd1', '#1f1a5e', '#f2edff', 'rgba(255,255,255,.18)'],
+  ['#1fb98a', '#0b6b52', '#effff8', 'rgba(255,255,255,.2)'],
+  ['#ffd36e', '#ff9f43', '#3b2400', 'rgba(0,0,0,.12)'],
+  ['#1c2f5a', '#0f1730', '#e6ecff', 'rgba(255,255,255,.14)'],
+  ['#ff9a8b', '#ff6a88', '#ffffff', 'rgba(255,255,255,.22)'],
+  ['#43cea2', '#185a9d', '#ffffff', 'rgba(255,255,255,.2)'],
+  ['#f7971e', '#d4145a', '#ffffff', 'rgba(255,255,255,.2)'],
+];
+const theme = (i) => THEMES[((Number(i) || 0) % THEMES.length + THEMES.length) % THEMES.length];
+
+export const S = {
+  en: {
+    open: 'Open', replied: 'They replied to your message 💬', keep: 'They won’t see who you are. Messages are deleted after 30 days. No numbers, links or @handles.', notifTitle: '🔔 Turn on notifications — otherwise you won’t know when someone messages you', notifOn: 'Turn on notifications', later: 'Later',
+    notifOff: '🔕 Notifications off — you may miss messages', turnOn: 'Turn on', iosFirst: 'Add Stranger to your Home Screen first to get notifications (iPhone):',
+    iosSteps: ['Tap Share ⬆️ at the bottom of Safari', 'Tap “Add to Home Screen”', 'Open Stranger from your Home Screen, then turn on notifications'],
+    ownTitle: 'This is your link.', ownBody: 'Share it to your story so friends can message you anonymously.', shareIt: '📸 Share to story / status',
+    waitingFor: (n) => 'Waiting for ' + n + ' to accept…', notActive: "This link isn't active.", home: 'Go to the home page',
+    inbox: '💌 Messages', empty: 'No messages yet. Share your link — people can leave you an anonymous message here.', anon: 'anonymous',
+    reply: '💬 Reply', story: '📸 Share to story', del: 'Delete', report: 'Report', block: 'Block', delAsk: 'Delete this message?', blockAsk: 'Block whoever sent this? Their messages disappear and new ones won’t reach you.',
+    reported: 'Reported. Thank you — we’ll look at it.', blocked: 'Blocked.', deleted: 'Deleted.', replyGone: 'They can’t be reached any more.',
+    leave: '💌 Leave a message', leaveTitle: 'Leave an anonymous message 💌', offline: 'They’re not online right now. Leave an anonymous message 💌', send: 'Send anonymously',
+    sent: 'Sent anonymously 💌 They’ll see it in their Messages.', ph: 'Write something kind…', left: (n) => n + ' left',
+    'err.limit_link': 'You can leave 3 messages on this link a day.', 'err.limit_hour': 'That’s a lot of messages — try again in a while.', 'err.off': 'This link isn’t active.',
+    'err.too_long': 'Max 300 characters.', 'err.empty': 'Write a message first.', 'err.mask_is_you': 'This is your own link.',
+    contact: 'No numbers, links or @handles — that keeps everyone safe.', abuse: 'Please keep it kind.', storyReply: 'Your reply (optional, shown on the picture)',
+    storyFoot: 'Send me anonymous messages 👉', selfharm: 'This message might be from someone who is struggling. If you or they need to talk, কান পেতে রই offers free emotional support; in an emergency call 999.',
+    ago: (s) => (s < 60 ? 'just now' : s < 3600 ? Math.round(s / 60) + ' min ago' : s < 86400 ? Math.round(s / 3600) + ' h ago' : Math.round(s / 86400) + ' d ago'),
+  },
+  bn: {
+    open: 'খোলো', replied: 'তোমার মেসেজের উত্তর দিয়েছে 💬', keep: 'ও দেখবে না তুমি কে। মেসেজ ৩০ দিন পর মুছে যায়। নম্বর, লিংক বা @আইডি দেওয়া যাবে না।', notifTitle: '🔔 নোটিফিকেশন চালু করো — না হলে কেউ মেসেজ দিলে তুমি জানতেই পারবে না', notifOn: 'নোটিফিকেশন চালু করো', later: 'পরে',
+    notifOff: '🔕 নোটিফিকেশন বন্ধ — মেসেজ মিস হতে পারে', turnOn: 'চালু করো', iosFirst: 'নোটিফিকেশন পেতে আগে Stranger-কে হোম স্ক্রিনে যোগ করো (iPhone):',
+    iosSteps: ['Safari-র নিচে Share ⬆️ চাপো', '“Add to Home Screen” চাপো', 'হোম স্ক্রিন থেকে Stranger খুলে নোটিফিকেশন চালু করো'],
+    ownTitle: 'এটা তোমার লিংক।', ownBody: 'স্টোরিতে শেয়ার করো — বন্ধুরা বেনামে তোমাকে মেসেজ দিতে পারবে।', shareIt: '📸 স্টোরি / স্ট্যাটাসে শেয়ার',
+    waitingFor: (n) => n + ' রাজি হওয়ার অপেক্ষা…', notActive: 'এই লিংকটা চালু নেই।', home: 'হোম পেজে যাও',
+    inbox: '💌 মেসেজ', empty: 'এখনো কোনো মেসেজ নেই। লিংকটা শেয়ার করো — যে কেউ এখানে তোমাকে বেনামে মেসেজ রেখে যেতে পারবে।', anon: 'বেনামি',
+    reply: '💬 উত্তর দাও', story: '📸 স্টোরিতে শেয়ার', del: 'মুছে ফেলো', report: 'রিপোর্ট', block: 'ব্লক', delAsk: 'মেসেজটা মুছে ফেলবে?', blockAsk: 'যে পাঠিয়েছে তাকে ব্লক করবে? তার মেসেজগুলো মুছে যাবে, নতুন মেসেজও আর আসবে না।',
+    reported: 'রিপোর্ট হয়েছে। ধন্যবাদ — আমরা দেখব।', blocked: 'ব্লক হয়েছে।', deleted: 'মুছে ফেলা হয়েছে।', replyGone: 'তাকে আর পাওয়া যাচ্ছে না।',
+    leave: '💌 মেসেজ রেখে যাও', leaveTitle: 'একটা বেনামি মেসেজ রেখে যাও 💌', offline: 'ও এখন অনলাইনে নেই। একটা বেনামি মেসেজ রেখে যাও 💌', send: 'বেনামে পাঠাও',
+    sent: 'বেনামে পাঠানো হয়েছে 💌 ও ওর মেসেজে দেখতে পাবে।', ph: 'সুন্দর কিছু লেখো…', left: (n) => n + ' বাকি',
+    'err.limit_link': 'এই লিংকে দিনে ৩টা মেসেজ রাখা যায়।', 'err.limit_hour': 'অনেক মেসেজ হয়ে গেছে — একটু পরে চেষ্টা করো।', 'err.off': 'এই লিংকটা চালু নেই।',
+    'err.too_long': 'সর্বোচ্চ ৩০০ অক্ষর।', 'err.empty': 'আগে কিছু লেখো।', 'err.mask_is_you': 'এটা তোমার নিজের লিংক।',
+    contact: 'নম্বর, লিংক বা @আইডি দেওয়া যাবে না — এতে সবাই নিরাপদ থাকে।', abuse: 'দয়া করে ভদ্রভাবে লেখো।', storyReply: 'তোমার উত্তর (ইচ্ছা হলে — ছবিতে দেখাবে)',
+    storyFoot: 'আমাকে বেনামে মেসেজ পাঠাও 👉', selfharm: 'যে লিখেছে সে হয়তো কষ্টে আছে। কথা বলতে চাইলে কান পেতে রই (বিনামূল্যে মানসিক সহায়তা) আছে, আর জরুরি বিপদে ৯৯৯-এ কল করো।',
+    ago: (s) => { const b = (n) => String(n).replace(/[0-9]/g, (c) => '০১২৩৪৫৬৭৮৯'[c]); return s < 60 ? 'এইমাত্র' : s < 3600 ? b(Math.round(s / 60)) + ' মিনিট আগে' : s < 86400 ? b(Math.round(s / 3600)) + ' ঘণ্টা আগে' : b(Math.round(s / 86400)) + ' দিন আগে'; },
+  },
+};
+export const str = (lang) => S[lang === 'bn' ? 'bn' : 'en'];
+
+/** one message as a poster card (inbox) */
+export function amsgCard(h, m, lang) {
+  const [c1, c2, ink, lab] = theme(m.theme), L = str(lang);
+  const size = [...m.text].length < 60 ? 24 : [...m.text].length < 140 ? 20 : 17;
+  return h('div', { class: 'am-card' + (m.read ? '' : ' unread'), style: `background:linear-gradient(135deg,${c1},${c2});color:${ink}` },
+    h('div', { class: 'am-top' }, h('span', { class: 'am-anon', style: `background:${lab}`, text: '🎭 ' + L.anon }), h('span', { class: 'am-when', text: L.ago((Date.now() - m.at) / 1000) })),
+    h('p', { class: 'am-text', style: `font-size:${size}px`, text: m.text }),
+    h('div', { class: 'am-logo', 'aria-hidden': 'true', svg: LOGO.replace('width="120" height="120"', 'width="22" height="22"') }));
+}
+
+const FONT = '"Hind Siliguri", "Noto Sans Bengali", "Nirmala UI", "Segoe UI", system-ui, sans-serif';
+function wrap(c, text, max) {
+  const out = [];
+  for (const para of String(text).split('\n')) {
+    let cur = '';
+    for (const w of para.split(' ')) { const t = cur ? cur + ' ' + w : w; if (c.measureText(t).width > max && cur) { out.push(cur); cur = w; } else cur = t; }
+    out.push(cur);
+  }
+  return out;
+}
+function rr(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
+const svgImg = (svg) => new Promise((res) => { const u = URL.createObjectURL(new Blob([svg.includes('xmlns=') ? svg : svg.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"')], { type: 'image/svg+xml' })), i = new Image(); i.onload = () => { URL.revokeObjectURL(u); res(i); }; i.onerror = () => { URL.revokeObjectURL(u); res(null); }; i.src = u; });
+
+/** → a PNG File, 1080 × 1920: the message card on top, my reply under it (optional), my link at the bottom */
+export async function amsgStory(m, reply, linkShown, lang) {
+  try { await document.fonts.load('700 60px "Hind Siliguri"', 'অআ'); } catch (_) {}
+  const W = 1080, H = 1920, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const c = cv.getContext('2d'), [c1, c2, ink, lab] = theme(m.theme), L = str(lang);
+  const bg = c.createLinearGradient(0, 0, W, H); bg.addColorStop(0, '#04291F'); bg.addColorStop(0.55, '#063D2E'); bg.addColorStop(1, '#0A6B4A');
+  c.fillStyle = bg; c.fillRect(0, 0, W, H);
+  c.fillStyle = 'rgba(255,255,255,.06)'; for (const [x, y, r] of [[120, 300, 230], [1000, 760, 300], [90, 1600, 260]]) { c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); }
+  const logo = await svgImg(LOGO); if (logo) c.drawImage(logo, 90, 270, 72, 72);
+  c.fillStyle = '#fff'; c.font = `800 54px ${FONT}`; c.textBaseline = 'middle'; c.fillText('Stranger', 180, 308);
+  // the message card
+  const x = 90, w = W - 180, y = 400;
+  let fs = 64; c.font = `700 ${fs}px ${FONT}`; let lines = wrap(c, m.text, w - 120);
+  while (lines.length > 8 && fs > 40) { fs -= 4; c.font = `700 ${fs}px ${FONT}`; lines = wrap(c, m.text, w - 120); }
+  lines = lines.slice(0, 10);
+  const lh = fs * 1.45, ch = Math.max(520, 220 + lines.length * lh);
+  const g = c.createLinearGradient(x, y, x + w, y + ch); g.addColorStop(0, c1); g.addColorStop(1, c2);
+  c.save(); rr(c, x, y, w, ch, 56); c.shadowColor = 'rgba(0,0,0,.4)'; c.shadowBlur = 60; c.shadowOffsetY = 24; c.fillStyle = g; c.fill(); c.restore();
+  c.fillStyle = lab; rr(c, x + 56, y + 50, 300, 64, 32); c.fill();
+  c.fillStyle = ink; c.font = `700 34px ${FONT}`; c.fillText('🎭 ' + L.anon, x + 80, y + 83);
+  c.font = `700 ${fs}px ${FONT}`; c.textBaseline = 'alphabetic';
+  lines.forEach((l, i) => c.fillText(l, x + 60, y + 200 + i * lh));
+  let yy = y + ch + 60;
+  if (reply && reply.trim()) {   // my reply, as a white chat bubble
+    c.font = `600 46px ${FONT}`; const rl = wrap(c, reply.trim(), w - 120).slice(0, 5), rh = 70 + rl.length * 64;
+    c.fillStyle = '#fff'; rr(c, x + 80, yy, w - 80, rh, 44); c.fill();
+    c.fillStyle = '#0c2a20'; rl.forEach((l, i) => c.fillText(l, x + 130, yy + 78 + i * 64));
+    yy += rh + 50;
+  }
+  // the link, at the bottom (above the story apps' own buttons)
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillStyle = 'rgba(255,255,255,.92)'; c.font = `600 44px ${FONT}`; c.fillText(L.storyFoot, W / 2, 1500);
+  c.fillStyle = '#F2545B'; rr(c, 110, 1550, W - 220, 116, 58); c.fill();
+  c.fillStyle = '#fff'; let ls = 50; c.font = `700 ${ls}px ${FONT}`; while (c.measureText(linkShown).width > W - 300 && ls > 28) { ls -= 2; c.font = `700 ${ls}px ${FONT}`; }
+  c.fillText(linkShown, W / 2, 1609);
+  const blob = await new Promise((r) => cv.toBlob(r, 'image/png'));
+  return blob ? new File([blob], 'stranger-message.png', { type: 'image/png' }) : null;
+}

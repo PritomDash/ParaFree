@@ -143,6 +143,32 @@ ok('reminders: taken once; summary counts real posters only', () => {
   e.post('a', 'i', P(), at(0, 5));
   assert.equal(e.summary(at(9, 0)).count, 1); assert.equal(e.summary(at(9, 0)).window.open, false);
 });
+ok('👤 my Stranger name: alias / avatar / colour from the Mask; 🎭 random name by default; the /c card carries them', () => {
+  const e = mk(), M = { nick: 'BrightPenguin#1295', emoji: 'penguin', hue: 210 };
+  const a = e.post('d1', 'i', { ...P(), named: true }, at(0, 5), 'f1', M).post;
+  assert.equal(a.alias, 'BrightPenguin#1295'); assert.equal(a.named, true); assert.equal(a.av, 'penguin'); assert.equal(a.hue, 210);
+  const b = e.post('d2', 'i', P(), at(0, 6), 'f2', M).post;   // not asked → random poetic name, nothing from the Mask
+  assert.notEqual(b.alias, M.nick); assert.equal(b.named, undefined); assert.equal(b.av, undefined);
+  assert.equal(e.publicPost(a.id).alias, M.nick); assert.equal(e.publicPost(a.id).named, true);
+  assert.equal(e.post('d3', 'i', { ...P(), named: true }, at(0, 7), 'f3', null).post.named, undefined);   // no Mask → random
+});
+ok('comments: newest first; ♡ on a comment toggles (count + liked), gone comment → gone', () => {
+  const e = mk(), id = e.post('d1', 'i', P(), at(0, 5)).post.id;
+  const c1 = e.comment('d2', id, { text: 'প্রথম' }, at(0, 6)).comment, c2 = e.comment('d3', id, { text: 'দ্বিতীয়' }, at(0, 7)).comment;
+  assert.deepEqual(e.comments('d4', id).comments.map((c) => c.id), [c2.id, c1.id]);
+  assert.deepEqual(e.likeComment('d4', c1.id, at(0, 8)), { ok: true, on: true, likes: 1 });
+  const v = e.comments('d4', id).comments.find((c) => c.id === c1.id); assert.equal(v.likes, 1); assert.equal(v.liked, true);
+  assert.equal(e.comments('d5', id).comments.find((c) => c.id === c1.id).liked, false);
+  assert.deepEqual(e.likeComment('d4', c1.id, at(0, 9)), { ok: true, on: false, likes: 0 });
+  assert.equal(e.likeComment('d4', 'nope', at(0, 9)).error, 'gone');
+});
+ok('💬 message the writer: 5 requests an hour per person; the answer carries the poster name for the writer\'s note', () => {
+  const e = mk(), ids = [];
+  for (let i = 0; i < 6; i++) ids.push(e.post('w' + i, 'i', { ...P(), allowMsg: true }, at(0, 5 + i), 'fw' + i).post.id);
+  for (let i = 0; i < 5; i++) { const t = e.messageThread('v', ids[i], at(1, 0)); assert.equal(t.ok, true); assert.ok(t.alias); }
+  assert.equal(e.messageThread('v', ids[5], at(1, 1)).error, 'slow_down');
+  assert.equal(e.messageThread('v', ids[5], at(2, 2)).ok, true);   // an hour later
+});
 ok('the app copy (stranger/js/confess-core.js) is identical to stranger-core/confess.js', () => {
   const fs = require('node:fs');
   assert.equal(fs.readFileSync(new URL('../stranger/js/confess-core.js', import.meta.url), 'utf8'), fs.readFileSync(new URL('../stranger-core/confess.js', import.meta.url), 'utf8'));

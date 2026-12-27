@@ -10,6 +10,7 @@ import { parseMaskId } from '../../stranger-core/masks.js';
 import { pushEmpty, pushKind, pushData } from './push';
 import { CALL, callPerm, setMine, setTheirs, dropPerm, bothAllow, inQuiet, attemptOk, askOk, okCallId, cleanSignal, cleanQuiet, callState, END_REASONS } from '../../stranger-core/calls.js';
 import { KNOCK, okKnockId } from '../../stranger-core/knock.js';
+import { AMSG, okMsgId } from '../../stranger-core/amsg.js';
 import { GROUP, inQuietHours } from '../../stranger-core/groups.js';
 import { whoFrom, extraTerms, type Env, type Who } from './env';
 
@@ -27,7 +28,10 @@ export class FriendDO extends DurableObject<Env> {
       CREATE TABLE IF NOT EXISTS requests (sender TEXT PRIMARY KEY, nick TEXT, emoji TEXT, hue INTEGER, at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS invites (code TEXT PRIMARY KEY, at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT);
-      CREATE TABLE IF NOT EXISTS notices (id TEXT PRIMARY KEY, data TEXT NOT NULL, at INTEGER NOT NULL);`);
+      CREATE TABLE IF NOT EXISTS notices (id TEXT PRIMARY KEY, data TEXT NOT NULL, at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS amsg (id TEXT PRIMARY KEY, at INTEGER NOT NULL, text TEXT NOT NULL, theme INTEGER NOT NULL, sender TEXT NOT NULL, read INTEGER NOT NULL DEFAULT 0, selfharm INTEGER NOT NULL DEFAULT 0, sender_dev TEXT NOT NULL DEFAULT '', sender_iph TEXT NOT NULL DEFAULT '');
+      CREATE TABLE IF NOT EXISTS amsg_block (sender TEXT PRIMARY KEY, at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS amsg_log (to_link TEXT NOT NULL, at INTEGER NOT NULL);`);
   }
   kv(k: string) { return (this.sql.exec('SELECT v FROM kv WHERE k = ?', k).toArray()[0]?.v as string) ?? null; }
   setKv(k: string, v: string | null) { if (v === null) this.sql.exec('DELETE FROM kv WHERE k = ?', k); else this.sql.exec('INSERT INTO kv (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v', k, v); }
@@ -82,7 +86,7 @@ export class FriendDO extends DurableObject<Env> {
     this.sql.exec('DELETE FROM notices WHERE at < ?', Date.now() - 30 * 86400000);
     const notices = this.sql.exec('SELECT data FROM notices ORDER BY at').toArray().map((r: any) => JSON.parse(r.data));
     this.sql.exec('DELETE FROM notices');
-    pair[1].send(frame('friends', { you: { friend: who.friend, nick: who.nick, emoji: who.emoji, hue: who.hue }, friends, requests, notices, online: this.kv('visible') !== '0', invites: this.kv('invites') !== '0', link: this.linkOn(), knocks: this.knocks(),
+    pair[1].send(frame('friends', { you: { friend: who.friend, nick: who.nick, emoji: who.emoji, hue: who.hue }, friends, requests, notices, online: this.kv('visible') !== '0', invites: this.kv('invites') !== '0', link: this.linkOn(), knocks: this.knocks(), amsgUnread: this.amsgUnread(),
       ...callState(this.get, friends.map((f: any) => f.friend)), ring: this.activeRing() }));
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
@@ -284,15 +288,15 @@ export class FriendDO extends DurableObject<Env> {
   linkOn() { return this.kv('link') === '1'; }
   /** who is waiting right now: a knock id, an avatar and a block key — never a name */
   knocks(): any[] { return JSON.parse(this.kv('knocks') || '[]').filter((k: any) => k.at > Date.now() - KNOCK.waitMs); }
-  async knock(k: { id: string; pub: string; emoji: string; hue: number; at: number; src?: string }) {
-    if (!this.linkOn() && k.src !== 'confess') return 'off';   // a confession message: the writer's own "allow messages" switch decided
+  async knock(k: { id: string; pub: string; emoji: string; hue: number; at: number; src?: string; about?: string }) {
+    if (!this.linkOn() && k.src !== 'confess' && k.src !== 'reply') return 'off';   // a confession message: the writer's own "allow messages" switch decided; a reply: they wrote to that person first
     this.setKv('knocks', JSON.stringify([...this.knocks().filter((x) => x.id !== k.id), k].slice(-KNOCK.maxWaiting)));
     this.sql.exec("DELETE FROM notices WHERE id = ?", 'km' + k.id);   // (a reconnect: not missed after all)
     const socks = this.sockets();
     if (socks.length) { for (const o of socks) o.send(frame('knock', k)); return 'delivered'; }
     if (this.kv('knock_push_id') === k.id || Date.now() - Number(this.kv('knock_push_at') || 0) < KNOCK.pushEveryMs) return 'waiting';
     this.setKv('knock_push_id', k.id); this.setKv('knock_push_at', String(Date.now()));
-    this.ctx.waitUntil(this.pushTo({ k: 'knock' }, KNOCK.waitMs / 1000, 'high').catch(() => 'offline'));
+    this.ctx.waitUntil(this.pushTo({ k: k.src === 'reply' ? 'reply' : 'knock' }, KNOCK.waitMs / 1000, 'high').catch(() => 'offline'));
     return 'waiting';
   }
   /** no longer waiting. missed = they left or gave up before an answer: noted once for the next visit (no identity) */
@@ -307,6 +311,52 @@ export class FriendDO extends DurableObject<Env> {
       this.sql.exec('INSERT INTO notices (id, data, at) VALUES (?, ?, ?)', 'km' + id, JSON.stringify({ id: 'km' + id, kind: 'knock_missed', at }), at);
     }
   }
+  // ── 💌 Messages: anonymous messages left at my link (stranger-core/amsg.js). Kept 30 days; the sender is never shown. ──
+  amsgTidy() { this.sql.exec('DELETE FROM amsg WHERE at < ?', Date.now() - AMSG.keepMs); }
+  /** a visitor leaves a message (already filtered + rate-limited by the sender's own object) */
+  async amsgAdd(m: { id: string; text: string; sender: string; selfharm: boolean; dev: string; iph: string }) {
+    if (!this.linkOn()) return { ok: false, error: 'off' };
+    if (this.sql.exec('SELECT 1 FROM amsg_block WHERE sender = ?', m.sender).toArray().length) return { ok: true };   // blocked: looks sent, goes nowhere
+    this.amsgTidy();
+    const now = Date.now();
+    this.sql.exec('INSERT OR IGNORE INTO amsg (id, at, text, theme, sender, selfharm, sender_dev, sender_iph) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', m.id, now, m.text, Math.floor(Math.random() * AMSG.themes), m.sender, m.selfharm ? 1 : 0, m.dev, m.iph);   // device + network: only for a report (bans), never shown
+    this.sql.exec('DELETE FROM amsg WHERE id NOT IN (SELECT id FROM amsg ORDER BY at DESC LIMIT ?)', AMSG.inboxMax);
+    const unread = this.amsgUnread(), socks = this.sockets();
+    for (const o of socks) o.send(frame('amsg', { unread }));
+    if (!socks.length) this.ctx.waitUntil(this.pushTo({ k: 'amsg' }, 86400).catch(() => 'offline'));   // "You got a new anonymous message 💌" — never the text
+    return { ok: true };
+  }
+  amsgUnread() { return Number(this.sql.exec('SELECT COUNT(*) AS n FROM amsg WHERE read = 0 AND at > ?', Date.now() - AMSG.keepMs).toArray()[0]?.n || 0); }
+  /** my inbox (newest first): the text, a colour theme, when — never who; reply = a way back to them still exists */
+  amsgList() {
+    this.amsgTidy();
+    return { ok: true, unread: this.amsgUnread(), messages: this.sql.exec('SELECT id, at, text, theme, read, selfharm FROM amsg ORDER BY at DESC').toArray().map((r: any) => ({ id: r.id, at: r.at, text: r.text, theme: r.theme, read: !!r.read, selfharm: !!r.selfharm, reply: true })) };
+  }
+  amsgSender(id: string) { return okMsgId(id) ? ((this.sql.exec('SELECT sender FROM amsg WHERE id = ?', id).toArray()[0]?.sender as string) || null) : null; }
+  amsgAct(id: string, action: string) {
+    if (action === 'read_all') { this.sql.exec('UPDATE amsg SET read = 1'); return { ok: true, unread: 0 }; }
+    if (!okMsgId(id)) return { ok: false, error: 'bad_id' };
+    const r = this.sql.exec('SELECT id, text, sender, at, sender_dev, sender_iph FROM amsg WHERE id = ?', id).toArray()[0] as any;
+    if (!r) return { ok: false, error: 'gone' };
+    if (action === 'read') this.sql.exec('UPDATE amsg SET read = 1 WHERE id = ?', id);
+    else if (action === 'delete') this.sql.exec('DELETE FROM amsg WHERE id = ?', id);
+    else if (action === 'block') { this.sql.exec('INSERT OR REPLACE INTO amsg_block (sender, at) VALUES (?, ?)', r.sender, Date.now()); this.sql.exec('DELETE FROM amsg WHERE sender = ?', r.sender); }
+    else if (action === 'report') { this.sql.exec('DELETE FROM amsg WHERE id = ?', id); return { ok: true, unread: this.amsgUnread(), report: { text: r.text, dev: r.sender_dev, iph: r.sender_iph, at: r.at } }; }
+    else return { ok: false, error: 'bad_action' };
+    return { ok: true, unread: this.amsgUnread() };
+  }
+  amsgBlocked(sender: string) { return this.sql.exec('SELECT 1 FROM amsg_block WHERE sender = ?', sender).toArray().length > 0; }
+  /** the SENDER's side: their own rate limits (3 a day per link, 10 an hour overall) */
+  amsgGateMine(to: string) {
+    const now = Date.now();
+    this.sql.exec('DELETE FROM amsg_log WHERE at < ?', now - 86400000);
+    const day = this.sql.exec('SELECT to_link, at FROM amsg_log').toArray() as any[];
+    if (day.filter((x) => x.to_link === to).length >= AMSG.perLinkDay) return 'limit_link';
+    if (day.filter((x) => now - x.at < 3600000).length >= AMSG.perHour) return 'limit_hour';
+    this.sql.exec('INSERT INTO amsg_log (to_link, at) VALUES (?, ?)', to, now);
+    return null;
+  }
+
   /** One identity everywhere: friends added before Mask IDs (or whose rename never reached us) are re-read from their own
    *  current card — the Mask ID + avatar — at most once a day. */
   async refreshCards() {
