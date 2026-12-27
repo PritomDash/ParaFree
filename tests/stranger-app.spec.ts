@@ -91,7 +91,7 @@ test('home: H1, start button, live online count, Bangla toggle, no chat code bef
   expect(scripts.some((u) => /\/js\/app\.js/.test(u)), 'app.js is not loaded on the home page').toBe(false);
   await page.click('#langBtn');
   await expect(page.locator('h1')).toHaveText('অচেনা মানুষের সাথে কথা বলুন — ফ্রি র‍্যান্ডম চ্যাট');
-  await expect(page.locator('#onlineText')).toHaveText('এখন 3 জন অনলাইনে');
+  await expect(page.locator('#onlineText')).toHaveText('এখন অনলাইনে 🟢');
   await page.click('#langBtn');
   await page.click('#startBtn');
   await expect(page.locator('#rules')).toBeVisible();
@@ -379,7 +379,7 @@ test('a dropped connection (phone locked / app switched) RESUMES the same chat �
   for (let round = 0; round < 3; round++) {
     const victim = round % 2 ? A : B, other = round % 2 ? B : A;
     expect(await victim.evaluate(() => (window as any).__strangerTest.dropChat())).toBe(true);
-    await expect(other.locator('.chat-bar .status')).toHaveText(/waiting for the stranger|online/, { timeout: 8000 });
+    await expect(other.locator('.chat-bar .status')).toHaveText(/waiting for the stranger|Chatting with a stranger/, { timeout: 8000 });
     await expect(victim.locator('.chat-bar .status')).toHaveText('Chatting with a stranger', { timeout: 10000 });   // reconnected
     await expect(other.locator('.chat-bar .status')).toHaveText('Chatting with a stranger', { timeout: 10000 });
   }
@@ -776,7 +776,7 @@ test('extra 20: an installed app (standalone, or an old ?source=pwa start URL) n
   await ctx.close(); await sa.close();
 });
 
-test('extra 23 (320 + 390 px): every main tab shows the logo + "Stranger" + a live "● N online" (no tab title), 🔔 on the right, same height; a conversation keeps its own header', async ({ browser }) => {
+test('extra 23 (320 + 390 px): every main tab shows the logo + "Stranger" + a live count ("Online now 🟢" below 5) (no tab title), 🔔 on the right, same height; a conversation keeps its own header', async ({ browser }) => {
   for (const width of [320, 390]) {
     const ctx = await browser.newContext({ viewport: { width, height: 760 } });
     await setup(ctx, DEV.c, { rulesAccepted: true });
@@ -788,7 +788,7 @@ test('extra 23 (320 + 390 px): every main tab shows the logo + "Stranger" + a li
       const bar = P.locator('.top-bar');
       await expect(bar.locator('.logo svg')).toBeVisible();
       await expect(bar.locator('.bt b')).toHaveText('Stranger');
-      await expect(bar.locator('.live-count')).toHaveText(/3 online/);
+      await expect(bar.locator('.live-count')).toHaveText('Online now 🟢');
       await expect(bar.locator('button')).toHaveCount(1);                     // only the bell
       await expect(bar.locator('.bell')).toBeVisible();
       for (const title of ['Chats', 'Group Chats', 'Friends']) await expect(bar.getByText(title, { exact: true })).toHaveCount(0);

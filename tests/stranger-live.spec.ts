@@ -90,8 +90,8 @@ test('live: two devices match → message → link & phone blocked → friends b
 
   // a dropped connection (phone locked / app switched) resumes the same chat — never "Stranger left"
   expect(await B.evaluate(() => (window as any).__strangerTest.dropChat())).toBe(true);
-  await expect(B.locator('.chat-bar .status')).toHaveText(/online/, { timeout: 15000 });
-  await expect(A.locator('.chat-bar .status')).toHaveText(/online/, { timeout: 15000 });
+  await expect(B.locator('.chat-bar .status')).toHaveText('Chatting with a stranger', { timeout: 15000 });
+  await expect(A.locator('.chat-bar .status')).toHaveText('Chatting with a stranger', { timeout: 15000 });
   await A.waitForTimeout(4000);   // brand-new devices get the strict anti-spam bucket (3 messages, then one per 2 s): pace like a person
   for (let i = 0; i < 10; i++) {   // and 10 more messages, both ways
     const [from, to] = i % 2 ? [B, A] : [A, B];
