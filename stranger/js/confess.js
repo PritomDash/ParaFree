@@ -79,7 +79,7 @@ export function openConfess(ctx) {
     el('div', { class: 'cf-logo', 'aria-hidden': 'true' }, el('i'), el('i')),
     el('div', { class: 'cf-ttl' }, el('b', { text: 'মাঝরাতের কনফেশন' }), el('small', { text: 'Stranger Chat BD · প্রতি রাত ১২টা' })), pill));
   const h1 = el('h1', { class: 'cf-h1' });
-  const lock = el('p', { class: 'cf-lock' }, el('span', { class: 'cf-lock-i', text: '🔒' }), el('span', {}, el('b', { text: '১০০% বেনামি। ' }), 'তোমার নাম, ছবি বা আইডি কেউ কখনো দেখবে না — কেউ জানবে না এটা তুমি।'));
+  const lock = el('p', { class: 'cf-lock' }, el('span', { class: 'cf-lock-i', text: '🔒' }), el('span', {}, el('b', { text: 'বেনামে পোস্ট। ' }), 'তোমার নাম, ছবি বা আইডি কেউ কখনো দেখবে না — কেউ জানবে না এটা তুমি।'));
   const sL = el('span', { class: 'cf-sl' }), sX = el('span', { class: 'cf-sx' }), sD = el('div', { class: 'cf-sd' }), sP = el('i');
   const strip = el('div', { class: 'cf-strip' }, el('div', {}, sL, sX), sD, el('div', { class: 'cf-sbar' }, sP));
   const sched = el('p', { class: 'cf-sched', hidden: true });
