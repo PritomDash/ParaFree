@@ -42,6 +42,7 @@ async function liveContext(browser: any, opts: any = {}): Promise<BrowserContext
   // the bypass header goes to the preview host only (not to the worker or anything else)
   if (secret) await ctx.route((u) => u.origin === origin, (r) => r.continue({ headers: { ...r.request().headers(), 'x-vercel-protection-bypass': secret } }));
   if (process.env.STRANGER_LIVE_DEBUG) ctx.on('page', (pg) => pg.on('requestfailed', (r) => { if (/api/.test(r.url())) console.log('FAILED', new URL(r.url()).pathname, r.failure()?.errorText); }));
+  if (process.env.STRANGER_LIVE_DEBUG) ctx.on('page', (pg) => pg.on('response', (r) => { if (/\/api\//.test(r.url())) console.log('API', r.status(), new URL(r.url()).pathname); }));
   if (process.env.STRANGER_LIVE_DEBUG) ctx.on('page', (pg) => pg.on('console', (m) => { if (/error|warn/i.test(m.type())) console.log('console', m.type(), m.text().slice(0, 160)); }));
   if (process.env.STRANGER_LIVE_DEBUG) {   // print every chat frame (no secrets in frames)
     const tag = opts.isMobile ? 'B' : 'A';
@@ -150,7 +151,7 @@ test('live: two devices match → message → link & phone blocked → friends b
   const line = A.locator('.msg:not(.mine)', { hasText: 'joined without a link' }).last();
   await expect(line).toBeVisible({ timeout: 15000 });
   await line.locator('.avatar').click();
-  await expect(A.getByRole('dialog').locator('.mask-id')).toHaveText(/#\d{4}$/);
+  await expect(A.getByRole('dialog').locator('.mask-num')).toHaveText(/^#\d{4}$/);
   await A.getByRole('dialog').getByRole('button', { name: /Back/ }).click();
   await A.click('.chat-bar .back-btn'); await expect(A.getByRole('dialog')).toHaveCount(0);   // no "Leave this chat?"
   await A.click('.tabs button[data-tab="rooms"]'); await A.locator('.g-mine .gcard', { hasText: 'Live test group' }).first().click();

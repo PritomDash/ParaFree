@@ -71,6 +71,8 @@ if(/[?&]start=(1|chat|rooms|group-chat|friends)\b/.test(location.search)||/\/(gr
     <button type="button" class="btn btn-ghost" data-open="friends" data-bn="বন্ধু যোগ করুন">Add friends</button>
   </div>
   <p class="online" id="online" aria-live="polite"><span class="dot"></span><span id="onlineText" data-bn="সংযোগ হচ্ছে…">Checking who's online…</span></p>
+  <div class="hero-art" id="heroArt" aria-hidden="false"></div>
+  <script type="module">import { addaSvg } from './js/adda.js'; const el = document.getElementById('heroArt'); if (el) el.innerHTML = addaSvg({ label: document.documentElement.lang === 'bn' ? 'চায়ের দোকান আড্ডা — রাতে নদীর ধারে চায়ের দোকান' : 'A tea-stall hangout by the river at night' });</script>
   <ul class="ticks">
     <li data-bn="অ্যাকাউন্ট লাগবে না">No account needed</li><li data-bn="শুধু টেক্সট">Text only</li><li>18+</li><li data-bn="বাংলা ও ইংরেজি">Bangla &amp; English</li>
   </ul>

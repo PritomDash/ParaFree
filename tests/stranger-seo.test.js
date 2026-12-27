@@ -98,7 +98,7 @@ assert('robots.txt points to the sitemap', read(path.join(S, 'robots.txt')).incl
   const strings = (i18n.match(/'(?:[^'\\]|\\.)*'|`[^`]*`/g) || []).filter((x) => !/^'[a-z_]+'$/.test(x));
   const badI = strings.filter((x) => /\b[Rr]ooms?\b|রুম/.test(x));
   assert('app strings: no "Rooms" / "রুম" left (EN + BN)', badI.length === 0, badI.join(' | '));
-  assert('app strings: tab "Group Chat" / "গ্রুপ চ্যাট", topics "Study group"', /rooms: 'Group Chat'/.test(i18n) && /rooms: 'গ্রুপ চ্যাট'/.test(i18n) && /study: 'Study group'/.test(i18n));
+  assert('app strings: tab "Groups" / "গ্রুপ" (Phase 0 nav: Chat · Groups · Friends · Me), topics "Study group"', /rooms: 'Groups'/.test(i18n) && /rooms: 'গ্রুপ'/.test(i18n) && /study: 'Study group'/.test(i18n));
   const ALLOW = [/free-chat-rooms/g, /bangla-chat-room/g, /bd-chat-room/g, /chat[- ]rooms?/gi, /চ্যাট[- ]রুম/g, /%E0%A6%B0%E0%A7%81%E0%A6%AE/g, /leaves no room for/g, /Old-style Bangla chat rooms/g, /Classic chat rooms kept logs/g, /old-school chat rooms/g,
     /<title>Free Chat Rooms — Online Group Chats, No Sign-Up \| Stranger<\/title>/g, /<title>Bangla Chat Room — Free Bangla Group Chat Online \| Stranger<\/title>/g,
     /"(?:name|headline)":"(?:Free Chat Rooms — Online Group Chats, No Sign-Up|Bangla Chat Room — Free Bangla Group Chat Online)[^"]*"/g,

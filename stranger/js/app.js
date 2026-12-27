@@ -7,6 +7,8 @@
 import { t, getLang, setLang } from './i18n.js';
 import { STICKERS, stickerSvg } from './stickers.js';
 import { icebreaker } from './icebreakers.js';
+import { emojiPanel } from './emojipanel.js';
+import { addaSvg } from './adda.js';
 import { LS, deviceId, settings, blocks, met, friendChats, savedChats, deleteEverythingOnDevice, claimStorage } from './store.js';
 import { AVATARS, COLORS, avatarSvg, isAvatar, isDancing, avatarLabel } from './avatars.js';
 import { createCalls } from './call.js';
@@ -474,11 +476,18 @@ function shell() {
   const tabs = h('nav', { class: 'tabs', 'aria-label': 'Stranger' },
     ...[['chat', '💬'], ['rooms', '👥'], ['friends', '🤝'], ['settings', '🙂']].map(([v, icon]) =>
       h('button', { type: 'button', 'data-tab': v, 'aria-current': view === v ? 'page' : null, onclick: () => go(v) }, (v === 'settings' && MASK ? h('span', { class: 'ti ti-av' }, avatar(meCard(), 24), settings.get('onlineStatus') !== false ? h('span', { class: 'on-dot me-dot', 'aria-hidden': 'true' }) : null) : h('span', { class: 'ti', text: icon })), t('tabs.' + v), h('span', { class: 'tab-badge', hidden: true }))));
+  // desktop rail only: theme toggle + settings shortcut at the bottom (Phase 0); the phone bar keeps its 4 items
+  const dark = () => (document.documentElement.getAttribute('data-theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) === 'dark';
+  tabs.append(h('div', { class: 'rail-tools' },
+    h('button', { type: 'button', class: 'rail-btn', 'aria-label': t('themeToggle'), title: t('themeToggle'), text: dark() ? '☀️' : '🌙', onclick: (e) => { settings.set('theme', dark() ? 'light' : 'dark'); applyTheme(); e.currentTarget.textContent = dark() ? '☀️' : '🌙'; } }),
+    h('button', { type: 'button', class: 'rail-btn', 'aria-label': t('settingsShortcut'), title: t('settingsShortcut'), text: '⚙️', onclick: () => go('settings') })));
+  tabs.querySelector('[data-tab="chat"]').append(h('span', { class: 'live-badge', text: t('liveBadge'), hidden: true }));
   root.append(h('div', { class: 'view', id: 'view' }), tabs);
   document.body.style.overflow = 'hidden';
   refreshBadges();
 }
 function refreshBadges() {
+  { const lb = root.querySelector('.tabs [data-tab="chat"] .live-badge'); if (lb) lb.hidden = !(rc && rc.active() && !rc.ended); }   // "Live" while a random chat is on
   const n = chatBadge(), b = root.querySelector('.tabs [data-tab="chat"] .tab-badge');
   if (b) { b.hidden = !n; b.textContent = n > 99 ? '99+' : String(n); }
   const g = gunread.total(), gb = root.querySelector('.tabs [data-tab="rooms"] .tab-badge');
@@ -518,16 +527,21 @@ function topBar(title, extra = []) {
   setTimeout(refreshBadges);
   return el;
 }
+/** Mask IDs: only the name is shown big ("SilentTiger"); the number ("#4821") small and grey under it — and only in the chat
+ *  header, the profile card and the member list, never glued to the name in message lines or lists (Phase 0) */
+const maskName = (n) => String(n || '').replace(/\s*#\d{4}$/, '');
+const maskNum = (n) => { const m = /#(\d{4})$/.exec(String(n || '')); return m ? '#' + m[1] : ''; };
 function bar(title, sub, left, right = []) {
   return h('div', { class: 'app-bar' }, left || null,
     h('div', { class: 'title' }, ...(Array.isArray(title) ? title : [h('div', {}, h('b', { text: title }), sub ? h('div', { class: 'sub', text: sub }) : null)])), ...right);
 }
 /** The header of a chat — minimal: [avatar] name / status line on the left, one ⋮ menu on the right. Nothing else. */
-function chatBar({ av, name, status, menu, extra = [], back }) {
+function chatBar({ av, name, num = '', status, menu, extra = [], back }) {
   const nameEl = h('b', { text: name }), statusEl = h('div', { class: 'sub status', 'aria-live': 'polite', text: status || '' });
+  const numEl = h('span', { class: 'mask-num', text: num, hidden: !num });
   // inside a conversation the bottom nav is hidden: ← goes back to the list
   const backBtn = h('button', { type: 'button', class: 'icon-btn ghost back-btn', 'aria-label': t('back'), text: '←', onclick: () => (navStack.length ? history.back() : back ? back() : go(view, { force: true })) });
-  const el = h('div', { class: 'app-bar chat-bar' }, backBtn, av, h('div', { class: 'title' }, h('div', { class: 'tt' }, nameEl, statusEl)), ...extra.filter(Boolean), moreBtn(menu));
+  const el = h('div', { class: 'app-bar chat-bar' }, backBtn, av, h('div', { class: 'title' }, h('div', { class: 'tt' }, nameEl, h('div', { class: 'sub-row' }, numEl, statusEl))), ...extra.filter(Boolean), moreBtn(menu));
   return { el, setName: (n) => { nameEl.textContent = n; }, setStatus: (s, cls) => { statusEl.textContent = s; statusEl.className = 'sub status' + (cls ? ' ' + cls : ''); } };
 }
 // "● N online": the site-wide count (cached up to a minute), never fewer than the two people in this chat
@@ -704,7 +718,7 @@ function messageList(opts) {
         h('span', { class: 'qn', text: '↩ ' + (q ? t('replyingTo', nameOf(q)) : t('replyingTo', '…')) }), h('span', { class: 'qt', text: q ? snippet(q) : t('aMessage') }));
     }
     const badge = m.who && opts.badgeOf ? opts.badgeOf(m.who.pub) : '';
-    const whoEl = m.who && !m.mine && opts.showNames && !cont ? h('div', { class: 'who', 'data-pub': m.who.pub || '' }, h('span', { class: 'who-n', text: m.who.nick }), h('span', { class: 'inv-badge', text: badge, hidden: !badge })) : null;
+    const whoEl = m.who && !m.mine && opts.showNames && !cont ? h('div', { class: 'who', 'data-pub': m.who.pub || '' }, h('span', { class: 'who-n', text: maskName(m.who.nick) }), h('span', { class: 'inv-badge', text: badge, hidden: !badge })) : null;
     if (whoEl && opts.onAvatar) { whoEl.classList.add('tap'); whoEl.addEventListener('click', () => opts.onAvatar(m.who)); }
     const col = h('div', { class: 'col' }, whoEl, quote, body,
       h('div', { class: 'reacts' }), h('div', { class: 'meta' }, h('span', { class: 'time', text: timeOf(at) }), m.mine && m.status ? h('span', { class: 'st', text: m.status }) : null));
@@ -849,19 +863,30 @@ function composer({ onSend, onTyping, onNext, extraButtons = [], contactGuard = 
     clearTimeout(typingTimer);
     typingTimer = setTimeout(() => { if (typingOn) { typingOn = false; onTyping(false); } }, 3000);
   });
-  const stickerBtn = h('button', { type: 'button', class: 'in-btn', 'aria-label': t('stickers'), title: t('stickers'), text: '🐱', onclick: () => {
-    if (!panel.hidden) { panel.hidden = true; return; }
-    panel.innerHTML = '';
-    panel.append(h('div', { class: 'stickers' }, ...Object.entries(STICKERS).map(([id, s]) =>
-      h('button', { type: 'button', 'aria-label': s.label, title: s.label, svg: s.svg, onclick: () => { send({ sticker: id }); panel.hidden = true; } }))));
-    panel.hidden = false;
+  // 😊 → the panel "😊 Emoji | 🐱 Stickers" (Phase 0). It sits above the box in the page flow — the messages move up, never
+  // under it; tapping the box (the keyboard opens) closes it. Emoji are typed at the cursor without opening the keyboard.
+  let ep = null, caret = null;
+  const keepBottom = () => requestAnimationFrame(() => { const l = el.parentNode && el.parentNode.querySelector('.msgs'); if (l) l.scrollTop = l.scrollHeight; });
+  const closePanel = () => { if (!panel.hidden) { panel.hidden = true; emojiBtn.setAttribute('aria-expanded', 'false'); } };
+  const emojiBtn = h('button', { type: 'button', class: 'in-btn emoji-btn', 'aria-label': t('emoji'), title: t('emoji'), 'aria-expanded': 'false', text: '😊', onpointerdown: (e) => e.preventDefault(), onclick: () => {
+    if (!panel.hidden) return closePanel();
+    if (!ep) ep = emojiPanel({ h, t, lang: getLang, stickers: STICKERS,
+      onEmoji: (e) => { const a = caret ? caret[0] : ta.value.length, b = caret ? caret[1] : a; ta.setRangeText(e, a, b, 'end'); caret = [a + e.length, a + e.length]; ta.dispatchEvent(new Event('input')); },
+      onSticker: (id) => { send({ sticker: id }); closePanel(); } });
+    caret = [ta.selectionStart ?? ta.value.length, ta.selectionEnd ?? ta.value.length];
+    panel.innerHTML = ''; panel.append(ep.el); ep.refresh(); panel.hidden = false; emojiBtn.setAttribute('aria-expanded', 'true');
+    if (document.activeElement === ta) ta.blur();   // the keyboard goes down; the panel takes its place
+    keepBottom();
   } });
+  const stickerBtn = emojiBtn;   // (setDisabled below)
+  ta.addEventListener('focus', () => { closePanel(); caret = null; });
   const ice = h('button', { type: 'button', class: 'in-btn', 'aria-label': t('icebreaker'), title: t('icebreaker'), text: '💡', onclick: () => { ta.value = icebreaker(getLang()); ta.focus(); ta.dispatchEvent(new Event('input')); } });
-  // "Next" lives in the chat header now (a compact pill next to ⋮); the composer only builds it
-  const next = onNext ? h('button', { type: 'button', class: 'next next-pill', text: t('next'), onpointerdown: (e) => e.preventDefault(), onclick: () => { ga('stranger_next', { where: 'header' }); onNext(); } }) : null;
+  // random chats: "Next" at the left of the message bar
+  const next = onNext ? h('button', { type: 'button', class: 'next next-pill', text: t('next'), onpointerdown: (e) => e.preventDefault(), onclick: () => { ga('stranger_next', { where: 'bar' }); onNext(); } }) : null;
   const sendBtn = h('button', { type: 'button', class: 'send', 'aria-label': t('send'), text: '➤', onclick: () => send() });
-  const field = h('div', { class: 'field' }, h('div', { class: 'in-left' }, stickerBtn, ice, ...extraButtons), ta, sendBtn);
-  const row = h('div', { class: 'composer' }, field);
+  const field = h('div', { class: 'field' }, h('div', { class: 'in-left' }, emojiBtn, ice, ...extraButtons), ta, sendBtn);
+  // random chats: Next sits at the left of the bar (Phase 0 / 7.4)
+  const row = h('div', { class: 'composer' + (next ? ' has-next' : '') }, next, field);
   const el = h('div', { class: 'composer-wrap' }, panel, replyBar, note, row, hp);
   const api = { el, ta, next, setReply, contactNote, strike, setDisabled(d) { ta.disabled = d; sendBtn.disabled = d; stickerBtn.disabled = d; ice.disabled = d; if (d) setReply(null); } };
   return api;
@@ -901,7 +926,7 @@ async function inbox() {
   if (rc && rc.active()) items.push({ at: rc.lastAt, el: chatRow({ av: avatar(rc.peer, 46), name: rc.title(), preview: rc.ended ? t('youEnded') + ' · ' + rc.preview() : rc.preview(), at: rc.lastAt, badge: rc.unread, live: rc.active(), onclick: () => mountRandom() }) });
   const u = unread.get();
   const lasts = await Promise.all(state.friends.map((f) => friendChats.list(f.friend).then((l) => l[l.length - 1]).catch(() => null)));
-  state.friends.forEach((f, i) => { const last = lasts[i]; items.push({ at: last ? last.at : f.since || 0, el: chatRow({ av: avWithDot(f, 46), name: f.nick, preview: last ? (last.mine ? t('you') + ': ' : '') + snippet(last) : t('sayHi'), at: last && last.at, badge: u[f.friend] || 0, online: !!state.presence[f.friend], onclick: () => openFriendChat(f) }) }); });
+  state.friends.forEach((f, i) => { const last = lasts[i]; items.push({ at: last ? last.at : f.since || 0, el: chatRow({ av: avWithDot(f, 46), name: maskName(f.nick), preview: last ? (last.mine ? t('you') + ': ' : '') + snippet(last) : t('sayHi'), at: last && last.at, badge: u[f.friend] || 0, online: !!state.presence[f.friend], onclick: () => openFriendChat(f) }) }); });
   const pinOrder = gpins.list();
   for (const k of Object.keys(localStorage).filter((x) => x.startsWith('stranger_group_'))) {
     const g = LS.get(k); const id = k.slice('stranger_group_'.length);
@@ -913,7 +938,7 @@ async function inbox() {
   saved.forEach((c) => { const last = c.lines[c.lines.length - 1]; items.push({ at: c.at, el: chatRow({ av: avatar(c.peer, 46), name: c.peer.nick, preview: t('savedChat') + (last ? ' · ' + snippet(last) : ''), at: c.at, badge: 0, onclick: () => showSaved(c) }) }); });
   items.sort((a, b) => (b.pin || 0) - (a.pin || 0) || (b.at || 0) - (a.at || 0));   // pinned groups first (in pin order)
   if (!rows.isConnected) return;
-  if (!items.length) rows.append(h('p', { class: 'muted small empty', text: t('noChats') }));
+  if (!items.length) rows.append(h('div', { class: 'chat-empty-art', svg: addaSvg({ small: true }) }), h('p', { class: 'muted small empty', text: t('noChats') }));
   else rows.append(...items.map((x) => x.el));
 }
 function chatRow({ av, name, preview, at, badge, live, online, onclick }) {
@@ -952,7 +977,7 @@ async function startMatching(last) {
   let matched = false;
   const cancel = () => { sock.close(); current = null; go('chat', { force: true }); };
   v.append(bar(t('findStranger'), null, null, [h('button', { class: 'icon-btn ghost', 'aria-label': t('cancel'), text: '×', onclick: cancel })]),
-    h('div', { class: 'waiting' }, h('div', { class: 'spinner', role: 'progressbar', 'aria-label': t('looking') }), status,
+    h('div', { class: 'waiting' }, h('div', { class: 'search-art', svg: addaSvg({ small: true }) }), h('div', { class: 'spinner', role: 'progressbar', 'aria-label': t('looking') }), status,
       s.interests.length ? h('p', { class: 'small muted', text: t('anyoneSoon') }) : null, tipCard(), h('button', { class: 'btn btn-ghost', text: t('cancel'), onclick: cancel })));
   const me = { active: () => false, isSearch: true, end: () => { gone = true; sock.close(); } };
   let gone = false;
@@ -1016,7 +1041,7 @@ function openChat(m) {
   tellTabs('chat');
   LS.set('stranger_chatted', 1);   // (the notification card appears only after a first chat)
   if (rc) { try { rc.dispose(); } catch (_) {} }
-  rc = createRandomChat(m);
+  rc = createRandomChat(m); setTimeout(refreshBadges, 0);   // "Live" on the Chat tab
   mountRandom();
 }
 function mountRandom() {
@@ -1083,7 +1108,7 @@ function createRandomChat(m) {
     if (addBtn.dataset.state !== 'asked') { setAdd('sent'); toast(t('requestSentShort')); }
   });
   const header = chatBar({
-    av: avatar(peer, 38), name: t('stranger'), status: onlineText(), extra: [addBtn, comp.next], back: () => go('chat', { force: true }),
+    av: avatar(peer, 38), name: t('stranger'), status: onlineText(), extra: [addBtn], back: () => go('chat', { force: true }),
     menu: () => [
       friendState !== 'friends' && !ended ? { svg: ICON_PERSON_PLUS, label: t('addFriend'), onclick: () => addBtn.click() } : null,
       !ended ? { icon: '➕', label: t('inviteToGroup'), onclick: () => pickGroupThen((g) => sendGroupInvite(g, { chat: m.chat, token: m.token })) } : null,
@@ -1117,6 +1142,7 @@ function createRandomChat(m) {
 
   function showEnded(statusText) {
     if (S.ended) return; S.ended = ended = true;
+    setTimeout(refreshBadges, 0);   // the "Live" badge goes
     setTimeout(() => session && session.end(), 400);   // the keys are gone with the chat
     if (!S.mounted && view === 'chat' && !current && !state.openFriend) setTimeout(() => { if (!S.mounted && view === 'chat' && !current && !state.openFriend) go('chat', { force: true }); }, 0);   // the list drops it at once
     comp.setDisabled(true); setTyping(false); clearTimeout(typingTimer);
@@ -1276,7 +1302,7 @@ function peoplePicker({ title, cta, exclude = [], onDone }) {
   const chosen = new Map();
   const row = (key, p, target) => {
     const cb = h('input', { type: 'checkbox', 'aria-label': p.nick || t('stranger'), onchange: (e) => { if (e.target.checked) chosen.set(key, target); else chosen.delete(key); count(); } });
-    return h('label', { class: 'item pick-row' }, cb, avatar(p, 34), h('span', { class: 'grow' }, h('b', { text: p.nick || t('stranger') })));
+    return h('label', { class: 'item pick-row' }, cb, avatar(p, 34), h('span', { class: 'grow' }, h('b', { text: maskName(p.nick) || t('stranger') })));
   };
   const friends = state.friends.filter((f) => !ex.has(String(f.nick || '').toLowerCase()));
   const metToday = met.list().filter((m) => m.friend && !state.friends.some((f) => f.friend === m.friend));
@@ -1745,7 +1771,7 @@ async function openRoom({ room, group, source }) {
         const fr = friendByMask(x.nick), isMe = me && x.pub === me.pub;
         return h('button', { type: 'button', class: 'item', onclick: () => { if (isMe) return; close(); card({ pub: x.pub, nick: x.nick, emoji: x.emoji, hue: x.hue }); } },
           h('span', { class: 'av-wrap' }, avatar(x, 36), x.online ? h('span', { class: 'on-dot', 'aria-label': t('onlineWord') }) : null),
-          h('span', { class: 'grow' }, h('b', { text: x.nick + (isMe ? ' (' + t('you') + ')' : '') }), fr ? h('span', { class: 'badge-friend', text: t('friendBadge') }) : null, x.brought && inviteBadge(x.brought) ? h('span', { class: 'inv-badge', text: badgeText(x.pub) }) : null));
+          h('span', { class: 'grow' }, h('b', { text: maskName(x.nick) + (isMe ? ' (' + t('you') + ')' : '') }), h('small', { class: 'mask-num', text: maskNum(x.nick) }), fr ? h('span', { class: 'badge-friend', text: t('friendBadge') }) : null, x.brought && inviteBadge(x.brought) ? h('span', { class: 'inv-badge', text: badgeText(x.pub) }) : null));
       })),
       h('div', { class: 'row' }, h('button', { class: 'btn btn-ghost', text: t('back'), onclick: () => close() }))));
   });
@@ -2016,7 +2042,7 @@ function friendsView() {
   const rowFor = (f) => {
     const row = h('div', { class: 'friend-row', 'data-name': String(f.nick || '').toLowerCase(), role: 'button', tabindex: '0', onclick: () => openFriendChat(f), onkeydown: (e) => { if (e.key === 'Enter') openFriendChat(f); } },
       avWithDot(f, 44),
-      h('span', { class: 'grow' }, h('b', { text: f.nick }), h('small', { class: 'act' + (state.presence[f.friend] ? ' on' : ''), 'data-friend': f.friend, text: activeText(f.friend) })),
+      h('span', { class: 'grow' }, h('b', { text: maskName(f.nick) }), h('small', { class: 'act' + (state.presence[f.friend] ? ' on' : ''), 'data-friend': f.friend, text: activeText(f.friend) })),
       u[f.friend] ? h('span', { class: 'unread-badge', text: String(u[f.friend]) }) : null,
       h('button', { type: 'button', class: 'msg-btn', 'aria-label': t('message') + ' ' + f.nick, svg: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>', onclick: (e) => { e.stopPropagation(); openFriendChat(f); } }));
     const menu = () => popMenu(row, [
@@ -2127,7 +2153,7 @@ function openFriendChat(f) {
   const unfriend = () => { blocks.add(f.friend, f.nick); s && s.send({ t: 'unfriend', target: f.friend }); state.friends = state.friends.filter((x) => x !== f); toast(t('blockedToast')); state.openFriend = null; go('chat', { force: true }); };
   const callBtn = calls().headerButton(f);
   const header = chatBar({
-    av: avWithDot(f, 38), name: f.nick, status: activeText(f.friend), back: () => go(from, { force: true }), extra: [callBtn],
+    av: avWithDot(f, 38), name: maskName(f.nick), num: maskNum(f.nick), status: activeText(f.friend), back: () => go(from, { force: true }), extra: [callBtn],
     menu: () => [
       { icon: '🔐', label: t('verify'), onclick: () => verifySheet(f) },
       { icon: '📞', label: calls().perm(f.friend).mine ? t('callsTurnOff', f.nick) : t('callsTurnOn', f.nick), sub: calls().statusLine(f), onclick: () => calls().oneStep(f) },
@@ -2432,7 +2458,7 @@ function maskCard(who, actions = {}) {
   const fr = friendByMask(who.nick);
   if (/#\d{4}$/.test(who.nick)) fetch((config.api || '') + '/api/mask/peek', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device: DEVICE, age: 18, mask: who.nick }) })
     .then((r) => r.json()).then((r) => { if (r && r.ok && r.card && r.card.bio) bio.textContent = '“' + r.card.bio + '”'; }).catch(() => {});
-  return modal((box, close) => box.append(h('div', { class: 'mask-card' }, avatar(who, 72), h('div', { class: 'mask-id', text: who.nick }), fr ? h('span', { class: 'badge-friend', text: t('friendBadge') }) : null, bio),
+  return modal((box, close) => box.append(h('div', { class: 'mask-card' }, avatar(who, 72), h('div', { class: 'mask-id', text: maskName(who.nick) }), maskNum(who.nick) ? h('div', { class: 'mask-num', text: maskNum(who.nick) }) : null, fr ? h('span', { class: 'badge-friend', text: t('friendBadge') }) : null, bio),
     h('div', { class: 'list' },
       fr ? h('button', { class: 'item', type: 'button', onclick: () => { close(); openFriendChat(fr); } }, '💬 ', t('message')) : null,
       fr ? h('button', { class: 'item call-allow', type: 'button', onclick: () => { close(); calls().oneStep(fr); } }, '📞 ', calls().perm(fr.friend).mine ? t('callsTurnOff', fr.nick) : t('callsTurnOn', fr.nick), h('small', { class: 'muted', text: ' · ' + calls().statusLine(fr) }))
