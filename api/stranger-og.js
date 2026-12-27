@@ -70,7 +70,10 @@ function fit(text, size, max) {
 const SITE_HOST = 'stranger.parafree.app';
 let AV = null;
 async function avatars() {   // stranger/js/avatars.js (plain ES module, no imports) — the very same drawings as the app
-  if (!AV) AV = await import('data:text/javascript;base64,' + fs.readFileSync(path.join(__dirname, '..', 'stranger', 'js', 'avatars.js')).toString('base64'));
+  if (!AV) {   // loaded as plain code (no module loader needed): the file has no imports; its exports become locals
+    const src = fs.readFileSync(path.join(__dirname, '..', 'stranger', 'js', 'avatars.js'), 'utf8').replace(/^export (const|function|let) /gm, '$1 ');
+    AV = new Function(src + '\nreturn { avatarSvg, COLORS };')();
+  }
   return AV;
 }
 const nested = (svg, x, y, w, hgt) => svg.replace(/<svg[^>]*?(viewBox="[^"]*")[^>]*>/, `<svg x="${x}" y="${y}" width="${w}" height="${hgt}" $1 xmlns="http://www.w3.org/2000/svg">`).replace(/ clip-path="[^"]*"/g, '');
@@ -179,6 +182,7 @@ module.exports = async function handler(req, res) {
     res.setHeader('Cache-Control', g ? 'public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800' : 'public, s-maxage=300');
     return res.status(200).send(buf);
   } catch (e) {
+    console.error('stranger-og failed:', e && e.message);   // (no request data in the log)
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Location', '/og-stranger.jpg');
     return res.status(302).end();
