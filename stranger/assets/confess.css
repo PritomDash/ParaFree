@@ -207,3 +207,80 @@ html.cf-on, html.cf-on body { overflow: hidden; }
   .cf-ttl b { font-size: 15px; }
   .cf-back { width: 36px; height: 36px; }
 }
+
+/* ── photo-app style feed (.cf-ig): one column, header row, poster, ♡ 💬 ➤ … ✉️, likes, আমিও, comments ── */
+.cf-ig .cf-hd { max-width: 600px; padding: 6px 8px; gap: 6px; }
+.cf-title { flex: 1; margin: 0; font-family: "Noto Serif Bengali", serif; font-weight: 700; font-size: clamp(16px, 5vw, 20px); line-height: 1.2; white-space: nowrap; text-align: center; }
+.cf .cf-postbtn { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 6px 14px; border-radius: 20px; font-weight: 700; font-size: 14px;
+  background: linear-gradient(90deg, #ffcf6e, #ff8fa3) !important; color: #1a1230 !important; white-space: nowrap; }
+.cf .cf-postbtn.off { background: rgba(255,255,255,.1) !important; color: var(--mut) !important; }
+@media (max-width: 379px) { .cf .cf-postbtn { width: 40px; padding: 0; justify-content: center; } .cf-postbtn .cf-pl { display: none; } }
+.cf .cf-slim { position: relative; z-index: 4; flex: none; display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; padding: 7px 12px; font-size: 13px; font-weight: 600;
+  color: var(--mut) !important; background: rgba(255,255,255,.04) !important; border-bottom: 1px solid var(--line) !important; white-space: nowrap; overflow: hidden; }
+.cf-ig.is-open .cf-slim { color: #ffe6b0 !important; background: linear-gradient(90deg, rgba(255,207,110,.14), rgba(255,143,163,.14)) !important; }
+.cf .cf-slim.hot { color: #ff8fa3 !important; }
+.cf .cf-slim:active { transform: none; }
+.cf-ig .cf-wall { max-width: 600px; columns: 1 !important; padding: 6px 0 90px; }
+.cf-ig .cf-note, .cf-ig .cf-empty { max-width: 576px; margin-left: 12px; margin-right: 12px; }
+@media (min-width: 624px) { .cf-ig .cf-note, .cf-ig .cf-empty { margin-left: auto; margin-right: auto; } }
+.cf-igp { margin: 0 0 18px; border-radius: 0; border-left: 0; border-right: 0; box-shadow: none; background: transparent; cursor: default; }
+@media (min-width: 624px) { .cf-igp { border-radius: 18px; border: 1px solid var(--line); background: rgba(255,255,255,.03); } }
+.cf-ph-row { display: flex; align-items: center; gap: 8px; padding: 8px 10px 8px 12px; }
+.cf .cf-who-b { display: flex; align-items: center; gap: 10px; flex: 1; text-align: left; padding: 2px 0; }
+.cf .cf-who-b:active { transform: none; }
+.cf-av { display: inline-flex; flex: none; border-radius: 50%; overflow: hidden; line-height: 0; }
+.cf-who-t { display: flex; flex-direction: column; line-height: 1.2; }
+.cf-who-t b { font-size: 14px; } .cf-who-t small { color: var(--mut); font-size: 12px; }
+.cf .cf-dots { width: 36px; height: 36px; border-radius: 50%; font-size: 20px; color: var(--mut) !important; }
+.cf-igp .cf-poster { min-height: 300px; aspect-ratio: 1 / 1; max-height: 600px; padding: 28px 24px; justify-content: center; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+.cf-igp .cf-q { margin-top: 0; text-align: center; }
+.cf-igp .cf-poster .cf-tag { position: absolute; top: 12px; left: 12px; }
+.cf-big-heart { position: absolute; left: 50%; top: 50%; font-size: 96px; transform: translate(-50%, -50%) scale(0); opacity: 0; pointer-events: none; filter: drop-shadow(0 6px 18px rgba(0,0,0,.4)); }
+.cf-big-heart.go { animation: cfHeart .9s ease both; }
+@keyframes cfHeart { 15% { transform: translate(-50%, -50%) scale(1.2); opacity: 1; } 30% { transform: translate(-50%, -50%) scale(.95); } 45%, 80% { transform: translate(-50%, -50%) scale(1); opacity: 1; } 100% { transform: translate(-50%, -60%) scale(.9); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .cf-big-heart.go { animation-duration: .01s; } }
+.cf-acts { display: flex; align-items: center; gap: 2px; padding: 4px 6px 0; }
+.cf .cf-ic { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; font-size: 24px; line-height: 1; }
+.cf .cf-like { font-size: 30px; } .cf-like.on { color: #ff4d6d !important; animation: cfBeat .35s ease; }
+@keyframes cfBeat { 50% { transform: scale(1.25); } }
+.cf .cf-shr { font-size: 22px; transform: rotate(-20deg); } .cf-shr:active { transform: rotate(-20deg) scale(.95); }
+.cf-grow { flex: 1; }
+.cf-likes { padding: 0 14px; font-weight: 700; font-size: 14px; min-height: 4px; }
+.cf-meta { padding: 4px 12px 0; }
+.cf-ig .cf-amio { display: inline-flex; align-items: center; gap: 4px; padding: 5px 12px; border-radius: 16px; border: 1px solid rgba(255,207,110,.4) !important; color: #ffe6b0; font-weight: 600; font-size: 13px; background: rgba(255,207,110,.06) !important; width: auto; margin: 0; }
+.cf-ig .cf-amio.on { background: var(--gold) !important; color: #1a1230 !important; }
+.cf .cf-viewc { display: block; padding: 6px 14px 4px; color: var(--mut) !important; font-size: 13.5px; }
+/* sheets */
+.cf-grab { width: 40px; height: 4px; border-radius: 2px; background: rgba(255,255,255,.25); margin: -6px auto 8px; }
+.cf-pills { display: flex; gap: 8px; flex-wrap: wrap; }
+.cf .cf-npill { flex: 1 1 140px; min-height: 42px; padding: 8px 10px; border-radius: 21px; border: 1px solid var(--line) !important; background: var(--glass) !important; font-weight: 600; font-size: 13.5px; white-space: nowrap; }
+.cf .cf-npill.on { background: var(--ink) !important; color: #120f2a !important; }
+.cf-pill-note { margin: 8px 2px 10px; font-size: 13px; color: var(--mut); line-height: 1.45; }
+.cf-pill-note.warn { color: #ffd88a; }
+.cf-writer .cf-tx { min-height: 130px; }
+.cf-wrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 8px 0; }
+.cf-tpls { display: flex; gap: 8px; flex-wrap: wrap; }
+.cf .cf-tpl-dot { width: 30px; height: 30px; border-radius: 50%; border: 2px solid transparent !important; }
+.cf .cf-tpl-dot.on { border-color: #fff !important; box-shadow: 0 0 0 2px rgba(255,255,255,.25); }
+.cf-cnt { color: var(--mut); font-size: 12px; flex: none; }
+.cf-closed-b { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
+.cf-cd { font-family: "Noto Serif Bengali", serif; font-weight: 700; font-size: 40px; letter-spacing: 1px; color: #fff; }
+.cf-closed-b .cf-post { width: 100%; }
+.cf-msgsheet { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; padding-bottom: 4px; }
+.cf-ms-n { font-size: 18px; }
+.cf-msgsheet .cf-post { width: 100%; margin-top: 6px; }
+.cf-msgsheet .small { font-size: 12.5px; }
+.cf-cmts .cf-thread { max-height: 52vh; overflow-y: auto; }
+.cf-cmts .cf-msg { display: flex; align-items: flex-start; gap: 10px; padding: 10px 2px; background: none; border: 0; border-bottom: 1px solid rgba(255,255,255,.06); border-radius: 0; }
+.cf-cmts .cf-msg.cf-reply { padding-left: 34px; }
+.cf-mb { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.cf-mb small { color: var(--mut); font-size: 12px; } .cf-mb small b { color: var(--ink); }
+.cf-mt { white-space: pre-wrap; word-break: break-word; font-size: 14.5px; }
+.cf-mrow { display: flex; gap: 14px; }
+.cf-mrow .cf-rep { font-size: 12.5px; color: var(--mut) !important; padding: 2px 0; }
+.cf .cf-clike { display: flex; flex-direction: column; align-items: center; width: 32px; font-size: 18px; color: var(--mut) !important; padding-top: 4px; }
+.cf .cf-clike.on { color: #ff4d6d !important; } .cf-clike small { font-size: 11px; }
+.cf-share-list, .cf-friends { display: flex; flex-direction: column; gap: 4px; }
+.cf .cf-srow { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 52px; padding: 8px 10px; border-radius: 14px; text-align: left; font-weight: 600; }
+.cf .cf-srow:hover { background: var(--glass) !important; }
+.cf-si { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--glass); font-size: 20px; flex: none; }
