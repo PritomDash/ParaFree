@@ -49,6 +49,17 @@ async function setup(ctx: BrowserContext, device: string, opts: { rulesAccepted?
       return route.fulfill({ contentType: 'application/json', body: JSON.stringify(opts.config || { proto: 1, configured: true, backend: 'cf', ws: `ws://127.0.0.1:${PORT}`, friendWs: `ws://127.0.0.1:${PORT}`,
         api: `http://127.0.0.1:${PORT}`, friendApi: `http://127.0.0.1:${PORT}`, online: 3, rooms: [{ room: 'everyone', online: 2 }], roomsOpen: true, full: false, vapid: null }) });
     }
+    if (/^\/(m|c)\/[^/]+\/?$/.test(u.pathname)) {   // /m/<code> (+ old /m/<Name-1234> → 301) and /c/<id>: api/stranger-share.js, backed by the local hub
+      process.env.STRANGER_CF_URL = `http://127.0.0.1:${PORT}`;
+      const handler = require(path.join(ROOT, 'api', 'stranger-share.js'));
+      const [, kind, id] = u.pathname.match(/^\/(m|c)\/([^/]+)/)!;
+      return new Promise<void>((done) => {
+        const res: any = { code: 200, h: {} as any, setHeader(k: string, v: string) { this.h[k] = v; return this; }, status(c: number) { this.code = c; return this; },
+          send(b: string) { route.fulfill({ status: this.code, contentType: 'text/html; charset=utf-8', headers: this.h, body: b }).then(() => done()); },
+          end() { const loc = this.h.Location; route.fulfill({ status: this.code, headers: { ...this.h, Location: loc ? ORIGIN + loc : '' }, body: '' }).then(() => done()); } };
+        handler({ query: { kind, id, ...Object.fromEntries(u.searchParams) }, headers: { host: 'stranger.parafree.app' } }, res);
+      });
+    }
     if (/^\/(g|j)\/[a-z0-9-]+\/?$/.test(u.pathname)) {   // a group's link page (Vercel function api/stranger-group.js), backed by the local hub
       process.env.STRANGER_CF_URL = `http://127.0.0.1:${PORT}`;
       const handler = require(path.join(ROOT, 'api', 'stranger-group.js'));
@@ -1031,7 +1042,7 @@ test('QA 18 (390px): the bottom nav says "Me" with my own avatar (not a gear / e
   await ctx.close();
 });
 
-test('extra 21 (320 + 390 px): the chat list shows the online count, then "You are <Mask name>" with my avatar on its own line — no overlap', async ({ browser }) => {
+test('extra 21 (320 + 390 px): the online count only in the header (once), then "You are <Mask name>" with my avatar on its own line — no overlap', async ({ browser }) => {
   for (const width of [320, 390]) {
     const ctx = await browser.newContext({ viewport: { width, height: 760 } });
     await setup(ctx, DEV.c, { rulesAccepted: true });
@@ -1040,8 +1051,9 @@ test('extra 21 (320 + 390 px): the chat list shows the online count, then "You a
     const on = P.locator('.who-line .online'), ya = P.locator('.who-line .you-are');
     await expect(ya).toContainText(/You are \S+/, { timeout: 10000 }); await expect(ya).not.toContainText(/#\d{4}/);   // Phase 0: the number only in the chat header, profile card, member list
     await P.waitForTimeout(800);   // the list settles (friends / presence arrive)
-    const a = (await on.boundingBox())!, b = (await ya.boundingBox())!, av = (await ya.locator('.avatar').boundingBox())!, txt = (await ya.locator('.ya-t').boundingBox())!;
-    expect(b.y).toBeGreaterThanOrEqual(a.y + a.height - 1);                  // a line below the count
+    const b = (await ya.boundingBox())!, av = (await ya.locator('.avatar').boundingBox())!, txt = (await ya.locator('.ya-t').boundingBox())!;
+    await expect(on).toBeHidden();   // Mobile fixes: "Online now" only once — in the header
+    await expect(P.locator('.top-bar').getByText(/Online now|online now/)).toBeVisible();
     expect(av.x + av.width).toBeLessThanOrEqual(txt.x + 1);                   // the avatar never covers the text
     expect(b.x + b.width).toBeLessThanOrEqual(width);
     expect(await P.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
@@ -1917,8 +1929,18 @@ test('My anonymous link (360 px): off → on in Me, 9:16 share picture; a visito
   await expect(toggle).not.toBeChecked();                                     // off until its owner turns it on
   await expect(card.locator('.link-on')).toBeHidden();
   const link = await card.locator('.link-chip b').textContent();
-  expect(link).toMatch(/^stranger\.parafree\.app\/m\/[A-Za-z]+-\d{4}$/);
-  const PATH = '/' + link!.split('/').slice(1).join('/'), name = PATH.slice(3).replace(/-(\d{4})$/, '#$1');
+  expect(link).toMatch(/^stranger\.parafree\.app\/m\/[a-hjkmnp-z2-9]{6}$/);   // short, English-only: /m/<code>
+  const PATH = '/' + link!.split('/').slice(1).join('/'), name = await O.evaluate(() => JSON.parse(localStorage.getItem('stranger_mask') || '{}').id as string);
+  // the link preview is in the HTML (crawlers don't run JS): no emoji in the title, the per-user picture, the short URL
+  await W.goto(ORIGIN + PATH);
+  await expect(W.locator('meta[property="og:title"]')).toHaveAttribute('content', 'আমার সাথে বেনামে চ্যাট করো | Chat with me anonymously');
+  await expect(W.locator('meta[property="og:description"]')).toHaveAttribute('content', name.replace(/#\d{4}$/, '').replace(/_/g, ' ') + '-এর সাথে বেনামে চ্যাট করো — নাম বা সাইন-আপ লাগবে না। Stranger Chat BD');
+  await expect(W.locator('meta[property="og:image"]')).toHaveAttribute('content', new RegExp('^https://stranger\\.parafree\\.app/og/m/' + PATH.slice(3) + '\\.png\\?v='));
+  await expect(W.locator('meta[property="og:url"]')).toHaveAttribute('content', 'https://stranger.parafree.app' + PATH);
+  await expect(W.locator('meta[name="twitter:card"]')).toHaveAttribute('content', 'summary_large_image');
+  await expect(W.locator('meta[property="og:image:width"]')).toHaveAttribute('content', '1200');
+  await expect(W.locator('meta[property="og:image"]')).toHaveCount(1);
+  // (old /m/<Name-1234> → 301 /m/<code>: tests/stranger-share-links.test.js — a routed page can't follow a fulfilled redirect)
   // while it is off, a visitor gets a polite "off", and the owner hears nothing
   await W.goto(ORIGIN + PATH); await expect(W.locator('#who')).toContainText(name);
   await W.click('#askBtn');
@@ -2880,4 +2902,62 @@ test('Chat home (360 px + desktop): hero without friends / live groups; 💬 Cha
     expect(errs).toEqual([]);
     await ctx.close();
   }
+});
+
+// ── Mobile fixes: the keyboard stays open after send; scroll-up closes it; the home fits 360×740; Invite link; landing fonts ──
+test('Mobile fixes (390 px + 360×740): focus stays in the box after send (random + group), a finger scrolling up closes the keyboard; Start chatting above the fold, picture ≤ 28%, Online now once; "Invite link"; landing Bangla = English size', async ({ browser }) => {
+  test.setTimeout(120000);
+  const { ca, cb, A, B } = await matchPair(browser);
+  await startBoth(A, B);
+  await B.click('.composer textarea'); await B.fill('.composer textarea', 'hello 1');
+  await B.click('.composer .send');
+  await expect(B.locator('.msg.mine', { hasText: 'hello 1' })).toBeVisible();
+  expect(await B.evaluate(() => document.activeElement && document.activeElement.tagName)).toBe('TEXTAREA');   // the keyboard would stay open
+  await B.fill('.composer textarea', 'hello 2'); await B.press('.composer textarea', 'Enter');
+  await expect(B.locator('.msg.mine', { hasText: 'hello 2' })).toBeVisible();
+  expect(await B.evaluate(() => document.activeElement && document.activeElement.tagName)).toBe('TEXTAREA');
+  // a finger dragging the messages down-the-screen (= scrolling up) closes the keyboard
+  await B.evaluate(() => {
+    const l = document.querySelector('.msgs')!, mk = (y: number) => new Touch({ identifier: 1, target: l, clientX: 100, clientY: y });
+    l.dispatchEvent(new TouchEvent('touchstart', { touches: [mk(300)], bubbles: true }));
+    l.dispatchEvent(new TouchEvent('touchmove', { touches: [mk(380)], bubbles: true }));
+    l.dispatchEvent(new TouchEvent('touchend', { touches: [], bubbles: true }));
+  });
+  expect(await B.evaluate(() => document.activeElement && document.activeElement.tagName)).not.toBe('TEXTAREA');
+  await ca.close(); await cb.close();
+  // a group chat: the same (and the menu says just "Invite link")
+  const cg = await browser.newContext({ viewport: { width: 390, height: 844 } }); await setup(cg, 'deviceplaywrightkbgroupaaaaaaaaa', { rulesAccepted: true });
+  const G = await cg.newPage(); const errs = errorsOf(G);
+  await G.goto(ORIGIN + '/app'); await G.click('.tabs button[data-tab="rooms"]');
+  await G.click('.fab'); await G.fill('.g-name-in', 'Keyboard adda'); await G.click('.g-create button:has-text("Next")'); await G.click('.g-create button:has-text("Done")');
+  await expect(G.locator('.chat-bar b')).toHaveText('Keyboard adda', { timeout: 8000 });
+  await G.click('.composer textarea'); await G.fill('.composer textarea', 'group hello'); await G.click('.composer .send');
+  await expect(G.locator('.msg.mine', { hasText: 'group hello' })).toBeVisible();
+  expect(await G.evaluate(() => document.activeElement && document.activeElement.tagName)).toBe('TEXTAREA');
+  await G.locator('.composer textarea').pressSequentially('abc'); await G.waitForTimeout(1500);
+  await expect(G.locator('.chat-bar')).not.toContainText('typing');   // never my own name typing…
+  await G.click('.chat-bar .icon-btn[aria-label="More"]');
+  await expect(G.locator('.pop button', { hasText: 'Invite link' })).toHaveText(/Invite link$/);
+  await expect(G.locator('.pop')).not.toContainText('max 20');
+  await cg.close();
+  // the home on a 360×740 phone
+  const ch = await browser.newContext({ viewport: { width: 360, height: 740 } }); await setup(ch, 'deviceplaywrightkbhomeaaaaaaaaaa', { rulesAccepted: true });
+  const H = await ch.newPage();
+  await H.goto(ORIGIN + '/app');
+  await expect(H.locator('.find-btn')).toBeVisible(); await expect(H.locator('.tabs')).toBeVisible();
+  await H.screenshot({ path: path.join(__dirname, 'screenshots', 'home-360x740.png') });
+  const fb = (await H.locator('.find-btn').boundingBox())!, tabs = (await H.locator('.tabs').boundingBox())!;
+  expect(fb.y + fb.height, 'Start chatting is above the bottom nav without scrolling').toBeLessThanOrEqual(tabs.y);
+  expect((await H.locator('.hero-card .hc-scene').boundingBox())!.height).toBeLessThanOrEqual(740 * 0.28 + 1);
+  await expect(H.locator('.hero-card .online')).toBeHidden();
+  await expect(H.locator('.top-bar, header').getByText('Online now').first()).toBeVisible();
+  await H.screenshot({ path: path.join(__dirname, 'screenshots', 'home-360x740.png') });
+  await ch.close();
+  // landing: the Bangla sentence under the hero = the English next to it
+  const cl = await browser.newContext({ viewport: { width: 390, height: 844 } }); await setup(cl, 'deviceplaywrightkblandaaaaaaaaaa');
+  const L = await cl.newPage(); await L.goto(ORIGIN + '/');
+  const [fe, fbn] = await L.evaluate(() => ['.lp-seo .banglish', '.lp-seo .bn-lead'].map((q) => { const c = getComputedStyle(document.querySelector(q)!); return c.fontSize + ' ' + c.fontWeight; }));
+  expect(fbn).toBe(fe);
+  await cl.close();
+  expect(errs).toEqual([]);
 });

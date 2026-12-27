@@ -77,8 +77,12 @@
   var base = /^\/stranger\//.test(location.pathname) ? '/stranger/' : '/', ref = new URLSearchParams(location.search).get('ref');
   // the Mask in the address (Name-1234); the same shape the server accepts (stranger-core/masks.js parseMaskId)
   var mask = ''; try { mask = decodeURIComponent(location.pathname.replace(/^(\/stranger)?\/m\/?/, '').replace(/\/$/, '')).normalize('NFKC'); } catch (e) {}
+  // a short link (/m/k7x2p9): the server put the Mask in the page (window.__STRANGER_MASK); without it, ask the server
+  var code = /^[a-hjkmnp-z2-9]{6}$/.test(mask) ? mask : '';
+  if (code) mask = window.__STRANGER_MASK || '';
   if (!/^[\p{L}\p{M}\p{N}_]{3,20}-\d{4}$/u.test(mask)) mask = '';
-  $('ok').hidden = !mask; $('bad').hidden = !!mask;
+  var viaCode = !!code && !mask && !window.__STRANGER_GONE;   // the app looks the code up (the page came without the server's help)
+  $('ok').hidden = !mask && !viaCode; $('bad').hidden = !!mask || viaCode;
   if (mask) $('who').textContent = '🎭 ' + mask.replace(/-(\d{4})$/, '#$1');
   function applyLang(l) {
     document.documentElement.lang = l;
@@ -93,7 +97,7 @@
   function open() {
     try { var st = JSON.parse(LS.get('stranger_settings') || '{}'); if (!st.region) { st.region = 'bd'; LS.set('stranger_settings', JSON.stringify(st)); } } catch (e) {}
     history.replaceState(null, '', base + 'app');   // the app takes over: a reload opens the chat list, and links it makes start from the site root
-    import('./js/app.js').then(function (m) { m.start({ view: 'knock', mask: mask }); });
+    import('./js/app.js').then(function (m) { m.start({ view: 'knock', mask: mask, code: viaCode ? code : '' }); });
   }
   $('askBtn').addEventListener('click', function () { if (LS.get('stranger_rules_v1') === 'yes') return open(); $('rules').hidden = false; $('agree').focus(); });
   $('agree').addEventListener('change', function () { $('agreeBtn').disabled = !$('agree').checked; });

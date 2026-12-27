@@ -64,31 +64,89 @@ function fit(text, size, max) {
   if (out.length > 2) { out[1] = out.slice(1).join(' '); while (out[1].length > 1 && shape(out[1] + '…', size).width > max) out[1] = out[1].slice(0, -1); out[1] = out[1].trim() + '…'; out.length = 2; }
   return out;
 }
-async function svgFor(g) {
-  await engine();
-  const mark = LOGO.markSvg({ theme: 'dark', gradient: false, id: 'og' }).replace('<svg ', '<svg x="64" y="52" width="64" height="64" ');
-  const title = noEmoji(g ? g.title : 'Stranger') || 'Stranger';
-  const emoji = g ? await emojiSvg(g.emoji) : null;
-  let size = 92, ls = fit(title, size, 806);
-  while (size > 56 && (ls.length > 2 || ls.some((l) => shape(l, size).width > 806) || (ls.length === 2 && size > 76))) { size -= 4; ls = fit(title, size, 806); }
-  const lh = size * 1.3, ty = ls.length > 1 ? 300 - lh / 2 + size * 0.15 : 300 + size * 0.3;
-  const vibe = noEmoji(g && g.vibe ? g.vibe : '').slice(0, 70);
-  let vibeSvg = '';
-  if (vibe) { let v = vibe; while (v.length > 4 && shape(v, 32, 400).width > 806) v = v.slice(0, -2); if (v !== vibe) v = v.trim() + '…'; vibeSvg = shape(v, 32, 400).svg(330, ty + (ls.length - 1) * lh + 62, '#F2FBF6', 0.78); }
+// ── the share card, laid out sideways (1200×630) — the same look as the in-app "Share to story" picture: deep green with
+// soft circles, the logo top-left, a gold circle on the left (the Mask's avatar / the group's emoji / a moon), a white chat
+// bubble on the right, a red pill with the short link and one small line. No emoji in any text (they'd be boxes).
+const SITE_HOST = 'stranger.parafree.app';
+let AV = null;
+async function avatars() {   // stranger/js/avatars.js (plain ES module, no imports) — the very same drawings as the app
+  if (!AV) AV = await import('data:text/javascript;base64,' + fs.readFileSync(path.join(__dirname, '..', 'stranger', 'js', 'avatars.js')).toString('base64'));
+  return AV;
+}
+const nested = (svg, x, y, w, hgt) => svg.replace(/<svg[^>]*?(viewBox="[^"]*")[^>]*>/, `<svg x="${x}" y="${y}" width="${w}" height="${hgt}" $1 xmlns="http://www.w3.org/2000/svg">`).replace(/ clip-path="[^"]*"/g, '');
+function lineFit(text, max, size, weight = 700, min = 26) { let s = size; while (s > min && shape(text, s, weight).width > max) s -= 2; return s; }
+function cardSvg({ circle, big, small, link, foot, night = false, bubble = null }) {
+  const mark = LOGO.markSvg({ theme: 'dark', gradient: false, id: 'og' }).replace('<svg ', '<svg x="60" y="44" width="60" height="60" ');
+  const bg = night ? ['#2a2366', '#141530', '#0a0b1a'] : ['#04291F', '#063D2E', '#0A6B4A'];
+  const BX = 470, BW = 666, BY = 136, BH = 270;
+  let inner = '';
+  if (bubble) inner = bubble(BX, BY, BW, BH);
+  else {
+    const ls = fit(big, 60, BW - 70); let bs = 60;
+    while (bs > 34 && (ls.length > 2 || fit(big, bs, BW - 70).some((l) => shape(l, bs).width > BW - 70))) bs -= 2;
+    const L = fit(big, bs, BW - 70).slice(0, 2), lh = bs * 1.28, ss = lineFit(small, BW - 90, 36, 700);
+    const top = BY + BH / 2 - ((L.length - 1) * lh + ss * 1.5) / 2 + bs * 0.32;
+    inner = `<rect x="${BX}" y="${BY}" width="${BW}" height="${BH}" rx="44" fill="#ffffff"/><path d="M${BX + 2} ${BY + BH / 2 - 30} L${BX - 40} ${BY + BH / 2} L${BX + 2} ${BY + BH / 2 + 30} Z" fill="#ffffff"/>`
+      + L.map((l, i) => shape(l, bs).svg(BX + BW / 2, top + i * lh, '#0c2a20', 1, 'middle')).join('')
+      + shape(small, ss).svg(BX + BW / 2, top + (L.length - 1) * lh + ss * 1.5, night ? '#3b2f8f' : '#0A6B4A', 1, 'middle');
+  }
+  const ls2 = lineFit(link, BW - 60, 34, 700, 22), fs = lineFit(foot, BW, 27, 400, 18);
   return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="630" viewBox="0 0 1200 630">
-<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#04291F"/><stop offset=".55" stop-color="#063D2E"/><stop offset="1" stop-color="#0A6B4A"/></linearGradient></defs>
-<rect width="1200" height="630" fill="url(#bg)"/>${mark}${shape('Stranger', 40).svg(144, 99, '#F2FBF6')}
-<rect x="64" y="200" width="220" height="220" rx="48" fill="#F2FBF6" fill-opacity=".1"/>
-${emoji ? `<image x="99" y="235" width="150" height="150" href="${emoji}" xlink:href="${emoji}"/>` : LOGO.markSvg({ theme: 'dark', gradient: false, id: 'og2' }).replace('<svg ', '<svg x="104" y="240" width="140" height="140" ')}
-${ls.map((l, i) => shape(l, size).svg(330, ty + i * lh, '#F2FBF6')).join('')}
-${vibeSvg}
-<rect x="64" y="500" width="594" height="74" rx="37" fill="#F2545B"/>${shape('Join anonymously — no sign-up', 33).svg(361, 549, '#FFFFFF', 1, 'middle')}
-${shape('stranger.parafree.app', 28, 400).svg(1136, 548, '#F2FBF6', 0.8, 'end')}
+<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${bg[0]}"/><stop offset=".55" stop-color="${bg[1]}"/><stop offset="1" stop-color="${bg[2]}"/></linearGradient>
+<clipPath id="cc"><circle cx="250" cy="330" r="134"/></clipPath></defs>
+<rect width="1200" height="630" fill="url(#bg)"/>
+<g fill="#ffffff" fill-opacity=".06"><circle cx="90" cy="560" r="170"/><circle cx="1130" cy="70" r="200"/><circle cx="700" cy="640" r="120"/></g>
+${mark}${shape('Stranger', 38).svg(134, 88, '#F2FBF6')}
+<circle cx="250" cy="330" r="152" fill="#FFCF6E"/><circle cx="250" cy="330" r="140" fill="#ffffff"/><g clip-path="url(#cc)">${circle}</g>
+${inner}
+<rect x="${BX}" y="430" width="${BW}" height="76" rx="38" fill="#F2545B"/>${shape(link, ls2).svg(BX + BW / 2, 468 + ls2 * 0.36, '#FFFFFF', 1, 'middle')}
+${shape(foot, fs, 400).svg(BX + BW / 2, 562, '#F2FBF6', 0.86, 'middle')}
 </svg>`;
 }
-async function png(g) {
+const FOOT = 'নাম লাগবে না · সাইন-আপ লাগবে না · ১৮+';
+const POSTER_BG = { rain: ['#1c2f5a', '#0f1730', '#e6ecff'], love: ['#ff7aa2', '#b8336a', '#ffffff'], regret: ['#2b2b30', '#121214', '#efe9dd'], dream: ['#5b3bd1', '#1f1a5e', '#f2edff'], funny: ['#ffd36e', '#ff9f43', '#3b2400'], friend: ['#1fb98a', '#0b6b52', '#effff8'] };
+/** a Mask's link: /og/m/<code>.png */
+async function maskSvg(card) {
+  await engine();
+  const A = await avatars();
+  const face = card ? nested(A.avatarSvg(card.avatar, Number(card.color) || 0, 268), 116, 196, 268, 268) : LOGO.markSvg({ theme: 'light', gradient: false, id: 'og3' }).replace('<svg ', '<svg x="160" y="240" width="180" height="180" ');
+  return cardSvg({ circle: face, big: 'আমার সাথে বেনামে চ্যাট করো', small: 'Chat with me anonymously', link: card ? `${SITE_HOST}/m/${card.code}` : SITE_HOST, foot: FOOT });
+}
+/** a group's link: /og/g/<slug>.png, /og/j/<code>.png */
+async function svgFor(g) {
+  await engine();
+  const emoji = g ? await emojiSvg(g.emoji) : null;
+  const circle = emoji ? `<image x="160" y="240" width="180" height="180" href="${emoji}" xlink:href="${emoji}"/>` : LOGO.markSvg({ theme: 'light', gradient: false, id: 'og2' }).replace('<svg ', '<svg x="160" y="240" width="180" height="180" ');
+  const title = noEmoji(g ? g.title : '') || 'Stranger';
+  const link = g ? (g.pub ? `${SITE_HOST}/g/${g.slug}` : `${SITE_HOST}/j/${g.code}`) : SITE_HOST;
+  return cardSvg({ circle, big: title, small: 'বেনামে যোগ দাও · Join anonymously', link, foot: FOOT });
+}
+/** a confession's link: /og/c/<id>.png — the poster on the night sky (gone → the plain confession card) */
+async function confessSvg(p) {
+  await engine();
+  const moon = '<rect x="110" y="190" width="280" height="280" fill="#1c1a48"/><circle cx="250" cy="330" r="80" fill="#f6e7b4"/><circle cx="286" cy="304" r="74" fill="#1c1a48"/>';
+  const link = p ? `${SITE_HOST}/c/${p.id}` : `${SITE_HOST}/confess`;
+  if (!p) return cardSvg({ circle: moon, big: 'মাঝরাতের কনফেশন', small: 'প্রতি রাত ১২টা · বেনামে মনের কথা', link, foot: 'প্রতি রাত ১২:০০–১২:৩০ · নাম লাগবে না · ১৮+', night: true });
+  const [c1, c2, ink] = POSTER_BG[p.tpl] || POSTER_BG.rain;
+  const text = noEmoji(p.text);
+  const bubble = (BX, BY, BW, BH) => {
+    let size = 40, L = fit(text, size, BW - 80);
+    const wrap = (sz) => { const out = []; let cur = ''; for (const w of text.split(' ')) { const t = cur ? cur + ' ' + w : w; if (!cur || shape(t, sz).width <= BW - 80) cur = t; else { out.push(cur); cur = w; } } if (cur) out.push(cur); return out; };
+    const room = BH + 30 - 56 - 58;   // the poster's height minus the top padding and the alias line
+    L = wrap(size); while (size > 26 && L.length * size * 1.38 > room) { size -= 2; L = wrap(size); }
+    const maxL = Math.max(1, Math.floor(room / (size * 1.38)));
+    if (L.length > maxL) { L = L.slice(0, maxL); let l = L[maxL - 1]; while (l.length > 2 && shape(l + '…', size).width > BW - 80) l = l.slice(0, -1); L[maxL - 1] = l.trim() + '…'; }
+    const lh = size * 1.38, top = BY - 30 + 56 + size * 0.2;
+    return `<defs><linearGradient id="pg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient></defs>
+<rect x="${BX}" y="${BY - 30}" width="${BW}" height="${BH + 30}" rx="36" fill="url(#pg)"/>`
+      + L.map((l, i) => shape(l, size).svg(BX + 40, top + i * lh + size * 0.4, ink)).join('')
+      + shape('— ' + noEmoji(p.alias || ''), 26, 400).svg(BX + 40, BY + BH - 22, ink, 0.8);
+  };
+  return cardSvg({ circle: moon, bubble, link, foot: 'মাঝরাতের কনফেশন · প্রতি রাত ১২টা · ১৮+', night: true });
+}
+async function png(g, kind = 'g') {
   const m = await engine();
-  const svg = await svgFor(g);
+  const svg = kind === 'm' ? await maskSvg(g) : kind === 'c' ? await confessSvg(g) : await svgFor(g);
   const r = new m.Resvg(svg, { font: { loadSystemFonts: false }, fitTo: { mode: 'width', value: 1200 } });
   return Buffer.from(r.render().asPng());
 }
@@ -100,11 +158,24 @@ async function getGroup(q) {
   try { const r = await fetch(base + '/group-info?' + (slug ? 'slug=' + slug : 'code=' + code), { signal: AbortSignal.timeout(3000) }); const j = await r.json(); return j && j.ok ? j.group : null; } catch (_) { return null; }
 }
 
+async function getInfo(q) {
+  const base = httpBase(process.env.STRANGER_CF_URL);
+  const mask = String(q.mask || '').toLowerCase(), cid = String(q.c || '').toLowerCase();
+  if (!base) return null;
+  try {
+    if (mask) { if (!/^[a-hjkmnp-z2-9]{6}$/.test(mask)) return null; const j = await (await fetch(base + '/mask-info?code=' + mask, { signal: AbortSignal.timeout(3000) })).json(); return j && j.ok ? j.card : null; }
+    if (cid) { if (!/^[0-9a-z]{6,20}$/.test(cid)) return null; const j = await (await fetch(base + '/confess-info?id=' + cid, { signal: AbortSignal.timeout(3000) })).json(); return j && j.ok ? j.post : null; }
+  } catch (_) { return null; }
+  return null;
+}
+
 module.exports = async function handler(req, res) {
   try {
-    const g = await getGroup(req.query || {});
-    const buf = await png(g);
+    const q = req.query || {}, kind = q.mask ? 'm' : q.c ? 'c' : 'g';
+    const g = kind === 'g' ? await getGroup(q) : await getInfo(q);
+    const buf = await png(g, kind);
     res.setHeader('Content-Type', 'image/png');
+    // a day at the CDN; the page asks for ?v=<avatar+name> so a changed Mask / group gets a fresh picture at once
     res.setHeader('Cache-Control', g ? 'public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800' : 'public, s-maxage=300');
     return res.status(200).send(buf);
   } catch (e) {
@@ -115,3 +186,5 @@ module.exports = async function handler(req, res) {
 };
 module.exports._png = png;
 module.exports._svg = svgFor;
+module.exports._maskSvg = maskSvg;
+module.exports._confessSvg = confessSvg;

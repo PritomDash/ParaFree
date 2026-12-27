@@ -8,7 +8,7 @@ import { contactMatch, CONTACT_REASONS, CONTACT_RULES } from '../../stranger-cor
 import { allowMessage, messageBucket, Bucket, Window, NEW_DEVICE_MS } from '../../stranger-core/limits.js';
 import { pickPartner, sweep, matchShard } from '../../stranger-core/matching.js';
 import { publicKey, friendKey, ipHash, chatToken, validDevice, randomId, refKey, isRefKey } from '../../stranger-core/identity.js';
-import { parseMaskId } from '../../stranger-core/masks.js';
+import { parseMaskId, validLinkCode } from '../../stranger-core/masks.js';
 import { KNOCK, okKnockId, parseLinkMask, knockGate, knockDeclined } from '../../stranger-core/knock.js';
 import { pushEmpty, pushKind, pushData, cleanSub } from '../../stranger-core/push.js';
 import { AGAIN_WINDOW_MS, RATE_AFTER_MS } from '../../stranger-core/moderation.js';
@@ -903,6 +903,16 @@ export class Hub {
       return { status: 200, body: { proto: PROTO, backend: 'oracle', ws: `wss://${host}`, online: o.total, rooms: TOPIC_ROOMS.map((r) => ({ room: r, online: o.rooms[r] || 0 })),
         regions: REGIONS, roomsOpen: true, full: false, overflow: false, vapid: this.o.vapid?.VAPID_PUBLIC_KEY || null, turnstile: this.turnstile.enabled ? this.turnstile.siteKey || null : null } };
     }
+    if (path === '/confess-info' && method === 'GET') {   // same as the worker
+      const p = this.confess.publicPost(String(q.get('id') || '').slice(0, 20));
+      return p ? { status: 200, body: { ok: true, post: p } } : { status: 404, body: { ok: false, error: 'gone' } };
+    }
+    if (path === '/mask-info' && method === 'GET') {   // same as the worker
+      const code = String(q.get('code') || '').toLowerCase(), idp = parseMaskId(String(q.get('id') || '').replace(/-(\d{4})$/, '#$1'));
+      const card = validLinkCode(code) ? this.store.maskByCode(code) : idp ? this.store.maskPublic(idp.name, idp.num) : null;
+      const out = card ? { id: card.id, avatar: card.avatar, color: card.color, code: card.code } : null;
+      return out ? { status: 200, body: { ok: true, card: out } } : { status: 404, body: { ok: false, error: 'mask_not_found' } };
+    }
     if (path === '/group-info' && method === 'GET') {
       const slug = String(q.get('slug') || '').toLowerCase(), code = String(q.get('code') || '');
       let d = [...this.dir.values()].find((x) => (slug ? x.slug === slug : !!code && x.jcode === code));
@@ -949,8 +959,8 @@ export class Hub {
       }
       if (path === '/api/mask') return { status: 200, body: { ok: true, mask } };
       if (path === '/api/mask/peek') {
-        const p = parseMaskId(String(body.mask || ''));
-        const card = p ? this.store.maskPublic(p.name, p.num) : null;
+        const p = parseMaskId(String(body.mask || '')), code = String(body.code || '').toLowerCase();
+        const card = validLinkCode(code) ? this.store.maskByCode(code) : p ? this.store.maskPublic(p.name, p.num) : null;
         return card ? { status: 200, body: { ok: true, card } } : { status: 404, body: { ok: false, error: 'mask_not_found' } };
       }
       if (path === '/api/mask/update') {

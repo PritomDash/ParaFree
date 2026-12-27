@@ -853,11 +853,14 @@ function composer({ onSend, onTyping, onNext, extraButtons = [], contactGuard = 
     const body = extra.sticker ? { sticker: extra.sticker } : { text };
     if (replyTo) body.re = replyTo.id;
     if (hp.value) body.hp = 1;
+    const hadFocus = document.activeElement === ta || keepKb;
     onSend(body);
     if (!extra.sticker) { ta.value = ''; ta.style.height = ''; ta.classList.remove('full'); }
     setReply(null);
     if (typingOn) { typingOn = false; onTyping && onTyping(false); }
+    if (hadFocus && !extra.sticker) { ta.focus({ preventScroll: true }); requestAnimationFrame(() => { if (ta.isConnected && document.activeElement !== ta) ta.focus({ preventScroll: true }); keepBottom(); }); }   // the keyboard stays open
   };
+  let keepKb = false;   // the box had focus when the send button was pressed
   ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } else if (e.key === 'Escape' && replyTo) setReply(null); });
   const grow = () => {   // one line → up to 4 lines, then it scrolls (no visible scrollbar)
     ta.style.height = 'auto';
@@ -887,11 +890,23 @@ function composer({ onSend, onTyping, onNext, extraButtons = [], contactGuard = 
     keepBottom();
   } });
   const stickerBtn = emojiBtn;   // (setDisabled below)
-  ta.addEventListener('focus', () => { closePanel(); caret = null; });
+  ta.addEventListener('focus', () => {
+    closePanel(); caret = null;
+    const l = el.parentNode && el.parentNode.querySelector('.msgs');
+    if (l && !l.__kbWired) {   // a finger scrolling the messages UP closes the keyboard (like Messenger); scrolling down or our own scroll-to-bottom never does
+      l.__kbWired = true;
+      let y0 = null;
+      l.addEventListener('touchstart', (e) => { y0 = e.touches[0].clientY; }, { passive: true });
+      l.addEventListener('touchmove', (e) => { if (y0 !== null && e.touches[0].clientY - y0 > 40 && document.activeElement === ta) { ta.blur(); y0 = null; } }, { passive: true });
+      l.addEventListener('touchend', () => { y0 = null; }, { passive: true });
+    }
+  });
   const ice = h('button', { type: 'button', class: 'in-btn', 'aria-label': t('icebreaker'), title: t('icebreaker'), text: '💡', onclick: () => { ta.value = icebreaker(getLang()); ta.focus(); ta.dispatchEvent(new Event('input')); } });
   // random chats: "Next" at the left of the message bar
   const next = onNext ? h('button', { type: 'button', class: 'next next-pill', text: t('next'), onpointerdown: (e) => e.preventDefault(), onclick: () => { ga('stranger_next', { where: 'bar' }); onNext(); } }) : null;
-  const sendBtn = h('button', { type: 'button', class: 'send', 'aria-label': t('send'), text: '➤', onclick: () => send() });
+  const sendBtn = h('button', { type: 'button', class: 'send', 'aria-label': t('send'), text: '➤',
+    onpointerdown: (e) => { if (document.activeElement === ta) { keepKb = true; e.preventDefault(); } },   // tapping send never blurs the box (no keyboard flicker)
+    onclick: () => { send(); keepKb = false; } });
   const field = h('div', { class: 'field' }, h('div', { class: 'in-left' }, emojiBtn, ice, ...extraButtons), ta, sendBtn);
   // random chats: Next sits at the left of the bar (Phase 0 / 7.4)
   const row = h('div', { class: 'composer' + (next ? ' has-next' : '') }, next, field);
@@ -1998,7 +2013,8 @@ async function openRoom({ room, group, source }) {
   });
   sock.on('invites', (f) => { if (f.pub) brought[f.pub] = f.brought; invited = f.invited || invited; wallGoal = f.wallGoal || wallGoal; redrawBadges(); drawGoal(); if (me && f.pub === me.pub) toast(t('inviteCounted')); });
   sock.on('blocked', (f) => { list.mark(f.id, 'blocked', t('blockedReason.' + f.reason)); if (CONTACT_SERVER.includes(f.reason)) return comp.contactNote(f.match ? { match: f.match, rule: f.rule } : null); toast(t('blockedReason.' + f.reason)); });
-  sock.on('room_state', (f) => { count = f.count; if (group && typeof f.members === 'number') { memberTotal = f.members; memberToday = f.today || 0; } typingNames = f.typing.length ? t('typingNames', f.typing.join(', ') + (f.typingMore ? ` +${f.typingMore}` : '')) : ''; status(); });
+  sock.on('room_state', (f) => { count = f.count; if (group && typeof f.members === 'number') { memberTotal = f.members; memberToday = f.today || 0; } const ty = f.typing.filter((n) => !(me && n === me.nick));   // never "<me> typing…" (the server's list includes the sender)
+    typingNames = ty.length ? t('typingNames', ty.join(', ') + (f.typingMore ? ` +${f.typingMore}` : '')) : ''; status(); });
   sock.on('react', (f) => list.addReaction(f.id, f.emoji, false, f.off ? -1 : 1));
   sock.on('reported', () => toast(t('reported')));
   const addMembers = () => { sock.send({ t: 'members' }); pendingAdd = true; };
@@ -2071,8 +2087,10 @@ const CALL_FRAMES = ['call_perm', 'call_incoming', 'call_answer', 'call_signal',
 // ══════════ "My anonymous link" (/m/SilentTiger-4821): someone opens it, waits live, the owner lets them in ══════════
 // No message can be left and the owner never learns who it is: an avatar and [Chat] / [No thanks]. Accepting makes a
 // normal end-to-end encrypted random chat (Add friend, contact filter, Report and Block as always).
-const myLink = () => (MASK ? SITE_URL + '/m/' + encodeURIComponent(MASK.id.replace('#', '-')) : '');
-const myLinkShown = () => (MASK ? 'stranger.parafree.app/m/' + MASK.id.replace('#', '-') : '…');
+// the short English link (/m/<code>, made once, kept on rename); a Mask from before codes falls back to the old name link
+const myPath = () => (MASK ? '/m/' + (MASK.code || encodeURIComponent(MASK.id.replace('#', '-'))) : '');
+const myLink = () => (MASK ? SITE_URL + myPath() : '');
+const myLinkShown = () => (MASK ? 'stranger.parafree.app' + (MASK.code ? '/m/' + MASK.code : '/m/' + MASK.id.replace('#', '-')) : '…');
 const newKnockId = () => Array.from(crypto.getRandomValues(new Uint8Array(14)), (b) => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('');
 function gotKnock(k, liveNow) {
   if (blocks.keys().includes(k.pub)) return declineKnock(k.id);   // someone I blocked: a quiet no
@@ -2537,6 +2555,20 @@ function installBanner() {
   return b;
 }
 wireInstall(ga);   // GA4 app_installed + every install button hides (also in the installed app)
+// the keyboard (phones): the input bar stays above it and the last message stays visible. Android Chrome resizes the page
+// (viewport meta interactive-widget=resizes-content); where it doesn't (iPhone Safari, older Chrome) the app follows visualViewport.
+(function keyboardFit() {
+  const vv = window.visualViewport; if (!vv || matchMedia('(min-width: 900px)').matches) return;
+  let raf = 0;
+  const fit = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => {
+    const app = document.querySelector('.app'); if (!app) return;
+    const kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);   // the part of the screen the keyboard covers
+    const l = app.querySelector('.msgs'), atEnd = l && l.scrollHeight - l.scrollTop - l.clientHeight < 80;
+    if (kb > 60) { app.style.bottom = kb + 'px'; app.style.top = vv.offsetTop + 'px'; } else { app.style.bottom = ''; app.style.top = ''; }
+    if (l && atEnd) l.scrollTop = l.scrollHeight;   // the newest message stays in view
+  }); };
+  vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit);
+})();
 
 // ══════════ settings ══════════
 /** A friend invite link (made by the friend socket; good for 7 days). */
@@ -2786,6 +2818,11 @@ export async function start(opts = {}) {
   if (hash.get('add')) { history.replaceState(null, '', location.pathname); toast(t('friendLinksGone'), 5000); }
   if (location.hash === '#notifications') { history.replaceState(null, '', location.pathname); go('chat', { force: true }); return openNotices(); }
   if (opts.view === 'rooms' && ROOMS.includes(opts.room)) return openRoom({ room: opts.room });
+  if (opts.view === 'knock' && !opts.mask && opts.code) {   // /m/<code>: the short link → the Mask behind it
+    const r = await fetch((config.api || '') + '/api/mask/peek', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device: DEVICE, age: 18, code: opts.code }) }).then((x) => x.json()).catch(() => null);
+    if (!r || !r.ok || !r.card) { toast(t('linkGone')); return go('chat', { force: true }); }
+    return knockOn(r.card.id.replace('#', '-'));
+  }
   if (opts.view === 'knock') return knockOn(opts.mask);
   refreshConfess();
   setInterval(async () => { if (document.visibilityState === 'visible' && !root.classList.contains('in-convo')) { await loadConfig(); refreshLiveCounts(); refreshConfess(); } }, 30000);   // the live count in the header + the confession numbers

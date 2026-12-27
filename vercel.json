@@ -10,12 +10,15 @@
       "includeFiles": "stranger/sw.js"
     },
     "api/stranger-og.js": {
-      "includeFiles": "{api/_fonts/**,node_modules/@resvg/resvg-wasm/index_bg.wasm,node_modules/harfbuzzjs/hb.wasm,scripts/stranger-logo.js}",
+      "includeFiles": "{api/_fonts/**,node_modules/@resvg/resvg-wasm/index_bg.wasm,node_modules/harfbuzzjs/hb.wasm,scripts/stranger-logo.js,stranger/js/avatars.js}",
       "memory": 1024,
       "maxDuration": 15
     },
     "api/stranger-group.js": {
       "includeFiles": "scripts/stranger-logo.js"
+    },
+    "api/stranger-share.js": {
+      "includeFiles": "{stranger/m.html,stranger/index.html}"
     }
   },
   "routes": [
@@ -148,6 +151,26 @@
       }
     },
     {
+      "src": "/og/m/([a-hjkmnp-z2-9]{6}).png",
+      "has": [
+        {
+          "type": "host",
+          "value": "stranger.parafree.app"
+        }
+      ],
+      "dest": "/api/stranger-og?mask=$1"
+    },
+    {
+      "src": "/og/c/([0-9a-z]{4,20}).png",
+      "has": [
+        {
+          "type": "host",
+          "value": "stranger.parafree.app"
+        }
+      ],
+      "dest": "/api/stranger-og?c=$1"
+    },
+    {
       "src": "/og/g/([a-z0-9-]{1,60}).png",
       "has": [
         {
@@ -176,6 +199,34 @@
         }
       ],
       "dest": "/api/stranger-group?sitemap=1"
+    },
+    {
+      "src": "/m/([^/?]+)/?",
+      "has": [
+        {
+          "type": "host",
+          "value": "stranger.parafree.app"
+        }
+      ],
+      "dest": "/api/stranger-share?kind=m&id=$1",
+      "headers": {
+        "X-Robots-Tag": "noindex",
+        "Referrer-Policy": "no-referrer"
+      }
+    },
+    {
+      "src": "/c/([0-9a-z]{6,20})/?",
+      "has": [
+        {
+          "type": "host",
+          "value": "stranger.parafree.app"
+        }
+      ],
+      "dest": "/api/stranger-share?kind=c&id=$1",
+      "headers": {
+        "X-Robots-Tag": "noindex",
+        "Referrer-Policy": "no-referrer"
+      }
     },
     {
       "src": "/m(?:/[^/]*)?/?",
@@ -360,6 +411,14 @@
       }
     },
     {
+      "src": "/stranger/og/m/([a-hjkmnp-z2-9]{6}).png",
+      "dest": "/api/stranger-og?mask=$1"
+    },
+    {
+      "src": "/stranger/og/c/([0-9a-z]{4,20}).png",
+      "dest": "/api/stranger-og?c=$1"
+    },
+    {
       "src": "/stranger/og/g/([a-z0-9-]{1,60}).png",
       "missing": [
         {
@@ -378,6 +437,22 @@
         }
       ],
       "dest": "/api/stranger-og?code=$1"
+    },
+    {
+      "src": "/stranger/m/([^/?]+)/?",
+      "dest": "/api/stranger-share?kind=m&id=$1",
+      "headers": {
+        "X-Robots-Tag": "noindex",
+        "Referrer-Policy": "no-referrer"
+      }
+    },
+    {
+      "src": "/stranger/c/([0-9a-z]{6,20})/?",
+      "dest": "/api/stranger-share?kind=c&id=$1",
+      "headers": {
+        "X-Robots-Tag": "noindex",
+        "Referrer-Policy": "no-referrer"
+      }
     },
     {
       "src": "/stranger/m(?:/[^/]*)?/?",

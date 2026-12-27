@@ -4,7 +4,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { shouldSuspend, banActive, shouldFlagRatings, REPORT_KEEP_MS, AUTO_SUSPEND_MS, AUTO_SUSPEND_WINDOW_MS, BAN_DURATIONS, RATING_WINDOW_MS } from '../../stranger-core/moderation.js';
 import { friendKey } from '../../stranger-core/identity.js';
-import { randomMask, randomMaskNumber, maskKey, maskId, cleanMaskName, cleanBio, renamesLeft, validAvatar, validColor } from '../../stranger-core/masks.js';
+import { randomMask, randomMaskNumber, maskKey, maskId, cleanMaskName, cleanBio, renamesLeft, validAvatar, validColor, newLinkCode } from '../../stranger-core/masks.js';
 import type { Env } from './env';
 
 export interface ReportIn {
@@ -32,13 +32,26 @@ export class ModerationDO extends DurableObject<Env> {
     try { this.sql.exec('ALTER TABLE reports ADD COLUMN target_mask TEXT'); } catch (_) { /* already there */ }
     try { this.sql.exec('ALTER TABLE reports ADD COLUMN room TEXT'); } catch (_) { /* already there */ }
     try { this.sql.exec("ALTER TABLE masks ADD COLUMN bio TEXT NOT NULL DEFAULT ''"); } catch (_) { /* already there */ }
+    try { this.sql.exec('ALTER TABLE masks ADD COLUMN code TEXT'); } catch (_) { /* already there */ }
+    this.sql.exec('CREATE UNIQUE INDEX IF NOT EXISTS masks_code ON masks (code)');
   }
 
   // ── Mask IDs: a name + a server-assigned 4-digit number, unique together; avatar + colour. Nothing personal. ──
-  maskRow(device: string) { return this.sql.exec('SELECT name, num, avatar, color, renames, bio, created FROM masks WHERE device = ?', device).toArray()[0] as any; }
-  maskOut(r: any) { return { name: r.name, num: r.num, id: maskId(r.name, r.num), avatar: r.avatar, color: r.color, bio: r.bio || '', since: r.created, renamesLeft: renamesLeft(JSON.parse(r.renames || '[]')) }; }
+  maskRow(device: string) {
+    const r = this.sql.exec('SELECT name, num, avatar, color, renames, bio, created, code FROM masks WHERE device = ?', device).toArray()[0] as any;
+    if (r && !r.code) r.code = this.giveCode(device);   // older Masks get their short link code the first time they're read
+    return r;
+  }
+  /** a free short link code for this device's Mask (made once; it stays when the name changes) */
+  giveCode(device: string) {
+    for (let i = 0; i < 20; i++) { const c = newLinkCode(); try { this.sql.exec('UPDATE masks SET code = ? WHERE device = ? AND code IS NULL', c, device); return c; } catch (_) { /* taken: another */ } }
+    return null;
+  }
+  /** /m/<code>: the public card of the Mask behind a short link code (or null) */
+  maskByCode(code: string) { const r = this.sql.exec('SELECT name, num, avatar, color, bio, code FROM masks WHERE code = ?', code).toArray()[0] as any; return r ? { id: maskId(r.name, r.num), name: r.name, num: r.num, avatar: r.avatar, color: r.color, bio: r.bio || '', code: r.code } : null; }
+  maskOut(r: any) { return { name: r.name, num: r.num, id: maskId(r.name, r.num), code: r.code || null, avatar: r.avatar, color: r.color, bio: r.bio || '', since: r.created, renamesLeft: renamesLeft(JSON.parse(r.renames || '[]')) }; }
   /** What others see when they tap a Mask: the Mask ID, avatar, colour and bio — nothing else. */
-  maskPublic(name: string, num: number) { const r = this.sql.exec('SELECT name, num, avatar, color, bio FROM masks WHERE name_key = ? AND num = ?', maskKey(name), num).toArray()[0] as any; return r ? { id: maskId(r.name, r.num), avatar: r.avatar, color: r.color, bio: r.bio || '' } : null; }
+  maskPublic(name: string, num: number) { const r = this.sql.exec('SELECT name, num, avatar, color, bio, code, device FROM masks WHERE name_key = ? AND num = ?', maskKey(name), num).toArray()[0] as any; return r ? { id: maskId(r.name, r.num), avatar: r.avatar, color: r.color, bio: r.bio || '', code: r.code || this.giveCode(r.device) } : null; }
   maskOutOrNull(device: string) { const m = this.maskRow(device); return m ? maskId(m.name, m.num) : null; }
   /** This device's Mask — made now (random name, a free number, random avatar) if it has none yet. */
   mask(device: string, lang = 'en') {

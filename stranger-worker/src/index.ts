@@ -10,6 +10,7 @@
 //   POST /api/group {device,title,icon,pub,vibe,template} → a group (public or private) + owner token (5 per device a day)
 //   GET  /groups                                       → open public groups (Group tab: Trending, New, search) — real numbers only
 //   GET  /group-info?slug|code                         → one group's public card for its /g/ or /j/ page (+ similar open groups)
+//   GET  /mask-info?code|id                           → a Mask's public card for its /m/<code> page + share picture (old /m/<Name-1234> → its code)
 //   GET  /groups-sitemap                               → public groups that aren't resting (sitemap-groups.xml)
 //   GET  /ws/group/<id>?device&owner&nick              → ChatRoomDO "g:<id>"
 //   GET  /ws/friend?device&nick                        → FriendDO (your friend address)
@@ -27,7 +28,7 @@ import { cleanSub } from '../../stranger-core/push.js';
 import { abuseReason } from '../../stranger-core/filters.js';
 import { Window } from '../../stranger-core/limits.js';
 import { usageStage, RATE_AFTER_MS } from '../../stranger-core/moderation.js';
-import { parseMaskId } from '../../stranger-core/masks.js';
+import { parseMaskId, validLinkCode } from '../../stranger-core/masks.js';
 import { KNOCK, okKnockId, parseLinkMask } from '../../stranger-core/knock.js';
 import { HUMAN, TURNSTILE_TEST, issueTicket, verifyTicket, verifyTurnstile, automationReason } from '../../stranger-core/human.js';
 import { CONTACT_RULES } from '../../stranger-core/contact-filter.js';
@@ -172,6 +173,19 @@ export default {
     }
 
     // a group's public card for its link page (/g/<slug> public, /j/<code> private) — never member lists or messages
+    if (path === '/confess-info' && req.method === 'GET') {   // /c/<id>: one shared poster for its page + share picture
+      if (!ipApi.hit(ip)) return json({ ok: false, error: 'slow_down' }, 429, h);
+      const p = await (confession(env) as any).publicPost(String(url.searchParams.get('id') || '').slice(0, 20));
+      return json(p ? { ok: true, post: p } : { ok: false, error: 'gone' }, p ? 200 : 404, { ...h, 'cache-control': 'public, max-age=60' });
+    }
+    if (path === '/mask-info' && req.method === 'GET') {
+      if (!ipApi.hit(ip)) return json({ ok: false, error: 'slow_down' }, 429, h);
+      const code = (url.searchParams.get('code') || '').toLowerCase(), idp = parseMaskId(String(url.searchParams.get('id') || '').replace(/-(\d{4})$/, '#$1'));
+      const m: any = moderation(env);
+      const card = validLinkCode(code) ? await m.maskByCode(code) : idp ? await m.maskPublic(idp.name, idp.num) : null;
+      const out = card ? { id: card.id, avatar: card.avatar, color: card.color, code: card.code } : null;   // the bio stays in the app
+      return json(out ? { ok: true, card: out } : { ok: false, error: 'mask_not_found' }, out ? 200 : 404, { ...h, 'cache-control': 'public, max-age=60' });
+    }
     if (path === '/group-info' && req.method === 'GET') {
       const slug = (url.searchParams.get('slug') || '').toLowerCase().slice(0, 60), code = (url.searchParams.get('code') || '').slice(0, 32);
       const d = directory(env);
@@ -320,8 +334,8 @@ export default {
       }
       if (path === '/api/mask') return json({ ok: true, mask }, 200, h);
       if (path === '/api/mask/peek') {
-        const p = parseMaskId(String(body.mask || ''));
-        const card = p ? await (moderation(env) as any).maskPublic(p.name, p.num) : null;
+        const p = parseMaskId(String(body.mask || '')), code = String(body.code || '').toLowerCase();
+        const card = validLinkCode(code) ? await (moderation(env) as any).maskByCode(code) : p ? await (moderation(env) as any).maskPublic(p.name, p.num) : null;
         return json(card ? { ok: true, card } : { ok: false, error: 'mask_not_found' }, card ? 200 : 404, h);
       }
       if (path === '/api/mask/update') {
