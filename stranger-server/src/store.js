@@ -3,6 +3,7 @@
 // subscription / online setting. Never chat messages.
 import { DatabaseSync } from 'node:sqlite';
 import { randomMask, randomMaskNumber, maskKey, maskId, cleanMaskName, cleanBio, renamesLeft, validAvatar, validColor, newLinkCode } from '../../stranger-core/masks.js';
+import { AMSG, okMsgId } from '../../stranger-core/amsg.js';
 import { shouldSuspend, banActive, shouldFlagRatings, REPORT_KEEP_MS, AUTO_SUSPEND_MS, AUTO_SUSPEND_WINDOW_MS, BAN_DURATIONS, RATING_WINDOW_MS } from '../../stranger-core/moderation.js';
 
 export function openStore(file = ':memory:') {
@@ -27,6 +28,10 @@ export function openStore(file = ':memory:') {
   try { db.exec('ALTER TABLE reports ADD COLUMN target_mask TEXT'); } catch (_) { /* already there */ }
   try { db.exec("ALTER TABLE masks ADD COLUMN bio TEXT NOT NULL DEFAULT ''"); } catch (_) { /* already there */ }
   try { db.exec('ALTER TABLE masks ADD COLUMN code TEXT'); } catch (_) { /* already there */ }
+  db.exec(`CREATE TABLE IF NOT EXISTS amsg (owner TEXT NOT NULL, id TEXT NOT NULL, at INTEGER NOT NULL, text TEXT NOT NULL, theme INTEGER NOT NULL, sender TEXT NOT NULL, read INTEGER NOT NULL DEFAULT 0,
+      selfharm INTEGER NOT NULL DEFAULT 0, sender_dev TEXT NOT NULL DEFAULT '', sender_iph TEXT NOT NULL DEFAULT '', PRIMARY KEY (owner, id));
+    CREATE TABLE IF NOT EXISTS amsg_block (owner TEXT NOT NULL, sender TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (owner, sender));
+    CREATE TABLE IF NOT EXISTS amsg_log (sender TEXT NOT NULL, to_link TEXT NOT NULL, at INTEGER NOT NULL);`);
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS masks_code ON masks (code)');
   const q = (sql) => db.prepare(sql);
   const giveCode = (device) => { for (let i = 0; i < 20; i++) { const c = newLinkCode(); try { q('UPDATE masks SET code = ? WHERE device = ? AND code IS NULL').run(c, device); return c; } catch (_) {} } return null; };
@@ -184,6 +189,39 @@ export function openStore(file = ':memory:') {
     addInvite(owner, code) { q('INSERT INTO invites (owner, code, at) VALUES (?, ?, ?)').run(owner, code, Date.now()); },
     takeInvite(owner, code) { const r = q('SELECT 1 FROM invites WHERE owner = ? AND code = ? AND at > ?').get(owner, code, Date.now() - 7 * 86400000); q('DELETE FROM invites WHERE code = ?').run(code); return !!r; },
     kv(owner, k) { const r = q('SELECT v FROM kv WHERE owner = ? AND k = ?').get(owner, k); return r ? r.v : null; },
+    // ── 💌 Messages left at someone's anonymous link (same rules as the worker's FriendDO; stranger-core/amsg.js) ──
+    amsgTidy() { q('DELETE FROM amsg WHERE at < ?').run(Date.now() - AMSG.keepMs); },
+    amsgAdd(owner, m) {
+      if (q('SELECT 1 FROM amsg_block WHERE owner = ? AND sender = ?').get(owner, m.sender)) return false;
+      S.amsgTidy();
+      q('INSERT OR IGNORE INTO amsg (owner, id, at, text, theme, sender, selfharm, sender_dev, sender_iph) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(owner, m.id, Date.now(), m.text, Math.floor(Math.random() * AMSG.themes), m.sender, m.selfharm ? 1 : 0, m.dev || '', m.iph || '');
+      return true;
+    },
+    amsgUnread(owner) { return Number(q('SELECT COUNT(*) AS n FROM amsg WHERE owner = ? AND read = 0').get(owner).n); },
+    amsgList(owner) { S.amsgTidy(); return { ok: true, unread: S.amsgUnread(owner), messages: q('SELECT id, at, text, theme, read, selfharm FROM amsg WHERE owner = ? ORDER BY at DESC LIMIT ?').all(owner, AMSG.inboxMax).map((r) => ({ id: r.id, at: r.at, text: r.text, theme: r.theme, read: !!r.read, selfharm: !!r.selfharm, reply: true })) }; },
+    amsgSender(owner, id) { const r = okMsgId(id) ? q('SELECT sender FROM amsg WHERE owner = ? AND id = ?').get(owner, id) : null; return r ? r.sender : null; },
+    amsgBlocked(owner, sender) { return !!q('SELECT 1 FROM amsg_block WHERE owner = ? AND sender = ?').get(owner, sender); },
+    amsgAct(owner, id, action) {
+      if (action === 'read_all') { q('UPDATE amsg SET read = 1 WHERE owner = ?').run(owner); return { ok: true, unread: 0 }; }
+      if (!okMsgId(id)) return { ok: false, error: 'bad_id' };
+      const r = q('SELECT * FROM amsg WHERE owner = ? AND id = ?').get(owner, id);
+      if (!r) return { ok: false, error: 'gone' };
+      if (action === 'read') q('UPDATE amsg SET read = 1 WHERE owner = ? AND id = ?').run(owner, id);
+      else if (action === 'delete') q('DELETE FROM amsg WHERE owner = ? AND id = ?').run(owner, id);
+      else if (action === 'block') { q('INSERT OR REPLACE INTO amsg_block (owner, sender, at) VALUES (?, ?, ?)').run(owner, r.sender, Date.now()); q('DELETE FROM amsg WHERE owner = ? AND sender = ?').run(owner, r.sender); }
+      else if (action === 'report') { q('DELETE FROM amsg WHERE owner = ? AND id = ?').run(owner, id); return { ok: true, unread: S.amsgUnread(owner), report: { text: r.text, dev: r.sender_dev, iph: r.sender_iph, at: r.at } }; }
+      else return { ok: false, error: 'bad_action' };
+      return { ok: true, unread: S.amsgUnread(owner) };
+    },
+    amsgGateMine(sender, to) {
+      const now = Date.now();
+      q('DELETE FROM amsg_log WHERE at < ?').run(now - 86400000);
+      const day = q('SELECT to_link, at FROM amsg_log WHERE sender = ?').all(sender);
+      if (day.filter((x) => x.to_link === to).length >= AMSG.perLinkDay) return 'limit_link';
+      if (day.filter((x) => now - x.at < 3600000).length >= AMSG.perHour) return 'limit_hour';
+      q('INSERT INTO amsg_log (sender, to_link, at) VALUES (?, ?, ?)').run(sender, to, now);
+      return null;
+    },
     setKv(owner, k, v) { if (v === null) q('DELETE FROM kv WHERE owner = ? AND k = ?').run(owner, k); else q('INSERT INTO kv (owner, k, v) VALUES (?, ?, ?) ON CONFLICT(owner, k) DO UPDATE SET v = excluded.v').run(owner, k, v); },
   };
   return S;

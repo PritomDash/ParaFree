@@ -1089,3 +1089,38 @@ button:active:not(:disabled), .btn:active:not(:disabled) { transform: scale(.97)
 @media (max-width: 899px) and (max-height: 700px) { .hero-card .hc-scene { min-height: 130px; } }
 /* landing: the Bangla sentence under the hero matches the English next to it (same size and weight) */
 .lp-hero .lp-seo .bn-lead, .lp-hero .lp-seo .banglish { font-size: inherit; font-weight: inherit; color: inherit; margin: 0; font-family: inherit; }
+
+/* ── 💌 anonymous link upgrade: link page buttons, notifications-first sheet, message box, Messages inbox ── */
+.lp-link .cta, .cta { display: flex; flex-direction: column; gap: 10px; }
+.notif-first-t { line-height: 1.45; }
+.ios-first ol { margin: 8px 0 4px; padding-left: 22px; } .ios-first li { margin: 4px 0; }
+.notif-off { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding: 8px 10px; border-radius: 12px; background: rgba(242,84,91,.1); border: 1px solid rgba(242,84,91,.35); font-size: 13.5px; }
+.am-compose { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; text-align: left; width: 100%; max-width: 480px; }
+.am-compose h3 { margin: 0; font-size: 17px; line-height: 1.45; }
+.am-ta { width: 100%; min-height: 110px; padding: 12px 14px; border-radius: 16px; border: 1px solid var(--line, #ccc); background: var(--card, #fff); color: inherit; font: inherit; font-size: 16px; line-height: 1.5; resize: vertical; box-sizing: border-box; }
+.am-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.am-note { color: #c0392b; margin: 0; } .am-done { font-weight: 700; color: #1f9d55; line-height: 1.5; }
+.am-inbox { max-height: 92vh; overflow-y: auto; }
+.am-head { display: flex; align-items: center; justify-content: space-between; position: sticky; top: -1px; background: inherit; z-index: 1; padding-bottom: 6px; }
+.am-head h3 { margin: 0; }
+.am-list { display: flex; flex-direction: column; gap: 18px; }
+.am-item { display: flex; flex-direction: column; gap: 8px; }
+.am-card { position: relative; border-radius: 22px; padding: 16px 18px 40px; min-height: 150px; box-shadow: 0 10px 26px rgba(0,0,0,.18); font-family: 'Hind Siliguri', 'Noto Sans Bengali', system-ui, sans-serif; }
+.am-card.unread::after { content: ''; position: absolute; top: 14px; right: 14px; width: 10px; height: 10px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 3px rgba(255,255,255,.35); }
+.am-top { display: flex; align-items: center; gap: 8px; }
+.am-anon { padding: 3px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 700; }
+.am-when { font-size: 12px; opacity: .8; }
+.am-text { margin: 14px 0 0; font-weight: 700; line-height: 1.5; white-space: pre-wrap; word-break: break-word; }
+.am-logo { position: absolute; right: 14px; bottom: 10px; opacity: .85; }
+.am-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+.am-acts .danger { color: #c0392b; }
+.am-help { margin: 0; padding: 8px 10px; border-radius: 10px; background: rgba(31,157,85,.1); }
+.am-reply-in { width: 100%; margin: 8px 0; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line, #ccc); font: inherit; font-size: 16px; box-sizing: border-box; background: var(--card, #fff); color: inherit; }
+.am-row-me .amsg-badge { position: static; margin-right: 6px; }
+.knock-wait .am-compose { margin-left: auto; margin-right: auto; }
+/* the owner's pending requests: a stack of bars, newest on top */
+.knock-stack { position: fixed; left: 50%; top: calc(10px + env(safe-area-inset-top)); transform: translateX(-50%); width: min(94vw, 440px); z-index: 70; display: flex; flex-direction: column; gap: 8px; max-height: 60vh; overflow-y: auto; }
+.knock-stack:empty { display: none; }
+.knock-stack .knock-bar { position: static; transform: none; width: 100%; }
+.knock-bar .kb-no { padding: 6px 10px; }
+.notif-off .btn { white-space: nowrap; flex: none; }

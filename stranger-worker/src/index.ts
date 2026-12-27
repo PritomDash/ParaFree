@@ -17,6 +17,9 @@
 //   POST /api/friend/redeem {device,to,code,nick}      → friend invite link
 //   POST /api/push/subscribe {device,subscription}     → web push ("New message" only)
 //   POST /api/mask {device,lang}                       → this device's Mask ID (made on first visit)
+//   POST /api/amsg/send {device,link,text}             → 💌 leave an anonymous message at someone's link (filtered; 3/day/link, 10/h)
+//   POST /api/amsg/list|act {device[,id,action]}       → my 💌 Messages (read / delete / block / report)
+//   GET  /ws/match?device&rknock=<msg id>&kid          → "Reply" to a 💌 message: a chat request back to its sender
 //   POST /api/mask/update {device,name?,avatar?,color?} → change name (3/day, number kept) / avatar + colour
 //   POST /api/rate {device,chat,token,up}              → 👍/👎 after a 1-to-1 chat (3 👎 from different people in 24 h → review)
 //   /admin/*  (Authorization: Bearer ADMIN_TOKEN)      → reports, bans, usage, online (admin.html)
@@ -29,6 +32,7 @@ import { abuseReason } from '../../stranger-core/filters.js';
 import { Window } from '../../stranger-core/limits.js';
 import { usageStage, RATE_AFTER_MS } from '../../stranger-core/moderation.js';
 import { parseMaskId, validLinkCode } from '../../stranger-core/masks.js';
+import { checkAmsg, okMsgId } from '../../stranger-core/amsg.js';
 import { KNOCK, okKnockId, parseLinkMask } from '../../stranger-core/knock.js';
 import { HUMAN, TURNSTILE_TEST, issueTicket, verifyTicket, verifyTurnstile, automationReason } from '../../stranger-core/human.js';
 import { CONTACT_RULES } from '../../stranger-core/contact-filter.js';
@@ -262,10 +266,20 @@ export default {
         if (!okKnockId(kid)) return wsSay('error', { code: 'bad_knock' });
         if (!deviceKnocks.hit(who!.device)) return wsSay('error', { code: 'slow_down' });
         const t: any = await confession(env).thread(who!.device, url.searchParams.get('cknock')!);
-        if (!t.ok) return wsSay(t.error === 'threads_full' ? 'knock_busy' : 'knock_off');
+        if (!t.ok) return t.error === 'slow_down' ? wsSay('error', { code: 'slow_down' }) : wsSay(t.error === 'threads_full' ? 'knock_busy' : 'knock_off');
         if (t.owner === who!.friend) return wsSay('error', { code: 'mask_is_you' });
         ctx.waitUntil(guard(env).count('confess_knock'));
-        return fwd(env.MATCHMAKER.get(env.MATCHMAKER.idFromName('knock:' + t.owner)), { shard: 'knock', knock: 'ask', kid, owner: t.owner, src: 'confess', pk: matchPk(url) });
+        return fwd(env.MATCHMAKER.get(env.MATCHMAKER.idFromName('knock:' + t.owner)), { shard: 'knock', knock: 'ask', kid, owner: t.owner, src: 'confess', about: String(t.alias || '').slice(0, 40), pk: matchPk(url) });
+      }
+      if (path === '/ws/match' && url.searchParams.get('rknock')) {   // "Reply" on a 💌 message: a chat request back to whoever left it (never who)
+        const kid = url.searchParams.get('kid') || '', mid = url.searchParams.get('rknock')!;
+        if (!okKnockId(kid) || !okMsgId(mid)) return wsSay('error', { code: 'bad_knock' });
+        if (!deviceKnocks.hit(who!.device)) return wsSay('error', { code: 'slow_down' });
+        const sender: string | null = await (env.FRIEND.get(env.FRIEND.idFromName(who!.friend)) as any).amsgSender(mid);
+        if (!sender || sender === who!.friend) return wsSay('knock_off');
+        if (await (env.FRIEND.get(env.FRIEND.idFromName(sender)) as any).amsgBlocked(who!.friend)) return wsSay('knock_off');
+        ctx.waitUntil(guard(env).count('amsg_reply'));
+        return fwd(env.MATCHMAKER.get(env.MATCHMAKER.idFromName('knock:' + sender)), { shard: 'knock', knock: 'ask', kid, owner: sender, src: 'reply', pk: matchPk(url) });
       }
       if (path === '/ws/match' && url.searchParams.get('answer')) {   // the owner lets a visitor in (only ever their own door)
         const kid = url.searchParams.get('answer')!;
@@ -333,6 +347,33 @@ export default {
         return give();
       }
       if (path === '/api/mask') return json({ ok: true, mask }, 200, h);
+      if (path === '/api/amsg/send') {   // 💌 a visitor leaves a message at someone's anonymous link
+        const link = String(body.link || ''), code = link.toLowerCase();
+        const m: any = moderation(env);
+        const card = validLinkCode(code) ? await m.maskByCode(code) : null, idp = card ? card : parseLinkMask(link);
+        const dev: string | null = idp ? await m.resolveMask(idp.name, idp.num) : null;
+        const owner = dev ? await friendKey(env.HMAC_SECRET, dev) : '';
+        if (owner && owner === who!.friend) return json({ ok: false, error: 'mask_is_you' }, 400, h);
+        const box: any = owner ? env.FRIEND.get(env.FRIEND.idFromName(owner)) : null;
+        if (!box || !(await box.linkOn())) return json({ ok: false, error: 'off' }, 404, h);
+        const c = checkAmsg(body.text, extraTerms(env));
+        if (!c.ok) return json({ ok: false, error: c.error }, 400, h);
+        const lim = await (env.FRIEND.get(env.FRIEND.idFromName(who!.friend)) as any).amsgGateMine(owner);   // the sender's own limits
+        if (lim) return json({ ok: false, error: lim }, 429, h);
+        const r = await box.amsgAdd({ id: randomId(9).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 16).padEnd(10, '0'), text: c.text, sender: who!.friend, selfharm: c.selfharm, dev: who!.device, iph: who!.iph });
+        ctx.waitUntil(guard(env).count('amsg'));
+        return json({ ...r, selfharm: c.selfharm }, r.ok ? 200 : 404, h);
+      }
+      if (path === '/api/amsg/list') return json(await (env.FRIEND.get(env.FRIEND.idFromName(who!.friend)) as any).amsgList(), 200, h);
+      if (path === '/api/amsg/act') {
+        const r: any = await (env.FRIEND.get(env.FRIEND.idFromName(who!.friend)) as any).amsgAct(String(body.id || ''), String(body.action || ''));
+        if (r.ok && r.report) {   // the owner reported it: to the moderation queue like any chat report (the message is gone from the inbox)
+          await (moderation(env) as any).report({ reporter: who!.device, reporterIph: who!.iph, target: r.report.dev || 'amsg', targetPub: '', targetIph: r.report.iph || '', targetMask: 'anonymous message',
+            context: 'anonymous link message', reason: ['harass', 'sexual', 'spam', 'other', 'threat', 'hate', 'minor'].includes(body.reason) ? body.reason : 'other', transcript: [{ from: 'them', text: r.report.text, at: r.report.at }] });
+          delete r.report;
+        }
+        return json(r, r.ok ? 200 : 400, h);
+      }
       if (path === '/api/mask/peek') {
         const p = parseMaskId(String(body.mask || '')), code = String(body.code || '').toLowerCase();
         const card = validLinkCode(code) ? await (moderation(env) as any).maskByCode(code) : p ? await (moderation(env) as any).maskPublic(p.name, p.num) : null;
@@ -404,7 +445,8 @@ export default {
         let r: any;
         if (op === '/wall') r = await c.wall(dev, body.peek === true);
         else if (op === '/summary') { const [s, a] = await Promise.all([c.summary(), c.activity(dev)]); r = { ...s, activity: a.total }; }
-        else if (op === '/post') r = await c.post(dev, who!.iph, body, who!.friend);
+        else if (op === '/post') r = await c.post(dev, who!.iph, body, who!.friend, { nick: who!.nick, emoji: who!.emoji, hue: who!.hue });
+        else if (op === '/clike') r = await c.likeComment(dev, String(body.id || ''));
         else if (op === '/react') r = await c.react(dev, String(body.id || ''), String(body.kind || ''));
         else if (op === '/comments') r = await c.comments(dev, String(body.id || ''));
         else if (op === '/comment') r = await c.comment(dev, String(body.id || ''), body);

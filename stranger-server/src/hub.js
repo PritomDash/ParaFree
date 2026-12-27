@@ -9,6 +9,7 @@ import { allowMessage, messageBucket, Bucket, Window, NEW_DEVICE_MS } from '../.
 import { pickPartner, sweep, matchShard } from '../../stranger-core/matching.js';
 import { publicKey, friendKey, ipHash, chatToken, validDevice, randomId, refKey, isRefKey } from '../../stranger-core/identity.js';
 import { parseMaskId, validLinkCode } from '../../stranger-core/masks.js';
+import { checkAmsg, okMsgId } from '../../stranger-core/amsg.js';
 import { KNOCK, okKnockId, parseLinkMask, knockGate, knockDeclined } from '../../stranger-core/knock.js';
 import { pushEmpty, pushKind, pushData, cleanSub } from '../../stranger-core/push.js';
 import { AGAIN_WINDOW_MS, RATE_AFTER_MS } from '../../stranger-core/moderation.js';
@@ -27,9 +28,9 @@ export class Hub {
     this.o = o; this.store = o.store; this.now = o.now || Date.now;
     { const db = o.store.db; this.confess = new ConfessEngine({ all: (sq, ...a) => db.prepare(sq).all(...a), run: (sq, ...a) => { db.prepare(sq).run(...a); } }); }   // মাঝরাতের কনফেশন (same engine as the worker)
     this.cOffset = 0; this.cnow = () => this.now() + this.cOffset;   // the confession clock (tests may move it: STRANGER_TEST_CLOCK)
-    this.confessTimer = setInterval(() => {   // the opt-in 11:58 PM reminder (worker: ConfessionDO alarm)
+    this.confessTimer = setInterval(() => {   // the opt-in 12:00 AM "🌙 কনফেশন এখন খোলা" reminder (worker: ConfessionDO alarm)
       const m = bdMsOfDay(this.cnow());
-      if (m >= (23 * 60 + 58) * 60000 && m < (23 * 60 + 59) * 60000) for (const ow of this.confess.takeReminders()) this.pushTo(ow, { k: 'confess' }, 1800, 'high').catch?.(() => {});
+      if (m < 60000) for (const ow of this.confess.takeReminders()) this.pushTo(ow, { k: 'confess' }, 1800, 'high').catch?.(() => {});
     }, 20000);
     this.confessTimer.unref?.();
     this.pools = new Map();     // shard → Set<sock>
@@ -93,6 +94,7 @@ export class Hub {
     let m;
     if (path === '/ws/match' && q.get('again')) return this.openAgain(sock, who, q.get('again'), q.get('token') || '');
     if (path === '/ws/match' && q.get('cknock')) return this.openKnock(sock, who, '', q.get('kid') || '', q.get('cknock'));
+    if (path === '/ws/match' && q.get('rknock')) return this.openKnock(sock, who, '', q.get('kid') || '', '', q.get('rknock'));
     if (path === '/ws/match' && q.get('knock')) return this.openKnock(sock, who, q.get('knock'), q.get('kid') || '');
     if (path === '/ws/match' && q.get('answer')) return this.answerKnock(sock, who, q.get('answer'));
     if (path === '/ws/match') return this.openMatch(sock, who, q);
@@ -139,21 +141,25 @@ export class Hub {
   }
   // ── "My anonymous link": visitors wait at one person's door (same rules as the worker's MatchmakerDO "knock:") ──
   linkOn(owner) { return this.store.kv(owner, 'link') === '1'; }
-  knocks(owner) { return [...(this.doors.get(owner)?.socks || [])].map((s) => ({ id: s.meta.kid, pub: s.meta.who.pub, emoji: s.meta.who.emoji, hue: s.meta.who.hue, at: s.meta.since })); }
+  knocks(owner) { return [...(this.doors.get(owner)?.socks || [])].map((s) => ({ id: s.meta.kid, pub: s.meta.who.pub, emoji: s.meta.who.emoji, hue: s.meta.who.hue, at: s.meta.since, ...(s.meta.src ? { src: s.meta.src } : {}), ...(s.meta.about ? { about: s.meta.about } : {}) })); }
   endKnock(sock, t, data = {}) { const o = sock.meta.key; this.doors.get(o)?.socks.delete(sock); clearTimeout(sock.meta.timer); sock.meta.kind = 'knocked'; this.say(sock, t, data, 1000); }
   knockGone(owner, id, missed = false) {
     if (this.toFriend(owner, 'knock_gone', { id }) || !missed || !this.linkOn(owner)) return;
     const list = JSON.parse(this.store.kv(owner, 'notices') || '[]').filter((n) => n.kind !== 'knock_missed');
     this.store.setKv(owner, 'notices', JSON.stringify([...list, { id: 'km' + id, kind: 'knock_missed', at: this.now() }].slice(-50)));
   }
-  async openKnock(sock, who, link, kid, cpost = '') {
+  async openKnock(sock, who, link, kid, cpost = '', rmsg = '') {
     if (!okKnockId(kid)) return this.say(sock, 'error', { code: 'bad_knock' });
     if (!this.deviceKnocks.hit(who.device)) return this.say(sock, 'error', { code: 'slow_down' });
-    let owner = '';
-    if (cpost) {   // "✉️ মেসেজ" on a confession: the writer allowed it (their friend key never leaves the server)
+    let owner = '', about = '';
+    if (rmsg) {   // "Reply" on a 💌 message: a chat request back to whoever left it (never who)
+      const sender = okMsgId(rmsg) ? this.store.amsgSender(who.friend, rmsg) : null;
+      if (!sender || sender === who.friend || this.store.amsgBlocked(sender, who.friend)) return this.say(sock, 'knock_off');
+      owner = sender;
+    } else if (cpost) {   // "✉️ মেসেজ" on a confession: the writer allowed it (their friend key never leaves the server)
       const t = this.confess.messageThread(who.device, cpost);
-      if (!t.ok) return this.say(sock, t.error === 'threads_full' ? 'knock_busy' : 'knock_off');
-      owner = t.owner;
+      if (!t.ok) return t.error === 'slow_down' ? this.say(sock, 'error', { code: 'slow_down' }) : this.say(sock, t.error === 'threads_full' ? 'knock_busy' : 'knock_off');
+      owner = t.owner; about = String(t.alias || '').slice(0, 40);
       if (owner === who.friend) return this.say(sock, 'error', { code: 'mask_is_you' });
     } else {
       const id = parseLinkMask(link), device = id ? this.store.resolveMask(id.name, id.num) : null;
@@ -171,16 +177,17 @@ export class Hub {
     if (door.socks.size >= KNOCK.maxWaiting) return this.say(sock, 'knock_busy', {}, 1000);
     const wait = knockGate(door.book, who.pub, kid, now);
     if (wait) return this.say(sock, 'knock_wait', { ms: wait }, 1000);
-    Object.assign(sock.meta, { kind: 'knock', key: owner, kid, since, src: cpost ? 'confess' : '' });
+    const src = rmsg ? 'reply' : cpost ? 'confess' : '';
+    Object.assign(sock.meta, { kind: 'knock', key: owner, kid, since, src, about });
     door.socks.add(sock);
     const left = Math.max(1000, since + KNOCK.waitMs - now);
     sock.send(frame('knock_waiting', { ms: left }));
     sock.meta.timer = setTimeout(() => { if (door.socks.has(sock)) { this.endKnock(sock, 'knock_timeout'); this.knockGone(owner, kid, true); } }, left);
     sock.meta.timer.unref?.();
-    if (this.toFriend(owner, 'knock', { id: kid, pub: who.pub, emoji: who.emoji, hue: who.hue, at: since, ...(cpost ? { src: 'confess' } : {}) })) return;
+    if (this.toFriend(owner, 'knock', { id: kid, pub: who.pub, emoji: who.emoji, hue: who.hue, at: since, ...(src ? { src } : {}), ...(about ? { about } : {}) })) return;
     if (this.store.kv(owner, 'knock_push_id') === kid || now - Number(this.store.kv(owner, 'knock_push_at') || 0) < KNOCK.pushEveryMs) return;
     this.store.setKv(owner, 'knock_push_id', kid); this.store.setKv(owner, 'knock_push_at', String(now));
-    await this.pushTo(owner, { k: 'knock' }, KNOCK.waitMs / 1000, 'high');
+    await this.pushTo(owner, { k: src === 'reply' ? 'reply' : 'knock' }, KNOCK.waitMs / 1000, 'high');
   }
   /** the owner lets a visitor in (only ever their own door) → a normal match */
   answerKnock(sock, who, kid) {
@@ -218,7 +225,7 @@ export class Hub {
     const peer = (w) => ({ emoji: w.emoji, hue: w.hue, pub: w.pub, friend: w.friend });
     for (const [me, other] of [[a, b], [b, a]]) {
       const token = await chatToken(this.o.secret, id, me.meta.who.device);
-      try { me.send(frame('matched', { chat: id, token, peer: peer(other.meta.who), common, again, ...(knock ? { knock: true, ...(me.meta.src || other.meta.src ? { src: 'confess' } : {}) } : {}), peerPk: other.meta.pk || '' })); me.meta.kind = 'matched'; me.close(1000, 'matched'); } catch (_) {}
+      try { me.send(frame('matched', { chat: id, token, peer: peer(other.meta.who), common, again, ...(knock ? { knock: true, ...(me.meta.src || other.meta.src ? { src: me.meta.src || other.meta.src } : {}) } : {}), peerPk: other.meta.pk || '' })); me.meta.kind = 'matched'; me.close(1000, 'matched'); } catch (_) {}
     }
   }
 
@@ -459,7 +466,7 @@ export class Hub {
     const friends = this.store.friends(who.friend), kv = this.kvOf(who.friend);
     const ring = JSON.parse(this.store.kv(who.friend, 'ring') || 'null');
     sock.send(frame('friends', { you: { friend: who.friend, nick: who.nick, emoji: who.emoji, hue: who.hue }, friends,
-      requests: this.store.requests(who.friend), notices, online: this.store.kv(who.friend, 'visible') !== '0', link: this.linkOn(who.friend), knocks: this.linkOn(who.friend) ? this.knocks(who.friend) : [],
+      requests: this.store.requests(who.friend), notices, online: this.store.kv(who.friend, 'visible') !== '0', link: this.linkOn(who.friend), amsgUnread: this.store.amsgUnread(who.friend), knocks: this.linkOn(who.friend) ? this.knocks(who.friend) : [],
       ...callState(kv.get, friends.map((f) => f.friend)), ring: ring && ring.until > Date.now() && this.store.isFriend(who.friend, ring.from) ? { from: ring.from, call: ring.call } : null }));
   }
   /** one person's key/value store as the get/set pair the shared call rules use */
@@ -958,6 +965,26 @@ export class Hub {
         return give();
       }
       if (path === '/api/mask') return { status: 200, body: { ok: true, mask } };
+      if (path === '/api/amsg/send') {   // same as the worker
+        const link = String(body.link || ''), code = link.toLowerCase();
+        const card = validLinkCode(code) ? this.store.maskByCode(code) : null, idp = card || parseLinkMask(link);
+        const dev = idp ? this.store.resolveMask(idp.name, idp.num) : null, owner = dev ? await friendKey(this.o.secret, dev) : '';
+        if (owner && owner === who.friend) return { status: 400, body: { ok: false, error: 'mask_is_you' } };
+        if (!owner || !this.linkOn(owner)) return { status: 404, body: { ok: false, error: 'off' } };
+        const c = checkAmsg(body.text);
+        if (!c.ok) return { status: 400, body: { ok: false, error: c.error } };
+        const lim = this.store.amsgGateMine(who.friend, owner);
+        if (lim) return { status: 429, body: { ok: false, error: lim } };
+        if (this.store.amsgAdd(owner, { id: randomId(9).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 16).padEnd(10, '0'), text: c.text, sender: who.friend, selfharm: c.selfharm, dev: who.device, iph: who.iph })
+          && !this.toFriend(owner, 'amsg', { unread: this.store.amsgUnread(owner) })) await this.pushTo(owner, { k: 'amsg' }, 86400);
+        return { status: 200, body: { ok: true, selfharm: c.selfharm } };
+      }
+      if (path === '/api/amsg/list') return { status: 200, body: this.store.amsgList(who.friend) };
+      if (path === '/api/amsg/act') {
+        const r = this.store.amsgAct(who.friend, String(body.id || ''), String(body.action || ''));
+        if (r.ok && r.report) { this.store.report({ reporter: who.device, target: r.report.dev || 'amsg', targetPub: '', targetIph: r.report.iph || '', targetMask: 'anonymous message', context: 'anonymous link message', reason: 'other', transcript: [{ from: 'them', text: r.report.text, at: r.report.at }] }); delete r.report; }
+        return { status: r.ok ? 200 : 400, body: r };
+      }
       if (path === '/api/mask/peek') {
         const p = parseMaskId(String(body.mask || '')), code = String(body.code || '').toLowerCase();
         const card = validLinkCode(code) ? this.store.maskByCode(code) : p ? this.store.maskPublic(p.name, p.num) : null;
@@ -1021,7 +1048,8 @@ export class Hub {
         let r;
         if (op === '/wall') r = c.wall(dev, now, Math.random, body.peek === true);
         else if (op === '/summary') r = { ...c.summary(now), activity: c.activity(dev).total };
-        else if (op === '/post') r = c.post(dev, who.iph, body, now, who.friend);
+        else if (op === '/post') r = c.post(dev, who.iph, body, now, who.friend, { nick: who.nick, emoji: who.emoji, hue: who.hue });
+        else if (op === '/clike') r = c.likeComment(dev, String(body.id || ''), now);
         else if (op === '/react') r = c.react(dev, String(body.id || ''), String(body.kind || ''), now);
         else if (op === '/comments') r = c.comments(dev, String(body.id || ''));
         else if (op === '/comment') r = c.comment(dev, String(body.id || ''), body, now);

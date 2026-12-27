@@ -39,7 +39,7 @@
   <h1 class="link-h1" data-bn="আমার সাথে বেনামে চ্যাট করুন">Chat with me anonymously</h1>
   <p class="lead"><b id="who" class="link-who"></b></p>
   <p class="lead" data-bn="আপনি কে, তা দেখানো হবে না। আপনি অপেক্ষা করবেন, আর এই মানুষটি রাজি হলে চ্যাট শুরু হবে।">They won’t see who you are. You wait a moment, and the chat opens if they accept.</p>
-  <div class="cta"><button type="button" class="btn btn-primary btn-big" id="askBtn" data-bn="চ্যাট করতে চাই">Ask to chat</button></div>
+  <div class="cta"><button type="button" class="btn btn-primary btn-big" id="askBtn" data-bn="চ্যাট করতে চাই">Ask to chat</button><button type="button" class="btn btn-ghost btn-big" id="leaveBtn" data-bn="💌 মেসেজ রেখে যাও">💌 Leave a message</button></div>
   <ul class="ticks"><li data-bn="ফ্রি, সাইন-আপ ছাড়া">Free, no sign-up</li><li data-bn="শুধু টেক্সট">Text only</li><li data-bn="এন্ড-টু-এন্ড এনক্রিপ্টেড">End-to-end encrypted</li><li>18+</li></ul>
   <p class="small muted" data-bn="নম্বর বা লিংক পাঠানো যায় না। যেকোনো সময় রিপোর্ট বা ব্লক করতে পারবেন।">Numbers and links can’t be sent. You can report or block at any time.</p>
 </div>
@@ -97,9 +97,12 @@
   function open() {
     try { var st = JSON.parse(LS.get('stranger_settings') || '{}'); if (!st.region) { st.region = 'bd'; LS.set('stranger_settings', JSON.stringify(st)); } } catch (e) {}
     history.replaceState(null, '', base + 'app');   // the app takes over: a reload opens the chat list, and links it makes start from the site root
-    import('./js/app.js').then(function (m) { m.start({ view: 'knock', mask: mask, code: viaCode ? code : '' }); });
+    import('./js/app.js').then(function (m) { m.start({ view: want === 'leave' ? 'leave' : 'knock', mask: mask, code: viaCode ? code : '', link: code || mask }); });
   }
-  $('askBtn').addEventListener('click', function () { if (LS.get('stranger_rules_v1') === 'yes') return open(); $('rules').hidden = false; $('agree').focus(); });
+  var want = 'ask';
+  function go(w) { want = w; if (LS.get('stranger_rules_v1') === 'yes') return open(); $('rules').hidden = false; $('agree').focus(); }
+  $('askBtn').addEventListener('click', function () { go('ask'); });
+  $('leaveBtn').addEventListener('click', function () { go('leave'); });
   $('agree').addEventListener('change', function () { $('agreeBtn').disabled = !$('agree').checked; });
   $('agreeBtn').addEventListener('click', function () { if (!$('agree').checked) return; LS.set('stranger_rules_v1', 'yes'); $('rules').hidden = true; open(); });
   $('noBtn').addEventListener('click', function () { $('rules').hidden = true; });
