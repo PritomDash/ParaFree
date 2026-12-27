@@ -268,7 +268,7 @@ export function createGameUI({ h, lang, kind, send, list, me, toast, ga = () => 
     let i = 0, timer = null;
     const ill = h('div', { class: 'ht-ill', 'aria-hidden': 'true' }), txt = h('p', { class: 'ht-t' }), dots = h('div', { class: 'ht-dots' }, ...steps.map(() => h('span')));
     const done = () => { clearInterval(timer); box.remove(); try { localStorage.setItem(key, '1'); } catch (_) {} ga('howto_completed', { game: kind, step: i + 1 }); };
-    const show = () => { ill.textContent = steps[i][0]; txt.textContent = steps[i][1]; [...dots.children].forEach((d, k) => d.classList.toggle('on', k === i)); ill.classList.remove('pop'); void ill.offsetWidth; ill.classList.add('pop'); next.textContent = i === steps.length - 1 ? L().go : '›'; };
+    const show = () => { ill.textContent = steps[i][0]; txt.textContent = steps[i][1]; [...dots.children].forEach((d, k) => d.classList.toggle('on', k === i)); ill.classList.remove('ht-pop'); void ill.offsetWidth; ill.classList.add('ht-pop'); next.textContent = i === steps.length - 1 ? L().go : '›'; };
     const next = h('button', { type: 'button', class: 'btn btn-primary btn-sm', onclick: () => { if (i >= steps.length - 1) return done(); i++; show(); } });
     const box = h('div', { class: 'gp-howto', role: 'dialog', 'aria-label': L().howto }, h('b', { class: 'ht-h', text: L().howto }), ill, txt, dots,
       h('div', { class: 'ht-btns' }, h('button', { type: 'button', class: 'btn btn-ghost btn-sm ht-skip', text: L().skip, onclick: done }), next));
