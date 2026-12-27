@@ -2575,170 +2575,152 @@ test('confession timing (server): 12:29:59 BD posts, 12:30:01 BD is refused with
   await confessClock(Date.now());
 });
 
-test('Midnight Confession: closed + empty (examples), shared link with 18+ check, write-ahead editor, open window, post, comment, share image, back goes home', async ({ browser }) => {
+test('Midnight Confession (photo-app feed): ← · title · ✏️ পোস্ট; slim line; no drafts; greyed ✏️ → "কনফেশন খুলবে রাত ১২টায় 🌙" + মনে করিয়ে দিও; writer pills (random / my Stranger name); header avatar · name · time; ♡ 💬 ➤ … ✉️; double-tap like; likes · আমিও · View all comments; comments ♡ + Reply (newest first); share sheet; message sheet; back goes home', async ({ browser }) => {
   test.setTimeout(240000);
   fs.mkdirSync(CF_SHOTS, { recursive: true });
   // a fresh night far ahead so the wall is empty: closed state at 1 PM
   await confessClock(bdAt(13, 0, 0, 9));
-  const ca = await browser.newContext({ viewport: { width: 360, height: 780 } });
+  const ca = await browser.newContext({ viewport: { width: 375, height: 812 } });
   await setup(ca, 'deviceconfessuiaaaaaaaaaaaaaaaaa');   // a first visit: no rules accepted yet
-  await ca.addInitScript(() => { try { localStorage.setItem('stranger_lang', 'bn'); } catch (e) {} });
+  await ca.addInitScript(() => { try { localStorage.setItem('stranger_lang', 'bn'); localStorage.setItem('stranger_cf_draft', JSON.stringify({ text: 'old draft', tpl: 'rain', size: 22, at: Date.now() })); } catch (e) {} });
   const A = await ca.newPage(); const errors = errorsOf(A);
   await A.goto(ORIGIN + '/confess?ref=share');
   await expect(A.locator('#rules')).toBeVisible({ timeout: 8000 });   // the usual 18+ check
   await A.check('#agree'); await A.click('#agreeBtn');
   await expect(A.locator('.cf')).toBeVisible({ timeout: 12000 });
   expect(new URL(A.url()).pathname).toBe('/confess');
-  // straight into the FEED: no headline / lock box / countdown card; a slim bar with the pill; the first-visit strip
-  await expect(A.locator('.cf-h1, .cf-lock, .cf-strip, .cf-moon')).toHaveCount(0);
-  expect((await A.locator('.cf-head').boundingBox())!.height).toBeLessThanOrEqual(57);
-  await expect(A.locator('.cf-pill-t')).toContainText('পোস্ট বন্ধ ·');
-  await expect(A.locator('.cf-info')).toContainText('রাত ১২:০০–১২:৩০ পোস্ট করা যায়');
-  await A.click('.cf-info .cf-link');
-  await expect(A.locator('.cf-what')).toContainText('কিছুই নিজে থেকে পোস্ট হয় না');
+  // drafts are gone: the old saved one is removed, no draft button anywhere
+  expect(await A.evaluate(() => localStorage.getItem('stranger_cf_draft'))).toBeNull();
+  await expect(A.locator('.cf-fab, .cf-sched, .cf-info, .cf-filters, .cf-pill')).toHaveCount(0);
+  await expect(A.locator('.cf')).not.toContainText('ড্রাফট');
+  // top bar: ← · মাঝরাতের কনফেশন · ✏️ পোস্ট (greyed outside the window); one slim line
+  await expect(A.locator('.cf-title')).toHaveText('মাঝরাতের কনফেশন');
+  await expect(A.locator('.cf-postbtn')).toHaveClass(/off/);
+  await expect(A.locator('.cf-postbtn .cf-pl')).toHaveText('পোস্ট');
+  await expect(A.locator('.cf-slim-t')).toHaveText(/^পরের কনফেশন রাত ১২টায় · \d+h \d+m$/);
+  // the title fits on one line (no "…", no clipping) at 320 / 360 / 375 / 414; ✏️ icon-only under 380 px
+  for (const w of [320, 360, 375, 414]) {
+    await A.setViewportSize({ width: w, height: 800 });
+    const fit = await A.locator('.cf-title').evaluate((e) => ({ over: e.scrollWidth - e.clientWidth, h: e.getBoundingClientRect().height, lh: parseFloat(getComputedStyle(e).lineHeight), fs: parseFloat(getComputedStyle(e).fontSize) }));
+    expect(fit.over, 'title clipped at ' + w).toBeLessThanOrEqual(0);
+    expect(fit.h).toBeLessThan(fit.lh * 1.5);
+    expect(fit.fs).toBeGreaterThanOrEqual(16); expect(fit.fs).toBeLessThanOrEqual(20);
+    await expect(A.locator('.cf-postbtn .cf-pl')).toBeVisible({ visible: w >= 380 });
+    await A.screenshot({ path: path.join(CF_SHOTS, `feed-top-${w}.png`) });
+  }
+  await A.setViewportSize({ width: 375, height: 812 });
+  // greyed ✏️ → when it opens + 🔔 মনে করিয়ে দিও
+  await A.click('.cf-postbtn');
+  await expect(A.locator('.cf-closed-p h3')).toHaveText('কনফেশন খুলবে রাত ১২টায় 🌙');
+  await expect(A.locator('.cf-cd')).toHaveText(/^[০-৯]{2}:[০-৯]{2}:[০-৯]{2}$/);
+  await expect(A.locator('.cf-closed-b .cf-post')).toHaveText('🔔 মনে করিয়ে দিও');
+  await A.screenshot({ path: path.join(CF_SHOTS, 'post-greyed-sheet-375.png') });
   await A.click('.cf-panel .cf-x');
-  await A.click('.cf-pill');
-  await expect(A.locator('.cf-rules-now')).toContainText('এখন পোস্ট বন্ধ');
-  await A.click('.cf-panel .cf-x');
-  await expect(A.locator('.cf-fab-sm')).toHaveText('📝 ড্রাফট লেখো');
-  await expect(A.locator('.cf-fab:not(.cf-fab-sm)')).toBeHidden();
-  // one compact action row under each poster: 5 reactions · আমিও · 💬 · ↗️ — on one line at 360 px
-  const row = A.locator('.cf-card.is-ex').first().locator('.cf-row');
-  await expect(row.locator('.cf-rx')).toHaveCount(5); await expect(row.locator('.cf-amio')).toHaveCount(1); await expect(row.locator('.cf-t')).toHaveCount(2);
-  const rb = (await row.boundingBox())!; expect(rb.height).toBeLessThan(60);
-  expect(await row.evaluate((r) => r.scrollWidth - r.clientWidth)).toBeLessThanOrEqual(1);
-  const cardBox = (await A.locator('.cf-card').first().boundingBox())!; expect(Math.round(cardBox.x)).toBe(12);   // full width, 12 px side margin
-  await expect(A.locator('.cf-empty')).toContainText('আজ রাতে প্রথম কনফেশনটা তুমিই দাও');
+  // examples: header avatar + "উদাহরণ", no category labels, ♡ 💬 ➤ … ✉️, আমিও
+  const ex = A.locator('.cf-card.is-ex').first();
   await expect(A.locator('.cf-card.is-ex')).toHaveCount(7);
-  await expect(A.locator('.cf-card.is-ex .cf-ex').first()).toHaveText('উদাহরণ');
-  await expect(A.locator('.cf-card.is-ex .cf-who')).toHaveCount(0);   // no alias on an example
-  await A.locator('.cf-card.is-ex').first().locator('.cf-amio').click();
+  await expect(ex.locator('.cf-ex')).toHaveText('উদাহরণ');
+  await expect(ex.locator('.cf-who-b .cf-av svg')).toHaveCount(1);
+  await expect(ex.locator('.cf-acts .cf-ic')).toHaveCount(4);
+  await expect(A.locator('.cf-tag:not(.cf-ex), .cf-rx, .cf-deco')).toHaveCount(0);   // no category labels, no other reactions
+  await ex.locator('.cf-amio').click();
   await expect(A.locator('.toast').last()).toContainText('উদাহরণ — আজ রাতে আসল কনফেশন আসবে');
-  await A.screenshot({ path: path.join(CF_SHOTS, 'closed-empty-360.png') });
-  // the editor outside the window: drafts only
-  await expect(A.locator('.cf-fab-sm')).toHaveAttribute('title', 'এখন লিখে রাখো, রাত ১২টায় এসে পোস্ট করো');
-  await A.click('.cf-fab-sm');
-  await expect(A.locator('.cf-ahead')).toContainText('এখন লিখে রাখো, রাত ১২টায় এসে পোস্ট করো');
-  await expect(A.locator('.cf-post')).toHaveText('ড্রাফট সেভ করো 📝');
-  await expect(A.locator('.cf-panel .cf-ghost', { hasText: '১২টায় মনে করিয়ে দাও' })).toBeVisible();
-  await A.fill('.cf-tx', 'আমার নম্বর 01712345678');
-  await expect(A.locator('.cf-warn')).toContainText('ফোন নম্বর দেওয়া যাবে না');
-  await expect(A.locator('.cf-post')).toBeDisabled();
-  await A.fill('.cf-tx', 'মাঝে মাঝে মনে হয় আর বাঁচতে চাই না');
-  await expect(A.locator('.cf-help')).toContainText('কান পেতে রই');
-  await expect(A.locator('.cf-allow')).toBeHidden();
-  await A.fill('.cf-tx', 'রাতে কাউকে বলি না, কিন্তু প্রতিদিন আকাশের দিকে তাকিয়ে একটা ইচ্ছা করি। 🌙');
-  await A.click('.cf-tpl[data-t="dream"]');
-  await A.click('.cf-emo button[aria-label="✨"]');
-  await expect(A.locator('.cf-prev .cf-q')).toContainText('একটা ইচ্ছা করি। 🌙✨');
-  await A.screenshot({ path: path.join(CF_SHOTS, 'editor-writeahead-360.png') });
-  await A.click('.cf-post');
-  await expect(A.locator('.toast').last()).toContainText('ড্রাফট সেভ হয়েছে · রাত ১২টায় এসে নিজে পোস্ট করো');
-  await expect(A.locator('.cf-saved')).toContainText('কিছুই নিজে থেকে পোস্ট হবে না');   // offers the 11:58 PM reminder
-  await expect(A.locator('.cf-saved .cf-post')).toHaveText('🔔 ১২টায় মনে করিয়ে দাও');
-  await A.screenshot({ path: path.join(CF_SHOTS, 'draft-saved-360.png') });
-  await A.click('.cf-saved .cf-ghost');
-  await expect(A.locator('.cf-sched')).toContainText('ড্রাফট সেভ আছে');
-  // midnight: nothing was posted for me — my draft waits, pre-filled; one tap posts it
+  await expect(A.locator('.cf-empty')).toContainText('আজ রাতে প্রথম কনফেশনটা তুমিই দাও');
+  await A.screenshot({ path: path.join(CF_SHOTS, 'feed-closed-375.png') });
+  // midnight: ✏️ is live → the writer sheet with the name pills
   await confessClock(bdAt(0, 2, 0, 10));
   await A.reload();
   await expect(A.locator('.cf')).toBeVisible({ timeout: 12000 });
-  await expect(A.locator('.cf-pill-t')).toContainText('লেখা চলছে · ', { timeout: 8000 });
-  await expect(A.locator('.cf-fab:not(.cf-fab-sm)')).toHaveText('✍️ কনফেস করো');
-  await expect(A.locator('.cf-info')).toBeVisible();   // not dismissed yet
-  await A.click('.cf-info-x'); await A.reload();
-  await expect(A.locator('.cf')).toBeVisible({ timeout: 12000 });
-  await expect(A.locator('.cf-info')).toBeHidden();   // dismissed once → never again on this device
-  await expect(A.locator('.cf-card:not(.is-ex)')).toHaveCount(0);
-  await expect(A.locator('.cf-sched')).toContainText('তোমার ড্রাফট তৈরি — এক চাপে পোস্ট করো');
-  await A.click('.cf-sched');
-  await expect(A.locator('.cf-tx')).toHaveValue('রাতে কাউকে বলি না, কিন্তু প্রতিদিন আকাশের দিকে তাকিয়ে একটা ইচ্ছা করি। 🌙✨');
-  await expect(A.locator('.cf-post')).toHaveText('সবার সামনে পোস্ট করো 🌙');
-  await A.screenshot({ path: path.join(CF_SHOTS, 'draft-prefilled-midnight-360.png') });
-  await A.click('.cf-post');
+  await expect(A.locator('.cf-slim-t')).toHaveText('এখন পোস্ট করা যাবে · ১২:৩০ পর্যন্ত', { timeout: 8000 });
+  await expect(A.locator('.cf-postbtn')).not.toHaveClass(/off/);
+  await A.click('.cf-postbtn');
+  await expect(A.locator('.cf-npill')).toHaveText(['🎭 র‍্যান্ডম নাম', '👤 আমার Stranger নাম']);
+  await expect(A.locator('.cf-npill.on')).toHaveText('🎭 র‍্যান্ডম নাম');   // the default
+  await A.click('.cf-npill[data-named="true"]');
+  await expect(A.locator('.cf-pill-note')).toHaveText('তোমার Stranger নাম দেখা যাবে — যারা তোমার লিংক দেখেছে, তারা চিনতে পারবে।');
+  await expect(A.locator('.cf-writer .cf-post')).toHaveText('পোস্ট করো');
+  await A.fill('.cf-tx', 'আমার নম্বর 01712345678');
+  await expect(A.locator('.cf-warn')).toContainText('ফোন নম্বর দেওয়া যাবে না');
+  await expect(A.locator('.cf-writer .cf-post')).toBeDisabled();
+  await A.fill('.cf-tx', 'মাঝে মাঝে মনে হয় আর বাঁচতে চাই না');
+  await expect(A.locator('.cf-help')).toContainText('কান পেতে রই');
+  await A.fill('.cf-tx', 'রাতে কাউকে বলি না, কিন্তু প্রতিদিন আকাশের দিকে তাকিয়ে একটা ইচ্ছা করি। 🌙');
+  await A.click('.cf-tpl-dot[data-t="dream"]');
+  await A.screenshot({ path: path.join(CF_SHOTS, 'writer-pills-375.png') });
+  await A.click('.cf-writer .cf-post');
   await expect(A.locator('.toast').last()).toContainText('🌙 তোমার কনফেশন এখন সবার সামনে');
-  await expect(A.locator('.cf-card:not(.is-ex)')).toHaveCount(1);
-  await expect(A.locator('.cf-card:not(.is-ex) .cf-yours')).toHaveText('তোমার');
-  await expect(A.locator('.cf-sched')).toBeHidden();
-  // post one now
-  await A.click('.cf-fab');
-  await expect(A.locator('.cf-post')).toHaveText('সবার সামনে পোস্ট করো 🌙');
+  const myName = await A.evaluate(() => JSON.parse(localStorage.getItem('stranger_mask') || '{}').id as string);
+  const named = A.locator('.cf-card:not(.is-ex)').first();
+  await expect(named.locator('.cf-who-t b')).toHaveText(myName);   // my Stranger name
+  await expect(named.locator('.cf-who-t small')).toContainText('তোমার');
+  // a random-name one
+  await A.click('.cf-postbtn');
   await A.fill('.cf-tx', 'ক্লাসের সবাই ভাবে আমি খুব সাহসী। আসলে প্রেজেন্টেশনের আগের রাতে ঘুমাতে পারি না 😅');
-  await A.click('.cf-tpl[data-t="funny"]');
-  await A.check('#cf-allow');
-  await A.click('.cf-post');
-  await expect(A.locator('.toast').last()).toContainText('🌙 তোমার কনফেশন এখন সবার সামনে');
+  await A.click('.cf-writer .cf-post');
   await expect(A.locator('.cf-card:not(.is-ex)')).toHaveCount(2);
-  for (const [w, hh] of [[360, 780], [768, 1024], [1366, 860]] as const) {
-    await A.setViewportSize({ width: w, height: hh });
-    await A.evaluate(() => document.querySelector('.cf-scroll')!.scrollTo(0, 0));
-    await A.waitForTimeout(400);
-    await A.screenshot({ path: path.join(CF_SHOTS, `open-${w}.png`) });
-  }
-  await A.setViewportSize({ width: 360, height: 780 });
-  // another person: আমিও + a comment; the writer answers as "✍️ লেখক"
-  const cb = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const funnyA = A.locator('.cf-card:not(.is-ex)', { hasText: 'প্রেজেন্টেশনের' });
+  await expect(funnyA.locator('.cf-who-t b')).not.toHaveText(myName);
+  // another person: double-tap like, আমিও, comment (♡ + Reply), message sheet, share sheet
+  const cb = await browser.newContext({ viewport: { width: 414, height: 896 } });
   await setup(cb, DEV.b, { rulesAccepted: true });
-  const B = await cb.newPage();
+  const B = await cb.newPage(); const errB = errorsOf(B);
   await B.goto(ORIGIN + '/confess');
   await expect(B.locator('.cf-card:not(.is-ex)')).toHaveCount(2, { timeout: 12000 });
   const funny = B.locator('.cf-card:not(.is-ex)', { hasText: 'প্রেজেন্টেশনের' });
-  await expect(funny.locator('.cf-yours')).toHaveCount(0);
-  await expect(funny.getByRole('button', { name: 'মেসেজ' })).toHaveCount(0);   // the feed row stays compact: ✉️ lives in the comments sheet
+  await funny.locator('.cf-poster').dblclick();
+  await expect(funny.locator('.cf-likes')).toHaveText('১ likes', { timeout: 8000 });
+  await expect(B.locator('.cf-card:not(.is-ex)', { hasText: 'প্রেজেন্টেশনের' }).locator('.cf-like')).toHaveClass(/on/);
   await funny.locator('.cf-amio').click();
-  await expect(funny.locator('.cf-amio .cf-n')).toHaveText('১');
-  await funny.locator('.cf-q').click();
-  await expect(B.locator('.cf-panel').getByRole('button', { name: 'মেসেজ' })).toBeVisible();   // the writer allowed messages
-  await expect(B.locator('.cf-panel').getByRole('button', { name: 'রিপোর্ট' }).first()).toBeVisible();
-  await B.click('.cf-quick button:has-text("তোমার কথা বুঝলাম")');
-  await B.click('.cf-rf button');
-  await expect(B.locator('.cf-msg', { hasText: 'তোমার কথা বুঝলাম' })).toBeVisible();
-  await B.fill('.cf-ri', 'আমাকে 01812345678 নম্বরে কল দিও');
-  await B.click('.cf-rf button');
+  await expect(B.locator('.cf-card:not(.is-ex)', { hasText: 'প্রেজেন্টেশনের' }).locator('.cf-amio')).toHaveText('🤝 আমিও (১)');
+  await B.locator('.cf-card:not(.is-ex)', { hasText: 'প্রেজেন্টেশনের' }).locator('.cf-cmt').click();
+  await B.click('.cf-quick button:has-text("তোমার কথা বুঝলাম")'); await B.click('.cf-rf button');
+  await expect(B.locator('.cf-cmts .cf-msg .cf-mt')).toHaveText(['তোমার কথা বুঝলাম']);
+  await B.fill('.cf-ri', 'আরেকটা কথা'); await B.click('.cf-rf button');
+  await expect(B.locator('.cf-cmts .cf-msg .cf-mt')).toHaveText(['আরেকটা কথা', 'তোমার কথা বুঝলাম']);   // newest first
+  await B.locator('.cf-cmts .cf-msg', { hasText: 'তোমার কথা বুঝলাম' }).locator('.cf-clike').click();
+  await expect(B.locator('.cf-cmts .cf-msg', { hasText: 'তোমার কথা বুঝলাম' }).locator('.cf-clike')).toHaveClass(/on/);
+  await expect(B.locator('.cf-cmts .cf-msg', { hasText: 'তোমার কথা বুঝলাম' }).locator('.cf-clike small')).toHaveText('১');
+  await B.fill('.cf-ri', 'আমাকে 01812345678 নম্বরে কল দিও'); await B.click('.cf-rf button');
   await expect(B.locator('.toast').last()).toContainText('ফোন নম্বর দেওয়া যাবে না');
   await B.fill('.cf-ri', '');
+  await B.screenshot({ path: path.join(CF_SHOTS, 'comments-sheet-414.png') });
+  await B.click('.cf-sheet .cf-x');
+  await expect(B.locator('.cf-card:not(.is-ex)', { hasText: 'প্রেজেন্টেশনের' }).locator('.cf-viewc')).toHaveText('View all ২ comments');
+  // ✉️ → the message sheet; tapping the random name opens the same
+  await B.locator('.cf-card:not(.is-ex)', { hasText: 'প্রেজেন্টেশনের' }).locator('.cf-who-b').click();
+  await expect(B.locator('.cf-msgsheet')).toContainText('এই কনফেশনের লেখক');
+  await expect(B.locator('.cf-msgsheet .cf-post')).toHaveText('💬 মেসেজ');
+  await expect(B.locator('.cf-msgsheet .cf-av svg')).toHaveCount(1);
+  await B.screenshot({ path: path.join(CF_SHOTS, 'message-sheet-414.png') });
+  await B.click('.cf-sheet .cf-x');
+  // ➤ → story / copy / send to a friend / the phone's menu
+  await B.locator('.cf-card:not(.is-ex)', { hasText: 'প্রেজেন্টেশনের' }).locator('.cf-shr').click();
+  await expect(B.locator('.cf-s-story')).toContainText('স্টোরিতে শেয়ার');
+  await expect(B.locator('.cf-s-copy')).toContainText('লিংক কপি করো');
+  await expect(B.locator('.cf-s-friend')).toContainText('বন্ধুকে পাঠাও');
+  await B.screenshot({ path: path.join(CF_SHOTS, 'share-sheet-414.png') });
+  await B.click('.cf-s-story');
+  await expect(B.locator('.cf-shot-img')).toBeVisible({ timeout: 10000 });
+  expect(await B.evaluate(() => { const i = document.querySelector('.cf-shot-img') as HTMLImageElement; return [i.naturalWidth, i.naturalHeight]; })).toEqual([1080, 1920]);
+  await B.click('.cf-sheet:last-child .cf-x'); await B.click('.cf-sheet .cf-x');
+  // the writer sees it; ← goes home
   await A.reload();
   await expect(A.locator('.cf')).toBeVisible({ timeout: 12000 });
-  const mine = A.locator('.cf-card:not(.is-ex)', { hasText: 'প্রেজেন্টেশনের' });
-  await expect(mine.locator('.cf-amio .cf-n')).toHaveText('১', { timeout: 8000 });
-  await mine.locator('.cf-q').click();
-  await A.locator('.cf-msg', { hasText: 'তোমার কথা বুঝলাম' }).getByRole('button', { name: 'রিপ্লাই' }).click();
-  await A.fill('.cf-ri', 'ধন্যবাদ, ভালো লাগলো 💚');
-  await A.click('.cf-rf button');
-  await expect(A.locator('.cf-msg.cf-reply.cf-auth')).toContainText('✍️ লেখক');
-  await A.screenshot({ path: path.join(CF_SHOTS, 'detail-comments-360.png') });
-  await A.click('.cf-sheet .cf-x');
-  // share image (1080×1920, drawn in the browser)
-  await mine.getByRole('button', { name: 'শেয়ার' }).click();
-  await expect(A.locator('.cf-shot-img')).toBeVisible({ timeout: 10000 });
-  const png = await A.evaluate(async () => { const src = (document.querySelector('.cf-shot-img') as HTMLImageElement).src; const b = await (await fetch(src)).blob(); const r = new FileReader(); return await new Promise<string>((ok) => { r.onload = () => ok(String(r.result)); r.readAsDataURL(b); }); });
-  fs.writeFileSync(path.join(CF_SHOTS, 'share-image.png'), Buffer.from(png.split(',')[1], 'base64'));
-  const dims = await A.evaluate(() => { const i = document.querySelector('.cf-shot-img') as HTMLImageElement; return [i.naturalWidth, i.naturalHeight]; });
-  expect(dims).toEqual([1080, 1920]);
-  await A.screenshot({ path: path.join(CF_SHOTS, 'share-sheet-360.png') });
-  await A.click('.cf-sheet .cf-x');
-  // ← goes home (this visit started on /confess: the home was put under it)
+  await expect(A.locator('.cf-card:not(.is-ex)', { hasText: 'প্রেজেন্টেশনের' }).locator('.cf-likes')).toHaveText('১ likes', { timeout: 8000 });
+  await A.evaluate(() => document.querySelector('.cf-scroll')!.scrollTo(0, 0));
+  await A.screenshot({ path: path.join(CF_SHOTS, 'feed-open-375.png') });
   await A.click('.cf-back');
   await expect(A.locator('.cf')).toHaveCount(0);
   expect(new URL(A.url()).pathname).toBe('/');
   await expect(A.locator('.hero-card')).toBeVisible();
   await expect(A.locator('.cf-banner')).toHaveClass(/live/);
-  await expect(A.locator('.cf-banner .cfb-t')).toContainText('এখন লাইভ');
-  await expect(A.locator('.tabs [data-tab="confess"] .cf-live-dot')).toBeVisible();
-  await A.screenshot({ path: path.join(CF_SHOTS, 'home-card-midnight-360.png') });
   // the 🌙 tab opens it again; the phone's Back closes it and stays on the site
   await A.click('.tabs [data-tab="confess"]');
   await expect(A.locator('.cf')).toBeVisible({ timeout: 8000 });
   await A.goBack();
   await expect(A.locator('.cf')).toHaveCount(0);
   expect(A.url().startsWith(ORIGIN)).toBe(true);
-  // B opened /confess straight away too: the browser's Back lands on the home, not off the site
-  await B.goBack();   // the open comment sheet closes first…
-  await expect(B.locator('.cf-sheet')).toHaveCount(0);
-  await B.goBack();   // …then the page, onto the home
-  await expect(B.locator('.cf')).toHaveCount(0);
-  expect(new URL(B.url()).pathname).toBe('/');
-  expect(errors).toEqual([]);
+  expect(errors).toEqual([]); expect(errB).toEqual([]);
   await ca.close(); await cb.close();
   await confessClock(Date.now());
 });
@@ -3090,4 +3072,53 @@ test('Notifications first (375 px): the first "Copy link" shows "🔔 নোট�
   await q.locator('.modal.notif-first').getByRole('button', { name: 'Later' }).click();
   await expect(q.locator('.story-prev')).toBeVisible({ timeout: 15000 });   // then the share sheet as before
   await ios.close();
+});
+
+test('Me wording (375 / 414): "🔗 আমার বেনামি লিংক" + "(Chat with me · I\'ll guess you 👀)" (a grey second line on narrow screens); the story text in at most 3 lines; then Share to story / status and Copy link', async ({ browser }) => {
+  for (const [w, hh] of [[375, 812], [414, 896]] as const) {
+    const ctx = await browser.newContext({ viewport: { width: w, height: hh } });
+    await setup(ctx, 'deviceplaywrightmewordingaaaaa' + w, { rulesAccepted: true });
+    const p = await ctx.newPage(); const errors = errorsOf(p);
+    await p.goto(ORIGIN + '/app'); await expect(p.locator('#view .who-line')).toBeVisible({ timeout: 15000 });
+    await p.click('.tabs button[data-tab="settings"]');
+    const card = p.locator('.my-link');
+    await expect(card.locator('.ml-title')).toHaveText("🔗 আমার বেনামি লিংক (Chat with me · I'll guess you 👀)");
+    const sub = await card.locator('.ml-sub').evaluate((e) => ({ d: getComputedStyle(e).display, c: getComputedStyle(e).color }));
+    expect(sub.d).toBe('block');   // its own grey line on a phone
+    const t = await card.locator('.ml-text').evaluate((e) => ({ h: e.getBoundingClientRect().height, lh: parseFloat(getComputedStyle(e).lineHeight), txt: e.textContent }));
+    expect(t.txt).toBe('লিংকটা তোমার Facebook / Insta স্টোরিতে দাও। তোমার ফ্রেন্ডলিস্টের যে কেউ বেনামে তোমার সাথে চ্যাট করতে পারবে — তুমি গেস করবে সে কে 👀 যে কথা সামনাসামনি বলা যায় না, সেটা এখানে বলা যাবে।');
+    expect(t.h).toBeLessThanOrEqual(t.lh * 3 + 2);
+    await card.locator('input[type=checkbox]').check();
+    const btns = card.locator('.link-on > button');
+    await expect(btns.nth(0)).toHaveText('📸 Share to story / status');
+    await expect(btns.nth(1).locator('.lc-t')).toHaveText('🔗 Copy link');
+    fs.mkdirSync(path.join(__dirname, 'screenshots', 'phase3'), { recursive: true });
+    await card.scrollIntoViewIfNeeded();
+    await p.screenshot({ path: path.join(__dirname, 'screenshots', 'phase3', `me-card-${w}.png`) });
+    expect(errors).toEqual([]);
+    await ctx.close();
+  }
+});
+
+test('Phase 5 sweep (320 / 360 / 375 / 414 + 414×896): Start chatting above the bottom nav, picture ≤ 28% of the screen, Online now once, no sideways scroll; the landing\'s Bangla line = the English size', async ({ browser }) => {
+  fs.mkdirSync(path.join(__dirname, 'screenshots', 'phase5'), { recursive: true });
+  for (const [w, hh] of [[320, 640], [360, 740], [375, 812], [414, 896]] as const) {
+    const ctx = await browser.newContext({ viewport: { width: w, height: hh } }); await setup(ctx, 'deviceplaywrightsweepaaaaaaaaa' + w, { rulesAccepted: true });
+    const H = await ctx.newPage(); const errors = errorsOf(H);
+    await H.goto(ORIGIN + '/app');
+    await expect(H.locator('.find-btn')).toBeVisible(); await expect(H.locator('.tabs')).toBeVisible();
+    const fb = (await H.locator('.find-btn').boundingBox())!, tabs = (await H.locator('.tabs').boundingBox())!;
+    expect(fb.y + fb.height, `Start chatting above the nav at ${w}×${hh}`).toBeLessThanOrEqual(tabs.y);
+    expect((await H.locator('.hero-card .hc-scene').boundingBox())!.height).toBeLessThanOrEqual(hh * 0.28 + 1);
+    await expect(H.locator('.hero-card .online')).toBeHidden();
+    expect(await H.getByText('Online now').evaluateAll((els) => els.filter((e) => (e as HTMLElement).offsetParent !== null).length)).toBe(1);
+    expect(await H.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+    await H.screenshot({ path: path.join(__dirname, 'screenshots', 'phase5', `home-${w}x${hh}.png`) });
+    const L = await ctx.newPage(); await L.goto(ORIGIN + '/');
+    const [fe, fbn] = await L.evaluate(() => ['.lp-seo .banglish', '.lp-seo .bn-lead'].map((q) => { const c = getComputedStyle(document.querySelector(q)!); return c.fontSize + ' ' + c.fontWeight; }));
+    expect(fbn).toBe(fe);
+    expect(await L.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+    expect(errors).toEqual([]);
+    await ctx.close();
+  }
 });

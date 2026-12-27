@@ -1052,6 +1052,16 @@ async function confessRemind() {
 }
 let cfPage = null, cfEntry = null;
 const homePath = () => (/(^|\.)stranger\.parafree\.app$/.test(location.hostname) ? '/' : location.pathname.replace(/confess\/?$/, '').replace(/(app|group-chat)\/?$/, '') || '/');
+/** ➤ "বন্ধুকে পাঠাও" from the confession page: an ordinary (end-to-end encrypted) message in that friend's chat */
+async function sendToFriend(key, text) {
+  const s = ensureFriendSocket(), pub = s ? await friendKey(key) : null;
+  if (!s || !pub) return false;
+  const id = newId(), at = Date.now(), body = { text };
+  await friendChats.add(key, { id, mine: true, ...body, at });
+  const c = await E2E.friendEncrypt(pub, body);
+  s.send({ t: 'friend_msg', to: key, id, e: c.e, n: c.n, s: c.s });
+  return true;
+}
 async function openConfessPage(source) {
   if (cfPage) return;
   const { openConfess } = await import('./confess.js');
@@ -1061,7 +1071,8 @@ async function openConfessPage(source) {
   cfEntry = { onBack: () => { if (cfPage && cfPage.closeTop()) { navIdle().then(() => pushNav(cfEntry)); return; } closeConfessPage(); } };
   cfPage = openConfess({ api: confessApi, ga, toast, source, remind: confessRemind,
     back: () => { if (cfPage && cfPage.closeTop()) return; if (navStack.includes(cfEntry)) history.back(); else closeConfessPage(); },
-    knock: (id) => { const e = cfEntry; closeConfessPage(); if (e) popNav(e); knockOn('', id); } });
+    knock: (id) => { const e = cfEntry; closeConfessPage(); if (e) popNav(e); knockOn('', id); },
+    friends: () => state.friends.map((f) => ({ friend: f.friend, nick: f.nick, emoji: f.emoji, hue: f.hue })), sendToFriend: (f, text) => sendToFriend(f.friend, text) });
   pushNav(cfEntry);
   navIdle().then(() => { try { if (cfPage) history.replaceState(history.state, '', homePath() + 'confess'); } catch (_) {} });
 }
@@ -2201,18 +2212,23 @@ async function knockOn(link, cpost = '', rmsg = '') {
 /** Me → "My anonymous link": off until turned on; copy, or share a 9:16 picture */
 function myLinkCard() {
   const on = !!settings.get('anonLink');
+  // Phase 3 wording: the title (+ a grey second line on narrow screens), 3 lines of text, then Share / Copy
   const box = h('div', { class: 'link-on', hidden: !on },
-    h('button', { type: 'button', class: 'link-chip', 'aria-label': t('copyLink'), onclick: async () => { await notifFirst(); ga('share_click', { via: 'copy', where: 'my_link' }); copyText(myLink() + '?ref=mylink'); } }, h('b', { text: myLinkShown() }), h('span', { class: 'cp', text: '⧉' })),
-    h('button', { type: 'button', class: 'btn btn-primary share-link-btn', text: '📸 ' + t('shareMyLink'), onclick: async () => { await notifFirst(); storySheet(); } }),
+    h('button', { type: 'button', class: 'btn btn-primary share-link-btn', text: '📸 Share to story / status', onclick: async () => { await notifFirst(); storySheet(); } }),
+    h('button', { type: 'button', class: 'btn btn-ghost link-chip', 'aria-label': t('copyLink'), onclick: async () => { await notifFirst(); ga('share_click', { via: 'copy', where: 'my_link' }); copyText(myLink() + '?ref=mylink'); } },
+      h('span', { class: 'lc-t', text: '🔗 Copy link' }), h('b', { text: myLinkShown() })),
     notifOffLine(),
     h('p', { class: 'small muted', text: t('myLinkOnHint') }));
+  const more = h('p', { class: 'ml-text', text: 'লিংকটা তোমার Facebook / Insta স্টোরিতে দাও। তোমার ফ্রেন্ডলিস্টের যে কেউ বেনামে তোমার সাথে চ্যাট করতে পারবে — তুমি গেস করবে সে কে 👀 যে কথা সামনাসামনি বলা যায় না, সেটা এখানে বলা যাবে।',
+    onclick: (e) => e.currentTarget.classList.toggle('open') });
   return h('div', { class: 'card my-link' },
-    h('label', { class: 'switch' }, h('span', {}, h('b', { text: '🔗 ' + t('myLink') })), h('input', { type: 'checkbox', 'aria-label': t('myLink'), checked: on ? true : null, onchange: (e) => {
+    h('label', { class: 'switch' }, h('span', { class: 'ml-head' }, h('b', { class: 'ml-title' }, '🔗 আমার বেনামি লিংক', h('span', { class: 'ml-sub', text: ' (Chat with me · I\'ll guess you 👀)' }))),
+      h('input', { type: 'checkbox', 'aria-label': t('myLink'), checked: on ? true : null, onchange: (e) => {
       settings.set('anonLink', e.target.checked); box.hidden = !e.target.checked; ga('stranger_link_toggle', { on: e.target.checked ? 'yes' : 'no' });
       const fs = ensureFriendSocket(); if (fs) fs.send({ t: 'settings', link: e.target.checked });
       else if (e.target.checked) ensureHuman().then((ok) => { if (ok) ensureFriendSocket(); });   // (its first frame carries the setting)
       if (!e.target.checked) { syncKnocks([]); document.querySelectorAll('.knock-bar').forEach((b) => b.remove()); toast(t('myLinkOffDone')); } } })),
-    h('p', { class: 'small muted', text: t('myLinkHint') }), box);
+    more, box);
 }
 async function storySheet() {
   const { storyImage } = await import('./story.js');
@@ -2630,7 +2646,7 @@ function handleOpen(hash) {
   try { history.replaceState(history.state, '', location.pathname + location.search); } catch (_) {}
   if (q.has('friend') && fr(q.get('friend'))) return openFriendChat(fr(q.get('friend')));
   if (q.has('friends')) return go('friends');
-  if (q.has('confess')) return go('confess', { source: q.get('confess') || 'push' });   // the 11:58 PM reminder: the page with my draft ready
+  if (q.has('confess')) return go('confess', { source: q.get('confess') || 'push' });   // the 12:00 reminder: the page, writer ready
   if (q.has('group') && /^[a-z0-9]{6,32}/.test(q.get('group'))) return openRoom({ group: q.get('group').split('.')[0], source: 'notification' });
   if (q.has('notifications')) return openNotices();
   if (q.has('messages')) return openInbox();
