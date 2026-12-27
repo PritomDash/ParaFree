@@ -167,8 +167,10 @@ test('two browsers: rules gate → matched → text, link blocked, sticker, reac
   await expect(B.locator('.msg:not(.mine) .reply-label').last()).toHaveText('↩ Stranger replied');   // 2.8
   await expect(A.locator('.msg.mine .reply-label').last()).toHaveText('↩ You replied');
   await expect(B.locator('.msg:not(.mine) .bubble').last()).toHaveText('nice sticker');
-  // icebreaker fills the box
-  await A.click('.composer button[aria-label="Icebreaker"]');
+  // G1: 🎮 → Games sheet → "💬 Random topic" (the old 💡) fills the box; a random chat shows only কী আঁকলাম + লুডু
+  await A.click('.composer .games-btn');
+  expect(await A.locator('.games-sheet .gm-row').evaluateAll((r) => r.map((x) => (x as HTMLElement).dataset.game))).toEqual(['draw', 'ludo']);
+  await A.click('.games-sheet .gm-topic');
   expect((await A.inputValue('.composer textarea')).length).toBeGreaterThan(10);
   await A.fill('.composer textarea', '');
   // typing: dots + label in the list, "Stranger is typing…" in the header
@@ -2409,7 +2411,7 @@ test('Phase 0 (360 px): bar = [Next] [😊] [💡] [box] [send]; 😊 opens "Emo
   await A.bringToFront();
   await expect(A.locator('.msg', { hasText: 'last message here' })).toBeVisible({ timeout: 8000 });
   const order = await A.evaluate(() => [...document.querySelectorAll('.composer > *, .composer .in-left > *')].map((e) => (e as HTMLElement).className + ':' + (e.getAttribute('aria-label') || (e as HTMLElement).innerText)).join(' | '));
-  expect(order).toMatch(/next-pill:Next[\s\S]*emoji-btn:Emoji[\s\S]*Icebreaker/i);
+  expect(order).toMatch(/next-pill:Next[\s\S]*emoji-btn:Emoji[\s\S]*games-btn:Games/i);   // G1: 🎮 replaced 💡
   await expect(A.locator('.composer button[aria-label="Stickers"]')).toHaveCount(0);   // no 🐱 button any more
   await A.click('.composer .emoji-btn');
   const panel = A.locator('.emoji-panel');
