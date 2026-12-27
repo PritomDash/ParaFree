@@ -1,5 +1,6 @@
 // মাঝরাতের কনফেশন — the /confess page (full screen, part of the app: same Mask, same session). One shared wall of poster
-// cards; posting only 12:00:00–12:30:00 AM Bangladesh time (the server decides), write-ahead outside it. Text only.
+// cards; posting only 12:00:00–12:30:00 AM Bangladesh time (the server decides); outside it the editor saves a DRAFT on
+// this device — nothing is ever posted automatically. Text only.
 // Loaded on demand by app.js: openConfess(ctx) → { close }. Nothing here ever shows who wrote what.
 import { bdMsOfDay, selfHarm, checkConfessText, nameWarning, CONFESS } from './confess-core.js';
 import { qrMatrix } from './qr.js';
@@ -64,9 +65,14 @@ function loadAssets() {
  * @param {{ api: (op: string, body?: object) => Promise<any>, ga: Function, toast: (s: string, ms?: number) => void, back: () => void,
  *           knock: (postId: string) => void, remind: () => Promise<boolean>, source: string, at?: () => number }} ctx
  */
+const DRAFT_K = 'stranger_cf_draft', DRAFT_MS = 7 * 86400000;
+/** the draft (this device only): { tpl, size, text, allow, at } — the writer posts it themselves at 12 */
+export function getDraft() { try { const d = JSON.parse(localStorage.getItem(DRAFT_K) || 'null'); return d && d.text && Date.now() - (d.at || 0) < DRAFT_MS ? d : null; } catch (_) { return null; } }
+export function setDraft(d) { try { if (d) localStorage.setItem(DRAFT_K, JSON.stringify({ ...d, at: Date.now() })); else localStorage.removeItem(DRAFT_K); } catch (_) {} }
+const WRITE_LINE = 'এখন লিখে রাখো, রাত ১২টায় এসে পোস্ট করো';
 export function openConfess(ctx) {
   loadAssets();
-  let skew = 0, data = { posts: [], real: 0, left: 2, scheduled: 0 }, filter = 'all', ph = '', closed = false, editorOpen = null;
+  let skew = 0, data = { posts: [], real: 0, left: 2 }, filter = 'all', ph = '', closed = false, editorOpen = null;
   const now = () => (ctx.at ? ctx.at() : Date.now()) + skew;
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -82,7 +88,7 @@ export function openConfess(ctx) {
   const lock = el('p', { class: 'cf-lock' }, el('span', { class: 'cf-lock-i', text: '🔒' }), el('span', {}, el('b', { text: 'বেনামে পোস্ট। ' }), 'তোমার নাম, ছবি বা আইডি কেউ কখনো দেখবে না — কেউ জানবে না এটা তুমি।'));
   const sL = el('span', { class: 'cf-sl' }), sX = el('span', { class: 'cf-sx' }), sD = el('div', { class: 'cf-sd' }), sP = el('i');
   const strip = el('div', { class: 'cf-strip' }, el('div', {}, sL, sX), sD, el('div', { class: 'cf-sbar' }, sP));
-  const sched = el('p', { class: 'cf-sched', hidden: true });
+  const sched = el('button', { type: 'button', class: 'cf-sched', hidden: true, onclick: () => openEditor() });   // 📝 my saved draft
   const hero = el('section', { class: 'cf-hero' }, h1, lock, strip, sched);
   const chips = el('div', { class: 'cf-filters', role: 'tablist', 'aria-label': 'ধরন' });
   const note = el('p', { class: 'cf-note', hidden: true, text: 'নিচের "উদাহরণ" পোস্টারগুলো শুধু দেখানোর জন্য লেখা — আসল মানুষের কনফেশন না। আজ রাতে আসল কনফেশন আসবে।' });
@@ -92,7 +98,7 @@ export function openConfess(ctx) {
   const wall = el('main', { class: 'cf-wall', 'aria-live': 'polite' });
   const fab = el('button', { type: 'button', class: 'cf-fab', text: '✍️ কনফেস করো', onclick: () => openEditor() });
   const closedBar = el('div', { class: 'cf-closed', hidden: true }, el('b', { text: '🔒 আজকের পোস্ট করা বন্ধ · কাল রাত ১২টায় আবার খুলবে' }),
-    el('small', {}, 'পড়া, রিয়েক্ট, কমেন্ট আর শেয়ার চলবে · ', el('button', { type: 'button', class: 'cf-link', text: '✍️ এখন লিখে রাখো', onclick: () => openEditor() })));
+    el('small', {}, 'পড়া, রিয়েক্ট, কমেন্ট আর শেয়ার চলবে · ', el('button', { type: 'button', class: 'cf-link', text: '✍️ ' + WRITE_LINE, onclick: () => openEditor() })));
   const pull = el('div', { class: 'cf-pull', 'aria-hidden': 'true', text: '↻' });
   const scroll = el('div', { class: 'cf-scroll' }, pull, hero, chips, note, empty, fresh, wall);
   const root = el('div', { class: 'cf', role: 'main', 'aria-label': 'মাঝরাতের কনফেশন' }, sky, head, scroll, fab, closedBar);
@@ -114,7 +120,8 @@ export function openConfess(ctx) {
       else h1.append('আজকের কনফেশন শেষ,', el('br'), el('span', { text: 'কাল রাত ১২টায় আবার।' }));
       fab.hidden = p !== 'open'; closedBar.hidden = p === 'open';
       root.classList.toggle('is-open', p === 'open');
-      if (p !== 'open' && closed === false && editorOpen) editorOpen.retitle();
+      if (editorOpen) editorOpen.retitle();   // 12:00 → the button says post; 12:30 → back to draft
+      drawDraft();
       closed = p !== 'open';
       load(false);
     }
@@ -133,7 +140,7 @@ export function openConfess(ctx) {
       pillTxt.textContent = p === 'soon' ? 'শুরু হতে ' + mmss(to) : 'পোস্ট বন্ধ · ' + hhmmss(to);
       sL.classList.remove('hot'); pill.classList.remove('hot');
       sL.textContent = p === 'soon' ? '🌙 একটু পরেই শুরু' : '🔒 আজকের পোস্ট করা বন্ধ';
-      sX.textContent = 'কাল রাত ১২টায় আবার খুলবে · এখন লিখে রাখলে ১২টায় নিজে থেকেই পোস্ট হবে';
+      sX.textContent = 'কাল রাত ১২টায় আবার খুলবে · ' + WRITE_LINE;
       sD.append(box(two(hh)), el('span', { class: 'cf-colon', text: ':' }), box(two(m)), el('span', { class: 'cf-colon', text: ':' }), box(two(s)));
       sP.style.width = ((1 - to / (DAY - WIN)) * 100).toFixed(2) + '%';
     }
@@ -176,7 +183,12 @@ export function openConfess(ctx) {
     wall.textContent = '';
     wall.append(...list.map(card), ...ex.map((p, i) => card(p, list.length + i)));
     note.hidden = !ex.length; empty.hidden = data.real > 0;
-    sched.hidden = !data.scheduled; sched.textContent = '🌙 তোমার ' + bn(data.scheduled) + 'টা কনফেশন রাত ১২টায় নিজে থেকেই পোস্ট হবে';
+    drawDraft();
+  }
+  function drawDraft() {
+    const d = getDraft(), open = phase(now()) === 'open';
+    sched.hidden = !d;
+    sched.textContent = !d ? '' : open ? '📝 তোমার ড্রাফট তৈরি — এক চাপে পোস্ট করো 🌙' : '📝 ড্রাফট সেভ আছে · রাত ১২টায় এসে পোস্ট করো';
   }
   const findCard = (id) => wall.querySelector('.cf-card[data-id="' + CSS.escape(id) + '"]');
   function refreshCard(p) { const c = findCard(p.id); if (c) c.replaceWith(card(p, 0)); }
@@ -193,7 +205,7 @@ export function openConfess(ctx) {
           let added = 0;
           for (const p of data.posts) { const q = byId.get(p.id); if (q) { Object.assign(p, q); refreshCard(p); } }
           for (const q of r.posts) if (!data.posts.some((p) => p.id === q.id)) added++;
-          fresh.hidden = !added; data.left = r.left; data.scheduled = r.scheduled;
+          fresh.hidden = !added; data.left = r.left;
         } else { data = r; fresh.hidden = true; render(); }
       }
     } catch (_) { /* offline: keep what is shown */ }
@@ -236,7 +248,8 @@ export function openConfess(ctx) {
   // the editor (write now during the window, write ahead outside it)
   function openEditor() {
     if (editorOpen) return;
-    let tpl = 'rain', size = 22, allow = false, shCard = false;
+    const d0 = getDraft();   // at 12 the saved draft is already in the editor: one tap posts it
+    let tpl = d0 && TPL[d0.tpl] ? d0.tpl : 'rain', size = d0 && [18, 22, 28].includes(d0.size) ? d0.size : 22, allow = !!(d0 && d0.allow), shCard = false;
     const tpls = el('div', { class: 'cf-tpls', role: 'radiogroup', 'aria-label': 'পোস্টারের ধরন' }, ...Object.entries(TPL).map(([k, v]) =>
       el('button', { type: 'button', role: 'radio', class: 'cf-tpl t-' + k + (k === tpl ? ' on' : ''), 'aria-checked': String(k === tpl), 'data-t': k, text: v[1] + ' ' + v[0], onclick: (e) => {
         tpl = k; tpls.querySelectorAll('.cf-tpl').forEach((b) => { b.classList.toggle('on', b === e.currentTarget); b.setAttribute('aria-checked', String(b === e.currentTarget)); }); prev(); } })));
@@ -255,11 +268,11 @@ export function openConfess(ctx) {
     const allowRow = el('label', { class: 'cf-allow', for: 'cf-allow' }, allowIn, el('span', { text: '💬 অচেনা কেউ চাইলে আমাকে মেসেজ করতে পারবে' }));
     const warn = el('div', { class: 'cf-warn', role: 'alert', hidden: true }), soft = el('div', { class: 'cf-soft', hidden: true, text: '⚠️ মনে হচ্ছে কারো আসল নাম আর প্রতিষ্ঠানের নাম আছে — কাউকে চেনা যায় এমন কিছু থাকলে মুছে দাও।' });
     const help = el('div', { class: 'cf-help', hidden: true }, '💚 তুমি একা নও। কথা বলতে চাইলে ', el('b', { text: 'কান পেতে রই' }), ' (বিনামূল্যে মানসিক সহায়তা) আছে, আর জরুরি বিপদে ', el('b', { text: '৯৯৯' }), '-এ কল করো। তুমি চাইলে কনফেশনটা পোস্ট করতে পারো, এখানকার মানুষ পাশে থাকবে।');
-    const ahead = el('p', { class: 'cf-ahead', hidden: true, text: '🌙 এখন লিখে রাখো, রাত ১২টায় নিজে থেকেই পোস্ট হবে' });
+    const ahead = el('p', { class: 'cf-ahead', hidden: true, text: '📝 ' + WRITE_LINE + ' — কিছুই নিজে থেকে পোস্ট হবে না' });
     const left = el('p', { class: 'cf-left' });
     const preview = el('div', { class: 'cf-prev' });
     const post = el('button', { type: 'button', class: 'cf-post', disabled: true });
-    const remindBtn = el('button', { type: 'button', class: 'cf-ghost', hidden: true, text: 'মাঝরাতে মনে করিয়ে দাও 🔔', onclick: () => remind() });
+    const remindBtn = el('button', { type: 'button', class: 'cf-ghost', hidden: true, text: '🔔 ১২টায় মনে করিয়ে দাও', onclick: () => remind() });
     const body = el('div', {}, el('div', { class: 'cf-lbl' }, el('span', { text: 'পোস্টারের ধরন' })), tpls, ahead, tx, emo, picker,
       el('div', { class: 'cf-lbl' }, el('span', { text: 'অক্ষরের আকার' }), cnt), sizes, allowRow, warn, soft, help,
       el('div', { class: 'cf-lbl' }, el('span', { text: 'প্রিভিউ' })), preview, post, remindBtn, left,
@@ -267,9 +280,11 @@ export function openConfess(ctx) {
     const s = sheet('তোমার কনফেশন ✍️', body, { onclose: () => { editorOpen = null; } });
     function retitle() {
       const open = phase(now()) === 'open';
-      post.textContent = open ? 'সবার সামনে পোস্ট করো 🌙' : 'রাত ১২টায় পোস্ট হবে 🌙';
+      post.textContent = open ? 'সবার সামনে পোস্ট করো 🌙' : 'ড্রাফট সেভ করো 📝';
       ahead.hidden = open; remindBtn.hidden = open;
+      left.hidden = !open;
       left.textContent = data.left > 0 ? 'আজ রাতে আরও ' + bn(data.left) + 'টা কনফেশন দিতে পারবে' : ERR.limit;
+      prev();
     }
     function prev() {
       const v = tx.value;
@@ -282,23 +297,41 @@ export function openConfess(ctx) {
       help.hidden = !sh;
       if (sh && !shCard) { shCard = true; ctx.ga('confess_selfharm_card_shown', {}); }
       allowRow.hidden = sh;   // no private messages on a poster from someone who is hurting
-      post.disabled = !v.trim() || !!bad || data.left <= 0;
+      post.disabled = !v.trim() || !!bad || (phase(now()) === 'open' && data.left <= 0);
     }
     tx.addEventListener('input', prev);
     post.onclick = async () => {
       const open = phase(now()) === 'open';
+      if (!open) {   // outside 12:00–12:30: only a draft on this device (never sent, never posted automatically)
+        setDraft({ tpl, size, text: tx.value, allow });
+        ctx.ga('confess_draft_saved', { template: tpl });
+        s.close(); drawDraft();
+        ctx.toast('📝 ড্রাফট সেভ হয়েছে · রাত ১২টায় এসে নিজে পোস্ট করো', 3500);
+        savedSheet();
+        return;
+      }
       post.disabled = true;
-      const r = await ctx.api('/post', { tpl, size, text: tx.value, allowMsg: allow, ...(open ? { now: true } : { schedule: true }) }).catch(() => null);
-      if (!r || !r.ok) { ctx.toast(errText(r), 3500); if (r && r.error === 'closed') { ph = ''; tick(); retitle(); } prev(); return; }
-      ctx.ga('confess_posted', { template: tpl, scheduled: r.scheduled ? 'yes' : 'no' });
-      s.close();
-      if (r.scheduled) { data.scheduled++; data.left = Math.max(0, data.left - 1); render(); ctx.toast('🌙 লেখা রইলো — রাত ১২টায় নিজে থেকেই পোস্ট হবে', 3500); return; }
+      const r = await ctx.api('/post', { tpl, size, text: tx.value, allowMsg: allow, now: true }).catch(() => null);
+      if (!r || !r.ok) { ctx.toast(errText(r), 3500); if (r && r.error === 'closed') { setDraft({ tpl, size, text: tx.value, allow }); ph = ''; tick(); retitle(); } prev(); return; }
+      ctx.ga('confess_posted', { template: tpl, from_draft: d0 ? 'yes' : 'no' });
+      setDraft(null);
+      s.close(); drawDraft();
       data.left = Math.max(0, data.left - 1);
-      if (r.post) { data.posts.unshift(r.post); data.real++; filter = 'all'; chips.querySelectorAll('.cf-chip').forEach((c) => c.classList.toggle('on', c.dataset.f === 'all')); render(); const c = findCard(r.post.id); if (c) { c.classList.add('cf-pop'); scroll.scrollTo({ top: wall.offsetTop - 70, behavior: reduce ? 'auto' : 'smooth' }); } }
+      if (r.post) { data.posts.unshift(r.post); data.real++; filter = 'all'; chips.querySelectorAll('.cf-chip').forEach((c) => c.classList.toggle('on', c.dataset.f === 'all')); render(); const c = findCard(r.post.id); if (c) { c.classList.add('cf-pop'); c.scrollIntoView({ block: 'center', behavior: 'smooth' }); } }
       ctx.toast('🌙 তোমার কনফেশন এখন সবার সামনে', 3000);
     };
+    if (d0) tx.value = d0.text;
+    allowIn.checked = allow;
     editorOpen = { retitle };
     retitle(); prev();
+  }
+
+  // after saving a draft: offer the opt-in 11:58 PM reminder (the push opens /confess with the draft ready)
+  function savedSheet() {
+    const yes = el('button', { type: 'button', class: 'cf-post', text: '🔔 ১২টায় মনে করিয়ে দাও', onclick: async () => { sv.close(); await remind(); } });
+    const no = el('button', { type: 'button', class: 'cf-ghost', text: 'দরকার নেই', onclick: () => sv.close() });
+    const sv = sheet('ড্রাফট সেভ হয়েছে 📝', el('div', { class: 'cf-saved' },
+      el('p', { text: 'তোমার লেখা শুধু এই ফোনে রাখা আছে। রাত ১২টায় এসে নিজে পোস্ট করো — কিছুই নিজে থেকে পোস্ট হবে না।' }), yes, no));
   }
 
   // the full view: poster, reactions, comments (one level of replies)
@@ -381,6 +414,11 @@ export function openConfess(ctx) {
   const clock = setInterval(() => { if (!document.hidden) tick(); }, 1000);
   const live = setInterval(() => { if (!document.hidden) load(null); }, 25000);
   tick();
+  // from the 11:58 PM reminder: once it's 12, the editor opens with my draft in it (one tap to post)
+  if (ctx.source === 'remind' && getDraft()) {
+    const waitOpen = () => { if (!root.isConnected) return; if (phase(now()) === 'open') openEditor(); else setTimeout(waitOpen, 1000); };
+    setTimeout(waitOpen, 400);
+  }
   return {
     el: root,
     close() { clearInterval(clock); clearInterval(live); root.remove(); document.documentElement.classList.remove('cf-on'); },

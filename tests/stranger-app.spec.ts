@@ -2534,7 +2534,7 @@ const cfApi = async (device: string, op: string, body: any = {}) => {
 };
 const CF_SHOTS = path.join(ROOT, 'tests', 'screenshots', 'confess');
 
-test('confession timing (server): 12:29:59 BD posts, 12:30:01 BD is refused with 409 closed; write-ahead publishes at 12:00', async () => {
+test('confession timing (server): 12:29:59 BD posts, 12:30:01 BD is refused with 409 closed; nothing is ever posted automatically', async () => {
   const d1 = 'deviceconfesstiming0000000000001', d2 = 'deviceconfesstiming0000000000002', d3 = 'deviceconfesstiming0000000000003';
   await confessClock(bdAt(0, 29, 59, 1));
   const ok = await cfApi(d1, '/post', { tpl: 'rain', size: 22, text: 'শেষ মুহূর্তের কনফেশন', now: true });
@@ -2543,11 +2543,10 @@ test('confession timing (server): 12:29:59 BD posts, 12:30:01 BD is refused with
   const late = await cfApi(d2, '/post', { tpl: 'rain', size: 22, text: 'এক সেকেন্ড দেরি', now: true });
   expect(late.status).toBe(409); expect(late.body.error).toBe('closed');
   const ahead = await cfApi(d3, '/post', { tpl: 'dream', size: 22, text: 'আগে থেকে লিখে রাখলাম', schedule: true });
-  expect(ahead.body).toMatchObject({ ok: true, scheduled: true });
+  expect(ahead.status).toBe(409); expect(ahead.body.error).toBe('closed');   // no write-ahead queue on the server
   await confessClock(bdAt(0, 0, 5, 2));
   const w = await cfApi(d1, '/wall');
-  expect(w.body.posts.map((p: any) => p.text)).toContain('আগে থেকে লিখে রাখলাম');
-  expect(w.body.posts.map((p: any) => p.text)).not.toContain('শেষ মুহূর্তের কনফেশন');   // a new night took over
+  expect(w.body.posts.map((p: any) => p.text)).not.toContain('আগে থেকে লিখে রাখলাম');   // never auto-posted at 12
   expect(JSON.stringify(w.body)).not.toMatch(/deviceconfess/);
   await confessClock(Date.now());
 });
@@ -2576,10 +2575,12 @@ test('Midnight Confession: closed + empty (examples), shared link with 18+ check
   await A.locator('.cf-card.is-ex').first().locator('.cf-amio').click();
   await expect(A.locator('.toast').last()).toContainText('উদাহরণ — আজ রাতে আসল কনফেশন আসবে');
   await A.screenshot({ path: path.join(CF_SHOTS, 'closed-empty-360.png') });
-  // write-ahead editor
+  // the editor outside the window: drafts only
+  await expect(A.locator('.cf-closed .cf-link')).toContainText('এখন লিখে রাখো, রাত ১২টায় এসে পোস্ট করো');
   await A.click('.cf-closed .cf-link');
-  await expect(A.locator('.cf-ahead')).toContainText('এখন লিখে রাখো, রাত ১২টায় নিজে থেকেই পোস্ট হবে');
-  await expect(A.locator('.cf-post')).toHaveText('রাত ১২টায় পোস্ট হবে 🌙');
+  await expect(A.locator('.cf-ahead')).toContainText('এখন লিখে রাখো, রাত ১২টায় এসে পোস্ট করো');
+  await expect(A.locator('.cf-post')).toHaveText('ড্রাফট সেভ করো 📝');
+  await expect(A.locator('.cf-panel .cf-ghost', { hasText: '১২টায় মনে করিয়ে দাও' })).toBeVisible();
   await A.fill('.cf-tx', 'আমার নম্বর 01712345678');
   await expect(A.locator('.cf-warn')).toContainText('ফোন নম্বর দেওয়া যাবে না');
   await expect(A.locator('.cf-post')).toBeDisabled();
@@ -2592,17 +2593,30 @@ test('Midnight Confession: closed + empty (examples), shared link with 18+ check
   await expect(A.locator('.cf-prev .cf-q')).toContainText('একটা ইচ্ছা করি। 🌙✨');
   await A.screenshot({ path: path.join(CF_SHOTS, 'editor-writeahead-360.png') });
   await A.click('.cf-post');
-  await expect(A.locator('.toast').last()).toContainText('রাত ১২টায় নিজে থেকেই পোস্ট হবে');
-  await expect(A.locator('.cf-sched')).toContainText('তোমার ১টা কনফেশন রাত ১২টায়');
-  // midnight: the queue publishes, the window is open
+  await expect(A.locator('.toast').last()).toContainText('ড্রাফট সেভ হয়েছে · রাত ১২টায় এসে নিজে পোস্ট করো');
+  await expect(A.locator('.cf-saved')).toContainText('কিছুই নিজে থেকে পোস্ট হবে না');   // offers the 11:58 PM reminder
+  await expect(A.locator('.cf-saved .cf-post')).toHaveText('🔔 ১২টায় মনে করিয়ে দাও');
+  await A.screenshot({ path: path.join(CF_SHOTS, 'draft-saved-360.png') });
+  await A.click('.cf-saved .cf-ghost');
+  await expect(A.locator('.cf-sched')).toContainText('ড্রাফট সেভ আছে');
+  // midnight: nothing was posted for me — my draft waits, pre-filled; one tap posts it
   await confessClock(bdAt(0, 2, 0, 10));
   await A.reload();
   await expect(A.locator('.cf')).toBeVisible({ timeout: 12000 });
   await expect(A.locator('.cf-h1')).toContainText('আজ রাতে বলে ফেলো', { timeout: 8000 });
   await expect(A.locator('.cf-sl')).toHaveText('⏳ পোস্ট করার সময় বাকি');
   await expect(A.locator('.cf-pill-t')).toContainText('লেখা চলছে');
+  await expect(A.locator('.cf-card:not(.is-ex)')).toHaveCount(0);
+  await expect(A.locator('.cf-sched')).toContainText('তোমার ড্রাফট তৈরি — এক চাপে পোস্ট করো');
+  await A.click('.cf-sched');
+  await expect(A.locator('.cf-tx')).toHaveValue('রাতে কাউকে বলি না, কিন্তু প্রতিদিন আকাশের দিকে তাকিয়ে একটা ইচ্ছা করি। 🌙✨');
+  await expect(A.locator('.cf-post')).toHaveText('সবার সামনে পোস্ট করো 🌙');
+  await A.screenshot({ path: path.join(CF_SHOTS, 'draft-prefilled-midnight-360.png') });
+  await A.click('.cf-post');
+  await expect(A.locator('.toast').last()).toContainText('🌙 তোমার কনফেশন এখন সবার সামনে');
   await expect(A.locator('.cf-card:not(.is-ex)')).toHaveCount(1);
   await expect(A.locator('.cf-card:not(.is-ex) .cf-yours')).toHaveText('তোমার');
+  await expect(A.locator('.cf-sched')).toBeHidden();
   // post one now
   await A.click('.cf-fab');
   await expect(A.locator('.cf-post')).toHaveText('সবার সামনে পোস্ট করো 🌙');
@@ -2721,4 +2735,79 @@ test('Midnight Confession: home banner by day, 5 tabs fit at 360 px, group card 
   expect(errors).toEqual([]);
   await ctx.close();
   await confessClock(Date.now());
+});
+
+// ── 📲 Install app (landing nav pill + hero + app Me row): native dialog / iPhone steps / in-app browser help / hidden when installed ──
+test('Install app: green pill in the sticky header + hero button + "under 1 MB" line; native prompt, iPhone 3 steps, Facebook in-app "open in Chrome/Safari" + Copy link; hidden when installed; Me row; GA4 events', async ({ browser }) => {
+  test.setTimeout(120000);
+  const SHOTS = path.join(__dirname, 'screenshots', 'install'); fs.mkdirSync(SHOTS, { recursive: true });
+  const events = (p: Page) => p.evaluate(() => ((window as any).dataLayer || []).filter((a: any) => a[0] === 'event').map((a: any) => a[1]));
+  // 1) Android / Chrome: the captured beforeinstallprompt → the native dialog
+  const c1 = await browser.newContext({ viewport: { width: 360, height: 760 } }); await setup(c1, 'deviceplaywrightinstallaaaaaaaaa');
+  await c1.addInitScript(() => { addEventListener('DOMContentLoaded', () => { const e: any = new Event('beforeinstallprompt'); e.prompt = () => { (window as any).__prompted = true; }; e.userChoice = Promise.resolve({ outcome: 'accepted' }); dispatchEvent(e); }); });
+  const P = await c1.newPage(); const errs = errorsOf(P);
+  await P.goto(ORIGIN + '/');
+  const pill = P.locator('#installBtn');
+  await expect(pill).toBeVisible(); await expect(pill).toHaveText(/Install app/);
+  expect(await pill.evaluate((b) => getComputedStyle(b).backgroundColor)).toBe('rgb(31, 157, 85)');   // green
+  expect(await P.locator('header.top').evaluate((h) => getComputedStyle(h).position)).toBe('sticky');
+  await expect(P.locator('#installHero')).toBeVisible();
+  await expect(P.locator('.inst-line')).toHaveText('Free · under 1 MB · no Play Store needed');
+  expect(await P.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  await P.screenshot({ path: path.join(SHOTS, 'landing-360.png') });
+  await P.waitForFunction(() => typeof (window as any).gtag === 'function', null, { timeout: 8000 }).catch(() => {});
+  await pill.click();
+  await expect.poll(() => P.evaluate(() => !!(window as any).__prompted)).toBe(true);
+  await expect(pill).toBeHidden();   // accepted → every install button hides
+  await expect(P.locator('#installHero')).toBeHidden();
+  const ev = await events(P);
+  for (const n of ['install_button_clicked', 'install_prompt_shown', 'app_installed']) expect(ev, n).toContain(n);
+  await c1.close();
+  // 2) iPhone Safari: a sheet with 3 illustrated steps (Bangla when the page is Bangla)
+  const c2 = await browser.newContext({ viewport: { width: 390, height: 844 }, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1' });
+  await setup(c2, 'deviceplaywrightinstallbbbbbbbbb');
+  const I = await c2.newPage();
+  await I.goto(ORIGIN + '/');
+  await I.click('#installHero');
+  await expect(I.locator('.inst-sheet')).toBeVisible();
+  await expect(I.locator('.inst-steps li')).toHaveCount(3);
+  await expect(I.locator('.inst-steps')).toContainText('Tap Share'); await expect(I.locator('.inst-steps')).toContainText('Add to Home Screen'); await expect(I.locator('.inst-steps')).toContainText('Tap Add');
+  await I.waitForTimeout(300);
+  await I.screenshot({ path: path.join(SHOTS, 'ios-steps-390.png') });
+  await I.click('.inst-sheet button:has-text("Close")');
+  await I.click('#menuBtn'); await I.click('#langBtn'); await I.click('#installBtn');
+  await expect(I.locator('.inst-steps')).toContainText('Share চাপো');
+  await c2.close();
+  // 3) Facebook in-app browser: can't install → "open in Chrome/Safari" + Copy link
+  const c3 = await browser.newContext({ viewport: { width: 360, height: 760 }, userAgent: 'Mozilla/5.0 (Linux; Android 13; SM-A145F) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36 [FBAN/EMA;FBLC/en_US;FBAV/400.0.0.0;]' });
+  await setup(c3, 'deviceplaywrightinstallccccccccc');
+  await c3.addInitScript(() => { try { (navigator as any).clipboard.writeText = async (t: string) => { (window as any).__copied = t; }; } catch (e) {} });
+  const F = await c3.newPage();
+  await F.goto(ORIGIN + '/');
+  await F.click('#menuBtn'); await F.click('#langBtn'); await F.click('#installBtn');
+  await expect(F.locator('.inst-sheet h3')).toContainText('Chrome/Safari-তে খুলুন, তারপর ইনস্টল করুন');
+  await F.click('.inst-copy');
+  await expect(F.locator('.inst-copy')).toContainText('কপি হয়েছে');
+  expect(await F.evaluate(() => (window as any).__copied)).toBe(ORIGIN + "/");
+  await F.waitForTimeout(300);
+  await F.screenshot({ path: path.join(SHOTS, 'inapp-360.png') });
+  await c3.close();
+  // 4) the installed app (display-mode: standalone): no install buttons anywhere; 5) the browser app: Me → 📲 Install
+  const c4 = await browser.newContext({ viewport: { width: 360, height: 760 } }); await setup(c4, 'deviceplaywrightinstallddddddddd', { rulesAccepted: true });
+  const M = await c4.newPage();
+  await M.goto(ORIGIN + '/app');
+  await M.click('.tabs button[data-tab="settings"]');
+  await expect(M.locator('.me-row', { hasText: 'Install app' })).toBeVisible();
+  await M.locator('.me-row', { hasText: 'Install app' }).click();
+  await expect(M.locator('.inst-sheet')).toBeVisible();   // headless Chromium has no prompt → the browser-menu help
+  await c4.close();
+  const c5 = await browser.newContext({ viewport: { width: 360, height: 760 } }); await setup(c5, 'deviceplaywrightinstalleeeeeeeee', { rulesAccepted: true });
+  await c5.addInitScript(() => { const mm = window.matchMedia.bind(window); (window as any).matchMedia = (q: string) => (/display-mode: standalone/.test(q) ? { matches: true, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} } : mm(q)); });
+  const S = await c5.newPage();
+  await S.goto(ORIGIN + '/app');
+  await S.click('.tabs button[data-tab="settings"]');
+  await expect(S.locator('.me-row', { hasText: 'Install app' })).toContainText('Installed');
+  await expect(S.locator('[data-install]:visible')).toHaveCount(0);
+  await c5.close();
+  expect(errs).toEqual([]);
 });

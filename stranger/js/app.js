@@ -7,6 +7,7 @@
 import { t, getLang, setLang } from './i18n.js';
 import { STICKERS, stickerSvg } from './stickers.js';
 import { icebreaker } from './icebreakers.js';
+import { installState as instState, openInstall, wireInstall } from './install.js';
 import { emojiPanel } from './emojipanel.js';
 import { LS, deviceId, settings, blocks, met, friendChats, savedChats, deleteEverythingOnDevice, claimStorage } from './store.js';
 import { AVATARS, COLORS, avatarSvg, isAvatar, isDancing, avatarLabel } from './avatars.js';
@@ -2492,6 +2493,7 @@ function handleOpen(hash) {
   try { history.replaceState(history.state, '', location.pathname + location.search); } catch (_) {}
   if (q.has('friend') && fr(q.get('friend'))) return openFriendChat(fr(q.get('friend')));
   if (q.has('friends')) return go('friends');
+  if (q.has('confess')) return go('confess', { source: q.get('confess') || 'push' });   // the 11:58 PM reminder: the page with my draft ready
   if (q.has('group') && /^[a-z0-9]{6,32}/.test(q.get('group'))) return openRoom({ group: q.get('group').split('.')[0], source: 'notification' });
   if (q.has('notifications')) return openNotices();
   if (q.has('call')) {   // still ringing → the incoming sheet is already up (from the "friends" frame); else: missed
@@ -2515,36 +2517,26 @@ async function enablePush() {
 }
 
 // ══════════ install the app (PWA) ══════════
-const installState = () => (standalone() ? 'installed' : window.__strangerInstall ? 'prompt' : /iphone|ipad|ipod/i.test(navigator.userAgent) ? 'ios' : 'none');
-export async function installApp(where = 'menu') {
-  const st = installState();
-  if (st === 'prompt') {
-    const e = window.__strangerInstall; window.__strangerInstall = null;
-    e.prompt();
-    const r = await e.userChoice.catch(() => ({ outcome: 'dismissed' }));
-    ga('stranger_install', { method: 'prompt', where, outcome: r.outcome });
-    return r.outcome;
-  }
-  if (st === 'ios') { ga('stranger_install', { method: 'ios_instructions', where }); return modal((box, close) => box.append(h('h3', { text: t('installApp') }), h('p', { text: t('installIos') }), h('div', { class: 'row' }, h('button', { class: 'btn btn-primary', text: 'OK', onclick: () => close() })))); }
-  return null;
-}
+const installState = () => instState();   // 'installed' | 'inapp' | 'prompt' | 'ios' | 'manual' (js/install.js)
+/** 📲 the install tap anywhere in the app: native dialog / iPhone steps / "open in Chrome/Safari" (js/install.js) */
+export function installApp(where = 'menu') { return openInstall(where, { lang: getLang() === 'bn' ? 'bn' : 'en', ga, url: SITE_URL + '/' }); }
 /** A good chat (6+ messages, or a 👍) earns the install banner; it is shown later, on the chat list after the chat
  *  has ENDED — never during a conversation, never in the installed app, and once per 7 days if dismissed. */
 function maybeInstallBanner() { LS.set('stranger_install_earned', Date.now()); }
-const INSTALL_SNOOZE_MS = 7 * 86400000;
 function installBanner() {
   const st = installState();
-  if (st === 'installed' || st === 'none' || !LS.get('stranger_install_earned')) return null;
+  if (st === 'installed' || st === 'inapp' || !LS.get('stranger_install_earned')) return null;
   if (rc && rc.active()) return null;
-  if (Date.now() - (Number(LS.get('stranger_install_dismissed')) || 0) < INSTALL_SNOOZE_MS) return null;
+  if (LS.get('stranger_install_dismissed')) return null;   // one-time card: closed once (or used) → never again
   const b = h('div', { class: 'install-banner', role: 'region', 'aria-label': t('installApp') },
     h('img', { src: 'icons/icon.svg', alt: '', width: '40', height: '40' }),
     h('div', { class: 'grow' }, h('b', { text: t('installBannerTitle') }), h('div', { class: 'small muted', text: st === 'ios' ? t('installIos') : t('installBannerBody') })),
-    st === 'prompt' ? h('button', { class: 'btn btn-primary btn-sm', text: t('installApp'), onclick: () => { b.remove(); installApp('banner'); } }) : null,
-    h('button', { class: 'icon-btn ghost', 'aria-label': t('notNow'), text: '×', onclick: () => { LS.set('stranger_install_dismissed', Date.now()); b.remove(); } }));
+    h('button', { class: 'btn btn-primary btn-sm', text: '📲 ' + t('installApp'), onclick: () => { LS.set('stranger_install_dismissed', Date.now()); prompts.hide(); installApp('card'); } }),
+    h('button', { class: 'icon-btn ghost', 'aria-label': t('notNow'), text: '×', onclick: () => { LS.set('stranger_install_dismissed', Date.now()); prompts.hide(); } }));
+  if (!prompts.show(b)) return null;   // only one prompt at a time (the prompt manager)
   return b;
 }
-window.addEventListener('appinstalled', () => { ga('stranger_install', { method: 'appinstalled' }); document.querySelectorAll('.install-banner, [data-install]').forEach((x) => x.remove()); });
+wireInstall(ga);   // GA4 app_installed + every install button hides (also in the installed app)
 
 // ══════════ settings ══════════
 /** A friend invite link (made by the friend socket; good for 7 days). */
@@ -2658,7 +2650,7 @@ function settingsView() {
       row('🛡️', t('safetyLink'), () => { location.href = 'safety'; }),
       row('👍', t('followUs'), () => { window.open('https://www.facebook.com/profile.php?id=61597740312551', '_blank', 'noopener'); })),
     group(t('meApp'),
-      ist === 'prompt' || ist === 'ios' ? row('⬇', t('installApp'), () => installApp('me')) : ist === 'installed' ? h('div', { class: 'me-row static' }, h('span', { class: 'ic', text: '⬇' }), h('span', { class: 'grow', text: t('installApp') }), h('small', { class: 'muted', text: '✓ ' + t('installed') })) : null,
+      ist !== 'installed' ? row('📲', t('installApp'), () => installApp('me')) : ist === 'installed' ? h('div', { class: 'me-row static' }, h('span', { class: 'ic', text: '⬇' }), h('span', { class: 'grow', text: t('installApp') }), h('small', { class: 'muted', text: '✓ ' + t('installed') })) : null,
       h('div', { class: 'switch' }, h('span', { text: '🌐 ' + t('language') }), h('select', { 'aria-label': t('language'), onchange: (e) => { setLang(e.target.value); go('settings', { force: true }); } },
         h('option', { value: 'en', selected: getLang() === 'en' ? true : null, text: 'English' }), h('option', { value: 'bn', selected: getLang() === 'bn' ? true : null, text: 'বাংলা' }))),
       row('🖼️', t('wallpaper'), () => wallpaperSheet()),
@@ -2750,7 +2742,7 @@ export async function start(opts = {}) {
   applyTheme();
   // /confess (a shared link, Facebook, a typed URL): the Chat home goes UNDER it, so Back always lands at home, never off the site
   const cfStart = opts.view === 'confess' || /\/confess\/?$/.test(location.pathname);
-  const cfSource = new URLSearchParams(location.search).get('ref') === 'share' ? 'share' : opts.source || 'link';
+  const cfQ = new URLSearchParams(location.search), cfSource = cfQ.get('ref') === 'share' ? 'share' : cfQ.get('from') === 'remind' ? 'remind' : opts.source || 'link';
   if (cfStart) try { history.replaceState(null, '', homePath()); } catch (_) {}
   navInit();   // the back button / gesture stays inside the app
   view = opts.view === 'home' || opts.view === 'confess' ? 'chat' : opts.view || 'chat';

@@ -1,4 +1,4 @@
-// Midnight Confession engine: window timing (Asia/Dhaka), write-ahead queue, lifespan, limits, safety, anonymity.
+// Midnight Confession engine: window timing (Asia/Dhaka), no auto-posting (drafts stay on the device), lifespan, limits, safety, anonymity.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
@@ -27,15 +27,17 @@ ok('server: a post at 12:30:01 BD is rejected (closed), at 12:29:59 accepted', (
   const r = e.post('d2', 'i', P(), at(0, 30, 1));
   assert.equal(r.ok, false); assert.equal(r.error, 'closed');
 });
-ok('write-ahead: scheduled at 21:00, published at 12:00 the next night', () => {
+ok('no auto-posting: outside the window the server refuses (even with schedule: true); an old queued row is dropped, never published', () => {
   const e = mk();
   const r = e.post('d1', 'i', { tpl: 'love', size: 22, text: 'রাতে পোস্ট হবে', schedule: true }, at(21, 0));
-  assert.equal(r.scheduled, true);
-  assert.equal(e.wall('x', at(23, 59)).posts.length, 0);
+  assert.equal(r.ok, false); assert.equal(r.error, 'closed');
+  // a row left in the old queue table (from before the change) never reaches the wall
+  e.db.run('INSERT INTO cqueue (id, night, tpl, size, text, allow_msg, selfharm, at, dev, iph, owner) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', 'q1', '2099-01-01', 'love', 22, 'পুরনো সারি', 0, 0, at(21, 0), 'd2', 'i', '');
   const w = e.wall('x', at(0, 0, 5, 1));
-  assert.equal(w.posts.length, 1); assert.equal(w.posts[0].text, 'রাতে পোস্ট হবে');
+  assert.equal(w.posts.length, 0); assert.equal(w.scheduled, undefined);
+  assert.equal(e.n('SELECT COUNT(*) FROM cqueue'), 0);
 });
-ok('limit: 2 per device per night (posted + scheduled)', () => {
+ok('limit: 2 per device per night', () => {
   const e = mk();
   assert.ok(e.post('d', 'i', P('এক'), at(0, 1)).ok);
   assert.ok(e.post('d', 'i', P('দুই'), at(0, 2)).ok);
