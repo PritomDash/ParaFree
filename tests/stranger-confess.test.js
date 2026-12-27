@@ -136,3 +136,8 @@ ok('the app copy (stranger/js/confess-core.js) is identical to stranger-core/con
   assert.equal(fs.readFileSync(new URL('../stranger/js/confess-core.js', import.meta.url), 'utf8'), fs.readFileSync(new URL('../stranger-core/confess.js', import.meta.url), 'utf8'));
 });
 console.log(`${n} confession tests passed`);
+
+// honest copy: no absolute anonymity claims on the confession page (the SEO page explains why we avoid them)
+{ const src = (await import('node:fs')).readFileSync(new URL('../stranger/js/confess.js', import.meta.url), 'utf8');
+  if (/১০০%|100% (anonymous|বেনামি)|fully anonymous|completely anonymous/i.test(src)) { console.error('FAIL: absolute anonymity claim in confess.js'); process.exit(1); }
+  console.log('ok - no "100% anonymous" claims in confess.js'); }
