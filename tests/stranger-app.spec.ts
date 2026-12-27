@@ -2314,12 +2314,12 @@ test('Phase 1.4 (360 px): opening the same group again and again (back, reopen, 
   await expect(A.locator('.chat-bar .status')).toContainText('1 members', { timeout: 8000 });
   await B.goto(ORIGIN + '/app'); await B.click('.tabs button[data-tab="rooms"]'); await B.fill('.g-search', 'unique adda'); await B.click('.gcard:has-text("Unique adda")');
   await expect(B.locator('.chat-bar .status')).toHaveText('2 members · 2 online', { timeout: 8000 });
-  for (let i = 0; i < 3; i++) {                                                // back + reopen from the Chat list, three times
+  for (let i = 0; i < 3; i++) {                                                // back + reopen from My groups, three times
     await B.click('.chat-bar .back-btn'); await expect(B.locator('.tabs')).toBeVisible();
-    await B.click('.tabs button[data-tab="chat"]'); await B.click('.chat-row:has-text("Unique adda")');
+    await B.click('.tabs button[data-tab="rooms"]'); await B.click('.g-mine .gcard:has-text("Unique adda")');   // a group with no messages yet: Groups → My groups (not on the home)
     await expect(B.locator('.chat-bar .status')).toHaveText('2 members · 2 online', { timeout: 8000 });
   }
-  await B.reload(); await B.click('.tabs button[data-tab="chat"]'); await B.click('.chat-row:has-text("Unique adda")');
+  await B.reload(); await B.click('.tabs button[data-tab="rooms"]'); await B.click('.g-mine .gcard:has-text("Unique adda")');
   await expect(B.locator('.chat-bar .status')).toHaveText('2 members · 2 online', { timeout: 8000 });
   await expect(A.locator('.chat-bar .status')).toHaveText('2 members · 2 online', { timeout: 8000 });
   await B.waitForTimeout(4000);                                               // (a brand-new device waits 10 s before its first message)
@@ -2812,4 +2812,51 @@ test('Install app: green pill in the sticky header + hero button + "under 1 MB" 
   await expect(S.locator('[data-install]:visible')).toHaveCount(0);
   await c5.close();
   expect(errs).toEqual([]);
+});
+
+// ── Chat home cleanup: the hero card keeps only the essentials; under it 💬 Chats (friend strip first) then 👥 Groups ──
+test('Chat home (360 px + desktop): hero without friends / live groups; 💬 Chats then 👥 Groups; groups with no messages hidden; 5 + "See all groups"; moon never over "12"', async ({ browser }) => {
+  for (const [w, hh] of [[360, 760], [1280, 860]] as const) {
+    const ctx = await browser.newContext({ viewport: { width: w, height: hh } });
+    await setup(ctx, w === 360 ? 'deviceplaywrighthomecleanaaaaaaa' : 'deviceplaywrighthomecleanbbbbbbb', { rulesAccepted: true });
+    await ctx.addInitScript(() => {
+      const now = Date.now();
+      for (let i = 1; i <= 7; i++) localStorage.setItem('stranger_group_homegrp00000000000' + i, JSON.stringify({ title: 'Adda ' + i, icon: '💬', pub: true, at: now - i * 60000, last: { nick: 'MellowOwl', text: 'hello ' + i, at: now - i * 60000 } }));
+      localStorage.setItem('stranger_group_homegrpempty000000', JSON.stringify({ title: 'Silent group', icon: '🤫', pub: true, at: now }));   // no messages → not on the home
+    });
+    const P = await ctx.newPage(); const errs = errorsOf(P);
+    await P.goto(ORIGIN + '/app');
+    const card = P.locator('.hero-card');
+    await expect(card).toBeVisible();
+    for (const x of ['.who-line', '.hc-title', '.find-btn', '.hc-go', '.hc-anon', '.region-opts']) await expect(card.locator(x).first(), x).toBeVisible();
+    await expect(card).not.toContainText('Live groups'); await expect(card).not.toContainText('Your friends');
+    await expect(P.locator('.hc-groups, .hc-friends')).toHaveCount(0);
+    const heads = P.locator('.home-h');
+    await expect(heads).toHaveText(['💬 Chats', '👥 Groups']);   // Chats first, Groups below
+    await expect(P.locator('.home-fstrip > button').first()).toContainText('Add friend');
+    const gsec = P.locator('.home-sec').nth(1);
+    await expect(gsec.locator('.chat-row')).toHaveCount(5);
+    await expect(gsec.locator('.chat-row').first()).toContainText('Adda 1');   // latest message first
+    await expect(gsec.locator('.chat-row').first()).toContainText('MellowOwl: hello 1');
+    await expect(gsec.locator('.see-all-g')).toHaveText('See all groups →');
+    await expect(P.locator('.chat-row', { hasText: 'Silent group' })).toHaveCount(0);
+    // nothing twice: every group title appears once on the screen
+    for (let i = 1; i <= 5; i++) await expect(P.locator('.view', { hasText: 'Adda ' + i }).locator('text=Adda ' + i)).toHaveCount(1);
+    const moon = P.locator('.cfb-moon');
+    if (await moon.count()) {
+      const [m, tt] = [await moon.boundingBox(), await P.locator('.cfb-t').boundingBox()];
+      if (m && tt) expect(m.x >= tt.x + tt.width - 1 || m.y >= tt.y + tt.height - 1, 'the moon is clear of the banner title').toBe(true);
+    }
+    expect(await P.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    await P.waitForTimeout(600);
+    await P.screenshot({ path: path.join(__dirname, 'screenshots', `home-clean-${w}.png`) });
+    if (await P.locator('.cf-banner').count()) { await P.locator('.cf-banner').scrollIntoViewIfNeeded(); await P.locator('.cf-banner').screenshot({ path: path.join(__dirname, 'screenshots', `home-clean-banner-${w}.png`) }); }
+    await P.locator('.home-sec').first().scrollIntoViewIfNeeded();
+    await P.screenshot({ path: path.join(__dirname, 'screenshots', `home-clean-sections-${w}.png`) });
+    // Groups tab: the silent group is still in ⭐ My groups
+    await P.click('.tabs button[data-tab="rooms"]');
+    await expect(P.locator('.g-mine')).toContainText('Silent group');
+    expect(errs).toEqual([]);
+    await ctx.close();
+  }
 });

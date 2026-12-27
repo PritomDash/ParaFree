@@ -915,7 +915,13 @@ async function inbox() {
   const regionBtn = (r) => { const b = h('button', { type: 'button', class: 'chip', 'data-region': r, 'aria-pressed': String(settings.get('region') === r), text: r === 'bd' ? t('onlyBd') : t('worldwide') });
     b.addEventListener('click', () => { settings.set('region', r); try { sessionStorage.setItem('stranger_region', r); } catch (_) {} ga('stranger_region_change', { region: r }); b.parentElement.querySelectorAll('.chip').forEach((c) => c.setAttribute('aria-pressed', String(c === b))); const sm = b.closest('details')?.querySelector('summary'); if (sm) sm.textContent = regionLabel(r); }); return b; };
   drawTags();
-  const rows = h('div', { class: 'list chat-list', 'aria-label': t('chats') });
+  const rows = h('div', { class: 'list chat-list', 'aria-label': t('chats') });          // 💬 Chats: friends + the random chat
+  const grows = h('div', { class: 'list chat-list g-rows', 'aria-label': t('homeGroups') });   // 👥 Groups: mine, with messages only
+  const friendStrip = h('div', { class: 'home-fstrip', role: 'list', 'aria-label': t('yourFriends') },
+    h('button', { type: 'button', class: 'hf-add', role: 'listitem', onclick: () => go('friends') }, h('span', { class: 'hf-av', svg: ICON_PERSON_PLUS }), h('small', { text: t('addFriendShort') })),
+    ...state.friends.map((f) => h('button', { type: 'button', class: 'hf-f', role: 'listitem', onclick: () => openFriendChat(f) }, avWithDot(f, 48), h('small', { text: maskName(f.nick) }))));
+  const chatsSec = h('section', { class: 'home-sec' }, h('h2', { class: 'home-h', text: '💬 ' + t('chats') }), friendStrip, rows);
+  const groupsSec = h('section', { class: 'home-sec', hidden: true }, h('h2', { class: 'home-h', text: '👥 ' + t('homeGroups') }), grows);
   const live = rc && rc.active();
   const regionBox = h('details', { class: 'opts region-opts' }, h('summary', { class: 'region-now', text: regionLabel(settings.get('region')) }),
     h('div', { class: 'row', style: 'display:flex;gap:8px;flex-wrap:wrap;margin:10px 0' }, regionBtn('world'), regionBtn('bd')),
@@ -929,9 +935,9 @@ async function inbox() {
     live ? whoLine : null,
     live ? null : explainerBar(),
     pushCard(),
-    rows));
+    chatsSec, groupsSec));
   // the rows: the current random chat, friend chats, my private group chats, saved random chats (72 h)
-  const items = [];
+  const items = [], gitems = [];
   if (rc && !rc.active() && !rc.mounted) { try { rc.dispose && rc.dispose(); } catch (_) {} rc = null; }   // an ended random chat is gone from the list at once
   if (rc && rc.active()) items.push({ at: rc.lastAt, el: chatRow({ av: avatar(rc.peer, 46), name: rc.title(), preview: rc.ended ? t('youEnded') + ' · ' + rc.preview() : rc.preview(), at: rc.lastAt, badge: rc.unread, live: rc.active(), onclick: () => mountRandom() }) });
   const u = unread.get();
@@ -942,27 +948,27 @@ async function inbox() {
     const g = LS.get(k); const id = k.slice('stranger_group_'.length);
     const pi = pinOrder.indexOf(id);
     const gu = gunread.get(id);
-    if (g && g.title !== undefined) items.push({ at: Math.max(g.at || 0, gu ? (g.lastNew || 0) : 0), pin: pi >= 0 ? GROUP.pinsMax - pi : 0, el: chatRow({ av: h('span', { class: 'room-ic big', 'aria-hidden': 'true', text: g.icon || '🔒' }), name: (pi >= 0 ? '📌 ' : '') + (g.title || t('privateGroup')), preview: groupPreview(g, gu), at: g.last && g.last.at ? Math.max(g.last.at, g.at || 0) : gu ? (g.lastNew || g.at) : g.at, badge: gu, onclick: () => openRoom({ group: id, source: 'mine' }) }) });
+    if (g && g.title !== undefined && (gu || (g.last && (g.last.text || g.last.sticker)))) gitems.push({ at: g.last && g.last.at ? Math.max(g.last.at, gu ? (g.lastNew || 0) : 0) : gu ? (g.lastNew || g.at) : g.at, pin: pi >= 0 ? GROUP.pinsMax - pi : 0, el: chatRow({ av: h('span', { class: 'room-ic big', 'aria-hidden': 'true', text: g.icon || '🔒' }), name: (pi >= 0 ? '📌 ' : '') + (g.title || t('privateGroup')), preview: groupPreview(g, gu), at: g.last && g.last.at ? Math.max(g.last.at, g.at || 0) : gu ? (g.lastNew || g.at) : g.at, badge: gu, onclick: () => openRoom({ group: id, source: 'mine' }) }) });
   }
   const saved = [];   // saved random chats (72 h, this device) are read-only, under Me → Saved chats — never a way to contact anyone
   saved.forEach((c) => { const last = c.lines[c.lines.length - 1]; items.push({ at: c.at, el: chatRow({ av: avatar(c.peer, 46), name: c.peer.nick, preview: t('savedChat') + (last ? ' · ' + snippet(last) : ''), at: c.at, badge: 0, onclick: () => showSaved(c) }) }); });
-  items.sort((a, b) => (b.pin || 0) - (a.pin || 0) || (b.at || 0) - (a.at || 0));   // pinned groups first (in pin order)
+  items.sort((a, b) => (b.at || 0) - (a.at || 0));   // latest message first
+  gitems.sort((a, b) => (b.pin || 0) - (a.pin || 0) || (b.at || 0) - (a.at || 0));   // pinned groups first (in pin order), then latest
   if (!rows.isConnected) return;
-  if (!items.length) rows.append(h('p', { class: 'muted small empty', text: t('noChats') }));   // the live scene is in the hero above
+  if (!items.length) rows.append(h('p', { class: 'muted small empty', text: t('noChatsYet') }));
   else rows.append(...items.map((x) => x.el));
+  // groups with no messages yet stay in Groups → My groups (never here); more than 5 → "See all groups →"
+  groupsSec.hidden = !gitems.length;
+  grows.append(...gitems.slice(0, 5).map((x) => x.el));
+  if (gitems.length > 5) grows.append(h('button', { type: 'button', class: 'linkish see-all-g', text: t('seeAllGroups'), onclick: () => go('rooms') }));
 }
 /** P1: the home = one premium hero card — a live scene (with real-info glass chips) + hello, headline, Start, region,
- *  friends and live groups. On phones the scene sits on top and Start stays reachable near the bottom. */
+ *  "Who to meet". Friends and groups are the two sections under the card (Chats, then Groups). */
 function homeHero({ regionBox, whoLine }) {
   const sceneBox = h('div', { class: 'hc-scene' });
   const chips = h('div', { class: 'hc-chips', 'aria-live': 'off' });
   sceneBox.append(chips);
   const start = () => startMatching();
-  const friendsRow = h('div', { class: 'hc-row hc-friends' }, h('span', { class: 'hc-row-t', text: t('yourFriends') }),
-    h('div', { class: 'hc-avs' }, h('button', { type: 'button', class: 'hc-add', 'aria-label': t('addFriend'), title: t('addFriend'), svg: ICON_PERSON_PLUS, onclick: () => go('friends') }),
-      ...state.friends.slice(0, 5).map((f) => h('button', { type: 'button', class: 'hc-av', 'aria-label': maskName(f.nick), title: maskName(f.nick), onclick: () => openFriendChat(f) }, avWithDot(f, 34)))),
-    state.friends.length ? h('button', { type: 'button', class: 'linkish small', text: t('seeAll'), onclick: () => go('friends') }) : null);
-  const groupsRow = h('div', { class: 'hc-row hc-groups' }, h('span', { class: 'hc-row-t', text: '🔥 ' + t('liveGroups') }), h('div', { class: 'hc-glist' }, h('span', { class: 'skel skel-line' }), h('span', { class: 'skel skel-line' })));
   const card = h('section', { class: 'hero-card', 'aria-label': t('findStrangerBig') },
     sceneBox,
     h('div', { class: 'hc-body' },
@@ -974,7 +980,7 @@ function homeHero({ regionBox, whoLine }) {
       h('p', { class: 'hc-anon small', text: '🔒 ' + t('youAreAnon') }),
       homeConfessBanner(),
       h('hr', { class: 'hc-hr' }),
-      regionBox, friendsRow, groupsRow));
+      regionBox));
   // the live scene + chips (only real information): rotate every ~6 s
   queueMicrotask(async () => {
     if (!sceneBox.isConnected) return;
@@ -996,15 +1002,6 @@ function homeHero({ regionBox, whoLine }) {
     };
     draw();
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) tm = setInterval(draw, 6000);
-  });
-  // live groups: top 3 public groups by real online count (never a made-up number)
-  loadGroups().then((gs) => {
-    const list = groupsRow.querySelector('.hc-glist'); if (!list || !list.isConnected) return;
-    const top = (gs || []).filter((g) => g.pub !== false).sort((a, b) => (b.online || 0) - (a.online || 0) || (b.last || 0) - (a.last || 0)).slice(0, 3);
-    list.innerHTML = '';
-    if (!top.length) { groupsRow.hidden = true; return; }
-    top.forEach((g) => list.append(h('button', { type: 'button', class: 'hc-g', onclick: () => openGroupItem(g, 'home') }, h('span', { class: 'hc-g-ic', text: g.emoji || '💬' }),
-      h('span', { class: 'hc-g-t' }, h('b', { text: g.title }), h('small', { text: g.online > 0 ? t('talkingNow', g.online) : g.last ? t('activeAgo', agoText(g.last)) : '' })))));
   });
   return card;
 }
@@ -1646,7 +1643,7 @@ function activeLine(g) {
 }
 /** one big card: emoji, name, one-line vibe, avatars of people active now, "active 2 min ago" */
 function groupCard(g, opts = {}) {
-  const isNew = !g.topic && g.created && Date.now() - g.created < GROUP.newDays * 86400000;
+  const isNew = !g.topic && g.created && Date.now() - g.created < 3 * 86400000 && (g.members || 0) < 10;   // older than 3 days or 10+ members: no ✨ New
   const avs = (g.av || []).slice(0, 4);
   const card = h('button', { type: 'button', class: 'gcard' + (opts.pinned ? ' pinned' : ''), 'data-gid': g.id, onclick: () => openGroupItem(g, opts.source || 'list') },
     h('span', { class: 'g-emoji', 'aria-hidden': 'true', text: g.emoji || '💬' }),
@@ -1753,9 +1750,12 @@ function roomsView() {
     wireDrag(ms);
     if (!loaded) { body.append(section('🧭 ' + t('exploreGroups'), [])); body.querySelectorAll('.g-sec:last-child .g-empty').forEach((e) => e.replaceWith(skeleton(3))); }
     else {
-      const minesIds = new Set(myGroups().map((g) => g.id));
-      const ex = [...all()].filter((g) => !minesIds.has(g.id)).sort((a, b) => trendScore(b) - trendScore(a) || (b.last || 0) - (a.last || 0)).slice(0, 40);
-      body.append(section('🧭 ' + t('exploreGroups'), ex.map((g) => groupCard(g, { source: 'explore' })), { empty: t('nobodyActive') }));
+      const minesIds = new Set(myGroups().map((g) => g.id)), liveCut = Date.now() - 15 * 60000;
+      const others = [...all()].filter((g) => !minesIds.has(g.id)).sort((a, b) => trendScore(b) - trendScore(a) || (b.last || 0) - (a.last || 0));
+      const liveG = others.filter((g) => (g.last || 0) > liveCut).slice(0, 10);   // 🔥 only groups with a real message in the last 15 minutes
+      if (liveG.length) body.append(section('🔥 ' + t('liveNowGroups'), liveG.map((g) => groupCard(g, { source: 'live' }))));
+      const ex = others.filter((g) => !liveG.includes(g)).slice(0, 40);
+      body.append(section('🧭 ' + t('exploreGroups'), ex.map((g) => groupCard(g, { source: 'explore' })), { empty: liveG.length ? t('noMoreGroups') : t('nobodyActive') }));
     }
     // the always-open topic chats (the /chat/<topic> pages lead here) — compact, after the three sections
     const counts = {}; (config && config.rooms || []).forEach((r) => (counts[r.room] = r.online));
