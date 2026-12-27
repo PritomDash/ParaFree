@@ -42,6 +42,7 @@ async function liveContext(browser: any, opts: any = {}): Promise<BrowserContext
   // the bypass header goes to the preview host only (not to the worker or anything else)
   if (secret) await ctx.route((u) => u.origin === origin, (r) => r.continue({ headers: { ...r.request().headers(), 'x-vercel-protection-bypass': secret } }));
   if (process.env.STRANGER_LIVE_DEBUG) ctx.on('page', (pg) => pg.on('requestfailed', (r) => { if (/api/.test(r.url())) console.log('FAILED', new URL(r.url()).pathname, r.failure()?.errorText); }));
+  if (process.env.STRANGER_LIVE_DEBUG) ctx.on('page', (pg) => pg.on('response', (r) => { if (/\/api\//.test(r.url())) console.log('API', r.status(), new URL(r.url()).pathname); }));
   if (process.env.STRANGER_LIVE_DEBUG) ctx.on('page', (pg) => pg.on('console', (m) => { if (/error|warn/i.test(m.type())) console.log('console', m.type(), m.text().slice(0, 160)); }));
   if (process.env.STRANGER_LIVE_DEBUG) {   // print every chat frame (no secrets in frames)
     const tag = opts.isMobile ? 'B' : 'A';
