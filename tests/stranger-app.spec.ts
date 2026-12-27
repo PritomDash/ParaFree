@@ -1029,14 +1029,14 @@ test('QA 18 (390px): the bottom nav says "Me" with my own avatar (not a gear / e
   await ctx.close();
 });
 
-test('extra 21 (320 + 390 px): the chat list shows the online count, then "You are <Mask ID>" with my avatar on its own line — no overlap', async ({ browser }) => {
+test('extra 21 (320 + 390 px): the chat list shows the online count, then "You are <Mask name>" with my avatar on its own line — no overlap', async ({ browser }) => {
   for (const width of [320, 390]) {
     const ctx = await browser.newContext({ viewport: { width, height: 760 } });
     await setup(ctx, DEV.c, { rulesAccepted: true });
     const P = await ctx.newPage();
     await P.goto(ORIGIN + '/app');
     const on = P.locator('.who-line .online'), ya = P.locator('.who-line .you-are');
-    await expect(ya).toContainText(/You are .+#\d{4}/, { timeout: 10000 });
+    await expect(ya).toContainText(/You are \S+/, { timeout: 10000 }); await expect(ya).not.toContainText(/#\d{4}/);   // Phase 0: the number only in the chat header, profile card, member list
     await P.waitForTimeout(800);   // the list settles (friends / presence arrive)
     const a = (await on.boundingBox())!, b = (await ya.boundingBox())!, av = (await ya.locator('.avatar').boundingBox())!, txt = (await ya.locator('.ya-t').boundingBox())!;
     expect(b.y).toBeGreaterThanOrEqual(a.y + a.height - 1);                  // a line below the count
@@ -1373,7 +1373,7 @@ test('SEO §3: the landing is Bangla-first — a visitor in Bangladesh (Dhaka ti
   await expect(P.locator('h1')).toContainText('অচেনা');
   const en = await browser.newContext({ timezoneId: 'Europe/London', locale: 'en-GB' }); await setup(en, 'deviceplaywrightbnfirstbbbbbbbbb');
   const E = await en.newPage(); await E.goto(ORIGIN + '/');
-  await expect(E.locator('h1')).toHaveText('Talk to Strangers — Free Random Chat');
+  await expect(E.locator('h1')).toHaveText('Stranger Chat BD — Talk to Strangers, Free Random Chat');
   await expect(E.locator('.bn-lead')).toHaveText('অচেনা মানুষের সাথে ফ্রি চ্যাট করুন — কোনো সাইন-আপ লাগবে না, বাংলাদেশ বা সারা বিশ্বের মানুষের সাথে।');
   await expect(E.locator('.banglish')).toHaveText('Ochena manusher sathe free chat — no sign-up.');
   await expect(E).toHaveTitle('Stranger — অচেনা মানুষের সাথে চ্যাট | Talk to Strangers BD, Free Random Chat');
