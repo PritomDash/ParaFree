@@ -12,7 +12,7 @@ const ORIGIN = 'http://localhost:7799';   // a loopback origin: Chrome only lets
 const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json', '.json': 'application/json' };
 const PORT = 19000 + Math.floor(Math.random() * 900);
 const DB = path.join(os.tmpdir(), `stranger-pw-${process.pid}.db`);
-const SEEDED = ['deviceplaywrightautoconnaaaaaaaaa', 'deviceplaywrightautoconnbbbbbbbbb', 'deviceplaywrightuniqmemaaaaaaaaa', 'deviceplaywrightuniqmembbbbbbbbb', 'deviceplaywrightgnotifyaaaaaaaaa', 'deviceplaywrightgnotifybbbbbbbbb', 'deviceplaywrightstayaaaaaaaaaaaa', 'deviceplaywrightstaybbbbbbbbbbbb', 'deviceplaywrightstaycccccccccccc', 'deviceplaywrightstaydddddddddddd', 'deviceplaywrightstayeeeeeeeeeeee', 'deviceplaywrightinviteaaaaaaaaaa', 'deviceplaywrightinvitebbbbbbbbbb', 'deviceplaywrightinvitecccccccccc', 'deviceplaywrightglinkaaaaaaaaaaa', 'deviceplaywrightglinkbbbbbbbbbbb', 'deviceplaywrightgroupsaaaaaaaaaa', 'deviceplaywrightgroupsbbbbbbbbbb', 'deviceplaywrightlinkaaaaaaaaaaaa', 'deviceplaywrightlinkbbbbbbbbbbbb', 'deviceplaywrightlinkcccccccccccc', 'deviceplaywrighttopicaaaaaaaaaaa', 'deviceplaywrightreactaaaaaaaaaaa', 'deviceplaywrightreactbbbbbbbbbbb', 'deviceplaywrighttypingaaaaaaaaaa', 'deviceplaywrighttypingbbbbbbbbbb', 'deviceplaywrightnavaaaaaaaaaaaaa', 'deviceplaywrightnavbbbbbbbbbbbbb', 'deviceplaywrightinstallaaaaaaaaa', 'deviceplaywrightinstallbbbbbbbbb', 'deviceplaywrightcardaaaaaaaaaaaa', 'deviceplaywrightcardbbbbbbbbbbbb', 'deviceplaywrightgroupaaaaaaaaaaa', 'deviceplaywrightgroupbbbbbbbbbbb', 'deviceplaywrightmetaaaaaaaaaaaaa', 'deviceplaywrightmetbbbbbbbbbbbbb', 'deviceplaywrightbootaaaaaaaaaaaa', 'deviceplaywrightbootbbbbbbbbbbbb', 'deviceplaywrightbootcccccccccccc', 'deviceplaywrightactiveaaaaaaaaaa', 'deviceplaywrightactivebbbbbbbbbb', 'deviceplaywrightaddbtnaaaaaaaaaa', 'deviceplaywrightaddbtnbbbbbbbbbb', 'deviceplaywrightbackaaaaaaaaaaaa', 'deviceplaywrightbackbbbbbbbbbbbb', 'deviceplaywrightfastbootaaaaaaaa', 'deviceplaywrightleftaaaaaaaaaaaa', 'deviceplaywrightleftbbbbbbbbbbbb', 'deviceplaywrightnexttapaaaaaaaaa', 'deviceplaywrightnexttapbbbbbbbbb', 'deviceplaywrightprivaaaaaaaaaaaa', 'deviceplaywrightprivbbbbbbbbbbbb', 'deviceplaywrightfriendsaaaaaaaax', 'deviceplaywrightfriendsbbbbbbbbx', 'deviceplaywrightfriendsaaaaaaaay', 'deviceplaywrightfriendsbbbbbbbby', 'deviceplaywrightpolishaaaaaaaaax', 'deviceplaywrightpolishbbbbbbbbbx', 'deviceplaywrightpolishaaaaaaaaay', 'deviceplaywrightpolishbbbbbbbbby', 'deviceplaywrightdesktopaaaaaaaaa', 'deviceplaywrightdesktopbbbbbbbbb', 'deviceplaywrightbubbleaaaaaaaaaa', 'deviceplaywrightbubblebbbbbbbbbb', 'deviceplaywrightcallaaaaaaaaaaaa', 'deviceplaywrightcallbbbbbbbbbbbb', 'deviceplaywrightfilteraaaaaaaaaa', 'deviceplaywrightfilterbbbbbbbbbb', 'deviceplaywrighttipsaaaaaaaaaaaa', 'deviceplaywrighttipsbbbbbbbbbbbb', 'deviceplaywrighthumanaaaaaaaaaaa', 'deviceplaywrighthumanbbbbbbbbbbb', 'deviceplaywrightxssaaaaaaaaaaaaa', 'deviceplaywrightxssbbbbbbbbbbbbb', 'deviceplaywrighte2eaaaaaaaaaaaaa', 'deviceplaywrighte2ebbbbbbbbbbbbb', 'deviceplaywrighte2ecccccccccccccc', 'deviceplaywrighte2edddddddddddddd', 'deviceplaywrighte2eeeeeeeeeeeeeee', 'deviceplaywrighte2effffffffffffff', 'deviceplaywrightfixaaaaaaaaaaaaaa', 'deviceplaywrightfixbbbbbbbbbbbbbb', 'deviceplaywrightfixcccccccccccccc', 'deviceplaywrightpushaaaaaaaaaaaaa', 'deviceplaywrightpushbbbbbbbbbbbbb'];   // more devices without the new-device wait
+const SEEDED = ['deviceplaywrightemojiaaaaaaaaaaaa', 'deviceplaywrightemojibbbbbbbbbbbb', 'deviceplaywrightautoconnaaaaaaaaa', 'deviceplaywrightautoconnbbbbbbbbb', 'deviceplaywrightuniqmemaaaaaaaaa', 'deviceplaywrightuniqmembbbbbbbbb', 'deviceplaywrightgnotifyaaaaaaaaa', 'deviceplaywrightgnotifybbbbbbbbb', 'deviceplaywrightstayaaaaaaaaaaaa', 'deviceplaywrightstaybbbbbbbbbbbb', 'deviceplaywrightstaycccccccccccc', 'deviceplaywrightstaydddddddddddd', 'deviceplaywrightstayeeeeeeeeeeee', 'deviceplaywrightinviteaaaaaaaaaa', 'deviceplaywrightinvitebbbbbbbbbb', 'deviceplaywrightinvitecccccccccc', 'deviceplaywrightglinkaaaaaaaaaaa', 'deviceplaywrightglinkbbbbbbbbbbb', 'deviceplaywrightgroupsaaaaaaaaaa', 'deviceplaywrightgroupsbbbbbbbbbb', 'deviceplaywrightlinkaaaaaaaaaaaa', 'deviceplaywrightlinkbbbbbbbbbbbb', 'deviceplaywrightlinkcccccccccccc', 'deviceplaywrighttopicaaaaaaaaaaa', 'deviceplaywrightreactaaaaaaaaaaa', 'deviceplaywrightreactbbbbbbbbbbb', 'deviceplaywrighttypingaaaaaaaaaa', 'deviceplaywrighttypingbbbbbbbbbb', 'deviceplaywrightnavaaaaaaaaaaaaa', 'deviceplaywrightnavbbbbbbbbbbbbb', 'deviceplaywrightinstallaaaaaaaaa', 'deviceplaywrightinstallbbbbbbbbb', 'deviceplaywrightcardaaaaaaaaaaaa', 'deviceplaywrightcardbbbbbbbbbbbb', 'deviceplaywrightgroupaaaaaaaaaaa', 'deviceplaywrightgroupbbbbbbbbbbb', 'deviceplaywrightmetaaaaaaaaaaaaa', 'deviceplaywrightmetbbbbbbbbbbbbb', 'deviceplaywrightbootaaaaaaaaaaaa', 'deviceplaywrightbootbbbbbbbbbbbb', 'deviceplaywrightbootcccccccccccc', 'deviceplaywrightactiveaaaaaaaaaa', 'deviceplaywrightactivebbbbbbbbbb', 'deviceplaywrightaddbtnaaaaaaaaaa', 'deviceplaywrightaddbtnbbbbbbbbbb', 'deviceplaywrightbackaaaaaaaaaaaa', 'deviceplaywrightbackbbbbbbbbbbbb', 'deviceplaywrightfastbootaaaaaaaa', 'deviceplaywrightleftaaaaaaaaaaaa', 'deviceplaywrightleftbbbbbbbbbbbb', 'deviceplaywrightnexttapaaaaaaaaa', 'deviceplaywrightnexttapbbbbbbbbb', 'deviceplaywrightprivaaaaaaaaaaaa', 'deviceplaywrightprivbbbbbbbbbbbb', 'deviceplaywrightfriendsaaaaaaaax', 'deviceplaywrightfriendsbbbbbbbbx', 'deviceplaywrightfriendsaaaaaaaay', 'deviceplaywrightfriendsbbbbbbbby', 'deviceplaywrightpolishaaaaaaaaax', 'deviceplaywrightpolishbbbbbbbbbx', 'deviceplaywrightpolishaaaaaaaaay', 'deviceplaywrightpolishbbbbbbbbby', 'deviceplaywrightdesktopaaaaaaaaa', 'deviceplaywrightdesktopbbbbbbbbb', 'deviceplaywrightbubbleaaaaaaaaaa', 'deviceplaywrightbubblebbbbbbbbbb', 'deviceplaywrightcallaaaaaaaaaaaa', 'deviceplaywrightcallbbbbbbbbbbbb', 'deviceplaywrightfilteraaaaaaaaaa', 'deviceplaywrightfilterbbbbbbbbbb', 'deviceplaywrighttipsaaaaaaaaaaaa', 'deviceplaywrighttipsbbbbbbbbbbbb', 'deviceplaywrighthumanaaaaaaaaaaa', 'deviceplaywrighthumanbbbbbbbbbbb', 'deviceplaywrightxssaaaaaaaaaaaaa', 'deviceplaywrightxssbbbbbbbbbbbbb', 'deviceplaywrighte2eaaaaaaaaaaaaa', 'deviceplaywrighte2ebbbbbbbbbbbbb', 'deviceplaywrighte2ecccccccccccccc', 'deviceplaywrighte2edddddddddddddd', 'deviceplaywrighte2eeeeeeeeeeeeeee', 'deviceplaywrighte2effffffffffffff', 'deviceplaywrightfixaaaaaaaaaaaaaa', 'deviceplaywrightfixbbbbbbbbbbbbbb', 'deviceplaywrightfixcccccccccccccc', 'deviceplaywrightpushaaaaaaaaaaaaa', 'deviceplaywrightpushbbbbbbbbbbbbb'];   // more devices without the new-device wait
 const DEV = { a: 'deviceplaywrightaaaaaaaaaaaaaaaa', b: 'deviceplaywrightbbbbbbbbbbbbbbbb', c: 'deviceplaywrightcccccccccccccccc' };
 let server: ChildProcess;
 test.setTimeout(120000);
@@ -122,7 +122,7 @@ test('two browsers: rules gate → matched → text, link blocked, sticker, reac
   // the messenger header: name, status line, ⋮ menu; dark theme by default
   await expect(A.locator('.chat-bar b')).toHaveText('Stranger');
   await expect(A.locator('.chat-bar .status')).toHaveText('● 3 online');
-  expect(await A.locator('.chat-bar button').count()).toBe(4);   // the header: ← back, Add friend, Next (pill), ⋮ — nothing else (QA 3, QA 4)
+  expect(await A.locator('.chat-bar button').count()).toBe(3);   // the header: ← back, Add friend, ⋮ — nothing else (Next is at the left of the message bar, Phase 0)
   expect(await A.evaluate(() => document.documentElement.getAttribute('data-theme'))).toBe('light');   // desktop → light by default (phones → dark)
   // text; B reads it → "Seen" under A's message
   await A.fill('.composer textarea', 'Hello from browser A');
@@ -138,7 +138,7 @@ test('two browsers: rules gate → matched → text, link blocked, sticker, reac
   await expect(A.locator('.contact-note')).toContainText('This message seems to have a contact/link: “www.example.com”');
   await A.fill('.composer textarea', '');
   // sticker
-  await B.click('.composer button[aria-label="Stickers"]');
+  await B.click('.composer button[aria-label="Emoji"]'); await B.click('.emoji-panel .ep-tab[data-tab="stickers"]');
   await B.click('.stickers button[aria-label="Dancing cat"]');
   await expect(A.locator('.msg:not(.mine) .sticker[aria-label="Dancing cat"] svg')).toBeVisible();
   // reaction (hover → React → ❤️), counted under A's bubble
@@ -163,7 +163,7 @@ test('two browsers: rules gate → matched → text, link blocked, sticker, reac
   await expect(A.locator('.typing-row .dots')).toBeVisible();
   await expect(A.locator('.chat-bar .status')).toHaveText('Typing…');
   // Next pill: asks (Stay / Next, Don’t ask again), then the other side hears "Stranger left" (no "Talk again" after a skip)
-  await A.click('.chat-bar .next-pill');
+  await A.click('.composer .next-pill');
   await A.getByRole('dialog').getByRole('button', { name: 'Next' }).click();
   await expect(B.locator('.sys').last()).toContainText('Stranger left the chat.');
   await expect(B.locator('.chat-bar .status')).toHaveText('Stranger left');
@@ -339,20 +339,20 @@ test('room via ?start=rooms: box focused and typing anywhere goes into it; anoth
   await ctx.close();
 });
 
-test('Group Chat: /group-chat opens it straight away; tab, title and topics say "Group Chat" (English + Bangla)', async ({ browser }) => {
+test('Group Chat: /group-chat opens it straight away; the tab says "Groups", title and topics say "Group Chat" (English + Bangla)', async ({ browser }) => {
   const ctx = await browser.newContext();
   await setup(ctx, DEV.c, { rulesAccepted: true });
   const page = await ctx.newPage();
   const errors = errorsOf(page);
   await page.goto(ORIGIN + '/group-chat');
   await expect(page.locator('.brand-bar')).toHaveAttribute('aria-label', 'Stranger · Group Chats', { timeout: 8000 });
-  await expect(page.locator('.tabs button[aria-current="page"]')).toContainText('Group Chat');
+  await expect(page.locator('.tabs button[aria-current="page"]')).toContainText('Groups');
   await expect(page.locator('.list .item').first()).toContainText('Everyone group');
   await expect(page.locator('.list .item:has-text("Study group")')).toHaveCount(1);
   expect(await page.locator('#app').innerText()).not.toMatch(/Rooms?/);
   await page.evaluate(() => localStorage.setItem('stranger_lang', 'bn'));
   await page.goto(ORIGIN + '/group-chat');
-  await expect(page.locator('.tabs button[aria-current="page"]')).toContainText('গ্রুপ চ্যাট', { timeout: 8000 });
+  await expect(page.locator('.tabs button[aria-current="page"]')).toContainText('গ্রুপ', { timeout: 8000 });
   await expect(page.locator('.list .item').first()).toContainText('সবার গ্রুপ');
   expect(await page.locator('#app').innerText()).not.toContain('রুম');
   expect(errors).toEqual([]);
@@ -512,7 +512,7 @@ test('no sideways scrolling at 320 / 360 / 390 / 414 px (landing, start screen, 
   await P.check('#agree'); await P.click('#agreeBtn'); await expect(P.locator('.waiting')).toBeVisible({ timeout: 8000 });
   await P.click('.waiting button:has-text("Cancel")');
   await check(P, 'chats');
-  await toTab(P, '.tabs button:has-text("Group Chat")'); await check(P, 'group chat list');
+  await toTab(P, '.tabs button[data-tab="rooms"]'); await check(P, 'group chat list');
   await P.click('.list .item:has-text("Music group")'); await expect(P.locator('.chat-bar b')).toHaveText('Music group'); await check(P, 'group chat');
   await toTab(P, '.tabs button:has-text("Friends")'); await check(P, 'friends');
   await toTab(P, '.tabs button[data-tab="settings"]'); await check(P, 'settings');
@@ -646,7 +646,7 @@ test('QA 2 (390px phone): long-press opens reactions; choosing closes the picker
   await ca.close(); await cb.close();
 });
 
-test('QA 3 (320 + 390 px): one full-width rounded input (single-line placeholder, grows to 4 lines, no scrollbar), 🐱 💡 inside it, send inside the right edge; Next is a pill in the chat header', async ({ browser }) => {
+test('QA 3 (320 + 390 px): one full-width rounded input (single-line placeholder, grows to 4 lines, no scrollbar), 😊 💡 inside it, send inside the right edge; Next sits at the left of the bar', async ({ browser }) => {
   for (const width of [320, 390]) {
     const ca = await browser.newContext({ viewport: { width, height: 760 } }), cb = await browser.newContext({ viewport: { width, height: 760 } });
     await setup(ca, 'deviceplaywrighttypingaaaaaaaaaa', { rulesAccepted: true }); await setup(cb, 'deviceplaywrighttypingbbbbbbbbbb', { rulesAccepted: true });
@@ -655,14 +655,13 @@ test('QA 3 (320 + 390 px): one full-width rounded input (single-line placeholder
     await A.bringToFront();
     const ta = A.locator('.composer textarea');
     const field = await A.locator('.composer .field').boundingBox();
-    expect(field!.width).toBeGreaterThan(width - 24);                                   // full width
+    const nx = (await A.locator('.composer .next-pill').boundingBox())!;
+    expect(nx.x).toBeLessThan(field!.x); expect(nx.height).toBeGreaterThanOrEqual(44);   // Next at the left of the bar
+    expect(nx.width + field!.width).toBeGreaterThan(width - 30);                          // together: the full width
     expect((await ta.boundingBox())!.height).toBeLessThanOrEqual(44);                  // one line: the placeholder never wraps
-    expect((await ta.boundingBox())!.width).toBeGreaterThan(width * 0.45);
+    expect((await ta.boundingBox())!.width).toBeGreaterThan(width * 0.35);
     for (const sel of ['.field .in-btn[aria-label]', '.field .send']) await expect(A.locator('.composer ' + sel).first()).toBeVisible();
-    await expect(A.locator('.composer .next')).toHaveCount(0);
-    await expect(A.locator('.chat-bar .next-pill')).toBeVisible();
-    const pill = await A.locator('.chat-bar .next-pill').boundingBox(), more = await A.locator('.chat-bar button[aria-label="More"]').boundingBox();
-    expect(pill!.x + pill!.width).toBeLessThanOrEqual(more!.x + 1);                      // right of the name, before ⋮
+    await expect(A.locator('.chat-bar .next-pill')).toHaveCount(0);
     await expect(A.locator('.chat-bar .add-friend-ic')).toBeVisible();   // always visible (M1): the name shrinks instead
     // grows up to 4 lines, then scrolls inside — never taller
     await A.screenshot({ path: path.join(ROOT, 'tests', 'screenshots', `stranger-typing-${width}.png`) });
@@ -844,12 +843,13 @@ test('QA 8 (390px): tapping a group member\'s avatar or name opens the mask card
   await expect(line).toBeVisible({ timeout: 10000 });
   await line.locator('.who').click();                                                // the name
   const card = B.getByRole('dialog');
-  await expect(card.locator('.mask-id')).toHaveText(aId);
+  await expect(card.locator('.mask-id')).toHaveText(aId.replace(/#\d{4}$/, ''));           // the name big…
+  await expect(card.locator('.mask-num')).toHaveText(aId.slice(-5));                     // …the number small under it
   await expect(card.locator('.mask-bio')).toContainText('loves monsoon evenings');
   for (const b of ['Add friend', 'Report', 'Block']) await expect(card.getByRole('button', { name: new RegExp(b) })).toBeVisible();
   await card.getByRole('button', { name: /Back/ }).click();
   await line.locator('.avatar').click();                                             // the avatar
-  await expect(B.getByRole('dialog').locator('.mask-id')).toHaveText(aId);
+  await expect(B.getByRole('dialog').locator('.mask-id')).toHaveText(aId.replace(/#\d{4}$/, ''));
   await ca.close(); await cb.close();
 });
 
@@ -865,9 +865,10 @@ test('QA 9 (390px): group ⋮ menu — Members (avatars + Mask IDs, online dot, 
   const sheet = A.getByRole('dialog');
   await expect(sheet.locator('.members-list .item')).toHaveCount(2, { timeout: 10000 });
   await expect(sheet.locator('.members-list .on-dot')).toHaveCount(2);
-  await expect(sheet.locator('.members-list .item b').first()).toHaveText(/#\d{4}/);
+  await expect(sheet.locator('.members-list .item b').first()).not.toHaveText(/#\d{4}/);   // name only…
+  await expect(sheet.locator('.members-list .item .mask-num').first()).toHaveText(/^#\d{4}$/);   // …number small under it
   await sheet.locator('.members-list .item:not(:has-text("(You)"))').click();         // the other member → mask card
-  await expect(A.getByRole('dialog').locator('.mask-id')).toHaveText(/#\d{4}$/);
+  await expect(A.getByRole('dialog').locator('.mask-num')).toHaveText(/^#\d{4}$/);
   await A.getByRole('dialog').getByRole('button', { name: /Back/ }).click();
   await A.click('.chat-bar button[aria-label="More"]'); await A.click('.pop button:has-text("Mute notifications")');
   await expect(A.locator('.toast').last()).toContainText('Muted');
@@ -1208,7 +1209,7 @@ test('combined item 3 (360 + 390 px): tapping Next (even while typing) asks "Ski
     await startBoth(A, B);
     await A.bringToFront();
     await A.locator('.composer textarea').focus();                                  // typing: the keyboard is up
-    const pill = A.locator('.chat-bar .next-pill');
+    const pill = A.locator('.composer .next-pill');
     const box = (await pill.boundingBox())!;
     expect(box.height).toBeGreaterThanOrEqual(44);
     await pill.tap();
@@ -1431,9 +1432,9 @@ test('phone fixes (Android 320/360/390): bubbles size to content (1-char, 2-char
       await B.getByRole('dialog').getByRole('button', { name: 'End chat' }).click();
       await A.bringToFront();
       await expect(A.locator('.ended')).toBeVisible({ timeout: 10000 });
-      await expect(A.locator('.chat-bar .next-pill')).toBeHidden();
+      await expect(A.locator('.composer .next-pill')).toBeHidden();
       await expect(A.locator('.chat-bar .add-friend-ic')).toBeHidden();
-      await expect(B.locator('.chat-bar .next-pill')).toBeHidden();
+      await expect(B.locator('.composer .next-pill')).toBeHidden();
     }
     await ca.close(); await cb.close();
   }
@@ -2353,4 +2354,95 @@ test('360 px: the message actions bar (reactions, reply, Share as image, report)
   const share = A.locator('.react-bar button[aria-label="Share as image"]');
   const sb = (await share.boundingBox())!; expect(sb.x + sb.width).toBeLessThanOrEqual(360);
   await ca.close(); await cb.close();
+});
+
+test('Phase 0 (360 px): bar = [Next] [😊] [💡] [box] [send]; 😊 opens "Emoji | Stickers" — search (Bangla words too), tap types it, Recent, skin tone, a sticker sends; the last message stays visible; tapping the box closes it', async ({ browser }) => {
+  const ca = await browser.newContext({ viewport: { width: 360, height: 760 } }), cb = await browser.newContext({ viewport: { width: 360, height: 760 } });
+  await setup(ca, 'deviceplaywrightemojiaaaaaaaaaaaa', { rulesAccepted: true }); await setup(cb, 'deviceplaywrightemojibbbbbbbbbbbb', { rulesAccepted: true });
+  const A = await ca.newPage(), B = await cb.newPage(); const errors = [...errorsOf(A), ...errorsOf(B)];
+  await startBoth(A, B);
+  await B.bringToFront(); await B.fill('.composer textarea', 'last message here'); await B.press('.composer textarea', 'Enter');
+  await A.bringToFront();
+  await expect(A.locator('.msg', { hasText: 'last message here' })).toBeVisible({ timeout: 8000 });
+  const order = await A.evaluate(() => [...document.querySelectorAll('.composer > *, .composer .in-left > *')].map((e) => (e as HTMLElement).className + ':' + (e.getAttribute('aria-label') || (e as HTMLElement).innerText)).join(' | '));
+  expect(order).toMatch(/next-pill:Next[\s\S]*emoji-btn:Emoji[\s\S]*Icebreaker/i);
+  await expect(A.locator('.composer button[aria-label="Stickers"]')).toHaveCount(0);   // no 🐱 button any more
+  await A.click('.composer .emoji-btn');
+  const panel = A.locator('.emoji-panel');
+  await expect(panel).toBeVisible();
+  const pb = (await panel.boundingBox())!, lm = (await A.locator('.msg', { hasText: 'last message here' }).boundingBox())!;
+  expect(lm.y + lm.height).toBeLessThanOrEqual(pb.y + 1);                                 // never covers the last message
+  expect(pb.x + pb.width).toBeLessThanOrEqual(360);
+  await A.screenshot({ path: path.join(ROOT, 'tests', 'screenshots', 'phase0-emoji-360.png') });
+  await A.fill('.ep-search', 'চা');
+  await expect(panel.locator('.ep-e', { hasText: '☕' })).toBeVisible();
+  await panel.locator('.ep-e', { hasText: '☕' }).click();
+  await A.fill('.ep-search', 'hasi'); await panel.locator('.ep-e').first().click();
+  expect(await A.locator('.composer textarea').inputValue()).toBe('☕😀');
+  await A.fill('.ep-search', '');
+  await A.click('.ep-cat[aria-label="Recent"]');
+  await expect(panel.locator('.ep-sec').first().locator('.ep-e').first()).toHaveText('😀');
+  await A.click('.ep-tone'); await A.click('.ep-tones button:has-text("👋🏽")');
+  await A.click('.ep-cat[aria-label="People"]');
+  await expect(panel.locator('.ep-e').first()).toHaveText('👋🏽');
+  await A.click('.ep-tab[data-tab="stickers"]');
+  await panel.locator('.stickers button').first().click();
+  await expect(panel).toBeHidden();
+  await B.bringToFront(); await expect(B.locator('.msg:not(.mine) .sticker')).toHaveCount(1, { timeout: 8000 });
+  await A.bringToFront();
+  await A.click('.composer .emoji-btn'); await expect(panel).toBeVisible();
+  await A.locator('.composer textarea').click();                                           // the keyboard opens → the panel closes
+  await expect(panel).toBeHidden();
+  await A.press('.composer textarea', 'End'); await A.press('.composer textarea', 'Enter');
+  await B.bringToFront(); await expect(B.locator('.msg:not(.mine) .bubble').last()).toHaveText('☕😀', { timeout: 8000 });
+  expect(errors).toEqual([]);
+  await ca.close(); await cb.close();
+});
+
+test('Phase 0 nav: 4 tabs Chat · Groups · Friends · Me; "Live" on Chat only during a chat; desktop rail has theme + settings', async ({ browser }) => {
+  const ca = await browser.newContext({ viewport: { width: 360, height: 760 } }), cb = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  await setup(ca, 'deviceplaywrightemojiaaaaaaaaaaaa', { rulesAccepted: true }); await setup(cb, 'deviceplaywrightemojibbbbbbbbbbbb', { rulesAccepted: true });
+  const A = await ca.newPage(), B = await cb.newPage();
+  await A.goto(ORIGIN + '/app');
+  await expect(A.locator('.tabs > button')).toHaveText([/Chat/, /Groups/, /Friends/, /Me/]);
+  await expect(A.locator('.tabs .live-badge')).toBeHidden();
+  await expect(A.locator('.rail-tools')).toBeHidden();                       // phone: only the 4 items
+  await startBoth(A, B);
+  await A.bringToFront();
+  await expect(A.locator('.tabs .live-badge')).toHaveCount(1);
+  expect(await A.locator('.tabs .live-badge').evaluate((e) => (e as HTMLElement).hidden)).toBe(false);
+  await expect(B.locator('.tabs .live-badge')).toBeVisible();               // desktop rail shows it
+  await expect(B.locator('.rail-tools button')).toHaveCount(2);
+  const before = await B.evaluate(() => document.documentElement.getAttribute('data-theme'));
+  await B.click('.rail-tools button[aria-label="Light / dark theme"]');
+  expect(await B.evaluate(() => document.documentElement.getAttribute('data-theme'))).not.toBe(before);
+  await B.click('.chat-bar button[aria-label="More"]'); await B.click('.pop button:has-text("Leave chat")');
+  await B.getByRole('dialog').getByRole('button', { name: 'End chat' }).click();
+  await expect(B.locator('.tabs .live-badge')).toBeHidden();
+  await A.bringToFront(); await expect(A.locator('.ended')).toBeVisible({ timeout: 10000 });
+  expect(await A.locator('.tabs .live-badge').evaluate((e) => (e as HTMLElement).hidden)).toBe(true);
+  await B.click('.rail-tools button[aria-label="Settings"]');
+  await expect(B.locator('.tabs button[data-tab="settings"]')).toHaveAttribute('aria-current', 'page');
+  await ca.close(); await cb.close();
+});
+
+test('7.14 illustration: tea-stall hangout on the home page (dusk in light, night + stars in dark), small on the search screen; reduce motion stops the animation; under 80 KB', async ({ browser }) => {
+  for (const theme of ['light', 'dark']) {
+    const ctx = await browser.newContext({ viewport: { width: 360, height: 760 }, reducedMotion: theme === 'dark' ? 'reduce' : 'no-preference' });
+    await setup(ctx, DEV.c, { rulesAccepted: true });
+    await ctx.addInitScript((th) => { const s = JSON.parse(localStorage.getItem('stranger_settings') || '{}'); s.theme = th; localStorage.setItem('stranger_settings', JSON.stringify(s)); }, theme);
+    const P = await ctx.newPage(); const errors = errorsOf(P);
+    await P.goto(ORIGIN + '/');
+    const art = P.locator('.hero-art svg.adda');
+    await expect(art).toBeVisible({ timeout: 8000 });
+    const box = (await art.boundingBox())!; expect(box.x + box.width).toBeLessThanOrEqual(360);
+    const star = await P.locator('.hero-art .ad-star').first().evaluate((e) => ({ op: getComputedStyle(e).opacity, anim: getComputedStyle(e).animationName }));
+    if (theme === 'dark') { expect(star.anim).toBe('none'); expect(Number(star.op)).toBeGreaterThan(0.5); }   // night: stars on; reduce motion: still
+    else { expect(await P.locator('.hero-art .ad-steam path').first().evaluate((e) => getComputedStyle(e).animationName)).toBe('adSteam'); }
+    await art.screenshot({ path: path.join(ROOT, 'tests', 'screenshots', `illustration-${theme}.png`) });
+    const bytes = await P.evaluate(async () => (await (await fetch('js/adda.js')).text()).length);
+    expect(bytes).toBeLessThan(80000);
+    expect(errors).toEqual([]);
+    await ctx.close();
+  }
 });
