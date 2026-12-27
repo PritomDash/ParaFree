@@ -9,9 +9,10 @@ export const TIPS = [
   ['Be kind. The person on the other side is a real human too. 💚', 'ভদ্র থাকুন। অপর পাশের মানুষটাও একজন মানুষ। 💚'],
   ['Calls with friends only work if you both turn them on.', 'বন্ধুর সাথে কল তখনই হবে যখন দুজনেই চালু করবেন।'],
   ['Pick interests to meet people who like the same things. 🏏🎵🎬', 'একই পছন্দের মানুষ পেতে ইন্টারেস্ট বেছে নিন। 🏏🎵🎬'],
+  ['Nobody from Stranger will ever ask for bKash or Nagad money, a PIN or an OTP. Anyone who does is a scammer — leave and report.', 'Stranger-এর কেউ কখনো bKash বা Nagad-এ টাকা, PIN বা OTP চাইবে না। কেউ চাইলে সে প্রতারক — চ্যাট ছেড়ে রিপোর্ট করুন।'],
   ['18+ only. If someone seems younger, leave and report.', 'শুধু ১৮+। কাউকে কম বয়সী মনে হলে চ্যাট ছেড়ে রিপোর্ট করুন।'],
 ];
-export const TIP_MS = 5000;
+export const TIP_MS = 6000;   // one tip every 6 s
 /** A shuffled order that never shows the same tip twice in a row (also across reshuffles). */
 export function tipOrder(n = TIPS.length, last = -1, rnd = Math.random) {
   const a = Array.from({ length: n }, (_, i) => i);

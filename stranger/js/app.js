@@ -8,7 +8,6 @@ import { t, getLang, setLang } from './i18n.js';
 import { STICKERS, stickerSvg } from './stickers.js';
 import { icebreaker } from './icebreakers.js';
 import { emojiPanel } from './emojipanel.js';
-import { addaSvg } from './adda.js';
 import { LS, deviceId, settings, blocks, met, friendChats, savedChats, deleteEverythingOnDevice, claimStorage } from './store.js';
 import { AVATARS, COLORS, avatarSvg, isAvatar, isDancing, avatarLabel } from './avatars.js';
 import { createCalls } from './call.js';
@@ -912,16 +911,18 @@ async function inbox() {
   drawTags();
   const rows = h('div', { class: 'list chat-list', 'aria-label': t('chats') });
   const live = rc && rc.active();
+  const regionBox = h('details', { class: 'opts region-opts' }, h('summary', { class: 'region-now', text: regionLabel(settings.get('region')) }),
+    h('div', { class: 'row', style: 'display:flex;gap:8px;flex-wrap:wrap;margin:10px 0' }, regionBtn('world'), regionBtn('bd')),
+    h('label', { class: 'small muted', text: t('interests') }), input, tagBox);
+  const whoLine = h('div', { class: 'who-line' },   // the live count (honest: "Online now 🟢" below 5) + my avatar + "You are …"
+    h('p', { class: 'online small' }, h('span', { class: 'dot' }), h('span', { class: 'n', text: config ? t('online', config.online || 0) : t('connecting') })),
+    MASK ? h('button', { type: 'button', class: 'you-are small', onclick: () => myMaskView() }, avatar(meCard(), 22), h('span', { class: 'ya-t' }, t('youAre') + ' ', h('b', { text: maskName(MASK.id) }))) : null);
   v.append(topBar(t('chats')), h('div', { class: 'view-pad' },
     installBanner(),
-    live ? null : h('button', { type: 'button', class: 'btn btn-primary btn-big find-btn', text: '🔎 ' + t('findStrangerBig'), onclick: () => startMatching() }),
-    live ? null : h('details', { class: 'opts region-opts' }, h('summary', { class: 'region-now', text: regionLabel(settings.get('region')) }),
-      h('div', { class: 'row', style: 'display:flex;gap:8px;flex-wrap:wrap;margin:10px 0' }, regionBtn('world'), regionBtn('bd')),
-      h('label', { class: 'small muted', text: t('interests') }), input, tagBox),
+    live ? null : homeHero({ regionBox, whoLine }),
+    live ? whoLine : null,
+    live ? null : explainerBar(),
     pushCard(),
-    h('div', { class: 'who-line' },   // two lines: the live count, then my avatar + "You are …" (never overlapping, even at 320 px)
-      h('p', { class: 'online small' }, h('span', { class: 'dot' }), h('span', { class: 'n', text: config ? t('online', config.online || 0) : t('connecting') })),
-      MASK ? h('button', { type: 'button', class: 'you-are small', onclick: () => myMaskView() }, avatar(meCard(), 22), h('span', { class: 'ya-t' }, t('youAre') + ' ', h('b', { text: MASK.id }))) : null),
     rows));
   // the rows: the current random chat, friend chats, my private group chats, saved random chats (72 h)
   const items = [];
@@ -941,8 +942,71 @@ async function inbox() {
   saved.forEach((c) => { const last = c.lines[c.lines.length - 1]; items.push({ at: c.at, el: chatRow({ av: avatar(c.peer, 46), name: c.peer.nick, preview: t('savedChat') + (last ? ' · ' + snippet(last) : ''), at: c.at, badge: 0, onclick: () => showSaved(c) }) }); });
   items.sort((a, b) => (b.pin || 0) - (a.pin || 0) || (b.at || 0) - (a.at || 0));   // pinned groups first (in pin order)
   if (!rows.isConnected) return;
-  if (!items.length) rows.append(h('div', { class: 'chat-empty-art', svg: addaSvg({ small: true }) }), h('p', { class: 'muted small empty', text: t('noChats') }));
+  if (!items.length) rows.append(h('p', { class: 'muted small empty', text: t('noChats') }));   // the live scene is in the hero above
   else rows.append(...items.map((x) => x.el));
+}
+/** P1: the home = one premium hero card — a live scene (with real-info glass chips) + hello, headline, Start, region,
+ *  friends and live groups. On phones the scene sits on top and Start stays reachable near the bottom. */
+function homeHero({ regionBox, whoLine }) {
+  const sceneBox = h('div', { class: 'hc-scene' });
+  const chips = h('div', { class: 'hc-chips', 'aria-live': 'off' });
+  sceneBox.append(chips);
+  const start = () => startMatching();
+  const friendsRow = h('div', { class: 'hc-row hc-friends' }, h('span', { class: 'hc-row-t', text: t('yourFriends') }),
+    h('div', { class: 'hc-avs' }, h('button', { type: 'button', class: 'hc-add', 'aria-label': t('addFriend'), title: t('addFriend'), svg: ICON_PERSON_PLUS, onclick: () => go('friends') }),
+      ...state.friends.slice(0, 5).map((f) => h('button', { type: 'button', class: 'hc-av', 'aria-label': maskName(f.nick), title: maskName(f.nick), onclick: () => openFriendChat(f) }, avWithDot(f, 34)))),
+    state.friends.length ? h('button', { type: 'button', class: 'linkish small', text: t('seeAll'), onclick: () => go('friends') }) : null);
+  const groupsRow = h('div', { class: 'hc-row hc-groups' }, h('span', { class: 'hc-row-t', text: '🔥 ' + t('liveGroups') }), h('div', { class: 'hc-glist' }, h('span', { class: 'skel skel-line' }), h('span', { class: 'skel skel-line' })));
+  const card = h('section', { class: 'hero-card', 'aria-label': t('findStrangerBig') },
+    sceneBox,
+    h('div', { class: 'hc-body' },
+      whoLine,
+      h('h2', { class: 'hc-title', text: t('heroHeadline') }),
+      h('div', { class: 'hc-start' },
+        h('button', { type: 'button', class: 'btn btn-primary btn-big find-btn', text: t('startChatting'), onclick: start }),
+        h('button', { type: 'button', class: 'hc-go', 'aria-label': t('findStrangerBig'), text: '→', onclick: start })),
+      h('p', { class: 'hc-anon small', text: '🔒 ' + t('youAreAnon') }),
+      h('hr', { class: 'hc-hr' }),
+      regionBox, friendsRow, groupsRow));
+  // the live scene + chips (only real information): rotate every ~6 s
+  queueMicrotask(async () => {
+    if (!sceneBox.isConnected) return;
+    const { mountScene } = await import('./scenes.js');
+    const ctl = mountScene(sceneBox, { lang: getLang() });
+    const facts = () => {
+      const f = [];
+      const top = (config && config.rooms || []).filter((r) => r.online > 0).sort((a, b) => b.online - a.online)[0];
+      if (top) f.push((ROOM_ICON[top.room] || '💬') + ' ' + t('roomNames.' + top.room) + ': ' + t('peopleHere', top.online));
+      f.push('🔒 ' + t('chipE2E'), '🤝 ' + t('chipNoLogin'));
+      return f;
+    };
+    let i = 0, tm = 0;
+    const draw = () => {
+      if (!chips.isConnected) { ctl.stop(); clearInterval(tm); return; }
+      const all = facts(), pick = [all[i % all.length], all[(i + 1) % all.length]];
+      chips.innerHTML = ''; pick.forEach((x, k) => chips.append(h('span', { class: 'glass-chip', style: 'animation-delay:' + k * 0.35 + 's', text: x })));
+      i++;
+    };
+    draw();
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) tm = setInterval(draw, 6000);
+  });
+  // live groups: top 3 public groups by real online count (never a made-up number)
+  loadGroups().then((gs) => {
+    const list = groupsRow.querySelector('.hc-glist'); if (!list || !list.isConnected) return;
+    const top = (gs || []).filter((g) => g.pub !== false).sort((a, b) => (b.online || 0) - (a.online || 0) || (b.last || 0) - (a.last || 0)).slice(0, 3);
+    list.innerHTML = '';
+    if (!top.length) { groupsRow.hidden = true; return; }
+    top.forEach((g) => list.append(h('button', { type: 'button', class: 'hc-g', onclick: () => openGroupItem(g, 'home') }, h('span', { class: 'hc-g-ic', text: g.emoji || '💬' }),
+      h('span', { class: 'hc-g-t' }, h('b', { text: g.title }), h('small', { text: g.online > 0 ? t('talkingNow', g.online) : g.last ? t('activeAgo', agoText(g.last)) : '' })))));
+  });
+  return card;
+}
+/** the one-line explainer under the hero (once; "Got it" hides it for good) */
+function explainerBar() {
+  if (LS.get('stranger_explainer_ok')) return null;
+  const b = h('div', { class: 'explainer-bar', role: 'note' }, h('span', { class: 'grow small', text: t('explainerLine') }),
+    h('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: t('gotIt'), onclick: () => { LS.set('stranger_explainer_ok', 1); b.remove(); } }));
+  return b;
 }
 function chatRow({ av, name, preview, at, badge, live, online, onclick }) {
   return h('button', { type: 'button', class: 'item chat-row' + (badge ? ' has-unread' : ''), onclick },
@@ -979,9 +1043,18 @@ async function startMatching(last) {
   const sock = connect(wsUrl(config.ws, '/ws/match', q), { reconnect: true, where: 'match' });
   let matched = false;
   const cancel = () => { sock.close(); current = null; go('chat', { force: true }); };
+  // P4: a calm full-height screen — the live scene, a radar with my avatar in the middle, elapsed seconds, tips
+  if (!s.interests.length) status.textContent = s.region === 'bd' ? t('lookingBd') : t('looking');
+  const secs = h('span', { class: 'w-secs', text: '0s' });
+  const t0 = Date.now();
+  const tick = setInterval(() => { if (!secs.isConnected) return clearInterval(tick); secs.textContent = Math.round((Date.now() - t0) / 1000) + 's'; }, 1000);
+  const radar = h('div', { class: 'radar', role: 'progressbar', 'aria-label': t('looking') }, h('span', { class: 'ring' }), h('span', { class: 'ring r2' }), h('span', { class: 'ring r3' }),
+    ...[0, 1, 2, 3].map((i) => h('span', { class: 'blip b' + i, 'aria-hidden': 'true' })), h('span', { class: 'radar-me' }, MASK ? avatar(meCard(), 56) : null));
+  const sceneBox = h('div', { class: 'w-scene' }, radar);
   v.append(bar(t('findStranger'), null, null, [h('button', { class: 'icon-btn ghost', 'aria-label': t('cancel'), text: '×', onclick: cancel })]),
-    h('div', { class: 'waiting' }, h('div', { class: 'search-art', svg: addaSvg({ small: true }) }), h('div', { class: 'spinner', role: 'progressbar', 'aria-label': t('looking') }), status,
-      s.interests.length ? h('p', { class: 'small muted', text: t('anyoneSoon') }) : null, tipCard(), h('button', { class: 'btn btn-ghost', text: t('cancel'), onclick: cancel })));
+    h('div', { class: 'waiting' }, sceneBox, h('div', { class: 'w-status' }, status, secs),
+      s.interests.length ? h('p', { class: 'small muted', text: t('anyoneSoon') }) : null, tipCard(), h('button', { class: 'btn btn-ghost w-cancel', text: t('cancel'), onclick: cancel })));
+  import('./scenes.js').then(({ mountScene }) => { if (sceneBox.isConnected) { const c = mountScene(sceneBox, { everyMs: 0, lang: getLang() }); const stop = setInterval(() => { if (!sceneBox.isConnected) { c.stop(); clearInterval(stop); } }, 2000); } });
   const me = { active: () => false, isSearch: true, end: () => { gone = true; sock.close(); } };
   let gone = false;
   current = me;
@@ -997,7 +1070,12 @@ async function startMatching(last) {
     current = null; ga('stranger_match', { region: q.region, interests: f.common.length ? 'shared' : 'none' });
     try { f.session = await keys.finish(f.peerPk, f.chat); } catch (_) { toast(t('secureFail'), 3500); return go('chat', { force: true }); }
     if (current !== null || (rc && rc.active())) { ga('stranger_match_discarded', { why: 'moved_on' }); return; }   // the person went somewhere else meanwhile
-    beep('match'); openChat(f); });
+    beep('match');
+    // a quick "Connected ✓" morph of the radar (400 ms), then the chat
+    const rd = v.querySelector('.radar');
+    if (rd && !matchMedia('(prefers-reduced-motion: reduce)').matches) { rd.classList.add('done'); rd.append(h('span', { class: 'radar-ok', text: t('connectedOk') })); await new Promise((r) => setTimeout(r, 400)); }
+    if (current !== null || (rc && rc.active())) return;
+    openChat(f); });
   sock.on('*', (f) => { const r = refusal(f); if (r) { matched = true; sock.close(); if (!stillHere()) return; current = null; toast(r, 5000); go('chat', { force: true }); } });
   sock.on('close', () => { if (!matched && stillHere()) { current = null; toast(t('connError')); go('chat', { force: true }); } });   // only a final refusal gets here
 }

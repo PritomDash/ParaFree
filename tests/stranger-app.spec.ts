@@ -85,12 +85,12 @@ test('home: H1, start button, live online count, Bangla toggle, no chat code bef
   const errors = errorsOf(page), scripts: string[] = [];
   page.on('request', (r) => scripts.push(r.url()));
   await page.goto(ORIGIN + '/');
-  await expect(page.locator('h1')).toHaveText('Talk to Strangers — Free Random Chat');
+  await expect(page.locator('h1')).toHaveText('Stranger Chat BD — Talk to Strangers, Free Random Chat');
   await expect(page).toHaveTitle('Stranger — অচেনা মানুষের সাথে চ্যাট | Talk to Strangers BD, Free Random Chat');
   await expect(page.locator('#onlineText')).toHaveText('Online now 🟢', { timeout: 8000 });
   expect(scripts.some((u) => /\/js\/app\.js/.test(u)), 'app.js is not loaded on the home page').toBe(false);
   await page.click('#langBtn');
-  await expect(page.locator('h1')).toHaveText('অচেনা মানুষের সাথে কথা বলুন — ফ্রি র‍্যান্ডম চ্যাট');
+  await expect(page.locator('h1')).toHaveText('Stranger Chat BD — অচেনা মানুষ, আসল আড্ডা');
   await expect(page.locator('#onlineText')).toHaveText('এখন অনলাইনে 🟢');
   await page.click('#langBtn');
   await page.click('#startBtn');
@@ -437,10 +437,12 @@ test('the Chat tab is an inbox: Back in a random chat asks first (Stay keeps cha
   await expect(A.locator('.tabs')).toBeVisible();
   await expect(A.locator('.chat-row', { hasText: 'Stranger' })).toHaveCount(0);   // strangers stay strangers: an ended chat leaves the list (item 6)
   await ca.close(); await cb.close();
-  // with no chat running, the inbox starts with a big "Find a stranger"
+  // with no chat running, the inbox starts with the hero card and a big "Start chatting" (P1)
   const c2 = await browser.newContext(); await setup(c2, DEV.c, { rulesAccepted: true });
   const P = await c2.newPage(); await P.goto(ORIGIN + '/app');
-  await expect(P.locator('.find-btn')).toHaveText('🔎 Find a stranger', { timeout: 8000 });
+  await expect(P.locator('.hero-card .find-btn')).toHaveText('Start chatting', { timeout: 8000 });
+  await expect(P.locator('.hero-card .hc-title')).toHaveText('Talk to one random stranger.');
+  await expect(P.locator('.hero-card .hc-scene .scene-svg')).toHaveCount(1, { timeout: 5000 });
   await expect(P.locator('.bell')).toBeVisible();
   await c2.close();
 });
@@ -1027,14 +1029,14 @@ test('QA 18 (390px): the bottom nav says "Me" with my own avatar (not a gear / e
   await ctx.close();
 });
 
-test('extra 21 (320 + 390 px): the chat list shows the online count, then "You are <Mask ID>" with my avatar on its own line — no overlap', async ({ browser }) => {
+test('extra 21 (320 + 390 px): the chat list shows the online count, then "You are <Mask name>" with my avatar on its own line — no overlap', async ({ browser }) => {
   for (const width of [320, 390]) {
     const ctx = await browser.newContext({ viewport: { width, height: 760 } });
     await setup(ctx, DEV.c, { rulesAccepted: true });
     const P = await ctx.newPage();
     await P.goto(ORIGIN + '/app');
     const on = P.locator('.who-line .online'), ya = P.locator('.who-line .you-are');
-    await expect(ya).toContainText(/You are .+#\d{4}/, { timeout: 10000 });
+    await expect(ya).toContainText(/You are \S+/, { timeout: 10000 }); await expect(ya).not.toContainText(/#\d{4}/);   // Phase 0: the number only in the chat header, profile card, member list
     await P.waitForTimeout(800);   // the list settles (friends / presence arrive)
     const a = (await on.boundingBox())!, b = (await ya.boundingBox())!, av = (await ya.locator('.avatar').boundingBox())!, txt = (await ya.locator('.ya-t').boundingBox())!;
     expect(b.y).toBeGreaterThanOrEqual(a.y + a.height - 1);                  // a line below the count
@@ -1371,7 +1373,7 @@ test('SEO §3: the landing is Bangla-first — a visitor in Bangladesh (Dhaka ti
   await expect(P.locator('h1')).toContainText('অচেনা');
   const en = await browser.newContext({ timezoneId: 'Europe/London', locale: 'en-GB' }); await setup(en, 'deviceplaywrightbnfirstbbbbbbbbb');
   const E = await en.newPage(); await E.goto(ORIGIN + '/');
-  await expect(E.locator('h1')).toHaveText('Talk to Strangers — Free Random Chat');
+  await expect(E.locator('h1')).toHaveText('Stranger Chat BD — Talk to Strangers, Free Random Chat');
   await expect(E.locator('.bn-lead')).toHaveText('অচেনা মানুষের সাথে ফ্রি চ্যাট করুন — কোনো সাইন-আপ লাগবে না, বাংলাদেশ বা সারা বিশ্বের মানুষের সাথে।');
   await expect(E.locator('.banglish')).toHaveText('Ochena manusher sathe free chat — no sign-up.');
   await expect(E).toHaveTitle('Stranger — অচেনা মানুষের সাথে চ্যাট | Talk to Strangers BD, Free Random Chat');
@@ -1571,7 +1573,7 @@ test('C: contact filter (360 px) — a number and a WhatsApp ask are not sent (t
   await ca.close(); await cb.close();
 });
 
-test('D: tips rotate under "Looking for a stranger…" (5 s, fade, never the same twice in a row; Bangla follows the app); a 🔒 line tops every random chat', async ({ browser }) => {
+test('D: tips rotate under "Looking for a stranger…" (6 s, fade, never the same twice in a row; Bangla follows the app); a 🔒 line tops every random chat', async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 360, height: 760 }, hasTouch: true, isMobile: true });
   await setup(ctx, 'deviceplaywrighttipsaaaaaaaaaaaa', { rulesAccepted: true });
   const P = await ctx.newPage();
@@ -1580,9 +1582,9 @@ test('D: tips rotate under "Looking for a stranger…" (5 s, fade, never the sam
   await expect(card).toBeVisible({ timeout: 10000 });
   const first = await card.getAttribute('data-tip'), t1 = await card.locator('.tip-text').textContent();
   expect(t1!.length).toBeGreaterThan(20);
-  await expect(card).not.toHaveAttribute('data-tip', first!, { timeout: 7000 });
+  await expect(card).not.toHaveAttribute('data-tip', first!, { timeout: 8000 });
   const seen = [first];
-  for (let k = 0; k < 2; k++) { const cur = await card.getAttribute('data-tip'); seen.push(cur); await expect(card).not.toHaveAttribute('data-tip', cur!, { timeout: 7000 }); }
+  for (let k = 0; k < 2; k++) { const cur = await card.getAttribute('data-tip'); seen.push(cur); await expect(card).not.toHaveAttribute('data-tip', cur!, { timeout: 8000 }); }
   for (let k = 1; k < seen.length; k++) expect(seen[k]).not.toBe(seen[k - 1]);
   expect(await P.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
   await P.screenshot({ path: path.join(ROOT, 'tests', 'screenshots', 'tips-360.png') });
@@ -1612,7 +1614,7 @@ test('E: no bots — Start runs Turnstile once → a human ticket on every socke
   await c1.route(`http://127.0.0.1:${PORT}/api/human`, async (r) => { bodies.push(JSON.parse(r.request().postData() || '{}')); await r.fulfill({ status: 403, contentType: 'application/json', body: '{"ok":false,"error":"automation"}', headers: { 'access-control-allow-origin': '*' } }); });
   const P = await c1.newPage(); await P.goto(ORIGIN + '/app');
   await P.mouse.click(5, 5);
-  await P.click('#view button:has-text("Find a stranger"), #view .btn-primary >> nth=0').catch(() => {});
+  await P.click('#view .find-btn, #view .btn-primary >> nth=0').catch(() => {});
   await expect(P.locator('.toast').last()).toContainText('Automated browsers can’t chat here.', { timeout: 10000 });
   expect(bodies[0]).toMatchObject({ token: 'tok-123', sig: { wd: true } });
   await c1.close();
@@ -1623,7 +1625,7 @@ test('E: no bots — Start runs Turnstile once → a human ticket on every socke
   const Q = await c2.newPage();
   const urls: string[] = []; Q.on('websocket', (w) => urls.push(w.url()));
   await Q.goto(ORIGIN + '/app'); await Q.mouse.click(5, 5);
-  await Q.click('#view button:has-text("Find a stranger"), #view .btn-primary >> nth=0').catch(() => {});
+  await Q.click('#view .find-btn, #view .btn-primary >> nth=0').catch(() => {});
   await expect.poll(() => urls.some((u) => u.includes('/ws/match') && u.includes('ticket=9999999999999.sig')), { timeout: 10000 }).toBe(true);
   expect(await Q.evaluate(() => JSON.parse(localStorage.getItem('stranger_human') || '{}').ticket)).toBe('9999999999999.sig');
   await c2.close();
@@ -1785,7 +1787,7 @@ test('Fixes: the bot check stays invisible; if Cloudflare wants a tap, a clean s
   await setup(c1, 'deviceplaywrightfixaaaaaaaaaaaaaa', { rulesAccepted: true, config: cfg }); await human(c1);
   await c1.route('https://challenges.cloudflare.com/**', (r) => r.fulfill({ contentType: 'text/javascript', body: 'window.turnstile = { remove(){}, render: (el, o) => { setTimeout(() => { o["before-interactive-callback"](); const b = document.createElement("button"); b.className = "fake-tick"; b.textContent = "☐ I am human"; b.onclick = () => o.callback("tok"); el.append(b); }, 30); return "w"; } };' }));
   const P = await c1.newPage(); await P.goto(ORIGIN + '/app'); await P.mouse.click(5, 5);
-  await P.click('#view button:has-text("Find a stranger"), #view .btn-primary >> nth=0').catch(() => {});
+  await P.click('#view .find-btn, #view .btn-primary >> nth=0').catch(() => {});
   const sheet = P.locator('.ts-sheet.show');
   await expect(sheet).toBeVisible({ timeout: 10000 });
   await expect(sheet.locator('h3')).toHaveText('Quick check that you’re human ✅');
@@ -1802,7 +1804,7 @@ test('Fixes: the bot check stays invisible; if Cloudflare wants a tap, a clean s
   await Q.exposeFunction('__sheetShown', () => { shown = true; });
   await Q.addInitScript(() => new MutationObserver(() => { if (document.querySelector('.ts-sheet.show')) (window as any).__sheetShown(); }).observe(document, { subtree: true, childList: true, attributes: true }));
   await Q.goto(ORIGIN + '/app'); await Q.mouse.click(5, 5);
-  await Q.click('#view button:has-text("Find a stranger"), #view .btn-primary >> nth=0').catch(() => {});
+  await Q.click('#view .find-btn, #view .btn-primary >> nth=0').catch(() => {});
   await expect(Q.locator('#view .tip-card')).toBeVisible({ timeout: 10000 });
   expect(shown).toBe(false);
   await c2.close();
@@ -1811,7 +1813,7 @@ test('Fixes: the bot check stays invisible; if Cloudflare wants a tap, a clean s
   await setup(c3, 'deviceplaywrightfixcccccccccccccc', { rulesAccepted: true, config: cfg });
   await c3.route('https://challenges.cloudflare.com/**', (r) => r.abort());
   const R = await c3.newPage(); await R.goto(ORIGIN + '/app'); await R.mouse.click(5, 5);
-  await R.click('#view button:has-text("Find a stranger"), #view .btn-primary >> nth=0').catch(() => {});
+  await R.click('#view .find-btn, #view .btn-primary >> nth=0').catch(() => {});
   await expect(R.getByRole('dialog')).toContainText('Couldn’t verify — tap to try again', { timeout: 15000 });
   await expect(R.getByRole('dialog').getByRole('button', { name: 'Try again' })).toBeVisible();
   await c3.close();
@@ -2431,22 +2433,26 @@ test('Phase 0 nav: 4 tabs Chat · Groups · Friends · Me; "Live" on Chat only d
   await ca.close(); await cb.close();
 });
 
-test('7.14 illustration: tea-stall hangout on the home page (dusk in light, night + stars in dark), small on the search screen; reduce motion stops the animation; under 80 KB', async ({ browser }) => {
+test('P2 live scenes: the landing hero shows a layered scene (night palette + stars in dark mode), animated unless reduce motion; chips carry only real info; scenes.js stays small', async ({ browser }) => {
   for (const theme of ['light', 'dark']) {
     const ctx = await browser.newContext({ viewport: { width: 360, height: 760 }, reducedMotion: theme === 'dark' ? 'reduce' : 'no-preference' });
     await setup(ctx, DEV.c, { rulesAccepted: true });
     await ctx.addInitScript((th) => { const s = JSON.parse(localStorage.getItem('stranger_settings') || '{}'); s.theme = th; localStorage.setItem('stranger_settings', JSON.stringify(s)); }, theme);
     const P = await ctx.newPage(); const errors = errorsOf(P);
     await P.goto(ORIGIN + '/');
-    const art = P.locator('.hero-art svg.adda');
+    const art = P.locator('#lpScene .scene-layer.on .scene-svg');
     await expect(art).toBeVisible({ timeout: 8000 });
-    const box = (await art.boundingBox())!; expect(box.x + box.width).toBeLessThanOrEqual(360);
-    const star = await P.locator('.hero-art .ad-star').first().evaluate((e) => ({ op: getComputedStyle(e).opacity, anim: getComputedStyle(e).animationName }));
-    if (theme === 'dark') { expect(star.anim).toBe('none'); expect(Number(star.op)).toBeGreaterThan(0.5); }   // night: stars on; reduce motion: still
-    else { expect(await P.locator('.hero-art .ad-steam path').first().evaluate((e) => getComputedStyle(e).animationName)).toBe('adSteam'); }
-    await art.screenshot({ path: path.join(ROOT, 'tests', 'screenshots', `illustration-${theme}.png`) });
-    const bytes = await P.evaluate(async () => (await (await fetch('js/adda.js')).text()).length);
-    expect(bytes).toBeLessThan(80000);
+    expect(await P.locator('#lpScene .scene-layer.on .sc-L').count()).toBeGreaterThanOrEqual(4);          // layered
+    const box = (await art.boundingBox())!; expect(box.x + box.width).toBeLessThanOrEqual(361);
+    const star = await P.locator('#lpScene .scene-layer.on .sc-star').first().evaluate((e) => ({ op: getComputedStyle(e).opacity, anim: getComputedStyle(e).animationName }));
+    const anyAnim = await P.locator('#lpScene').evaluate((el) => [...el.querySelectorAll('*')].some((x) => getComputedStyle(x).animationName !== 'none'));
+    if (theme === 'dark') { expect(Number(star.op)).toBeGreaterThan(0.5); expect(anyAnim).toBe(false); }   // night stars; reduce motion: still
+    else expect(anyAnim).toBe(true);
+    await expect(P.locator('#lpChips .glass-chip').first()).toBeVisible();
+    expect(await P.locator('#lpChips').innerText()).not.toMatch(/\b0 (people|in)/);
+    await P.locator('#lpScene').screenshot({ path: path.join(ROOT, 'tests', 'screenshots', `scene-landing-${theme}.png`) });
+    const bytes = await P.evaluate(async () => (await (await fetch('js/scenes.js')).text()).length);
+    expect(bytes).toBeLessThan(150000);
     expect(errors).toEqual([]);
     await ctx.close();
   }
@@ -2476,4 +2482,27 @@ test('2.7 (360 px): after 15+ messages with both sides talking → one slim "Add
   await expect(A.locator('.chat-bar .add-friend-ic.has-dot')).toHaveCount(0);
   await B.bringToFront(); await expect(B.locator('.sys', { hasText: 'wants to be friends' })).toHaveCount(1, { timeout: 8000 });
   await ca.close(); await cb.close();
+});
+
+test('premium look: screenshots of home, landing and the search screen at 360 / 768 / 1366, light + dark (tag via SHOT_TAG)', async ({ browser }) => {
+  test.setTimeout(240000);
+  const tag = process.env.SHOT_TAG || 'after';
+  const dir = path.join(ROOT, 'tests', 'screenshots', 'premium'); fs.mkdirSync(dir, { recursive: true });
+  for (const width of [360, 768, 1366]) for (const theme of ['light', 'dark']) {
+    const ctx = await browser.newContext({ viewport: { width, height: width === 1366 ? 820 : width === 768 ? 1024 : 780 } });
+    await setup(ctx, DEV.c, { rulesAccepted: true });
+    await ctx.addInitScript((th) => { const s = JSON.parse(localStorage.getItem('stranger_settings') || '{}'); s.theme = th; localStorage.setItem('stranger_settings', JSON.stringify(s)); }, theme);
+    const P = await ctx.newPage(); const errors = errorsOf(P);
+    await P.goto(ORIGIN + '/'); await P.waitForTimeout(900);
+    await P.screenshot({ path: path.join(dir, `${tag}-landing-${width}-${theme}.png`) });
+    await P.goto(ORIGIN + '/app'); await expect(P.locator('.tabs')).toBeVisible(); await P.waitForTimeout(900);
+    await P.screenshot({ path: path.join(dir, `${tag}-home-${width}-${theme}.png`) });
+    if (width !== 768) {
+      await P.locator('.find-btn, .start-btn').first().click();
+      await expect(P.locator('.waiting')).toBeVisible({ timeout: 8000 }); await P.waitForTimeout(1200);
+      await P.screenshot({ path: path.join(dir, `${tag}-search-${width}-${theme}.png`) });
+    }
+    expect(errors).toEqual([]);
+    await ctx.close();
+  }
 });
