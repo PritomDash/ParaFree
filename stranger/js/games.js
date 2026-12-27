@@ -1,0 +1,342 @@
+// 🎮 Games inside a chat (G1–G3): the Games sheet, the Game Card in the chat, the split view (game on top, the chat
+// underneath; desktop: game left, chat right), কী আঁকলাম? (canvas, word pick, hints, guesses), the end screen with
+// the podium + Play again + a 1080×1350 share card, and the first-time "কীভাবে খেলবে". The server decides everything
+// (stranger-core/games.js); this only shows what this person may see. Real people only, points only.
+import { LOGO } from './story.js';
+
+export const GAME_LIST = [
+  { id: 'draw', sec: 'new', icon: '🎨', where: ['g', 'p'] },
+  { id: 'chor', sec: 'new', icon: '🚨', where: ['g'], soon: true },
+  { id: 'spy', sec: 'more', icon: '🕵️', where: ['g'], soon: true },
+  { id: 'ludo', sec: 'classic', icon: '🎲', where: ['g', 'p'], soon: true },
+  { id: 'callbreak', sec: 'classic', icon: '🃏', where: ['g'], soon: true },
+];
+const S = {
+  bn: {
+    games: 'গেম', newSec: '⭐ নতুন', moreSec: '🧩 আরও মজা', classicSec: '🎲 চেনা খেলা', NEW: 'NEW', start: 'শুরু', soon: 'শীঘ্রই', topic: '💬 Random topic', topicSub: 'কথা শুরুর একটা প্রশ্ন',
+    friendSoon: 'ফ্রেন্ড চ্যাটে গেম শীঘ্রই আসছে। এখন গ্রুপ বা র‍্যান্ডম চ্যাটে খেলো।',
+    name: { draw: 'কী আঁকলাম?', chor: 'চোর পুলিশ', spy: 'কে স্পাই?', ludo: 'লুডু', callbreak: 'কল ব্রিজ' },
+    desc: { draw: 'একজন আঁকে, বাকিরা অনুমান করে', chor: 'চিরকুট তোলো, চোর ধরো', spy: 'কার শব্দটা আলাদা?', ludo: 'ছক্কা দিয়ে ঘর থেকে বের হও', callbreak: 'ডাক দাও, পিঠ জেতো' },
+    players: { draw: { g: '২–১০ জন', p: '২ জন' }, chor: '৪–৮ জন', spy: '৪–৮ জন', ludo: { g: '২–৪ জন', p: '২ জন' }, callbreak: '৪ জন' },
+    started: (n, g) => `${n} শুরু করেছে ${g}`, joinedN: (a, b) => `${a}/${b} জন যোগ দিয়েছে`, join: 'যোগ দাও', startNow: 'এখনই শুরু', waitMore: (k) => `আরও ${k} জন লাগবে`, youIn: 'তুমি আছো ✓',
+    notEnough: 'যথেষ্ট খেলোয়াড় হয়নি', running: (n) => `খেলা চলছে · ${n} জন`, over: 'খেলা শেষ', watch: 'দেখো',
+    sys: { started: (p) => `🎮 ${p.nick} ${p.g} শুরু করেছে`, joined: (p) => `${p.nick} খেলায় যোগ দিয়েছে`, begin: (p) => `🎮 খেলা শুরু! ${p.n} জন খেলছে`, left: (p) => `${p.nick} খেলা ছেড়ে দিয়েছে`,
+      cancelled: () => 'যথেষ্ট খেলোয়াড় হয়নি — খেলা বন্ধ', won: (p) => `🏆 ${p.nick} জিতেছে ${p.g}-এ!`,
+      draw_turn: (p) => `✏️ ${p.nick} আঁকছে · রাউন্ড ${p.round}/${p.of}`, draw_guessed: (p) => `🎉 ${p.nick} ঠিক ধরেছে!`, draw_word: (p) => `শব্দটা ছিল: ${p.word}` },
+    pickTitle: 'একটা শব্দ বেছে নাও', diff: { e: 'সহজ', m: 'মাঝারি', h: 'কঠিন' }, picking: (n) => `${n} শব্দ বাছছে…`, drawing: (n) => `${n} আঁকছে`, youDraw: 'তুমি আঁকছো',
+    letters: (n) => `${n} অক্ষর`, round: (a, b) => `রাউন্ড ${a}/${b}`, wasWord: 'শব্দটা ছিল', guessHere: 'নিচের চ্যাটে অনুমান লেখো 👇', team: (a, b) => `টিম স্কোর ${a} / ${b}`,
+    gotIt: (w, p) => `🎉 ঠিক! “${w}” · +${p}`, close: (x) => `প্রায় হয়েছে! 🔥 “${x}”`, noWord: 'শব্দটা চ্যাটে লেখা যাবে না 🙊',
+    watching: 'দেখছো 👀', joinNext: 'পরের রাউন্ডে যোগ দাও', minimise: 'ছোট করো', expand: 'বড় করো', leave: 'খেলা ছাড়ো', leaveQ: 'খেলা ছেড়ে দেবে? তোমার পয়েন্ট বাদ যাবে।',
+    podium: 'ফলাফল', yourPts: (p) => `তুমি পেয়েছো ${p} পয়েন্ট`, again: '🔁 আবার খেলো', share: '📤 ফল শেয়ার করো', close2: 'বন্ধ', pts: 'পয়েন্ট',
+    howto: 'কীভাবে খেলবে', skip: 'বাদ দাও', go: 'খেলি!',
+    steps: { draw: [['✏️', 'পালা করে একজন আঁকবে — ৩টা শব্দ থেকে একটা বেছে নিয়ে ৬০ সেকেন্ডে'], ['💬', 'বাকিরা নিচের চ্যাটে অনুমান লেখো — ঠিক উত্তর কেউ দেখবে না, শুধু “ঠিক ধরেছে!”'], ['⚡', 'যত তাড়াতাড়ি ধরবে তত বেশি পয়েন্ট। ছবিতে শব্দ লিখে দেওয়া চলবে না — রিপোর্ট করা যাবে']] },
+    err: { busy: 'এই চ্যাটে একটা খেলা আগে থেকেই চলছে', full: 'খেলায় আর জায়গা নেই', running: 'খেলা চলছে — পরেরটায় যোগ দাও', unavailable: 'এই খেলাটা এখানে নেই' },
+    tools: { color: 'রং', small: 'চিকন', big: 'মোটা', eraser: 'রাবার', undo: 'আগের অবস্থা', clear: 'সব মুছো' }, report: 'ছবি রিপোর্ট করো', reported: 'রিপোর্ট পাঠানো হয়েছে',
+    shareText: (g, p) => `Stranger-এ ${g} খেললাম — ${p} পয়েন্ট! 🎮 তুমিও খেলো, নাম বা সাইন-আপ লাগে না: stranger.parafree.app`, resultLine: (n, g) => `🏆 ${n} জিতেছে ${g}-এ!`,
+  },
+  en: {
+    games: 'Games', newSec: '⭐ New', moreSec: '🧩 More fun', classicSec: '🎲 Classics', NEW: 'NEW', start: 'Start', soon: 'Soon', topic: '💬 Random topic', topicSub: 'A question to start talking',
+    friendSoon: 'Games in friend chats are coming soon. Play in a group or a random chat for now.',
+    name: { draw: 'Ki Aklam? (Draw & guess)', chor: 'Chor Police', spy: 'Who is the spy?', ludo: 'Ludo', callbreak: 'Call Break' },
+    desc: { draw: 'One draws, everyone guesses', chor: 'Pick a chit, catch the thief', spy: 'Whose word is different?', ludo: 'Roll a six to get out', callbreak: 'Bid and win tricks' },
+    players: { draw: { g: '2–10 people', p: '2 people' }, chor: '4–8 people', spy: '4–8 people', ludo: { g: '2–4 people', p: '2 people' }, callbreak: '4 people' },
+    started: (n, g) => `${n} started ${g}`, joinedN: (a, b) => `${a}/${b} joined`, join: 'Join', startNow: 'Start now', waitMore: (k) => `${k} more needed`, youIn: "You're in ✓",
+    notEnough: 'Not enough players', running: (n) => `Game on · ${n} playing`, over: 'Game over', watch: 'Watch',
+    sys: { started: (p) => `🎮 ${p.nick} started ${p.g}`, joined: (p) => `${p.nick} joined the game`, begin: (p) => `🎮 Game on! ${p.n} playing`, left: (p) => `${p.nick} left the game`,
+      cancelled: () => 'Not enough players — game closed', won: (p) => `🏆 ${p.nick} won ${p.g}!`,
+      draw_turn: (p) => `✏️ ${p.nick} is drawing · round ${p.round}/${p.of}`, draw_guessed: (p) => `🎉 ${p.nick} guessed it!`, draw_word: (p) => `The word was: ${p.word}` },
+    pickTitle: 'Pick a word', diff: { e: 'Easy', m: 'Medium', h: 'Hard' }, picking: (n) => `${n} is picking a word…`, drawing: (n) => `${n} is drawing`, youDraw: "You're drawing",
+    letters: (n) => `${n} letters`, round: (a, b) => `Round ${a}/${b}`, wasWord: 'The word was', guessHere: 'Type your guess in the chat below 👇', team: (a, b) => `Team score ${a} / ${b}`,
+    gotIt: (w, p) => `🎉 Correct! “${w}” · +${p}`, close: (x) => `So close! 🔥 “${x}”`, noWord: "You can't type the word in the chat 🙊",
+    watching: 'Watching 👀', joinNext: 'Join next round', minimise: 'Minimise', expand: 'Expand', leave: 'Leave game', leaveQ: 'Leave the game? Your points are dropped.',
+    podium: 'Results', yourPts: (p) => `You got ${p} points`, again: '🔁 Play again', share: '📤 Share result', close2: 'Close', pts: 'pts',
+    howto: 'How to play', skip: 'Skip', go: "Let's play!",
+    steps: { draw: [['✏️', 'Take turns drawing — pick 1 of 3 words, 60 seconds to draw'], ['💬', 'Everyone else guesses in the chat below — right answers stay hidden, others only see “guessed it!”'], ['⚡', 'Faster guesses score more. Writing the word on the canvas is not allowed — it can be reported']] },
+    err: { busy: 'A game is already running in this chat', full: 'The game is full', running: 'The game is on — join the next one', unavailable: "This game isn't available here" },
+    tools: { color: 'Colour', small: 'Thin', big: 'Thick', eraser: 'Eraser', undo: 'Undo', clear: 'Clear all' }, report: 'Report drawing', reported: 'Report sent',
+    shareText: (g, p) => `I played ${g} on Stranger — ${p} points! 🎮 Play too, no name or sign-up: stranger.parafree.app`, resultLine: (n, g) => `🏆 ${n} won ${g}!`,
+  },
+};
+export const COLORS = ['#111827', '#ef4444', '#2563eb', '#16a34a', '#facc15', '#f97316', '#9333ea', '#92400e'];
+const WIDTH = [7, 18], ERASER = 34;
+const reduce = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const bnNum = (x, lang) => (lang === 'bn' ? String(x).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[d]) : String(x));
+const clock = (ms, lang) => { const s = Math.max(0, Math.ceil(ms / 1000)); return bnNum(Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'), lang); };
+
+/** 🎮 → the Games sheet. kind: 'g' group · 'p' random 1-to-1 · 'f' friend 1-to-1 */
+export function openGamesSheet({ h, modal, lang, kind, onStart, onTopic, ga = () => {} }) {
+  const L = S[lang()] || S.bn;
+  ga('game_menu_opened', { chat_type: kind === 'g' ? 'group' : kind === 'p' ? 'random' : 'friend' });
+  const here = GAME_LIST.filter((g) => g.where.includes(kind));   // games not available in this chat are hidden (not greyed)
+  const plays = (g) => { const p = L.players[g.id]; return typeof p === 'string' ? p : p[kind === 'g' ? 'g' : 'p']; };
+  const row = (g, close) => h('div', { class: 'gm-row' + (g.soon ? ' soon' : ''), 'data-game': g.id },
+    h('span', { class: 'gm-ic', 'aria-hidden': 'true', text: g.icon }),
+    h('span', { class: 'gm-tx' }, h('b', { class: 'gm-name' }, L.name[g.id], g.sec === 'new' ? h('span', { class: 'gm-new', text: L.NEW }) : null), h('span', { class: 'gm-desc', text: L.desc[g.id] }), h('span', { class: 'gm-pl', text: '👥 ' + plays(g) })),
+    g.soon ? h('span', { class: 'gm-soon', text: L.soon }) : h('button', { type: 'button', class: 'btn btn-primary btn-sm gm-start', text: L.start, onclick: () => { close(); onStart(g.id); } }));
+  const sec = (id, title, close) => { const list = here.filter((g) => g.sec === id); return list.length ? [h('div', { class: 'gm-sec', text: title }), ...list.map((g) => row(g, close))] : []; };
+  return modal((box, close) => box.append(
+    h('div', { class: 'gm-head' }, h('h3', { text: '🎮 ' + L.games }), h('button', { type: 'button', class: 'icon-btn ghost', 'aria-label': L.close2, text: '✕', onclick: () => close() })),
+    kind === 'f' ? h('p', { class: 'small muted gm-fsoon', text: L.friendSoon }) : '',
+    ...(kind === 'f' ? [] : [...sec('new', L.newSec, close), ...sec('more', L.moreSec, close), ...sec('classic', L.classicSec, close)]),
+    h('button', { type: 'button', class: 'gm-topic', onclick: () => { close(); onTopic(); } }, h('span', { text: L.topic }), h('span', { class: 'gm-desc', text: L.topicSub }))), 'sheet games-sheet');
+}
+
+/**
+ * The game in one chat. kind 'g' | 'p'. send(frame) to the chat socket; list = the chat's message list;
+ * me() = my { pub, nick }; sendChat(body) = send a normal chat line (1-to-1: encrypted by the chat).
+ */
+export function createGameUI({ h, lang, kind, send, list, me, toast, ga = () => {}, sendChat, confirm, view, avatar = null }) {
+  const L = () => S[lang()] || S.bn;
+  let g = null, skew = 0, card = null, cardFor = '', strokes = [], lastTurn = -1, minimised = false, tm = null, ended = '', howtoShown = false;
+  const pending = new Map();
+  const name = (k) => L().name[k] || k;
+  // ── the pane ──
+  const top = h('div', { class: 'gp-top' }), stage = h('div', { class: 'gp-stage' }), bar = h('div', { class: 'gp-players' }), tools = h('div', { class: 'gp-tools', hidden: true }), watch = h('div', { class: 'gp-watch', hidden: true });
+  const handle = h('div', { class: 'gp-handle', role: 'separator', 'aria-orientation': 'horizontal', title: L().minimise }, h('span'));
+  const pane = h('section', { class: 'gp', hidden: true, 'aria-label': L().games }, top, stage, tools, bar, watch, handle);
+  const canvas = h('canvas', { class: 'gp-canvas', width: '1000', height: '750', 'aria-label': name('draw') });
+  const cx = canvas.getContext('2d');
+  const wrap = h('div', { class: 'gp-cwrap' }, canvas);
+  const overlay = h('div', { class: 'gp-over', hidden: true });
+  wrap.append(overlay);
+  let color = 0, width = 0, eraser = false;
+  // drag handle: resize the split (25–75 %), pull it up past the top → minimised to a slim bar
+  handle.addEventListener('pointerdown', (e) => {
+    const host = pane.parentNode; if (!host || matchMedia('(min-width: 900px)').matches) return;
+    e.preventDefault(); handle.setPointerCapture(e.pointerId);
+    const r0 = host.getBoundingClientRect(), top0 = pane.getBoundingClientRect().top;
+    const move = (ev) => { const hgt = ev.clientY - top0, frac = hgt / r0.height; if (frac < 0.18) { setMin(true); return; } setMin(false); pane.style.flexBasis = Math.round(Math.min(0.75, Math.max(0.25, frac)) * 100) + '%'; fit(); };
+    const up = () => { handle.removeEventListener('pointermove', move); handle.removeEventListener('pointerup', up); handle.removeEventListener('pointercancel', up); };
+    handle.addEventListener('pointermove', move); handle.addEventListener('pointerup', up); handle.addEventListener('pointercancel', up);
+  });
+  const setMin = (on) => { minimised = on; pane.classList.toggle('min', on); if (!on) requestAnimationFrame(fit); };
+  // ── drawing ──
+  function seg(s) {
+    const p = s.p; if (!p || p.length < 2) return;
+    cx.lineCap = 'round'; cx.lineJoin = 'round';
+    cx.strokeStyle = s.e ? '#ffffff' : COLORS[s.c] || COLORS[0]; cx.lineWidth = s.e ? ERASER : WIDTH[s.w] || WIDTH[0];
+    cx.beginPath(); cx.moveTo(p[0] * 1, p[1] * 0.75);
+    if (p.length === 2) cx.lineTo(p[0] + 0.1, p[1] * 0.75);
+    for (let i = 2; i < p.length; i += 2) { const mx = (p[i - 2] + p[i]) / 2, my = (p[i - 1] + p[i + 1]) / 2 * 0.75; cx.quadraticCurveTo(p[i - 2], p[i - 1] * 0.75, mx, my); }
+    cx.lineTo(p[p.length - 2], p[p.length - 1] * 0.75); cx.stroke();
+  }
+  function redraw() { cx.fillStyle = '#ffffff'; cx.fillRect(0, 0, 1000, 750); for (const s of strokes) seg(s); }
+  // logical coordinates: x 0–1000, y 0–1000 (drawn at 0.75 → a 4:3 canvas)
+  const pt = (e) => { const r = canvas.getBoundingClientRect(); return [Math.round(Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * 1000), Math.round(Math.max(0, Math.min(1, (e.clientY - r.top) / r.height)) * 1000)]; };
+  let cur = null, sid = 1, flushT = null;
+  const flush = () => { flushT = null; if (!cur || cur.buf.length < 2) return; const s = { i: cur.i, c: color, w: width, e: eraser ? 1 : 0, p: cur.buf }; send({ t: 'game', a: 'stroke', s }); strokes.push(s); cur.buf = cur.buf.slice(-2); };
+  canvas.addEventListener('pointerdown', (e) => {
+    if (!iDraw()) return; e.preventDefault(); canvas.setPointerCapture(e.pointerId);
+    cur = { i: sid++, buf: pt(e) }; const s = { c: color, w: width, e: eraser ? 1 : 0, p: cur.buf.slice() }; seg(s);
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!cur) return; const p = pt(e), b = cur.buf;
+    if (b.length >= 2 && Math.abs(b[b.length - 2] - p[0]) + Math.abs(b[b.length - 1] - p[1]) < 4) return;
+    seg({ c: color, w: width, e: eraser ? 1 : 0, p: [b[b.length - 2], b[b.length - 1], ...p] });
+    b.push(...p); if (b.length >= 140) flush(); else if (!flushT) flushT = setTimeout(flush, 60);
+  });
+  const endStroke = () => { if (!cur) return; clearTimeout(flushT); flush(); cur = null; };
+  canvas.addEventListener('pointerup', endStroke); canvas.addEventListener('pointercancel', endStroke); canvas.addEventListener('pointerleave', endStroke);
+  canvas.style.touchAction = 'none';
+  const toolBtn = (label, inner, onclick, cls = '') => h('button', { type: 'button', class: 'gt ' + cls, 'aria-label': label, title: label, onclick }, inner);
+  function drawTools() {
+    tools.innerHTML = '';
+    const T = L().tools;
+    tools.append(...COLORS.map((c, i) => toolBtn(T.color + ' ' + (i + 1), h('span', { class: 'gt-dot', style: 'background:' + c }), () => { color = i; eraser = false; drawTools(); }, 'gt-c' + (!eraser && color === i ? ' on' : ''))),
+      toolBtn(T.small, h('span', { class: 'gt-w gt-w0' }), () => { width = 0; eraser = false; drawTools(); }, !eraser && width === 0 ? 'on' : ''),
+      toolBtn(T.big, h('span', { class: 'gt-w gt-w1' }), () => { width = 1; eraser = false; drawTools(); }, !eraser && width === 1 ? 'on' : ''),
+      toolBtn(T.eraser, '🧽', () => { eraser = true; drawTools(); }, eraser ? 'on' : ''),
+      toolBtn(T.undo, '↶', () => send({ t: 'game', a: 'undo' })),
+      toolBtn(T.clear, '🗑️', () => send({ t: 'game', a: 'clear' })));
+  }
+  function fit() {   // the canvas keeps 4:3 inside whatever room the stage has
+    if (!wrap.isConnected) return;
+    const r = stage.getBoundingClientRect(); if (!r.width || !r.height) return;
+    const w = Math.max(120, Math.min(r.width, r.height * 4 / 3)); wrap.style.width = Math.floor(w) + 'px'; wrap.style.height = Math.floor(w * 0.75) + 'px';
+  }
+  window.addEventListener('resize', () => requestAnimationFrame(fit));
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', () => requestAnimationFrame(fit));
+  // ── who am I in this game ──
+  const myPub = () => (g && g.self) || (me() || {}).pub;
+  const mine = () => g && g.players.find((p) => p.pub === myPub());
+  const iDraw = () => g && g.kind === 'draw' && g.phase === 'draw' && g.drawer === myPub();
+  const nick = (pub) => ((g && g.players.find((p) => p.pub === pub)) || {}).nick || '';
+  const left = () => (g ? g.deadline - (Date.now() + skew) : 0);
+  // ── the Game Card in the chat ──
+  function drawCard() {
+    if (!g || !list) return;
+    if (!card || cardFor !== g.id) {
+      card = h('div', { class: 'game-card', 'data-game': g.kind }); cardFor = g.id;
+      list.el.append(card); list.scroll && list.scroll();
+    }
+    const def = GAME_LIST.find((x) => x.id === g.kind) || { icon: '🎮' };
+    const amIn = !!mine(), isStarter = g.starter && g.starter.pub === myPub();
+    card.innerHTML = '';
+    card.classList.toggle('done', g.phase === 'cancelled' || g.phase === 'end');
+    const head = h('div', { class: 'gc-head' }, h('span', { class: 'gc-ic', 'aria-hidden': 'true', text: def.icon }), h('div', { class: 'gc-t' }, h('b', { text: L().started(g.starter.nick, name(g.kind)) }), h('span', { class: 'gc-sub' })));
+    const sub = head.querySelector('.gc-sub');
+    const btns = h('div', { class: 'gc-btns' });
+    if (g.phase === 'lobby') {
+      sub.textContent = L().joinedN(bnNum(g.players.length, lang()), bnNum(g.max, lang())) + ' · ' + clock(g.lobbyEnd - (Date.now() + skew), lang());
+      if (!amIn) btns.append(h('button', { type: 'button', class: 'btn btn-primary btn-sm gc-join', text: L().join, onclick: () => { send({ t: 'game', a: 'join' }); ga('game_joined', { game: g.kind }); } }));
+      else btns.append(h('span', { class: 'gc-in', text: L().youIn }));
+      if (isStarter) btns.append(g.players.length >= g.min ? h('button', { type: 'button', class: 'btn btn-sm gc-start', text: L().startNow, onclick: () => send({ t: 'game', a: 'start' }) }) : h('span', { class: 'gc-wait small muted', text: L().waitMore(bnNum(g.min - g.players.length, lang())) }));
+    } else if (g.phase === 'cancelled') sub.textContent = L().notEnough;
+    else if (g.phase === 'end') sub.textContent = L().over;
+    else { sub.textContent = L().running(bnNum(g.players.length, lang())); if (pane.hidden) btns.append(h('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: L().watch, onclick: () => showPane() })); }
+    card.append(head, btns);
+  }
+  // ── the pane ──
+  function showPane() {
+    if (pane.hidden) { pane.hidden = false; const v = view(); if (v) v.classList.add('has-game'); requestAnimationFrame(fit); }
+  }
+  function hidePane() { pane.hidden = true; const v = view(); if (v) v.classList.remove('has-game'); }
+  function render() {
+    clearInterval(tm); tm = null;
+    if (!g || g.phase === 'lobby' || g.phase === 'cancelled') { if (g && g.phase === 'cancelled') hidePane(); drawCard(); if (g && g.phase === 'lobby') tm = setInterval(drawCard, 1000); return; }
+    drawCard(); showPane();
+    pane.dataset.phase = g.phase;
+    const lg = lang(), def = GAME_LIST.find((x) => x.id === g.kind) || {};
+    // top bar
+    top.innerHTML = '';
+    const timer = h('span', { class: 'gp-timer', role: 'timer' });
+    const title = h('b', { class: 'gp-title', text: def.icon + ' ' + name(g.kind) });
+    const round = g.turns ? h('span', { class: 'gp-round', text: L().round(bnNum(g.turn, lg), bnNum(g.turns, lg)) }) : null;
+    const minBtn = h('button', { type: 'button', class: 'icon-btn ghost gp-minbtn', 'aria-label': minimised ? L().expand : L().minimise, text: minimised ? '▾' : '▴', onclick: () => { setMin(!minimised); render(); } });
+    const report = g.phase === 'draw' && !iDraw() ? h('button', { type: 'button', class: 'icon-btn ghost gp-report', 'aria-label': L().report, title: L().report, text: '⚑', onclick: () => { send({ t: 'game', a: 'report' }); toast(L().reported); } }) : null;
+    const leaveBtn = mine() && g.phase !== 'end' ? h('button', { type: 'button', class: 'icon-btn ghost gp-leave', 'aria-label': L().leave, title: L().leave, text: '✕', onclick: async () => { if (await confirm(L().leave, L().leaveQ)) { send({ t: 'game', a: 'leave' }); ga('game_abandoned', { game: g.kind }); } } }) : null;
+    top.append(...[title, round, timer, h('span', { class: 'gp-sp' }), report, minBtn, leaveBtn].filter(Boolean));
+    const tick = () => { if (!g) return; const ms = left(); timer.textContent = g.deadline ? '⏱ ' + clock(ms, lg) : ''; timer.classList.toggle('low', ms < 10000 && g.phase === 'draw'); };
+    tick(); if (g.deadline) tm = setInterval(tick, 500);
+    // players
+    bar.innerHTML = '';
+    for (const p of [...g.players].sort((a, b) => b.pts - a.pts)) bar.append(h('span', { class: 'gp-pl' + (p.pub === g.drawer ? ' drawer' : '') + (p.guessed ? ' got' : '') + (p.away ? ' away' : '') + (p.pub === myPub() ? ' me' : '') },
+      p.pub === g.drawer || p.guessed || !avatar ? h('span', { class: 'gp-pe', text: p.pub === g.drawer ? '✏️' : p.guessed ? '✅' : '🙂' }) : avatar(p, 18), h('span', { class: 'gp-pn', text: p.nick }), h('b', { class: 'gp-pp', text: bnNum(p.pts, lg) })));
+    // spectators
+    watch.hidden = !!mine() || g.phase === 'end';
+    watch.innerHTML = '';
+    if (!watch.hidden) watch.append(h('span', { text: L().watching }), g.mode !== 'group' || g.players.length >= g.max ? '' : h('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: L().joinNext, onclick: () => send({ t: 'game', a: 'join' }) }));
+    // stage
+    if (g.kind === 'draw') renderDraw(lg);
+    tools.hidden = !iDraw() || minimised;
+    if (iDraw() && !tools.childNodes.length) drawTools();
+    if (!howtoShown && mine() && g.phase !== 'end') howto(g.kind);
+    requestAnimationFrame(fit);
+  }
+  function renderDraw(lg) {
+    if (g.turn !== lastTurn) { lastTurn = g.turn; strokes = []; redraw(); tools.innerHTML = ''; }
+    if (!wrap.isConnected) { stage.innerHTML = ''; stage.append(h('div', { class: 'gp-hint' }), wrap); }
+    const hint = stage.querySelector('.gp-hint');
+    hint.innerHTML = '';
+    overlay.hidden = true; overlay.innerHTML = '';
+    if (g.phase === 'pick') {
+      if (g.options) {
+        overlay.hidden = false;
+        overlay.append(h('b', { class: 'gp-ot', text: L().pickTitle }), h('div', { class: 'gp-picks' }, ...g.options.map((o, i) => h('button', { type: 'button', class: 'gp-pick d-' + o.d, onclick: () => send({ t: 'game', a: 'pick', i }) }, h('b', { text: o.w }), h('span', { text: L().diff[o.d] })))));
+        hint.append(h('span', { text: L().youDraw }));
+      } else hint.append(h('span', { class: 'muted', text: L().picking(nick(g.drawer)) }));
+    } else if (g.phase === 'draw') {
+      hint.append(h('span', { class: 'gp-blanks' + (g.word ? ' known' : ''), text: g.hint || '' }), h('span', { class: 'gp-len small muted', text: g.word && iDraw() ? '' : '(' + L().letters(bnNum(g.len, lg)) + (g.cat ? ' · ' + g.cat : '') + ')' }));
+      if (!iDraw() && mine() && !(mine() || {}).guessed) hint.append(h('span', { class: 'gp-gh small', text: L().guessHere }));
+      if (g.team !== undefined) hint.append(h('span', { class: 'gp-team small', text: L().team(bnNum(g.team, lg), bnNum(g.target, lg)) }));
+    } else if (g.phase === 'reveal') {
+      overlay.hidden = false; overlay.classList.add('reveal');
+      overlay.append(h('span', { class: 'small', text: L().wasWord }), h('b', { class: 'gp-word', text: g.word || '—' }));
+      hint.append(h('span', { class: 'gp-blanks known', text: g.word || '' }));
+    } else if (g.phase === 'end') renderEnd(lg);
+    canvas.classList.toggle('mine', iDraw());
+  }
+  function renderEnd(lg) {
+    overlay.hidden = false; overlay.classList.remove('reveal'); overlay.classList.add('end');
+    const pod = g.podium || [], medal = ['🥇', '🥈', '🥉'];
+    const my = g.players.find((p) => p.pub === myPub());
+    overlay.append(h('b', { class: 'gp-ot', text: '🏆 ' + L().podium }),
+      h('div', { class: 'gp-podium' }, ...pod.map((p, i) => h('div', { class: 'gp-pod p' + (i + 1) }, h('span', { class: 'gp-medal', text: medal[i] }), h('span', { class: 'gp-pn', text: p.nick }), h('b', { text: bnNum(p.pts, lg) + ' ' + L().pts })))),
+      my ? h('p', { class: 'small gp-mine', text: L().yourPts(bnNum(my.pts, lg)) }) : '',
+      h('div', { class: 'gp-endbtns' },
+        h('button', { type: 'button', class: 'btn btn-primary btn-sm gp-again', text: L().again, onclick: () => { send({ t: 'game', a: 'again' }); ga('play_again', { game: g.kind }); } }),
+        h('button', { type: 'button', class: 'btn btn-ghost btn-sm gp-share', text: L().share, onclick: () => shareResult() }),
+        h('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: L().close2, onclick: () => { hidePane(); } })));
+    if (ended !== g.id) { ended = g.id; ga('game_completed', { game: g.kind, players: g.players.length }); }
+  }
+  // ── first time: "কীভাবে খেলবে" (3 illustrated steps, ~18 s, skippable, never again for this game) ──
+  function howto(kind) {
+    howtoShown = true;
+    const key = 'stranger_howto_' + kind;
+    try { if (localStorage.getItem(key)) return; } catch (_) { return; }
+    const steps = (L().steps || {})[kind]; if (!steps) return;
+    let i = 0, timer = null;
+    const ill = h('div', { class: 'ht-ill', 'aria-hidden': 'true' }), txt = h('p', { class: 'ht-t' }), dots = h('div', { class: 'ht-dots' }, ...steps.map(() => h('span')));
+    const done = () => { clearInterval(timer); box.remove(); try { localStorage.setItem(key, '1'); } catch (_) {} ga('howto_completed', { game: kind, step: i + 1 }); };
+    const show = () => { ill.textContent = steps[i][0]; txt.textContent = steps[i][1]; [...dots.children].forEach((d, k) => d.classList.toggle('on', k === i)); ill.classList.remove('pop'); void ill.offsetWidth; ill.classList.add('pop'); next.textContent = i === steps.length - 1 ? L().go : '›'; };
+    const next = h('button', { type: 'button', class: 'btn btn-primary btn-sm', onclick: () => { if (i >= steps.length - 1) return done(); i++; show(); } });
+    const box = h('div', { class: 'gp-howto', role: 'dialog', 'aria-label': L().howto }, h('b', { class: 'ht-h', text: L().howto }), ill, txt, dots,
+      h('div', { class: 'ht-btns' }, h('button', { type: 'button', class: 'btn btn-ghost btn-sm ht-skip', text: L().skip, onclick: done }), next));
+    pane.append(box); show();
+    timer = setInterval(() => { if (i >= steps.length - 1) { clearInterval(timer); return; } i++; show(); }, reduce() ? 7000 : 6000);
+  }
+  // ── the share card: 1080×1350 ──
+  async function shareResult() {
+    if (!g) return;
+    const lg = lang(), my = g.players.find((p) => p.pub === myPub()), pod = g.podium || [];
+    const c = document.createElement('canvas'); c.width = 1080; c.height = 1350; const x = c.getContext('2d');
+    const gr = x.createLinearGradient(0, 0, 0, 1350); gr.addColorStop(0, '#0b3d2e'); gr.addColorStop(1, '#06231a'); x.fillStyle = gr; x.fillRect(0, 0, 1080, 1350);
+    x.fillStyle = 'rgba(255,255,255,0.06)'; for (const [cx2, cy, r] of [[900, 180, 220], [160, 1150, 260], [980, 1000, 120]]) { x.beginPath(); x.arc(cx2, cy, r, 0, 7); x.fill(); }
+    try { const img = await new Promise((res) => { const u = URL.createObjectURL(new Blob([LOGO], { type: 'image/svg+xml' })), i = new Image(); i.onload = () => { res(i); URL.revokeObjectURL(u); }; i.onerror = () => res(null); i.src = u; }); if (img) x.drawImage(img, 90, 90, 96, 96); } catch (_) {}
+    const font = (w, s) => `${w} ${s}px "Hind Siliguri", "Noto Sans Bengali", system-ui, sans-serif`;
+    x.fillStyle = '#fff'; x.font = font(600, 44); x.fillText('Stranger', 206, 152);
+    x.font = font(600, 80); x.textAlign = 'center'; x.fillText((GAME_LIST.find((q) => q.id === g.kind) || {}).icon + ' ' + name(g.kind), 540, 380);
+    x.fillStyle = '#facc15'; x.font = font(600, 56); if (pod[0]) x.fillText(L().resultLine(pod[0].nick, name(g.kind)), 540, 500);
+    const medal = ['🥇', '🥈', '🥉'];
+    pod.forEach((p, i) => { x.fillStyle = 'rgba(255,255,255,' + (i ? 0.1 : 0.16) + ')'; x.beginPath(); x.roundRect ? x.roundRect(200, 580 + i * 130, 680, 104, 28) : x.rect(200, 580 + i * 130, 680, 104); x.fill(); x.fillStyle = '#fff'; x.font = font(600, 46); x.textAlign = 'left'; x.fillText(medal[i] + '  ' + p.nick, 240, 648 + i * 130); x.textAlign = 'right'; x.fillText(bnNum(p.pts, lg), 840, 648 + i * 130); });
+    x.textAlign = 'center'; x.fillStyle = '#fff'; x.font = font(400, 44);
+    if (my) x.fillText((me() || {}).nick + ' · ' + bnNum(my.pts, lg) + ' ' + L().pts, 540, 1060);
+    x.fillStyle = '#ef4444'; x.beginPath(); x.roundRect ? x.roundRect(290, 1150, 500, 92, 46) : x.rect(290, 1150, 500, 92); x.fill();
+    x.fillStyle = '#fff'; x.font = font(600, 40); x.fillText('stranger.parafree.app', 540, 1210);
+    const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
+    const file = new File([blob], 'stranger-' + g.kind + '.png', { type: 'image/png' });
+    const text = L().shareText(name(g.kind), bnNum(my ? my.pts : 0, lg));
+    ga('result_shared', { game: g.kind });
+    try { window.__strangerGameShare = { w: c.width, h: c.height, size: blob.size }; } catch (_) {}
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], text }); } catch (_) {} return; }
+    const u = URL.createObjectURL(blob), a = h('a', { href: u, download: file.name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000);
+  }
+  // ── frames from the server ──
+  function onFrame(f) {
+    if (f.t === 'game') {
+      const prev = g; g = f.game;
+      if (!g) { clearInterval(tm); hidePane(); return; }
+      if (g.now) skew = g.now - Date.now();
+      if (prev && prev.id !== g.id) { lastTurn = -1; howtoShown = false; minimised = false; pane.classList.remove('min'); if (prev.phase !== 'end' && prev.phase !== 'cancelled') {} }
+      render();
+    } else if (f.t === 'gdraw') {
+      if (f.reset) { strokes = Array.isArray(f.strokes) ? f.strokes : []; redraw(); }
+      else if (f.s) { strokes.push(f.s); seg(f.s); }
+    } else if (f.t === 'gsys') {
+      const fn = L().sys[f.k]; if (!fn) return;
+      if (f.k === 'joined' && g && g.phase === 'lobby') return;   // the card shows the count
+      list.sys(fn({ ...f, g: name(f.game) }), '', 'sys-game' + (f.k === 'won' ? ' sys-won' : ''));
+    } else if (f.t === 'gguess') {
+      const body = pending.get(f.id); pending.delete(f.id);
+      if (f.r === 'yes') list.sys(L().gotIt(f.word, bnNum(f.pts, lang())), '', 'sys-game sys-got');
+      else if (f.r === 'close') list.sys(L().close(f.text || ''), '', 'sys-game sys-close');
+      else if (body) sendChat(body, kind === 'g', f.id);   // a wrong guess is a normal chat line (groups: the server already sent it)
+    } else if (f.t === 'game_err') toast((L().err || {})[f.code] || L().err.unavailable);
+  }
+  return {
+    pane, onFrame,
+    start(id) { send({ t: 'game', a: 'new', g: id }); ga('game_started', { game: id, chat_type: kind === 'g' ? 'group' : 'random' }); },
+    sync() { send({ t: 'game', a: 'state' }); },
+    /** the chat box: a guess goes to the game first; the drawer can't type the word */
+    intercept(body) {
+      if (!g || !body || typeof body.text !== 'string' || g.kind !== 'draw' || g.phase !== 'draw') return false;
+      const p = mine(); if (!p) return false;
+      if (g.word && (g.drawer === myPub() || p.guessed)) { const w = g.word.toLowerCase().replace(/\s+/g, ''); if (body.text.toLowerCase().replace(/\s+/g, '').includes(w)) { toast(L().noWord); return true; } return false; }
+      const id = Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+      pending.set(id, body); send({ t: 'game', a: 'guess', text: body.text, id });
+      return true;
+    },
+    get active() { return !!g && !['end', 'cancelled'].includes(g.phase); },
+    dispose() { clearInterval(tm); },
+  };
+}

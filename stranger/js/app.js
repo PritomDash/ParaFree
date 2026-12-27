@@ -9,6 +9,7 @@ import { STICKERS, stickerSvg } from './stickers.js';
 import { icebreaker } from './icebreakers.js';
 import { installState as instState, openInstall, wireInstall } from './install.js';
 import { emojiPanel } from './emojipanel.js';
+import { openGamesSheet, createGameUI } from './games.js';
 import { amsgCard, amsgStory, str as amsgStr } from './amsg.js';
 import { LS, deviceId, settings, blocks, met, friendChats, savedChats, deleteEverythingOnDevice, claimStorage } from './store.js';
 import { AVATARS, COLORS, avatarSvg, isAvatar, isDancing, avatarLabel } from './avatars.js';
@@ -813,7 +814,7 @@ function messageList(opts) {
   return { el: list, add, addReaction, sys, note, mark, byId, data, seen, typing, closePicker, scroll };
 }
 
-function composer({ onSend, onTyping, onNext, extraButtons = [], contactGuard = false, abuseGuard = false }) {
+function composer({ onSend, onTyping, onNext, extraButtons = [], contactGuard = false, abuseGuard = false, onGames = null, intercept = null }) {
   const ta = h('textarea', { rows: '1', maxlength: '500', placeholder: t('placeholder'), 'aria-label': t('placeholder') });
   // Part C: with strangers (random chats, public group chats) contact details are checked on this device before sending
   const note = h('div', { class: 'contact-note', role: 'status', hidden: true });
@@ -857,7 +858,7 @@ function composer({ onSend, onTyping, onNext, extraButtons = [], contactGuard = 
     if (replyTo) body.re = replyTo.id;
     if (hp.value) body.hp = 1;
     const hadFocus = document.activeElement === ta || keepKb;
-    onSend(body);
+    if (!(intercept && !extra.sticker && intercept(body))) onSend(body);   // a game guess goes to the game first (G3)
     if (!extra.sticker) { ta.value = ''; ta.style.height = ''; ta.classList.remove('full'); }
     setReply(null);
     if (typingOn) { typingOn = false; onTyping && onTyping(false); }
@@ -904,7 +905,10 @@ function composer({ onSend, onTyping, onNext, extraButtons = [], contactGuard = 
       l.addEventListener('touchend', () => { y0 = null; }, { passive: true });
     }
   });
-  const ice = h('button', { type: 'button', class: 'in-btn', 'aria-label': t('icebreaker'), title: t('icebreaker'), text: '💡', onclick: () => { ta.value = icebreaker(getLang()); ta.focus(); ta.dispatchEvent(new Event('input')); } });
+  const topic = () => { ta.value = icebreaker(getLang()); ta.focus(); ta.dispatchEvent(new Event('input')); };
+  // G1: 🎮 replaces 💡 — the Games sheet (the old random topic is its bottom row)
+  const ice = onGames ? h('button', { type: 'button', class: 'in-btn games-btn', 'aria-label': t('gamesBtn'), title: t('gamesBtn'), text: '🎮', onpointerdown: (e) => e.preventDefault(), onclick: () => { closePanel(); if (document.activeElement === ta) ta.blur(); onGames(); } })
+    : h('button', { type: 'button', class: 'in-btn', 'aria-label': t('icebreaker'), title: t('icebreaker'), text: '💡', onclick: topic });
   // random chats: "Next" at the left of the message bar
   const next = onNext ? h('button', { type: 'button', class: 'next next-pill', text: t('next'), onpointerdown: (e) => e.preventDefault(), onclick: () => { ga('stranger_next', { where: 'bar' }); onNext(); } }) : null;
   const sendBtn = h('button', { type: 'button', class: 'send', 'aria-label': t('send'), text: '➤',
@@ -914,7 +918,7 @@ function composer({ onSend, onTyping, onNext, extraButtons = [], contactGuard = 
   // random chats: Next sits at the left of the bar (Phase 0 / 7.4)
   const row = h('div', { class: 'composer' + (next ? ' has-next' : '') }, next, field);
   const el = h('div', { class: 'composer-wrap' }, panel, replyBar, note, row, hp);
-  const api = { el, ta, next, setReply, contactNote, strike, setDisabled(d) { ta.disabled = d; sendBtn.disabled = d; stickerBtn.disabled = d; ice.disabled = d; if (d) setReply(null); } };
+  const api = { el, ta, next, setReply, contactNote, strike, topic, sendBody: (b) => onSend(b), setDisabled(d) { ta.disabled = d; sendBtn.disabled = d; stickerBtn.disabled = d; ice.disabled = d; if (d) setReply(null); } };
   return api;
 }
 /** direction overrides / isolates are removed from message text (they can make text read differently than it is) */
@@ -1304,8 +1308,12 @@ function createRandomChat(m) {
   const list = messageList({ typingLabel: t('strangerTypingShort'), onReact: (msg, e, off) => sock.send({ t: 'react', id: msg.id, emoji: e, ...(off ? { off: true } : {}) }), onReply: (msg) => { if (!ended) comp.setReply(msg, msg.mine ? t('you') : peerName()); }, nameOf: () => peerName() });
   // the chat socket resumes after drops (same chat token); the server keeps the chat for 60 s
   const sock = connect(wsUrl(config.ws, '/ws/chat/' + m.chat, { token: m.token }), { reconnect: true, giveUpMs: 90000, where: 'chat' });
+  const gameUI = createGameUI({ h, lang: getLang, avatar: (p, n) => avatar(p, n), kind: 'p', send: (o) => sock.send(o), list, me: () => null, toast, ga, confirm: (a, b) => confirmBox(a, b, a, t('cancel')), sendChat: (body) => comp.sendBody(body), view: () => S.v });
+  for (const k of ['game', 'gdraw', 'gsys', 'gguess', 'game_err']) sock.on(k, (f) => gameUI.onFrame({ ...f, t: k }));
   const comp = composer({
     contactGuard: true, abuseGuard: true,
+    onGames: () => openGamesSheet({ h, modal, lang: getLang, kind: 'p', ga, onStart: (id) => { if (!ended) gameUI.start(id); }, onTopic: () => comp.topic() }),
+    intercept: (b) => !ended && gameUI.intercept(b),
     onSend: (body) => {
       if (ended) return;
       const id = newId(), at = Date.now();
@@ -1456,7 +1464,7 @@ function createRandomChat(m) {
   sock.on('react', (f) => list.addReaction(f.id, f.emoji, false, f.off ? -1 : 1));
   whileDown(sock, () => { if (!ended) refreshStatus(); });
   sock.on('replaced', () => { if (!ended) toast(t('openElsewhere'), 5000); });
-  sock.on('chat_ready', (f) => { peerAway = !f.peerHere && transcript.length > 0; refreshStatus(); });
+  sock.on('chat_ready', (f) => { peerAway = !f.peerHere && transcript.length > 0; refreshStatus(); gameUI.sync(); });
   sock.on('peer_away', () => { if (!ended) { peerAway = true; setTyping(false); refreshStatus(); } });
   sock.on('peer_here', () => { peerAway = false; refreshStatus(); });
   sock.on('peer_left', (f) => { if (f && f.how && f.how !== 'leave') noAgain = true; if (ended) return; list.sys(t('strangerLeft'), '', 'sys-left'); showEnded(); gotLine(); autoConnect(); });
@@ -1474,7 +1482,7 @@ function createRandomChat(m) {
   sock.on('friend_pending', () => { friendState = 'pending'; setAdd('sent'); if (pendingLine) pendingLine.remove(); pendingLine = list.sys(t('friendPending')); });
   sock.on('friend_asked', () => { if (friendState !== 'friends') setAdd('asked'); if (askedLine) askedLine.remove(); askedLine = list.sys(t('friendAsked'), h('div', { class: 'banner' }, h('button', { class: 'btn btn-primary btn-sm', text: t('addFriend'), onclick: (e) => { sock.send({ t: 'friend_add' }); e.target.disabled = true; } }))); gotLine(); });
   sock.on('friend_added', (f) => { friendState = 'friends'; setAdd('friends'); if (askedLine) { askedLine.remove(); askedLine = null; } if (pendingLine) { pendingLine.remove(); pendingLine = null; } peer.mask = f.nick; header.setName(peerName()); list.sys(t('nowFriends')); knownFriends.add(f.friend); notices.add('friends_now', { nick: f.nick, friend: f.friend }, 'fn:' + f.friend); ga('stranger_friend_add', { where: 'chat' }); ensureFriendSocket(); });
-  sock.on('reported', () => { toast(t('reported')); noAgain = true; showEnded(t('youEnded')); });
+  sock.on('reported', (f) => { if (f && f.game) return; toast(t('reported')); noAgain = true; showEnded(t('youEnded')); });
   sock.on('error', (f) => { if (f && (f.code === 'chat_ended' || f.code === 'not_member')) { if (!ended) { list.sys(t('strangerLeft'), '', 'sys-left'); showEnded(); } } });
   sock.on('*', (f) => { const r = refusal(f); if (r) { toast(r, 5000); noAgain = true; showEnded(t('youEnded')); } });
   sock.on('close', () => { if (!ended) { list.sys(t('strangerLeft'), '', 'sys-left'); showEnded(); } });
@@ -1486,7 +1494,7 @@ function createRandomChat(m) {
     mount(v) {
       S.mounted = true; S.unread = 0;
       v.innerHTML = '';
-      v.append(header.el, list.el, endPanel, comp.el);
+      S.v = v; v.append(header.el, gameUI.pane, list.el, endPanel, comp.el);
       v.style.display = 'flex'; v.style.flexDirection = 'column';
       activeComposer = ended ? null : comp;
       list.scroll();
@@ -1899,8 +1907,13 @@ async function openRoom({ room, group, source }) {
       isOwner ? h('button', { type: 'button', class: 'icon-btn ghost', 'aria-label': t('unpinMessage'), text: '✕', onclick: () => sock.send({ t: 'pin', id: null }) }) : null);
   };
   list.note(t('groupNotE2e'));   // honest: group chats are not end-to-end encrypted
+  const gameUI = group || room ? createGameUI({ h, lang: getLang, avatar: (p, n) => avatar(p, n), kind: 'g', send: (o) => sock.send(o), list, me: () => me, toast, ga, confirm: (a, b) => confirmBox(a, b, a, t('cancel')), view: () => v,
+    sendChat: (body, already, id) => { if (already) { list.add({ id, mine: true, ...body, who: me, at: Date.now() }); remember({ id, mine: true, name: me && me.nick, text: body.text }); } else comp.sendBody(body); } }) : null;
+  if (gameUI) for (const k of ['game', 'gdraw', 'gsys', 'gguess', 'game_err']) sock.on(k, (f) => gameUI.onFrame({ ...f, t: k }));
   const comp = composer({
     contactGuard: !group || isPub,   // public group chats are filtered; private groups are not
+    onGames: gameUI ? () => openGamesSheet({ h, modal, lang: getLang, kind: 'g', ga, onStart: (id) => gameUI.start(id), onTopic: () => comp.topic() }) : null,
+    intercept: gameUI ? (b) => gameUI.intercept(b) : null,
     onSend: (body) => {
       if (Date.now() < slowUntil) return toast(t('blockedReason.slow_mode'));
       const id = newId();
@@ -1947,7 +1960,7 @@ async function openRoom({ room, group, source }) {
   const rulesChip = group || room ? h('button', { type: 'button', class: 'rules-chip', text: t('rulesChip'), onclick: () => modal((box, close) => box.append(h('h3', { text: t('groupRulesTitle') }),
     h('ul', { class: 'rules-list' }, ...t('groupRulesBody').map((r) => h('li', { text: r }))), h('button', { type: 'button', class: 'btn btn-primary', text: t('groupRulesOk'), onclick: close }))) }) : null;
   const gcf = groupConfess({ group, isOff: () => confessOff, composer: comp }); gcfRef = gcf;
-  v.append(header.el, gcf.card, pinBar, goalBar, rulesChip ? h('div', { class: 'chip-row' }, rulesChip) : null, list.el, comp.el);
+  v.append(header.el, ...(gameUI ? [gameUI.pane] : []), gcf.card, pinBar, goalBar, rulesChip ? h('div', { class: 'chip-row' }, rulesChip) : null, list.el, comp.el);
   v.style.display = 'flex'; v.style.flexDirection = 'column';
   activeComposer = comp;
   // the group's link: /g/<slug> (public, a page with a preview picture) or /j/<code> (private); ?ref= says who shared it
@@ -1977,6 +1990,7 @@ async function openRoom({ room, group, source }) {
   if (group) { inGroup = group; gunread.clear(group); refreshBadges(); }
 
   sock.on('joined', (f) => {
+    if (gameUI) setTimeout(() => gameUI.sync(), 0);
     me = f.you; confessOff = !!f.confessOff; isOwner = !!f.owner; canInvite = !!f.canInvite; membersCanInvite = !!f.membersCanInvite; memberTotal = f.members || 0; memberToday = f.today || 0;
     if (group) {
       isPub = !!f.pub; slug = f.slug || slug; pinned = f.pinned || null; mutedMe = !!f.mutedMe; drawPin();
@@ -2030,7 +2044,7 @@ async function openRoom({ room, group, source }) {
   sock.on('room_state', (f) => { count = f.count; if (group && typeof f.members === 'number') { memberTotal = f.members; memberToday = f.today || 0; } const ty = f.typing.filter((n) => !(me && n === me.nick));   // never "<me> typing…" (the server's list includes the sender)
     typingNames = ty.length ? t('typingNames', ty.join(', ') + (f.typingMore ? ` +${f.typingMore}` : '')) : ''; status(); });
   sock.on('react', (f) => list.addReaction(f.id, f.emoji, false, f.off ? -1 : 1));
-  sock.on('reported', () => toast(t('reported')));
+  sock.on('reported', (f) => { if (!(f && f.game)) toast(t('reported')); });
   const addMembers = () => { sock.send({ t: 'members' }); pendingAdd = true; };
   let pendingAdd = false;
   sock.on('invite_link', (f) => { keepGroup(group, { code: f.code }); copyText(groupLink()); });
@@ -2550,6 +2564,7 @@ function openFriendChat(f) {
   const list = messageList({ onReact: (m, e, off) => s && s.send({ t: 'react', id: m.id, emoji: e, to: f.friend, ...(off ? { off: true } : {}) }), onReply: (m) => comp.setReply(m, m.mine ? t('you') : f.nick), nameOf: () => f.nick });
   const comp = composer({
     abuseGuard: true,
+    onGames: () => openGamesSheet({ h, modal, lang: getLang, kind: 'f', ga, onStart: () => {}, onTopic: () => comp.topic() }),
     onSend: async (body) => {
       const id = newId(), at = Date.now();
       list.add({ id, mine: true, ...body, at, status: '…' });

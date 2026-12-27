@@ -167,8 +167,10 @@ test('two browsers: rules gate → matched → text, link blocked, sticker, reac
   await expect(B.locator('.msg:not(.mine) .reply-label').last()).toHaveText('↩ Stranger replied');   // 2.8
   await expect(A.locator('.msg.mine .reply-label').last()).toHaveText('↩ You replied');
   await expect(B.locator('.msg:not(.mine) .bubble').last()).toHaveText('nice sticker');
-  // icebreaker fills the box
-  await A.click('.composer button[aria-label="Icebreaker"]');
+  // G1: 🎮 → Games sheet → "💬 Random topic" (the old 💡) fills the box; a random chat shows only কী আঁকলাম + লুডু
+  await A.click('.composer .games-btn');
+  expect(await A.locator('.games-sheet .gm-row').evaluateAll((r) => r.map((x) => (x as HTMLElement).dataset.game))).toEqual(['draw', 'ludo']);
+  await A.click('.games-sheet .gm-topic');
   expect((await A.inputValue('.composer textarea')).length).toBeGreaterThan(10);
   await A.fill('.composer textarea', '');
   // typing: dots + label in the list, "Stranger is typing…" in the header
@@ -2409,7 +2411,7 @@ test('Phase 0 (360 px): bar = [Next] [😊] [💡] [box] [send]; 😊 opens "Emo
   await A.bringToFront();
   await expect(A.locator('.msg', { hasText: 'last message here' })).toBeVisible({ timeout: 8000 });
   const order = await A.evaluate(() => [...document.querySelectorAll('.composer > *, .composer .in-left > *')].map((e) => (e as HTMLElement).className + ':' + (e.getAttribute('aria-label') || (e as HTMLElement).innerText)).join(' | '));
-  expect(order).toMatch(/next-pill:Next[\s\S]*emoji-btn:Emoji[\s\S]*Icebreaker/i);
+  expect(order).toMatch(/next-pill:Next[\s\S]*emoji-btn:Emoji[\s\S]*games-btn:Games/i);   // G1: 🎮 replaced 💡
   await expect(A.locator('.composer button[aria-label="Stickers"]')).toHaveCount(0);   // no 🐱 button any more
   await A.click('.composer .emoji-btn');
   const panel = A.locator('.emoji-panel');
@@ -3121,4 +3123,85 @@ test('Phase 5 sweep (320 / 360 / 375 / 414 + 414×896): Start chatting above the
     expect(errors).toEqual([]);
     await ctx.close();
   }
+});
+
+test('GAMES G1–G3 (375 px, 2 sessions in a group): 🎮 replaces 💡, Games sheet order, Game Card + Join + Start now, split view, কী আঁকলাম — pick, draw, guesses (wrong = chat line, right = hidden), word blocked for the drawer, end podium + Play again + share card', async ({ browser }) => {
+  test.setTimeout(240000);
+  const dir = path.join(ROOT, 'tests', 'screenshots', 'games'); fs.mkdirSync(dir, { recursive: true });
+  const ca = await browser.newContext({ viewport: { width: 375, height: 812 }, hasTouch: false }); await setup(ca, DEV.a, { rulesAccepted: true });
+  const cb = await browser.newContext({ viewport: { width: 375, height: 812 } }); await setup(cb, DEV.b, { rulesAccepted: true });
+  const A = await ca.newPage(), B = await cb.newPage(); const ea = errorsOf(A), eb = errorsOf(B);
+  for (const P of [A, B]) { await P.goto(ORIGIN + '/group-chat'); await P.click('.list .item:has-text("Gaming group")'); await expect(P.locator('.chat-bar b')).toHaveText('Gaming group'); }
+  // G1: the bar is [😊][🎮][box][send] — no 💡
+  await expect(A.locator('.composer .games-btn')).toHaveText('🎮');
+  await expect(A.locator('.composer .in-btn', { hasText: '💡' })).toHaveCount(0);
+  await A.screenshot({ path: path.join(dir, 'input-bar-375.png') });
+  await A.click('.composer .games-btn');
+  const sheet = A.locator('.games-sheet');
+  await expect(sheet).toBeVisible();
+  expect(await sheet.locator('.gm-row').evaluateAll((r) => r.map((x) => (x as HTMLElement).dataset.game))).toEqual(['draw', 'chor', 'spy', 'ludo', 'callbreak']);
+  await expect(sheet.locator('.gm-sec')).toHaveText(['⭐ New', '🧩 More fun', '🎲 Classics']);
+  await expect(sheet.locator('.gm-row[data-game="draw"] .gm-new')).toHaveText('NEW');
+  await expect(sheet.locator('.gm-topic')).toContainText('Random topic');
+  await A.screenshot({ path: path.join(dir, 'games-sheet-375.png') });
+  await sheet.locator('.gm-row[data-game="draw"] .gm-start').click();
+  // G2: the Game Card on both sides; B joins; A starts
+  for (const P of [A, B]) await expect(P.locator('.game-card')).toContainText('started Ki Aklam', { timeout: 8000 });
+  await expect(A.locator('.game-card')).toContainText('1/10 joined');
+  await B.locator('.game-card .gc-join').click();
+  await expect(A.locator('.game-card')).toContainText('2/10 joined');
+  await B.screenshot({ path: path.join(dir, 'game-card-375.png') });
+  await A.locator('.game-card .gc-start').click();
+  for (const P of [A, B]) { await expect(P.locator('.gp')).toBeVisible(); await expect(P.locator('.gp-howto')).toBeVisible(); }
+  await B.screenshot({ path: path.join(dir, 'howto-375.png') });
+  for (const P of [A, B]) await P.locator('.gp-howto .ht-skip').click();
+  // the split: game on top, the chat (messages + box) underneath, both visible
+  const gpBox = (await A.locator('.gp').boundingBox())!, listBox = (await A.locator('.msgs').boundingBox())!, compBox = (await A.locator('.composer').boundingBox())!;
+  expect(gpBox.height / 812).toBeGreaterThan(0.45); expect(gpBox.height / 812).toBeLessThan(0.65);
+  expect(listBox.y).toBeGreaterThanOrEqual(gpBox.y + gpBox.height - 2); expect(compBox.y + compBox.height).toBeLessThanOrEqual(812 + 1);
+  // G3: the drawer (A) picks 1 of 3; B only sees "is picking"
+  await expect(A.locator('.gp-pick')).toHaveCount(3);
+  await expect(B.locator('.gp-pick')).toHaveCount(0);
+  await A.screenshot({ path: path.join(dir, 'draw-pick-375.png') });
+  await A.locator('.gp-pick').first().click();
+  await expect(A.locator('.gp-blanks.known')).toBeVisible();
+  const word = (await A.locator('.gp-blanks.known').textContent())!.trim();
+  await expect(B.locator('.gp-blanks')).toContainText('_');
+  expect(await B.content()).not.toContain('>' + word + '<');
+  // A draws: strokes reach B's canvas
+  const cv = (await A.locator('.gp-canvas').boundingBox())!;
+  await A.mouse.move(cv.x + cv.width * 0.2, cv.y + cv.height * 0.3); await A.mouse.down();
+  for (let i = 0; i <= 20; i++) await A.mouse.move(cv.x + cv.width * (0.2 + i * 0.03), cv.y + cv.height * (0.3 + Math.sin(i / 3) * 0.2), { steps: 2 });
+  await A.mouse.up();
+
+  await expect.poll(() => B.locator('.gp-canvas').evaluate((c: HTMLCanvasElement) => { const d = c.getContext('2d')!.getImageData(0, 0, 1000, 750).data; let n = 0; for (let i = 0; i < d.length; i += 16) if (d[i] < 200) n++; return n; }), { timeout: 8000 }).toBeGreaterThan(50);
+  // the drawer can't type the word in the chat
+  await A.fill('.composer textarea', 'it is ' + word); await A.keyboard.press('Enter');
+  await expect(A.locator('.toast').last()).toContainText("can't type the word");
+  await expect(B.locator('.msg .bubble', { hasText: word })).toHaveCount(0);
+  // B: a wrong guess is an ordinary chat line; the right one is hidden ("guessed it!")
+  await B.fill('.composer textarea', 'zebra crossing?'); await B.keyboard.press('Enter');
+  await expect(A.locator('.msg:not(.mine) .bubble', { hasText: 'zebra crossing?' })).toBeVisible({ timeout: 8000 });
+  await B.screenshot({ path: path.join(dir, 'draw-midplay-guesser-375.png') });
+  await A.screenshot({ path: path.join(dir, 'draw-midplay-drawer-375.png') });
+  await B.fill('.composer textarea', word); await B.keyboard.press('Enter');
+  await expect(B.locator('.sys-got')).toContainText('Correct!', { timeout: 8000 });
+  await expect(A.locator('.sys', { hasText: 'guessed it!' })).toBeVisible();
+  await expect(A.locator('.msg .bubble', { hasText: word })).toHaveCount(0);
+  // all guessed → reveal → B draws next; A guesses → the game ends (2 players: everyone drew once)
+  await expect(B.locator('.gp-pick')).toHaveCount(3, { timeout: 12000 });
+  await B.locator('.gp-pick').first().click();
+  const word2 = (await B.locator('.gp-blanks.known').textContent())!.trim();
+  await A.fill('.composer textarea', word2); await A.keyboard.press('Enter');
+  for (const P of [A, B]) await expect(P.locator('.gp-podium')).toBeVisible({ timeout: 15000 });
+  await expect(A.locator('.sys-won')).toContainText('won Ki Aklam');
+  await A.screenshot({ path: path.join(dir, 'draw-end-375.png') });
+  await A.locator('.gp-share').click();
+  await expect.poll(() => A.evaluate(() => (window as any).__strangerGameShare)).toMatchObject({ w: 1080, h: 1350 });
+  await A.locator('.gp-again').click();
+  await expect(B.locator('.game-card').last()).toContainText('2/10 joined', { timeout: 8000 });
+  // desktop: game left, chat right
+  await A.setViewportSize({ width: 1366, height: 800 });
+  expect(ea.filter((e) => !/ResizeObserver/.test(e))).toEqual([]); expect(eb.filter((e) => !/ResizeObserver/.test(e))).toEqual([]);
+  await ca.close(); await cb.close();
 });
