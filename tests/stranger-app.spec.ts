@@ -3166,6 +3166,10 @@ test('GAMES G1–G3 (375 px, 2 sessions in a group): 🎮 replaces 💡, Games s
   await A.locator('.gp-pick').first().click();
   await expect(A.locator('.gp-blanks.known')).toBeVisible();
   const word = (await A.locator('.gp-blanks.known').textContent())!.trim();
+  // the drawer's tools sit fully below the canvas (never covered), inside the game pane
+  const cvB = (await A.locator('.gp-cwrap').boundingBox())!, tB = (await A.locator('.gp-tools .gt').first().boundingBox())!, gpB = (await A.locator('.gp').boundingBox())!;
+  expect(tB.y).toBeGreaterThanOrEqual(cvB.y + cvB.height - 1); expect(tB.y + tB.height).toBeLessThanOrEqual(gpB.y + gpB.height);
+  await A.locator('.gp-tools .gt').nth(1).click();
   await expect(B.locator('.gp-blanks')).toContainText('_');
   expect(await B.content()).not.toContain('>' + word + '<');
   // A draws: strokes reach B's canvas
@@ -3174,7 +3178,7 @@ test('GAMES G1–G3 (375 px, 2 sessions in a group): 🎮 replaces 💡, Games s
   for (let i = 0; i <= 20; i++) await A.mouse.move(cv.x + cv.width * (0.2 + i * 0.03), cv.y + cv.height * (0.3 + Math.sin(i / 3) * 0.2), { steps: 2 });
   await A.mouse.up();
 
-  await expect.poll(() => B.locator('.gp-canvas').evaluate((c: HTMLCanvasElement) => { const d = c.getContext('2d')!.getImageData(0, 0, 1000, 750).data; let n = 0; for (let i = 0; i < d.length; i += 16) if (d[i] < 200) n++; return n; }), { timeout: 8000 }).toBeGreaterThan(50);
+  await expect.poll(() => B.locator('.gp-canvas').evaluate((c: HTMLCanvasElement) => { const d = c.getContext('2d')!.getImageData(0, 0, 1000, 750).data; let n = 0; for (let i = 0; i < d.length; i += 16) if (d[i] + d[i + 1] + d[i + 2] < 600) n++; return n; }), { timeout: 8000 }).toBeGreaterThan(50);
   // the drawer can't type the word in the chat
   await A.fill('.composer textarea', 'it is ' + word); await A.keyboard.press('Enter');
   await expect(A.locator('.toast').last()).toContainText("can't type the word");
