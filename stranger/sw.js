@@ -35,6 +35,7 @@ const NOTE = {
   gmention: (d) => ({ title: (d.c || 'কেউ') + ' তোমাকে মেনশন করেছে · ' + (d.n || 'গ্রুপ'), body: (d.c || 'Someone') + ' mentioned you in ' + (d.n || 'your group'), tag: 'gm-' + (d.f || ''), open: d.f ? 'app#group=' + d.f : 'app' }),
   greply: (d) => ({ title: (d.c || 'কেউ') + ' তোমার মেসেজের রিপ্লাই দিয়েছে · ' + (d.n || 'গ্রুপ'), body: (d.c || 'Someone') + ' replied to you in ' + (d.n || 'your group'), tag: 'gm-' + (d.f || ''), open: d.f ? 'app#group=' + d.f : 'app' }),
   greengage: (d) => ({ title: 'তোমার গ্রুপে কথা চলছে 👀', body: (d.n || 'Your group') + ' is talking — come say hi', tag: 'group-' + (d.f || ''), open: d.f ? 'app#group=' + d.f : 'app' }),
+  confess: () => ({ title: '🌙 মাঝরাতের কনফেশন ২ মিনিটে শুরু', body: 'বেনামে মনের কথা বলো · Midnight Confession opens at 12:00', tag: 'confess', open: 'confess' }),
   knock: () => ({ title: 'Someone wants to chat with you 👀', body: 'আপনার বেনামি লিংক থেকে কেউ অপেক্ষায় আছেন · From your anonymous link', tag: 'knock', open: 'app#notifications' }),
   call_ask: (d) => ({ title: (d.n || 'A friend') + ' wants to turn on calls 📞', body: 'কল চালু করার অনুরোধ', tag: 'ask-' + (d.f || ''), open: d.f ? 'app#friend=' + d.f : 'app' }),
   missed: (d) => ({ title: 'Missed call' + (d.n ? ' from ' + d.n : ''), body: 'মিসড কল', tag: 'call-' + (d.c || d.f || ''), open: d.f ? 'app#friend=' + d.f : 'app' }),

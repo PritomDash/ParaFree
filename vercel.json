@@ -101,6 +101,16 @@
       "dest": "/stranger/index.html"
     },
     {
+      "src": "/confess/?",
+      "has": [
+        {
+          "type": "host",
+          "value": "stranger.parafree.app"
+        }
+      ],
+      "dest": "/stranger/index.html"
+    },
+    {
       "src": "/rooms/?",
       "has": [
         {
@@ -285,6 +295,19 @@
     },
     {
       "src": "/stranger/group-chat/?",
+      "missing": [
+        {
+          "type": "host",
+          "value": "stranger.parafree.app"
+        }
+      ],
+      "dest": "/stranger/index.html",
+      "headers": {
+        "X-Robots-Tag": "noindex"
+      }
+    },
+    {
+      "src": "/stranger/confess/?",
       "missing": [
         {
           "type": "host",

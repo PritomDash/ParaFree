@@ -284,8 +284,8 @@ export class FriendDO extends DurableObject<Env> {
   linkOn() { return this.kv('link') === '1'; }
   /** who is waiting right now: a knock id, an avatar and a block key — never a name */
   knocks(): any[] { return JSON.parse(this.kv('knocks') || '[]').filter((k: any) => k.at > Date.now() - KNOCK.waitMs); }
-  async knock(k: { id: string; pub: string; emoji: string; hue: number; at: number }) {
-    if (!this.linkOn()) return 'off';
+  async knock(k: { id: string; pub: string; emoji: string; hue: number; at: number; src?: string }) {
+    if (!this.linkOn() && k.src !== 'confess') return 'off';   // a confession message: the writer's own "allow messages" switch decided
     this.setKv('knocks', JSON.stringify([...this.knocks().filter((x) => x.id !== k.id), k].slice(-KNOCK.maxWaiting)));
     this.sql.exec("DELETE FROM notices WHERE id = ?", 'km' + k.id);   // (a reconnect: not missed after all)
     const socks = this.sockets();

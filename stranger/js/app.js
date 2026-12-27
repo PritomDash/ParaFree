@@ -474,7 +474,7 @@ function shell() {
   root.hidden = false;
   root.className = 'app';
   const tabs = h('nav', { class: 'tabs', 'aria-label': 'Stranger' },
-    ...[['chat', '💬'], ['rooms', '👥'], ['friends', '🤝'], ['settings', '🙂']].map(([v, icon]) =>
+    ...[['chat', '💬'], ['rooms', '👥'], ['friends', '🤝'], ['confess', '🌙'], ['settings', '🙂']].map(([v, icon]) =>
       h('button', { type: 'button', 'data-tab': v, 'aria-current': view === v ? 'page' : null, onclick: () => go(v) }, (v === 'settings' && MASK ? h('span', { class: 'ti ti-av' }, avatar(meCard(), 24), settings.get('onlineStatus') !== false ? h('span', { class: 'on-dot me-dot', 'aria-hidden': 'true' }) : null) : h('span', { class: 'ti', text: icon })), t('tabs.' + v), h('span', { class: 'tab-badge', hidden: true }))));
   // desktop rail only: theme toggle + settings shortcut at the bottom (Phase 0); the phone bar keeps its 4 items
   const dark = () => (document.documentElement.getAttribute('data-theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) === 'dark';
@@ -482,6 +482,7 @@ function shell() {
     h('button', { type: 'button', class: 'rail-btn', 'aria-label': t('themeToggle'), title: t('themeToggle'), text: dark() ? '☀️' : '🌙', onclick: (e) => { settings.set('theme', dark() ? 'light' : 'dark'); applyTheme(); e.currentTarget.textContent = dark() ? '☀️' : '🌙'; } }),
     h('button', { type: 'button', class: 'rail-btn', 'aria-label': t('settingsShortcut'), title: t('settingsShortcut'), text: '⚙️', onclick: () => go('settings') })));
   tabs.querySelector('[data-tab="chat"]').append(h('span', { class: 'live-badge', text: t('liveBadge'), hidden: true }));
+  tabs.querySelector('[data-tab="confess"]').append(h('span', { class: 'cf-live-dot', text: 'LIVE', hidden: true, 'aria-label': t('confessLive') }));
   root.append(h('div', { class: 'view', id: 'view' }), tabs);
   document.body.style.overflow = 'hidden';
   refreshBadges();
@@ -492,10 +493,14 @@ function refreshBadges() {
   if (b) { b.hidden = !n; b.textContent = n > 99 ? '99+' : String(n); }
   const g = gunread.total(), gb = root.querySelector('.tabs [data-tab="rooms"] .tab-badge');
   if (gb) { gb.hidden = !g; gb.textContent = g > 99 ? '99+' : String(g); }
+  { const ld = root.querySelector('.tabs [data-tab="confess"] .cf-live-dot'); if (ld) ld.hidden = confessPhase() !== 'open';
+    const cb = root.querySelector('.tabs [data-tab="confess"] .tab-badge'), cn = confessNew(); if (cb) { cb.hidden = !cn; cb.textContent = cn > 99 ? '99+' : String(cn); } }
   const k = notices.unread();
   document.querySelectorAll('.bell .badge').forEach((x) => { x.hidden = !k; x.textContent = k > 99 ? '99+' : String(k); });
 }
 async function go(v, opts = {}) {
+  if (v === 'confess') return openConfessPage(opts.source || 'nav');
+  closeConfessPage();
   clearNav();
   if (current) {   // a group chat or a search ends when you leave it (a group chat asks first)
     if (current.active && current.active() && !opts.force && !(await confirmBox(t('leaveTitle'), t('leaveBody'), t('yesLeave'), t('stay')))) return;
@@ -604,7 +609,7 @@ function noticeText(n) {
   if (n.kind === 'call_missed') return '📞 ' + t('nCallMissed', (state.friends.find((x) => x.friend === d.from) || {}).nick || t('friends'));
   if (n.kind === 'call_ask') return '📞 ' + t('callAskIn', (state.friends.find((x) => x.friend === d.from) || {}).nick || t('friends'));
   if (n.kind === 'group_invite') return t('nGroupInvite', { nick: (d.from && d.from.nick) || t('stranger'), title: d.title || t('privateGroup') });
-  if (n.kind === 'knock') return t('nKnock');
+  if (n.kind === 'knock') return n.data && n.data.src === 'confess' ? '🌙 ' + t('nKnockConfess') : t('nKnock');
   if (n.kind === 'knock_missed') return t('nKnockMissed');
   if (n.kind === 'group_warning') return t('nGroupWarning', { title: d.title || t('privateGroup'), date: new Date(d.deleteAt || Date.now()).toLocaleDateString() });
   return t('nGeneric');
@@ -966,6 +971,7 @@ function homeHero({ regionBox, whoLine }) {
         h('button', { type: 'button', class: 'btn btn-primary btn-big find-btn', text: t('startChatting'), onclick: start }),
         h('button', { type: 'button', class: 'hc-go', 'aria-label': t('findStrangerBig'), text: '→', onclick: start })),
       h('p', { class: 'hc-anon small', text: '🔒 ' + t('youAreAnon') }),
+      homeConfessBanner(),
       h('hr', { class: 'hc-hr' }),
       regionBox, friendsRow, groupsRow));
   // the live scene + chips (only real information): rotate every ~6 s
@@ -1000,6 +1006,123 @@ function homeHero({ regionBox, whoLine }) {
       h('span', { class: 'hc-g-t' }, h('b', { text: g.title }), h('small', { text: g.online > 0 ? t('talkingNow', g.online) : g.last ? t('activeAgo', agoText(g.last)) : '' })))));
   });
   return card;
+}
+
+// ══════════ মাঝরাতের কনফেশন: the /confess page (js/confess.js, loaded on demand), the home banner, the 🌙 tab, the group card ══════════
+// The server decides the window (12:00:00–12:30:00 AM Bangladesh time); here only the clock for the countdowns.
+const CF_WIN = 30 * 60000, CF_SOON = (23 * 60 + 45) * 60000, CF_DAY = 86400000;
+let cfSkew = 0, cfSum = LS.get('stranger_confess_sum') || { count: 0, activity: 0 };
+const cfNow = () => Date.now() + cfSkew;
+const cfMs = (x) => (((x + 21600000) % CF_DAY) + CF_DAY) % CF_DAY;
+function confessPhase(x = cfNow()) { const m = cfMs(x); return m <= CF_WIN ? 'open' : m >= CF_SOON ? 'soon' : 'closed'; }
+const confessNew = () => Math.max(0, (cfSum.activity || 0) - (Number(LS.get('stranger_confess_seen')) || 0));
+const cfDigits = (x) => (getLang() === 'bn' ? String(x).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[d]) : String(x));
+const cfClock = (ms, withH) => { const s = Math.max(0, Math.ceil(ms / 1000)), hh = Math.floor(s / 3600), mm = Math.floor(s / 60) % 60, ss = s % 60, p = (n) => String(n).padStart(2, '0');
+  return cfDigits(withH ? p(hh) + ':' + p(mm) + ':' + p(ss) : p(hh * 60 + mm) + ':' + p(ss)); };
+const cfWords = (ms) => { const m = Math.max(1, Math.ceil(ms / 60000)), hh = Math.floor(m / 60); return hh ? t('cfHM', cfDigits(hh), cfDigits(m % 60)) : t('cfM', cfDigits(m)); };
+const confessApi = (op, body = {}) => fetch((config.api || '') + '/api/confess' + op, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device: DEVICE, age: 18, lang: getLang(), ...body }) }).then((r) => r.json());
+async function refreshConfess() {
+  try {
+    const r = await confessApi('/summary');
+    if (r && r.ok) { if (r.window && r.window.now) cfSkew = r.window.now - Date.now(); cfSum = { count: r.count || 0, activity: r.activity || 0 }; LS.set('stranger_confess_sum', cfSum); refreshBadges(); }
+  } catch (_) { /* offline: the last known numbers */ }
+}
+async function confessRemind() {
+  if (!config.vapid || !('Notification' in window)) return false;
+  if (Notification.permission !== 'granted') await enablePush();
+  if (Notification.permission !== 'granted') return false;
+  const r = await confessApi('/remind', { on: true }).catch(() => null);
+  return !!(r && r.ok);
+}
+let cfPage = null, cfEntry = null;
+const homePath = () => (/(^|\.)stranger\.parafree\.app$/.test(location.hostname) ? '/' : location.pathname.replace(/confess\/?$/, '').replace(/(app|group-chat)\/?$/, '') || '/');
+async function openConfessPage(source) {
+  if (cfPage) return;
+  const { openConfess } = await import('./confess.js');
+  if (cfPage) return;
+  ga('confess_page_view', { source });
+  LS.set('stranger_confess_seen', cfSum.activity || 0); refreshBadges();
+  cfEntry = { onBack: () => { if (cfPage && cfPage.closeTop()) { navIdle().then(() => pushNav(cfEntry)); return; } closeConfessPage(); } };
+  cfPage = openConfess({ api: confessApi, ga, toast, source, remind: confessRemind,
+    back: () => { if (cfPage && cfPage.closeTop()) return; if (navStack.includes(cfEntry)) history.back(); else closeConfessPage(); },
+    knock: (id) => { const e = cfEntry; closeConfessPage(); if (e) popNav(e); knockOn('', id); } });
+  pushNav(cfEntry);
+  navIdle().then(() => { try { if (cfPage) history.replaceState(history.state, '', homePath() + 'confess'); } catch (_) {} });
+}
+function closeConfessPage() {
+  if (!cfPage) return;
+  cfPage.close(); cfPage = null;
+  const i = navStack.indexOf(cfEntry); if (i >= 0) navStack.splice(i, 1);   // (popstate already took its history step)
+  cfEntry = null;
+  refreshConfess();
+}
+/** the big event banner on the Chat home, under Start */
+function homeConfessBanner() {
+  const tt = h('b', { class: 'cfb-t' }), line = h('span', { class: 'cfb-l' }), digits = h('span', { class: 'cfb-d', role: 'timer' }), btn = h('span', { class: 'cfb-btn' });
+  const stars = h('span', { class: 'cfb-sky', 'aria-hidden': 'true' }, ...Array.from({ length: 18 }, (_, i) => h('i', { style: `left:${(i * 53) % 100}%;top:${(i * 37) % 90}%;animation-delay:${(i % 6) * 0.5}s` })));
+  const el = h('button', { type: 'button', class: 'cf-banner', onclick: () => go('confess', { source: 'home_card' }) }, stars, h('span', { class: 'cfb-moon', 'aria-hidden': 'true' }),
+    h('span', { class: 'cfb-txt' }, tt, line), h('span', { class: 'cfb-r' }, digits, btn));
+  let tm = 0;
+  const draw = () => {
+    if (!el.isConnected) { clearInterval(tm); return; }
+    const n = cfNow(), p = confessPhase(n), m = cfMs(n), toMid = CF_DAY - m;
+    el.classList.toggle('live', p === 'open');
+    if (p === 'open') { tt.textContent = '🔴 ' + t('cfLiveNow'); line.textContent = t('cfLeftLine', cfClock(CF_WIN - m)); digits.textContent = cfClock(CF_WIN - m); btn.textContent = t('cfConfessNow'); }
+    else if (cfSum.count > 0 && p !== 'soon') { tt.textContent = t('cfReadToday'); line.textContent = t('cfPosts', cfDigits(cfSum.count)) + ' · ' + t('cfNextIn'); digits.textContent = cfClock(toMid, true); btn.textContent = t('cfRead'); }
+    else { tt.textContent = '🌙 ' + t('cfEventTitle'); line.textContent = t('cfEventLine'); digits.textContent = cfClock(toMid, true); btn.textContent = t('cfJoin'); }
+    el.setAttribute('aria-label', tt.textContent + '. ' + line.textContent);
+  };
+  draw(); tm = setInterval(draw, 1000);
+  return el;
+}
+// only one prompt at a time (Phase 2.6): a new one waits its turn or is skipped
+const prompts = {
+  cur: null,
+  show(el, ms) { if (this.cur && this.cur.isConnected) return false; this.cur = el; if (ms) setTimeout(() => { if (this.cur === el) this.hide(); }, ms); return true; },
+  hide() { if (this.cur) { const c = this.cur; this.cur = null; c.classList.add('out'); setTimeout(() => c.remove(), 260); } },
+};
+const cfTonight = () => new Date(cfNow() - cfMs(cfNow()) + (confessPhase() === 'soon' ? CF_DAY : 0) + 21600000).toISOString().slice(0, 10);
+function confessExplain() {
+  return modal((box, close) => box.append(h('h3', { text: '🌙 ' + t('cfEventName') }), h('p', { text: t('cfExplain1') }), h('p', { text: t('cfExplain2') }), h('p', { text: t('cfExplain3') }),
+    h('div', { class: 'row' }, h('button', { class: 'btn btn-ghost', text: t('close'), onclick: () => close() }), h('button', { class: 'btn btn-primary', text: t('cfOpenPage'), onclick: () => { close(); go('confess', { source: 'group_card' }); } }))));
+}
+/** inside a group: the slim card (11:45 PM–12:30 AM only, under the header, never in the history) + the daytime pop-up */
+function groupConfess({ group, isOff, composer: comp }) {
+  const card = h('div', { class: 'cf-gcard', hidden: true, role: 'note' });
+  const dismissed = () => LS.get('stranger_cf_dismiss') === cfTonight();
+  const recent = [];
+  let tm = 0;
+  const draw = () => {
+    if (!card.isConnected) { clearInterval(tm); return; }
+    const n = cfNow(), p = confessPhase(n), m = cfMs(n);
+    const show = !isOff() && !dismissed() && (p === 'open' || p === 'soon');
+    card.hidden = !show; if (!show) return;
+    const k = p + (p === 'open' ? '' : ''), body = p === 'open' ? '🔴 ' + t('cfLiveNow') + ' · ' + t('cfConfessAnon') : '🌙 ' + t('cfStartsAt12') + ' · ' + cfClock(CF_DAY - m);
+    if (card.dataset.k !== k) {
+      card.dataset.k = k; card.innerHTML = '';
+      card.append(h('button', { type: 'button', class: 'cf-gc-t', onclick: () => go('confess', { source: 'group_card' }) }, h('span', { class: 'cf-gc-txt' })),
+        p === 'open' ? h('button', { type: 'button', class: 'btn btn-primary btn-sm', text: t('cfGo'), onclick: () => go('confess', { source: 'group_card' }) })
+          : h('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: t('cfRemindMe'), onclick: async () => { toast((await confessRemind()) ? t('cfRemindOk') : t('cfRemindNo')); } }),
+        h('button', { type: 'button', class: 'icon-btn ghost', 'aria-label': t('cfDismiss'), text: '×', onclick: () => { LS.set('stranger_cf_dismiss', cfTonight()); card.hidden = true; } }));
+    }
+    card.querySelector('.cf-gc-txt').textContent = body;
+  };
+  draw(); tm = setInterval(draw, 1000);
+  refreshConfess().then(draw);   // the server's clock (the card's times come from it)
+  /** a message in this group: 3+ messages from 2+ people in 5 minutes → the daytime pop-up (once per 3 h, never while typing) */
+  const noteMsg = (pub) => {
+    const n = Date.now(); recent.push({ pub, at: n }); while (recent.length && n - recent[0].at > 300000) recent.shift();
+    if (isOff() || recent.length < 3 || new Set(recent.map((r) => r.pub)).size < 2) return;
+    if (confessPhase() !== 'closed' || n - (Number(LS.get('stranger_cf_pop_at')) || 0) < 3 * 3600000) return;
+    if (comp && comp.ta && (document.activeElement === comp.ta || comp.ta.value.trim())) return;   // never while typing
+    const pop = h('div', { class: 'cf-pop', role: 'status' }, h('p', { text: t('cfPopLine') }), h('div', { class: 'cf-pop-row' }, h('small', { text: t('cfStartsIn', cfWords(CF_DAY - cfMs(cfNow()))) }),
+      h('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: t('cfWhat'), onclick: () => { prompts.hide(); confessExplain(); } }),
+      h('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: '🔔 ' + t('cfRemindMe'), onclick: async () => { prompts.hide(); const ok = await confessRemind(); toast(ok ? t('cfRemindOk') : t('cfRemindNo')); if (ok) ga('confess_reminder_optin', { where: 'group_pop' }); } })));
+    if (!prompts.show(pop, 6000)) return;
+    LS.set('stranger_cf_pop_at', n);
+    card.after(pop);   // in the flow under the header: it pushes the messages down, never covers them
+  };
+  return { card, noteMsg, draw };
 }
 /** the one-line explainer under the hero (once; "Got it" hides it for good) */
 function explainerBar() {
@@ -1220,7 +1343,7 @@ function createRandomChat(m) {
   let askedLine = null, pendingLine = null;
   list.note('🔒 ' + t('e2eNote'));
   list.note('🔒 ' + t('noPersonalDetails'));
-  list.sys(m.again ? t('againConnected') : m.knock ? t(m.knock === 'visitor' ? 'knockIn' : 'knockOpened') : t('connected'));
+  list.sys(m.again ? t('againConnected') : m.src === 'confess' ? '🌙 ' + t('fromConfession') : m.knock ? t(m.knock === 'visitor' ? 'knockIn' : 'knockOpened') : t('connected'));
   if (m.common.length) list.sys(t('common', m.common.join(', ')));
   let typingTimer = null;
   const baseStatus = () => { if (ended) return null; const d = downText(sock); return d ? [d, 'warn'] : peerAway ? [t('peerAway'), 'warn'] : [onlineText(), '']; };
@@ -1643,7 +1766,7 @@ async function openRoom({ room, group, source }) {
   const mine = group ? LS.get('stranger_group_' + group) : null;
   const base = (mine && mine.base) || config.ws;
   const sock = connect(group ? wsUrl(base, '/ws/group/' + group, { owner: mine && mine.owner, code: mine && mine.code }) : wsUrl(config.ws, '/ws/room/' + room), { reconnect: true, where: group ? 'group' : 'room' });
-  let canInvite = false, membersCanInvite = false, memberIds = [], isPub = !!(mine && mine.pub), slug = (mine && mine.slug) || '', pinned = null, mutedMe = false, mutedPubs = new Set();
+  let confessOff = false, gcfRef = null, canInvite = false, membersCanInvite = false, memberIds = [], isPub = !!(mine && mine.pub), slug = (mine && mine.slug) || '', pinned = null, mutedMe = false, mutedPubs = new Set();
   let brought = {}, invited = 0, wallGoal = GROUP.wallGoal, myRef = LS.get('stranger_ref') || '';
   const moments = [];   // recent lines of this group (for "Share as image"): { id, mine, name, text, sticker }
   const badgeText = (pub) => { const b = inviteBadge(brought[pub]); return b ? b.emoji + ' ' + t('broughtBadge', b.min) : ''; };
@@ -1728,6 +1851,7 @@ async function openRoom({ room, group, source }) {
       const id = newId();
       list.add({ id, mine: true, ...body, who: me, at: Date.now() });
       remember({ id, mine: true, name: me && me.nick, text: body.text, sticker: body.sticker });
+      if (gcfRef) gcfRef.noteMsg(me && me.pub || 'me');
       sock.send({ t: 'msg', id, ...body });
       if (body.re) ga('stranger_reply', { where: group ? 'private_group' : 'group_chat' });
     },
@@ -1752,6 +1876,7 @@ async function openRoom({ room, group, source }) {
       group && isOwner ? { icon: '✏️', label: t('editGroup'), onclick: () => editGroupSheet() } : null,
       group && pinned && isOwner ? { icon: '📌', label: t('unpinMessage'), onclick: () => sock.send({ t: 'pin', id: null }) } : null,
       group ? { icon: gpins.has(group) ? '📍' : '📌', label: gpins.has(group) ? t('unpin') : t('pin'), onclick: () => { const r = gpins.toggle(group); if (r !== null) toast(r ? t('pinnedToast') : t('unpinnedToast')); } } : null,
+      group && isOwner ? { icon: '🌙', label: confessOff ? t('cfGroupTurnOn') : t('cfGroupTurnOff'), onclick: () => sock.send({ t: 'set_confess', on: confessOff }) } : null,
       group && isOwner && !isPub ? { icon: membersCanInvite ? '☑️' : '⬜', label: t('membersCanInvite'), onclick: () => sock.send({ t: 'set_invites', on: !membersCanInvite }) } : null,
       group && isOwner && !isPub ? { icon: '♻️', label: t('resetLink'), onclick: () => sock.send({ t: 'reset_link' }) } : null,
       group && isOwner ? { icon: '🗑', label: t('closeGroup'), danger: true, onclick: async () => { if (await confirmBox(t('closeGroup'), t('leaveBody'), t('closeGroup'), t('stay'))) sock.send({ t: 'close_group' }); } } : null,
@@ -1764,7 +1889,8 @@ async function openRoom({ room, group, source }) {
   // 2.5: no welcome / "joined" lines in the chat — the rules live behind a chip
   const rulesChip = group || room ? h('button', { type: 'button', class: 'rules-chip', text: t('rulesChip'), onclick: () => modal((box, close) => box.append(h('h3', { text: t('groupRulesTitle') }),
     h('ul', { class: 'rules-list' }, ...t('groupRulesBody').map((r) => h('li', { text: r }))), h('button', { type: 'button', class: 'btn btn-primary', text: t('groupRulesOk'), onclick: close }))) }) : null;
-  v.append(header.el, pinBar, goalBar, rulesChip ? h('div', { class: 'chip-row' }, rulesChip) : null, list.el, comp.el);
+  const gcf = groupConfess({ group, isOff: () => confessOff, composer: comp }); gcfRef = gcf;
+  v.append(header.el, gcf.card, pinBar, goalBar, rulesChip ? h('div', { class: 'chip-row' }, rulesChip) : null, list.el, comp.el);
   v.style.display = 'flex'; v.style.flexDirection = 'column';
   activeComposer = comp;
   // the group's link: /g/<slug> (public, a page with a preview picture) or /j/<code> (private); ?ref= says who shared it
@@ -1794,7 +1920,7 @@ async function openRoom({ room, group, source }) {
   if (group) { inGroup = group; gunread.clear(group); refreshBadges(); }
 
   sock.on('joined', (f) => {
-    me = f.you; isOwner = !!f.owner; canInvite = !!f.canInvite; membersCanInvite = !!f.membersCanInvite; memberTotal = f.members || 0; memberToday = f.today || 0;
+    me = f.you; confessOff = !!f.confessOff; isOwner = !!f.owner; canInvite = !!f.canInvite; membersCanInvite = !!f.membersCanInvite; memberTotal = f.members || 0; memberToday = f.today || 0;
     if (group) {
       isPub = !!f.pub; slug = f.slug || slug; pinned = f.pinned || null; mutedMe = !!f.mutedMe; drawPin();
       if (f.myref) { myRef = f.myref; LS.set('stranger_ref', f.myref); }
@@ -1833,7 +1959,7 @@ async function openRoom({ room, group, source }) {
   });
   sock.on('purged', (f) => list.el.querySelectorAll('.msg').forEach((r) => { if (r.dataset.sender === f.from) r.remove(); }));
   whileDown(sock, () => status());
-  sock.on('msg', (f) => { if (blockedPubs.has(f.from)) return; remember({ id: f.id, mine: false, name: f.nick, text: f.text, sticker: f.sticker }); list.add({ id: f.id, mine: false, text: f.text, sticker: f.sticker, re: f.re, who: { nick: f.nick, emoji: f.emoji, hue: f.hue, pub: f.from }, at: f.at }); if (!muted()) beep(); });
+  sock.on('msg', (f) => { if (blockedPubs.has(f.from)) return; gcf.noteMsg(f.from); remember({ id: f.id, mine: false, name: f.nick, text: f.text, sticker: f.sticker }); list.add({ id: f.id, mine: false, text: f.text, sticker: f.sticker, re: f.re, who: { nick: f.nick, emoji: f.emoji, hue: f.hue, pub: f.from }, at: f.at }); if (!muted()) beep(); });
   sock.on('sent', (f) => {
     list.mark(f.id);
     if (!group) return;
@@ -1853,7 +1979,9 @@ async function openRoom({ room, group, source }) {
   sock.on('pinned', (f) => { pinned = f.pinned; drawPin(); if (pinned) list.sys(t('messagePinned')); });
   sock.on('muted', (f) => { mutedMe = !!f.on; list.sys(f.on ? t('youAreMuted') : t('youAreUnmuted')); });
   sock.on('mute_done', (f) => { if (f.on) mutedPubs.add(f.target); else mutedPubs.delete(f.target); toast(f.on ? t('memberMuted') : t('memberUnmuted')); });
-  sock.on('group_settings', (f) => { membersCanInvite = !!f.membersCanInvite; canInvite = isOwner || membersCanInvite; toast(membersCanInvite ? t('membersCanInviteOn') : t('membersCanInviteOff')); });
+  sock.on('group_settings', (f) => {
+    if ('confessOff' in f) { confessOff = !!f.confessOff; gcf.draw(); if (isOwner) toast(confessOff ? t('cfGroupOffToast') : t('cfGroupOnToast')); return; }
+    membersCanInvite = !!f.membersCanInvite; canInvite = isOwner || membersCanInvite; toast(membersCanInvite ? t('membersCanInviteOn') : t('membersCanInviteOff')); });
   sock.on('you_own', () => { isOwner = true; canInvite = true; list.sys(t('youOwnNow')); });
   sock.on('invite_sent', () => toast(t('inviteSentToast')));
   sock.on('members', (f) => {
@@ -1915,7 +2043,7 @@ function gotKnock(k, liveNow) {
   if (blocks.keys().includes(k.pub)) return declineKnock(k.id);   // someone I blocked: a quiet no
   const l = notices.list(), had = l.some((n) => n.key === 'kn:' + k.id);
   if (had) return;
-  notices.add('knock', { id: k.id, emoji: k.emoji, hue: k.hue }, 'kn:' + k.id);
+  notices.add('knock', { id: k.id, emoji: k.emoji, hue: k.hue, ...(k.src ? { src: k.src } : {}) }, 'kn:' + k.id);
   if (!liveNow) return;
   beep(); localNotify('knock', {});
   knockBar(k);
@@ -1931,7 +2059,8 @@ function syncKnocks(list) {
 function knockBar(k) {
   if (blocks.keys().includes(k.pub)) return;
   document.querySelectorAll('.knock-bar').forEach((b) => b.remove());
-  const bar = h('div', { class: 'knock-bar', role: 'alertdialog', 'aria-label': t('nKnock'), 'data-knock': k.id }, avatar(k, 36), h('span', { class: 'grow', text: t('nKnock') }),
+  const kt = k.src === 'confess' ? '🌙 ' + t('nKnockConfess') : t('nKnock');
+  const bar = h('div', { class: 'knock-bar', role: 'alertdialog', 'aria-label': kt, 'data-knock': k.id }, avatar(k, 36), h('span', { class: 'grow', text: kt }),
     h('button', { type: 'button', class: 'btn btn-primary btn-sm', text: t('knockChat'), onclick: () => { bar.remove(); answerKnock(k.id); } }),
     h('button', { type: 'button', class: 'icon-btn ghost', 'aria-label': t('noThanks'), text: '×', onclick: () => { bar.remove(); declineKnock(k.id); } }));
   document.body.append(bar);
@@ -1959,10 +2088,10 @@ async function answerKnock(id) {
   sock.on('close', () => gone(t('connError')));
 }
 /** a visitor opened someone's link (the 18+ rules are accepted by now): wait at the door */
-async function knockOn(link) {
+async function knockOn(link, cpost = '') {
   if (!secureOk()) return go('chat', { force: true });
   if (config.turnstile && !(await ensureHuman())) return go('chat', { force: true });
-  const name = String(link || '').replace(/-(\d{4})$/, '#$1');
+  const name = cpost ? t('confessWriter') : String(link || '').replace(/-(\d{4})$/, '#$1');
   view = 'chat'; shell();
   root.classList.add('in-convo');
   const v = viewEl(), kid = newKnockId(), keys = await E2E.randomKeys();
@@ -1974,13 +2103,13 @@ async function knockOn(link) {
   const tick = setInterval(() => { if (over || !left.isConnected) return clearInterval(tick); if (until) left.textContent = t('knockMinutes', Math.max(1, Math.ceil((until - Date.now()) / 60000))); }, 1000);
   acts.append(h('button', { type: 'button', class: 'btn btn-ghost', text: t('cancel'), onclick: leave }));
   v.append(box);
-  const sock = connect(wsUrl(config.ws, '/ws/match', { knock: link, kid, pk: keys.pub }), { reconnect: true });
+  const sock = connect(wsUrl(config.ws, '/ws/match', cpost ? { cknock: cpost, kid, pk: keys.pub } : { knock: link, kid, pk: keys.pub }), { reconnect: true });
   current = { active: () => false, end: () => { over = true; clearInterval(tick); sock.close(); } };
   pushNav({ onBack: leave });
   const end = (msg, how) => {   // an honest ending, and what to do instead
     if (over) return; over = true; clearInterval(tick); sock.close(); ga('stranger_link_knock', { result: how });
     spin.remove(); left.remove(); box.querySelector('.tip-card')?.remove();
-    title.textContent = msg; text.textContent = t('knockInstead'); acts.innerHTML = '';
+    title.textContent = msg; text.textContent = cpost ? t('confessKnockInstead') : t('knockInstead'); acts.innerHTML = '';
     acts.append(h('button', { type: 'button', class: 'btn btn-primary btn-big', text: '🔎 ' + t('findStrangerBig'), onclick: () => { current = null; startMatching(); } }),
       h('button', { type: 'button', class: 'btn btn-ghost', text: '🔗 ' + t('getMyLink'), onclick: () => { current = null; go('settings', { force: true }); } }));
   };
@@ -1988,7 +2117,7 @@ async function knockOn(link) {
   sock.on('matched', async (f) => { over = true; clearInterval(tick); sock.close(); current = null;
     try { f.session = await keys.finish(f.peerPk, f.chat); } catch (_) { toast(t('secureFail'), 3500); return go('chat', { force: true }); }
     ga('stranger_link_chat', { side: 'visitor' }); f.knock = 'visitor'; beep('match'); openChat(f); });
-  sock.on('knock_off', () => end(t('knockOff'), 'off'));
+  sock.on('knock_off', () => end(cpost ? t('confessKnockOff') : t('knockOff'), 'off'));
   sock.on('knock_no', () => end(t('knockNo'), 'no'));
   sock.on('knock_timeout', () => end(t('knockTimeout'), 'timeout'));
   sock.on('knock_busy', () => end(t('knockBusy'), 'busy'));
@@ -2585,8 +2714,12 @@ window.__strangerTest = { nav: () => ({ stack: navStack.length, queue: navQueue,
 // ══════════ entry (called by the home page after the 18+ rules were accepted) ══════════
 export async function start(opts = {}) {
   applyTheme();
+  // /confess (a shared link, Facebook, a typed URL): the Chat home goes UNDER it, so Back always lands at home, never off the site
+  const cfStart = opts.view === 'confess' || /\/confess\/?$/.test(location.pathname);
+  const cfSource = new URLSearchParams(location.search).get('ref') === 'share' ? 'share' : opts.source || 'link';
+  if (cfStart) try { history.replaceState(null, '', homePath()); } catch (_) {}
   navInit();   // the back button / gesture stays inside the app
-  view = opts.view === 'home' ? 'chat' : opts.view || 'chat';
+  view = opts.view === 'home' || opts.view === 'confess' ? 'chat' : opts.view || 'chat';
   shell();
   viewEl().append(h('div', { class: 'waiting' }, h('div', { class: 'spinner' }), h('p', { class: 'muted', text: t('connecting') })));
   // Boot watchdog: never an endless spinner. Each step has its own time limit; if the app isn't up in 8 s, say so and offer Retry.
@@ -2628,7 +2761,9 @@ export async function start(opts = {}) {
   if (location.hash === '#notifications') { history.replaceState(null, '', location.pathname); go('chat', { force: true }); return openNotices(); }
   if (opts.view === 'rooms' && ROOMS.includes(opts.room)) return openRoom({ room: opts.room });
   if (opts.view === 'knock') return knockOn(opts.mask);
-  if (opts.autostart) return startMatching();
+  refreshConfess();
+  setInterval(async () => { if (document.visibilityState === 'visible' && !root.classList.contains('in-convo')) { await loadConfig(); refreshLiveCounts(); refreshConfess(); } }, 30000);   // the live count in the header + the confession numbers
+  if (opts.autostart && !cfStart) return startMatching();
   go(view, { force: true });
-  setInterval(async () => { if (document.visibilityState === 'visible' && !root.classList.contains('in-convo')) { await loadConfig(); refreshLiveCounts(); } }, 30000);   // the live count in the header
+  if (cfStart) openConfessPage(cfSource);
 }

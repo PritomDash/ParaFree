@@ -14,6 +14,7 @@ import { pushEmpty, pushKind, pushData, cleanSub } from '../../stranger-core/pus
 import { AGAIN_WINDOW_MS, RATE_AFTER_MS } from '../../stranger-core/moderation.js';
 import { HUMAN, TURNSTILE_TEST, issueTicket, verifyTicket, verifyTurnstile, automationReason, machineRhythm, noteSend } from '../../stranger-core/human.js';
 import { CALL, callPerm, setMine, setTheirs, dropPerm, bothAllow, inQuiet, attemptOk, askOk, okCallId, cleanSignal, cleanQuiet, callState, END_REASONS } from '../../stranger-core/calls.js';
+import { ConfessEngine, bdMsOfDay } from '../../stranger-core/confess.js';
 import { GROUP, bdDayStart, inQuietHours, mentionsIn, TEMPLATES, cleanTitle, cleanEmoji, checkGroupText, inferTags, uniqueSlug } from '../../stranger-core/groups.js';
 import { createHash, timingSafeEqual } from 'node:crypto';
 
@@ -24,6 +25,13 @@ export class Hub {
   /** @param {{ secret: string, adminToken?: string, store: any, vapid?: any, extraTerms?: string[], now?: () => number }} o */
   constructor(o) {
     this.o = o; this.store = o.store; this.now = o.now || Date.now;
+    { const db = o.store.db; this.confess = new ConfessEngine({ all: (sq, ...a) => db.prepare(sq).all(...a), run: (sq, ...a) => { db.prepare(sq).run(...a); } }); }   // মাঝরাতের কনফেশন (same engine as the worker)
+    this.cOffset = 0; this.cnow = () => this.now() + this.cOffset;   // the confession clock (tests may move it: STRANGER_TEST_CLOCK)
+    this.confessTimer = setInterval(() => {   // the opt-in 11:58 PM reminder (worker: ConfessionDO alarm)
+      const m = bdMsOfDay(this.cnow());
+      if (m >= (23 * 60 + 58) * 60000 && m < (23 * 60 + 59) * 60000) for (const ow of this.confess.takeReminders()) this.pushTo(ow, { k: 'confess' }, 1800, 'high').catch?.(() => {});
+    }, 20000);
+    this.confessTimer.unref?.();
     this.pools = new Map();     // shard → Set<sock>
     this.inviteTimes = new Map();   // device → group invite times (10 an hour)
     this.chats = new Map();     // id → { members, socks: Map<device, sock>, ended, history, adds: Set, common, timer }
@@ -84,6 +92,7 @@ export class Hub {
     sock.meta = { who, kind: '', key: '', st: null, pk: /^[A-Za-z0-9_-]{80,100}$/.test(q.get('pk') || '') ? q.get('pk') : '' };   // this search's public key (end-to-end encryption)
     let m;
     if (path === '/ws/match' && q.get('again')) return this.openAgain(sock, who, q.get('again'), q.get('token') || '');
+    if (path === '/ws/match' && q.get('cknock')) return this.openKnock(sock, who, '', q.get('kid') || '', q.get('cknock'));
     if (path === '/ws/match' && q.get('knock')) return this.openKnock(sock, who, q.get('knock'), q.get('kid') || '');
     if (path === '/ws/match' && q.get('answer')) return this.answerKnock(sock, who, q.get('answer'));
     if (path === '/ws/match') return this.openMatch(sock, who, q);
@@ -136,13 +145,21 @@ export class Hub {
     const list = JSON.parse(this.store.kv(owner, 'notices') || '[]').filter((n) => n.kind !== 'knock_missed');
     this.store.setKv(owner, 'notices', JSON.stringify([...list, { id: 'km' + id, kind: 'knock_missed', at: this.now() }].slice(-50)));
   }
-  async openKnock(sock, who, link, kid) {
+  async openKnock(sock, who, link, kid, cpost = '') {
     if (!okKnockId(kid)) return this.say(sock, 'error', { code: 'bad_knock' });
     if (!this.deviceKnocks.hit(who.device)) return this.say(sock, 'error', { code: 'slow_down' });
-    const id = parseLinkMask(link), device = id ? this.store.resolveMask(id.name, id.num) : null;
-    const owner = device ? await friendKey(this.o.secret, device) : '';
-    if (owner && owner === who.friend) return this.say(sock, 'error', { code: 'mask_is_you' });
-    if (!owner || !this.linkOn(owner)) return this.say(sock, 'knock_off');   // off or no such Mask: the same answer
+    let owner = '';
+    if (cpost) {   // "✉️ মেসেজ" on a confession: the writer allowed it (their friend key never leaves the server)
+      const t = this.confess.messageThread(who.device, cpost);
+      if (!t.ok) return this.say(sock, t.error === 'threads_full' ? 'knock_busy' : 'knock_off');
+      owner = t.owner;
+      if (owner === who.friend) return this.say(sock, 'error', { code: 'mask_is_you' });
+    } else {
+      const id = parseLinkMask(link), device = id ? this.store.resolveMask(id.name, id.num) : null;
+      owner = device ? await friendKey(this.o.secret, device) : '';
+      if (owner && owner === who.friend) return this.say(sock, 'error', { code: 'mask_is_you' });
+      if (!owner || !this.linkOn(owner)) return this.say(sock, 'knock_off');   // off or no such Mask: the same answer
+    }
     if (!this.doors.has(owner)) this.doors.set(owner, { socks: new Set(), book: {} });
     const door = this.doors.get(owner), now = this.now();
     let since = now;
@@ -153,13 +170,13 @@ export class Hub {
     if (door.socks.size >= KNOCK.maxWaiting) return this.say(sock, 'knock_busy', {}, 1000);
     const wait = knockGate(door.book, who.pub, kid, now);
     if (wait) return this.say(sock, 'knock_wait', { ms: wait }, 1000);
-    Object.assign(sock.meta, { kind: 'knock', key: owner, kid, since });
+    Object.assign(sock.meta, { kind: 'knock', key: owner, kid, since, src: cpost ? 'confess' : '' });
     door.socks.add(sock);
     const left = Math.max(1000, since + KNOCK.waitMs - now);
     sock.send(frame('knock_waiting', { ms: left }));
     sock.meta.timer = setTimeout(() => { if (door.socks.has(sock)) { this.endKnock(sock, 'knock_timeout'); this.knockGone(owner, kid, true); } }, left);
     sock.meta.timer.unref?.();
-    if (this.toFriend(owner, 'knock', { id: kid, pub: who.pub, emoji: who.emoji, hue: who.hue, at: since })) return;
+    if (this.toFriend(owner, 'knock', { id: kid, pub: who.pub, emoji: who.emoji, hue: who.hue, at: since, ...(cpost ? { src: 'confess' } : {}) })) return;
     if (this.store.kv(owner, 'knock_push_id') === kid || now - Number(this.store.kv(owner, 'knock_push_at') || 0) < KNOCK.pushEveryMs) return;
     this.store.setKv(owner, 'knock_push_id', kid); this.store.setKv(owner, 'knock_push_at', String(now));
     await this.pushTo(owner, { k: 'knock' }, KNOCK.waitMs / 1000, 'high');
@@ -200,7 +217,7 @@ export class Hub {
     const peer = (w) => ({ emoji: w.emoji, hue: w.hue, pub: w.pub, friend: w.friend });
     for (const [me, other] of [[a, b], [b, a]]) {
       const token = await chatToken(this.o.secret, id, me.meta.who.device);
-      try { me.send(frame('matched', { chat: id, token, peer: peer(other.meta.who), common, again, ...(knock ? { knock: true } : {}), peerPk: other.meta.pk || '' })); me.meta.kind = 'matched'; me.close(1000, 'matched'); } catch (_) {}
+      try { me.send(frame('matched', { chat: id, token, peer: peer(other.meta.who), common, again, ...(knock ? { knock: true, ...(me.meta.src || other.meta.src ? { src: 'confess' } : {}) } : {}), peerPk: other.meta.pk || '' })); me.meta.kind = 'matched'; me.close(1000, 'matched'); } catch (_) {}
     }
   }
 
@@ -303,7 +320,7 @@ export class Hub {
   groupInfo(r, owner, pub) {
     const m = r.meta;
     return { icon: m.icon, members: m.members.size, today: this.activeToday(r), canInvite: owner || m.pub || m.canInvite, membersCanInvite: m.pub || m.canInvite, max: this.maxOf(m), v3: !!m.v3, pub: !!m.pub, vibe: m.vibe || '', tags: m.tags || [],
-      slug: m.slug || '', title: m.title, pinned: m.pinned || null, mutedMe: !!(m.muted && m.muted.has(pub)), ...(owner && !m.pub && m.v3 ? { code: m.code } : {}),
+      slug: m.slug || '', title: m.title, pinned: m.pinned || null, mutedMe: !!(m.muted && m.muted.has(pub)), confessOff: !!m.confessOff, ...(owner && !m.pub && m.v3 ? { code: m.code } : {}),
       brought: this.brought(r), invited: this.invitedTotal(r), wallGoal: GROUP.wallGoal };
   }
   /** unique Masks among the open sockets (same rule as the worker) */
@@ -640,6 +657,7 @@ export class Hub {
     if (m.t === 'members') { const seen = new Map(); for (const o of r.socks) { const w = o.meta.who; if (!seen.has(w.pub)) seen.set(w.pub, { pub: w.pub, nick: w.nick, emoji: w.emoji, hue: w.hue, online: true }); } if (isGroup && r.meta.members) for (const w of r.meta.members.values()) if (!seen.has(w.pub)) seen.set(w.pub, { pub: w.pub, nick: w.nick, emoji: w.emoji, hue: w.hue, online: false }); if (isGroup) { const b = this.brought(r); for (const [k, v] of seen) if (b[k]) v.brought = b[k]; } return sock.send(frame('members', { list: [...seen.values()].slice(0, 100), ...(isGroup && r.meta.members ? { members: r.meta.members.size, today: this.activeToday(r) } : {}) })); }
     if (isGroup && m.t === 'group_invite') { const res = await this.groupInvite(me, sock.meta.key.slice(2), { friend: typeof m.to === 'string' ? m.to : undefined, mask: typeof m.mask === 'string' ? m.mask : undefined }); return sock.send(res.ok ? frame('invite_sent', {}) : frame('error', { code: res.error })); }
     if (isGroup && (m.t === 'invite_link' || m.t === 'reset_link')) { const owner = sock.meta.owner; if (!(owner || r.meta.canInvite) || (m.t === 'reset_link' && !owner)) return sock.send(frame('error', { code: 'not_allowed' })); if (m.t === 'reset_link') { r.meta.code = randomId(8); const d = this.dir.get(sock.meta.key.slice(2)); if (d && !d.pub) d.jcode = r.meta.code; } return sock.send(frame('invite_link', { group: sock.meta.key.slice(2), code: r.meta.code })); }
+    if (isGroup && m.t === 'set_confess') { if (!sock.meta.owner) return sock.send(frame('error', { code: 'not_allowed' })); r.meta.confessOff = m.on !== true; for (const o of r.socks) o.send(frame('group_settings', { confessOff: r.meta.confessOff })); return; }
     if (isGroup && m.t === 'set_invites') { if (!sock.meta.owner) return sock.send(frame('error', { code: 'not_allowed' })); r.meta.canInvite = m.on === true; for (const o of r.socks) o.send(frame('group_settings', { membersCanInvite: r.meta.canInvite })); return; }
     if (isGroup && m.t === 'transfer') { if (!sock.meta.owner) return sock.send(frame('error', { code: 'not_allowed' })); const to = [...r.meta.members.values()].find((x) => x.pub === m.target); if (!to || to.device === me.device) return sock.send(frame('error', { code: 'not_allowed' })); r.meta.ownerDevice = to.device; for (const o of r.socks) { if (o.meta.who.device === to.device) { o.meta.owner = true; o.send(frame('you_own')); } else if (o.meta.who.device === me.device) o.meta.owner = false; o.send(frame('notice', { code: 'owner_changed', nick: to.nick })); } return; }
     if (isGroup && m.t === 'leave_group') { this.removeGroupMember(r, me.device, 'left'); return sock.close(1000, 'left'); }
@@ -972,6 +990,20 @@ export class Hub {
         const r = this.store.rate({ rater: who.device, chat, target: peer.device, targetPub: peer.pub, targetIph: peer.iph, up: !!body.up });
         return { status: r.ok ? 200 : 409, body: { ok: !!r.ok, error: r.error } };
       }
+      if (path.startsWith('/api/confess')) {   // মাঝরাতের কনফেশন (same answers as the worker)
+        const c = this.confess, dev = who.device, op = path.slice('/api/confess'.length) || '/wall', now = this.cnow();
+        let r;
+        if (op === '/wall') r = c.wall(dev, now, Math.random, body.peek === true);
+        else if (op === '/summary') r = { ...c.summary(now), activity: c.activity(dev).total };
+        else if (op === '/post') r = c.post(dev, who.iph, body, now, who.friend);
+        else if (op === '/react') r = c.react(dev, String(body.id || ''), String(body.kind || ''), now);
+        else if (op === '/comments') r = c.comments(dev, String(body.id || ''));
+        else if (op === '/comment') r = c.comment(dev, String(body.id || ''), body, now);
+        else if (op === '/report') r = c.report(dev, String(body.target || ''), String(body.reason || ''), now);
+        else if (op === '/remind') r = c.remind(who.friend, body.on !== false, now);
+        else return { status: 404, body: { ok: false, error: 'not_found' } };
+        return { status: r.ok ? 200 : r.error === 'slow_down' || r.error === 'limit' ? 429 : r.error === 'closed' ? 409 : r.error === 'gone' ? 404 : 400, body: r };
+      }
       if (path === '/api/push/subscribe') {
         const sub = body.subscription;
         if (!(sub === null || (sub && typeof sub.endpoint === 'string' && /^https:\/\//.test(sub.endpoint) && sub.endpoint.length < 1000))) return { status: 400, body: { ok: false, error: 'bad_subscription' } };
@@ -985,6 +1017,13 @@ export class Hub {
       const auth = String(headers.authorization || '').replace(/^Bearer\s+/i, '');
       if (!safeEqual(auth, this.o.adminToken)) return { status: 401, body: { ok: false, error: 'unauthorized' } };
       if (path === '/admin/overview') return { status: 200, body: { ok: true, backend: 'oracle', usage: { used: 0, limit: 0, pct: 0, roomsOpen: true, newSessions: true }, online: this.online(), moderation: this.store.counts() } };
+      if (path === '/admin/confessions') return { status: 200, body: { ok: true, posts: this.confess.reviewQueue() } };
+      if (path === '/admin/confession' && method === 'POST') {
+        const r = this.confess.adminAct(String(body.id || ''), String(body.action || ''));
+        if (r.ok && r.ban) { this.store.banDirect?.(r.ban.dev, r.ban.iph, '7d', 'confession'); return { status: 200, body: { ok: true, banned: true } }; }
+        return { status: 200, body: r };
+      }
+      if (path === '/admin/confess-clock' && method === 'POST' && this.o.testClock) { this.cOffset = Number(body.offset) || 0; return { status: 200, body: { ok: true, now: this.cnow() } }; }   // local tests only
       if (path === '/admin/call-reports') return { status: 200, body: { ok: true, reports: JSON.parse(this.store.kv('global', 'call_reports') || '[]') } };
       if (path === '/admin/reports') return { status: 200, body: { ok: true, reports: this.store.listReports(q.get('status') || 'open') } };
       if (path === '/admin/bans') return { status: 200, body: { ok: true, bans: this.store.listBans() } };

@@ -65,6 +65,7 @@ const CLIENT = {
   members: [],
   group_invite: ['to', 'mask'],                  // invite a friend (friend key) or a Mask ID to this private group
   invite_link: [], reset_link: [],
+  set_confess: ['on'],                           // owner: Midnight Confession card / pop-up in this group (on = shown)
   set_invites: ['on'],                           // owner: "Members can invite"
   transfer: ['target'],                          // owner: make another member the owner
   leave_group: [],                               // leave a private group for good (switching tabs never does)
