@@ -138,6 +138,7 @@ function popMenu(anchor, items) {
   const first = menu.querySelector('button'); if (first) first.focus();
   return close;
 }
+const GOOD_CHAT_MSGS = 15;   // 2.7
 const ICON_PERSON_PLUS = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v1"/><path d="M19 8v6M16 11h6"/></svg>';
 const ICON_PERSON_CHECK = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v1"/><path d="M16 11l2 2 4-4"/></svg>';
 const moreBtn = (items) => { const b = h('button', { type: 'button', class: 'icon-btn ghost', 'aria-label': t('more'), 'aria-haspopup': 'menu', text: '⋮' }); b.addEventListener('click', () => popMenu(b, items())); return b; };
@@ -513,7 +514,7 @@ const bellBtn = () => h('button', { type: 'button', class: 'icon-btn ghost bell'
 // The bar of the main tabs: the Stranger logo + name + a live "● N online" (the tab's name is in the bottom nav), and 🔔
 const LOGO = '<svg class="lg-mark" width="30" height="30" viewBox="0 0 64 64" aria-hidden="true"><style>.lg-w{stroke:#13261E}@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .lg-g{fill:#4ADE9E}:root:not([data-theme=light]) .lg-r{fill:#FF6B6F}:root:not([data-theme=light]) .lg-w{stroke:#F2FBF6}}:root[data-theme=dark] .lg-g{fill:#4ADE9E}:root[data-theme=dark] .lg-r{fill:#FF6B6F}:root[data-theme=dark] .lg-w{stroke:#F2FBF6}</style><defs><linearGradient id="amg" x1="0" y1="0" x2="0.6" y2="1"><stop offset="0" stop-color="#12936A"/><stop offset="1" stop-color="#0A6B4A"/></linearGradient><mask id="amm" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64"><rect width="64" height="64" fill="#fff"/><path d="M35 21H48A13 13 0 0 1 61 34V37A13 13 0 0 1 48 50H39L26.2 59.4Q24.4 60.6 24.9 58.6L27.6 48.8A13 13 0 0 1 22 37V34A13 13 0 0 1 35 21Z" fill="#000" stroke="#000" stroke-width="6" stroke-linejoin="round"/></mask></defs><path class="lg-g" d="M16 5H28A13 13 0 0 1 41 18V21A13 13 0 0 1 28 34H20L7.2 43.4Q5.4 44.6 5.9 42.6L8.6 32.8A13 13 0 0 1 3 21V18A13 13 0 0 1 16 5Z" fill="url(#amg)" mask="url(#amm)"/><path class="lg-r" d="M35 21H48A13 13 0 0 1 61 34V37A13 13 0 0 1 48 50H39L26.2 59.4Q24.4 60.6 24.9 58.6L27.6 48.8A13 13 0 0 1 22 37V34A13 13 0 0 1 35 21Z" fill="#F2545B"/></svg>';
 const knownConfig = () => { if (config) return config; try { const c = JSON.parse(localStorage.getItem('stranger_config') || 'null'); return c && c.configured ? c : null; } catch (_) { return null; } };
-const liveCount = () => { const c = knownConfig(); return c && c.online != null ? t('onlineShort', Number(c.online).toLocaleString(getLang() === 'bn' ? 'bn-BD' : 'en-US')) : t('connecting'); };
+const liveCount = () => { const c = knownConfig(); return c && c.online != null ? (Number(c.online) < 5 ? t('onlineShort', 0) : t('onlineShort', Number(c.online).toLocaleString(getLang() === 'bn' ? 'bn-BD' : 'en-US'))) : t('connecting'); };   // below 5: "Online now 🟢" (2.4)
 function refreshLiveCounts() {
   document.querySelectorAll('.live-count .n').forEach((x) => { x.textContent = liveCount(); });
   document.querySelectorAll('.who-line .online .n').forEach((x) => { const c = knownConfig(); x.textContent = c ? t('online', c.online || 0) : t('connecting'); });
@@ -544,8 +545,8 @@ function chatBar({ av, name, num = '', status, menu, extra = [], back }) {
   const el = h('div', { class: 'app-bar chat-bar' }, backBtn, av, h('div', { class: 'title' }, h('div', { class: 'tt' }, nameEl, h('div', { class: 'sub-row' }, numEl, statusEl))), ...extra.filter(Boolean), moreBtn(menu));
   return { el, setName: (n) => { nameEl.textContent = n; }, setStatus: (s, cls) => { statusEl.textContent = s; statusEl.className = 'sub status' + (cls ? ' ' + cls : ''); } };
 }
-// "● N online": the site-wide count (cached up to a minute), never fewer than the two people in this chat
-const onlineText = () => '● ' + t('onlineShort', Math.max(2, (config && config.online) || 0));
+// the random chat header when nothing else is going on (2.8): no site-wide count here
+const onlineText = () => t('chattingWith');
 async function exitApp() {
   if (standalone() || /\/app\/?$/.test(location.pathname)) return go('chat', { force: true });   // the installed app never shows the landing page
   if (current && current.active && current.active()) {
@@ -715,7 +716,9 @@ function messageList(opts) {
     if (m.re) {
       const q = data.get(m.re);
       quote = h('button', { type: 'button', class: 'quote', onclick: () => { const r = byId.get(m.re); if (r) { r.scrollIntoView({ block: 'center', behavior: 'smooth' }); r.classList.add('flash'); setTimeout(() => r.classList.remove('flash'), 900); } } },
-        h('span', { class: 'qn', text: '↩ ' + (q ? t('replyingTo', nameOf(q)) : t('replyingTo', '…')) }), h('span', { class: 'qt', text: q ? snippet(q) : t('aMessage') }));
+        h('span', { class: 'qn', text: q ? nameOf(q) : '…' }), h('span', { class: 'qt', text: q ? snippet(q) : t('aMessage') }));
+      // 2.8: "↩ You replied" above a faded quote, then the reply
+      quote = h('div', { class: 'reply-wrap' }, h('div', { class: 'reply-label', text: '↩ ' + (m.mine ? t('youReplied') : t('theyReplied', m.who ? maskName(m.who.nick) : t('stranger'))) }), quote);
     }
     const badge = m.who && opts.badgeOf ? opts.badgeOf(m.who.pub) : '';
     const whoEl = m.who && !m.mine && opts.showNames && !cont ? h('div', { class: 'who', 'data-pub': m.who.pub || '' }, h('span', { class: 'who-n', text: maskName(m.who.nick) }), h('span', { class: 'inv-badge', text: badge, hidden: !badge })) : null;
@@ -783,7 +786,7 @@ function messageList(opts) {
     chip.classList.toggle('me', me);
     chip.setAttribute('aria-label', emoji + ' ' + n + (me ? ' · ' + t('you') : ''));
   }
-  const sys = (text, extra) => { if (typingRow) typingRow.remove(); const line = h('div', { class: 'sys', text }); list.append(line, extra || ''); lastRow = null; scroll(); return { remove: () => { line.remove(); if (extra && extra.remove) extra.remove(); } }; };
+  const sys = (text, extra, cls = '') => { if (typingRow) typingRow.remove(); const line = h('div', { class: 'sys' + (cls ? ' ' + cls : ''), text }); list.append(line, extra || ''); lastRow = null; scroll(); return { remove: () => { line.remove(); if (extra && extra.remove) extra.remove(); } }; };
   const mark = (id, cls, status) => { const row = byId.get(id); if (!row) return; if (cls) row.classList.add(cls); if (status !== undefined) { const meta = row.querySelector('.meta'); let st = meta.querySelector('.st'); if (!st) { st = h('span', { class: 'st' }); meta.append(st); } st.textContent = status; if (cls === 'blocked') row.classList.add('show-time'); } };
   /** "Seen" under my message `id` (only the latest one shows it) */
   function seen(id) {
@@ -793,7 +796,7 @@ function messageList(opts) {
     row.querySelector('.col').append(seenEl);
   }
   function typing(on) {
-    if (!typingRow) typingRow = h('div', { class: 'msg typing-row', 'aria-hidden': 'true' }, h('div', { class: 'col' }, h('div', { class: 'bubble dots' }, h('i'), h('i'), h('i'))));
+    if (!typingRow) typingRow = h('div', { class: 'msg typing-row', 'aria-hidden': 'true' }, h('div', { class: 'col typing-col' }, h('div', { class: 'bubble dots' }, h('i'), h('i'), h('i')), opts.typingLabel ? h('span', { class: 'typing-label', text: opts.typingLabel }) : null));
     typingRow.dataset.on = on ? '1' : '0';
     if (on) { list.append(typingRow); scroll(); } else typingRow.remove();
   }
@@ -1070,7 +1073,7 @@ function createRandomChat(m) {
   const unacked = new Map();   // my messages the server hasn't confirmed yet → sent again after a reconnect (ids make it safe)
   const S = { id: m.chat, peer, mounted: false, unread: 0, lastAt: Date.now(), ended: false, lastLine: null };
   const peerName = () => (friendState === 'friends' && peer.mask ? peer.mask : t('stranger'));
-  const list = messageList({ onReact: (msg, e, off) => sock.send({ t: 'react', id: msg.id, emoji: e, ...(off ? { off: true } : {}) }), onReply: (msg) => { if (!ended) comp.setReply(msg, msg.mine ? t('you') : peerName()); }, nameOf: () => peerName() });
+  const list = messageList({ typingLabel: t('strangerTypingShort'), onReact: (msg, e, off) => sock.send({ t: 'react', id: msg.id, emoji: e, ...(off ? { off: true } : {}) }), onReply: (msg) => { if (!ended) comp.setReply(msg, msg.mine ? t('you') : peerName()); }, nameOf: () => peerName() });
   // the chat socket resumes after drops (same chat token); the server keeps the chat for 60 s
   const sock = connect(wsUrl(config.ws, '/ws/chat/' + m.chat, { token: m.token }), { reconnect: true, giveUpMs: 90000, where: 'chat' });
   const comp = composer({
@@ -1079,7 +1082,7 @@ function createRandomChat(m) {
       if (ended) return;
       const id = newId(), at = Date.now();
       list.add({ id, mine: true, ...body, at, status: sock.up ? undefined : t('sending') });
-      transcript.push({ mine: true, ...body, at });
+      transcript.push({ mine: true, ...body, at }); friendNudge();
       S.lastLine = { mine: true, ...body }; S.lastAt = at;
       // encrypted on this device; the server only relays the ciphertext (the reply id travels inside it too)
       sendQ = sendQ.then(async () => { if (!session || session.ended) return; const c = await session.encrypt(body); const out = { t: 'msg', id, e: c.e, n: c.n }; sock.send(out); unacked.set(id, out); }).catch(() => list.mark(id, 'blocked', t('secureFail')));
@@ -1102,7 +1105,20 @@ function createRandomChat(m) {
     addBtn.setAttribute('aria-label', st === 'friends' ? t('nowFriends') : st === 'asked' ? t('accept') : st === 'sent' ? t('requestSentShort') : t('addFriend'));
   };
   setAdd('none');
+  // 2.7: a good chat (15+ messages, both sides talking) → one slim banner under the header + a green dot on the icon that stays
+  let nudged = false;
+  function friendNudge() {
+    if (nudged || ended || friendState === 'friends' || addBtn.dataset.state === 'sent') return;
+    const mineN = transcript.filter((x) => x.mine).length, theirN = transcript.length - mineN;
+    if (transcript.length < GOOD_CHAT_MSGS || mineN < 5 || theirN < 5) return;
+    nudged = true; addBtn.classList.add('has-dot'); ga('add_friend_nudge_shown', {});
+    const bn = h('div', { class: 'friend-nudge', role: 'note' }, h('span', { class: 'fn-ic', svg: ICON_PERSON_PLUS }), h('span', { class: 'fn-t', text: t('friendNudge') }),
+      h('button', { type: 'button', class: 'btn btn-primary btn-sm fn-add', text: t('addFriend'), onclick: () => { ga('add_friend_nudge_accepted', {}); bn.remove(); addBtn.click(); } }),
+      h('button', { type: 'button', class: 'icon-btn ghost fn-x', 'aria-label': t('close'), text: '✕', onclick: () => bn.remove() }));
+    list.el.before(bn);
+  }
   addBtn.addEventListener('click', () => {
+    addBtn.classList.remove('has-dot'); const nb = addBtn.closest('.view') && addBtn.closest('.view').querySelector('.friend-nudge'); if (nb) nb.remove();
     if (friendState === 'friends' || ended || addBtn.dataset.state === 'sent') return;
     sock.send({ t: 'friend_add' });
     if (addBtn.dataset.state !== 'asked') { setAdd('sent'); toast(t('requestSentShort')); }
@@ -1132,7 +1148,7 @@ function createRandomChat(m) {
   const baseStatus = () => { if (ended) return null; const d = downText(sock); return d ? [d, 'warn'] : peerAway ? [t('peerAway'), 'warn'] : [onlineText(), '']; };
   const setTyping = (on) => {
     list.typing(on); clearTimeout(typingTimer);
-    if (on) { header.setStatus(t('statusTyping'), 'typing'); typingTimer = setTimeout(() => setTyping(false), 6000); }
+    if (on) { header.setStatus(t('strangerTyping'), 'typing'); typingTimer = setTimeout(() => setTyping(false), 6000); }
     else { const b = baseStatus(); if (b) header.setStatus(b[0], b[1]); }
   };
   const refreshStatus = () => { const b = baseStatus(); if (b) header.setStatus(b[0], b[1]); };
@@ -1202,7 +1218,7 @@ function createRandomChat(m) {
     if (!body) { if (!badShown) { badShown = true; list.sys('⚠️ ' + t('undecryptable')); } return; }
     const f = { id: f0.id, at: f0.at, text: typeof body.text === 'string' ? noBidi(body.text) : undefined, sticker: typeof body.sticker === 'string' && STICKERS[body.sticker] ? body.sticker : undefined, re: typeof body.re === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(body.re) ? body.re : undefined };
     if (f.text === undefined && f.sticker === undefined) return;
-    list.add({ id: f.id, mine: false, text: f.text, sticker: f.sticker, re: f.re, at: f.at }); transcript.push({ mine: false, text: f.text, sticker: f.sticker, at: f.at }); S.lastLine = { mine: false, text: f.text, sticker: f.sticker }; setTyping(false); beep();
+    list.add({ id: f.id, mine: false, text: f.text, sticker: f.sticker, re: f.re, at: f.at }); transcript.push({ mine: false, text: f.text, sticker: f.sticker, at: f.at }); friendNudge(); S.lastLine = { mine: false, text: f.text, sticker: f.sticker }; setTyping(false); beep();
     lastPeerMsg = f.id; sendRead(); gotLine(f.at); }).catch(() => {}); });
   sock.on('sent', (f) => { unacked.delete(f.id); list.mark(f.id, null, ''); });
   sock.on('reopen', () => { for (const o of unacked.values()) sock.send(o); });
@@ -1215,7 +1231,7 @@ function createRandomChat(m) {
   sock.on('chat_ready', (f) => { peerAway = !f.peerHere && transcript.length > 0; refreshStatus(); });
   sock.on('peer_away', () => { if (!ended) { peerAway = true; setTyping(false); refreshStatus(); } });
   sock.on('peer_here', () => { peerAway = false; refreshStatus(); });
-  sock.on('peer_left', (f) => { if (f && f.how && f.how !== 'leave') noAgain = true; if (ended) return; list.sys(t('strangerLeft')); showEnded(); gotLine(); autoConnect(); });
+  sock.on('peer_left', (f) => { if (f && f.how && f.how !== 'leave') noAgain = true; if (ended) return; list.sys(t('strangerLeft'), '', 'sys-left'); showEnded(); gotLine(); autoConnect(); });
   // Settings → "Auto-connect after a chat ends" (OFF by default): only when the stranger left, only while this ended chat is
   // still on screen, with a 3 s countdown you can cancel. Never from another screen, never after you ended it yourself.
   function autoConnect() {
@@ -1231,9 +1247,9 @@ function createRandomChat(m) {
   sock.on('friend_asked', () => { if (friendState !== 'friends') setAdd('asked'); if (askedLine) askedLine.remove(); askedLine = list.sys(t('friendAsked'), h('div', { class: 'banner' }, h('button', { class: 'btn btn-primary btn-sm', text: t('addFriend'), onclick: (e) => { sock.send({ t: 'friend_add' }); e.target.disabled = true; } }))); gotLine(); });
   sock.on('friend_added', (f) => { friendState = 'friends'; setAdd('friends'); if (askedLine) { askedLine.remove(); askedLine = null; } if (pendingLine) { pendingLine.remove(); pendingLine = null; } peer.mask = f.nick; header.setName(peerName()); list.sys(t('nowFriends')); knownFriends.add(f.friend); notices.add('friends_now', { nick: f.nick, friend: f.friend }, 'fn:' + f.friend); ga('stranger_friend_add', { where: 'chat' }); ensureFriendSocket(); });
   sock.on('reported', () => { toast(t('reported')); noAgain = true; showEnded(t('youEnded')); });
-  sock.on('error', (f) => { if (f && (f.code === 'chat_ended' || f.code === 'not_member')) { if (!ended) { list.sys(t('strangerLeft')); showEnded(); } } });
+  sock.on('error', (f) => { if (f && (f.code === 'chat_ended' || f.code === 'not_member')) { if (!ended) { list.sys(t('strangerLeft'), '', 'sys-left'); showEnded(); } } });
   sock.on('*', (f) => { const r = refusal(f); if (r) { toast(r, 5000); noAgain = true; showEnded(t('youEnded')); } });
-  sock.on('close', () => { if (!ended) { list.sys(t('strangerLeft')); showEnded(); } });
+  sock.on('close', () => { if (!ended) { list.sys(t('strangerLeft'), '', 'sys-left'); showEnded(); } });
 
   Object.assign(S, {
     active: () => !ended,
@@ -1667,7 +1683,10 @@ async function openRoom({ room, group, source }) {
   let count = 0, typingNames = '', down = false;
   let memberTotal = 0, memberToday = 0;   // unique members (server) · unique people who messaged today
   const status = () => header.setStatus(downText(sock) || typingNames || (group && memberTotal ? t('onlineOfMembers', { on: count, all: memberTotal }) : t('members', count)), downText(sock) ? 'warn' : typingNames ? 'typing' : '');
-  v.append(header.el, pinBar, goalBar, list.el, comp.el);
+  // 2.5: no welcome / "joined" lines in the chat — the rules live behind a chip
+  const rulesChip = group || room ? h('button', { type: 'button', class: 'rules-chip', text: t('rulesChip'), onclick: () => modal((box, close) => box.append(h('h3', { text: t('groupRulesTitle') }),
+    h('ul', { class: 'rules-list' }, ...t('groupRulesBody').map((r) => h('li', { text: r }))), h('button', { type: 'button', class: 'btn btn-primary', text: t('groupRulesOk'), onclick: close }))) }) : null;
+  v.append(header.el, pinBar, goalBar, rulesChip ? h('div', { class: 'chip-row' }, rulesChip) : null, list.el, comp.el);
   v.style.display = 'flex'; v.style.flexDirection = 'column';
   activeComposer = comp;
   // the group's link: /g/<slug> (public, a page with a preview picture) or /j/<code> (private); ?ref= says who shared it
@@ -1714,7 +1733,6 @@ async function openRoom({ room, group, source }) {
     f.history.forEach((l) => { if (!list.byId.has(l.id) && !blockedPubs.has(l.from)) { showLine(l); } });
     if (f.history.length) oldest = oldest ? Math.min(oldest, f.history[0].at) : f.history[0].at;
     more = f.history.length >= 100;
-    if (fresh) list.sys(t('youJoined'));
     if (fresh && group && !f.history.length) list.note(t('emptyGroup'));
     if (!fresh) return;
     ga('stranger_group_chat_join', { kind: f.kind === 'room' ? 'public' : 'private', group: f.kind === 'room' ? f.room : 'private' });
