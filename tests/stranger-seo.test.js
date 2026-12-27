@@ -61,7 +61,7 @@ for (const [file, url] of pages) {
 console.log('\n── 2. the app home ──');
 const home = read(path.join(S, 'index.html'));
 assert('home title (Bangla-first, SEO §3)', tag(home, /<title>([^<]+)<\/title>/) === 'Stranger — অচেনা মানুষের সাথে চ্যাট | Talk to Strangers BD, Free Random Chat');
-assert('home H1', text(tag(home, /<h1[^>]*>([\s\S]*?)<\/h1>/)) === 'Talk to Strangers — Free Random Chat');
+assert('home H1 (brand first: Stranger Chat BD)', text(tag(home, /<h1[^>]*>([\s\S]*?)<\/h1>/)) === 'Stranger Chat BD — Talk to Strangers, Free Random Chat');
 assert('home description is about 155 characters', Math.abs(tag(home, /<meta name="description" content="([^"]+)"/).length - 155) <= 12);
 assert('no chat code on the home page until "Start chatting" (app.js only via dynamic import / modulepreload on ?start)', !/<script[^>]+src="js\/app\.js"/.test(home) && /import\('\.\/js\/app\.js'\)/.test(home));
 assert('the OG image exists (1200×630 JPEG)', fs.existsSync(path.join(S, 'og-stranger.jpg')));
