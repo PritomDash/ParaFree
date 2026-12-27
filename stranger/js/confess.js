@@ -206,8 +206,11 @@ export function openConfess(ctx) {
   const io = 'IntersectionObserver' in window ? new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) setTimeout(more1, reduce ? 0 : 180); }, { root: scroll, rootMargin: '600px 0px' }) : null;
   if (io) io.observe(more);
   wall.append(...skel(3));   // skeletons until the wall arrives
+  // from a shared poster's link (/c/<id>): that poster comes first, once
+  let focusId = ''; try { focusId = sessionStorage.getItem('stranger_cf_focus') || ''; sessionStorage.removeItem('stranger_cf_focus'); } catch (_) {}
   function render() {
-    const list = data.posts.filter((p) => filter === 'all' || p.tpl === filter);
+    let list = data.posts.filter((p) => filter === 'all' || p.tpl === filter);
+    if (focusId) { const f = list.find((p) => p.id === focusId); if (f) list = [f, ...list.filter((p) => p !== f)]; }
     const ex = data.real < CONFESS.realForNoExamples ? EXAMPLES.filter((p) => filter === 'all' || p.tpl === filter) : [];   // examples stay until 6 real posts
     feed = [...list.map((p) => ({ p })), ...ex.map((p) => ({ p, ex: true }))];
     wall.textContent = ''; shown = 0;
@@ -442,7 +445,7 @@ export function openConfess(ctx) {
     const holder = el('div', { class: 'cf-shot' }, el('div', { class: 'cf-muted', text: 'ছবি তৈরি হচ্ছে…' }));
     const acts = el('div', { class: 'cf-share-acts' });
     sheet(mine ? 'তোমার কনফেশন শেয়ার করো' : 'শেয়ার করো', el('div', {}, holder, acts), { focus: false });
-    const url = shareUrl();
+    const url = shareUrl(p.id);
     let blob = null;
     try { blob = await storyImage(p, mine, url); } catch (_) { /* fonts blocked etc.: the link still works */ }
     holder.textContent = '';
@@ -476,9 +479,10 @@ export function openConfess(ctx) {
   };
 }
 
-export function shareUrl() {
+/** a shared poster's own short link (/c/<id>: its preview shows that poster); no id → the confession page */
+export function shareUrl(id) {
   const base = /(^|\.)stranger\.parafree\.app$/.test(location.hostname) ? location.origin + '/' : location.origin + location.pathname.replace(/(confess|app|group-chat)\/?$/, '');
-  return base + 'confess?ref=share';
+  return id && /^[0-9a-z]{6,20}$/.test(id) ? base + 'c/' + id : base + 'confess?ref=share';
 }
 
 const POSTER_BG = { rain: ['#1c2f5a', '#0f1730', '#e6ecff'], love: ['#ff7aa2', '#b8336a', '#ffffff'], regret: ['#2b2b30', '#121214', '#efe9dd'], dream: ['#5b3bd1', '#1f1a5e', '#f2edff'], funny: ['#ffd36e', '#ff9f43', '#3b2400'], friend: ['#1fb98a', '#0b6b52', '#effff8'] };

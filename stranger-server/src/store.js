@@ -2,7 +2,7 @@
 // Stores: reports (with that transcript, 30 days), bans, device first-seen, friend lists / requests / invites / push
 // subscription / online setting. Never chat messages.
 import { DatabaseSync } from 'node:sqlite';
-import { randomMask, randomMaskNumber, maskKey, maskId, cleanMaskName, cleanBio, renamesLeft, validAvatar, validColor } from '../../stranger-core/masks.js';
+import { randomMask, randomMaskNumber, maskKey, maskId, cleanMaskName, cleanBio, renamesLeft, validAvatar, validColor, newLinkCode } from '../../stranger-core/masks.js';
 import { shouldSuspend, banActive, shouldFlagRatings, REPORT_KEEP_MS, AUTO_SUSPEND_MS, AUTO_SUSPEND_WINDOW_MS, BAN_DURATIONS, RATING_WINDOW_MS } from '../../stranger-core/moderation.js';
 
 export function openStore(file = ':memory:') {
@@ -26,9 +26,12 @@ export function openStore(file = ':memory:') {
     CREATE UNIQUE INDEX IF NOT EXISTS masks_id ON masks (name_key, num);`);
   try { db.exec('ALTER TABLE reports ADD COLUMN target_mask TEXT'); } catch (_) { /* already there */ }
   try { db.exec("ALTER TABLE masks ADD COLUMN bio TEXT NOT NULL DEFAULT ''"); } catch (_) { /* already there */ }
+  try { db.exec('ALTER TABLE masks ADD COLUMN code TEXT'); } catch (_) { /* already there */ }
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS masks_code ON masks (code)');
   const q = (sql) => db.prepare(sql);
-  const maskRow = (device) => q('SELECT name, num, avatar, color, renames, bio, created FROM masks WHERE device = ?').get(device);
-  const maskOut = (r) => ({ name: r.name, num: r.num, id: maskId(r.name, r.num), avatar: r.avatar, color: r.color, bio: r.bio || '', since: r.created, renamesLeft: renamesLeft(JSON.parse(r.renames || '[]')) });
+  const giveCode = (device) => { for (let i = 0; i < 20; i++) { const c = newLinkCode(); try { q('UPDATE masks SET code = ? WHERE device = ? AND code IS NULL').run(c, device); return c; } catch (_) {} } return null; };
+  const maskRow = (device) => { const r = q('SELECT name, num, avatar, color, renames, bio, created, code FROM masks WHERE device = ?').get(device); if (r && !r.code) r.code = giveCode(device); return r; };
+  const maskOut = (r) => ({ name: r.name, num: r.num, id: maskId(r.name, r.num), code: r.code || null, avatar: r.avatar, color: r.color, bio: r.bio || '', since: r.created, renamesLeft: renamesLeft(JSON.parse(r.renames || '[]')) });
   const S = {
     db,
     // ── group chat history (24 h; same as the worker's group objects) ──
@@ -69,7 +72,8 @@ export function openStore(file = ':memory:') {
       if (ch.avatar !== undefined || ch.color !== undefined) q('UPDATE masks SET avatar = ?, color = ? WHERE device = ?').run(ch.avatar ?? r.avatar, ch.color ?? r.color, device);
       return { ok: true, mask: maskOut(maskRow(device)) };
     },
-    maskPublic(name, num) { const r = q('SELECT name, num, avatar, color, bio FROM masks WHERE name_key = ? AND num = ?').get(maskKey(name), num); return r ? { id: maskId(r.name, r.num), avatar: r.avatar, color: r.color, bio: r.bio || '' } : null; },
+    maskPublic(name, num) { const r = q('SELECT name, num, avatar, color, bio, code, device FROM masks WHERE name_key = ? AND num = ?').get(maskKey(name), num); return r ? { id: maskId(r.name, r.num), avatar: r.avatar, color: r.color, bio: r.bio || '', code: r.code || giveCode(r.device) } : null; },
+    maskByCode(code) { const r = q('SELECT name, num, avatar, color, bio, code FROM masks WHERE code = ?').get(code); return r ? { id: maskId(r.name, r.num), name: r.name, num: r.num, avatar: r.avatar, color: r.color, bio: r.bio || '', code: r.code } : null; },
     resolveMask(name, num) { const r = q('SELECT device FROM masks WHERE name_key = ? AND num = ?').get(maskKey(name), num); return r ? r.device : null; },
     maskIdOf(device) { const r = maskRow(device); return r ? maskId(r.name, r.num) : null; },
     /** "How was this chat?" — same rules as the worker's ModerationDO.rate */

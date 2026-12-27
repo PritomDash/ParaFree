@@ -33,6 +33,7 @@ export class ConfessionDO extends DurableObject<Env> {
   }
   wall(dev: string, peek = false) { return this.eng.wall(dev, Date.now(), Math.random, peek); }
   summary() { return this.eng.summary(); }
+  publicPost(id: string) { return this.eng.publicPost(id); }
   post(dev: string, iph: string, body: any, owner: string) { return this.eng.post(dev, iph, body, Date.now(), owner); }
   react(dev: string, id: string, kind: string) { return this.eng.react(dev, id, kind); }
   comments(dev: string, id: string) { return this.eng.comments(dev, id); }

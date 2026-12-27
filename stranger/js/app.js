@@ -2087,8 +2087,10 @@ const CALL_FRAMES = ['call_perm', 'call_incoming', 'call_answer', 'call_signal',
 // ══════════ "My anonymous link" (/m/SilentTiger-4821): someone opens it, waits live, the owner lets them in ══════════
 // No message can be left and the owner never learns who it is: an avatar and [Chat] / [No thanks]. Accepting makes a
 // normal end-to-end encrypted random chat (Add friend, contact filter, Report and Block as always).
-const myLink = () => (MASK ? SITE_URL + '/m/' + encodeURIComponent(MASK.id.replace('#', '-')) : '');
-const myLinkShown = () => (MASK ? 'stranger.parafree.app/m/' + MASK.id.replace('#', '-') : '…');
+// the short English link (/m/<code>, made once, kept on rename); a Mask from before codes falls back to the old name link
+const myPath = () => (MASK ? '/m/' + (MASK.code || encodeURIComponent(MASK.id.replace('#', '-'))) : '');
+const myLink = () => (MASK ? SITE_URL + myPath() : '');
+const myLinkShown = () => (MASK ? 'stranger.parafree.app' + (MASK.code ? '/m/' + MASK.code : '/m/' + MASK.id.replace('#', '-')) : '…');
 const newKnockId = () => Array.from(crypto.getRandomValues(new Uint8Array(14)), (b) => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('');
 function gotKnock(k, liveNow) {
   if (blocks.keys().includes(k.pub)) return declineKnock(k.id);   // someone I blocked: a quiet no
@@ -2816,6 +2818,11 @@ export async function start(opts = {}) {
   if (hash.get('add')) { history.replaceState(null, '', location.pathname); toast(t('friendLinksGone'), 5000); }
   if (location.hash === '#notifications') { history.replaceState(null, '', location.pathname); go('chat', { force: true }); return openNotices(); }
   if (opts.view === 'rooms' && ROOMS.includes(opts.room)) return openRoom({ room: opts.room });
+  if (opts.view === 'knock' && !opts.mask && opts.code) {   // /m/<code>: the short link → the Mask behind it
+    const r = await fetch((config.api || '') + '/api/mask/peek', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device: DEVICE, age: 18, code: opts.code }) }).then((x) => x.json()).catch(() => null);
+    if (!r || !r.ok || !r.card) { toast(t('linkGone')); return go('chat', { force: true }); }
+    return knockOn(r.card.id.replace('#', '-'));
+  }
   if (opts.view === 'knock') return knockOn(opts.mask);
   refreshConfess();
   setInterval(async () => { if (document.visibilityState === 'visible' && !root.classList.contains('in-convo')) { await loadConfig(); refreshLiveCounts(); refreshConfess(); } }, 30000);   // the live count in the header + the confession numbers

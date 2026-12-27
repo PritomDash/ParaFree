@@ -138,6 +138,12 @@ export class ConfessEngine {
     return { ok: true, window: w, night: night || null, real: rows.filter((r) => !r.hidden).length, posts: keyed.map((r) => this.view(r, dev, now)),
       left: Math.max(0, CONFESS.perNight - this.usedTonight(dev, w.open ? w.night : w.nextNight)) };
   }
+  /** /c/<id> (a shared poster's link + its preview picture): the poster only — no counts, no device, nothing hidden */
+  publicPost(id) {
+    if (!/^[0-9a-z]{6,20}$/.test(String(id))) return null;
+    const r = this.one('SELECT id, tpl, size, text, alias, at FROM cpost WHERE id = ? AND hidden = 0 AND review = 0', id);
+    return r ? { id: r.id, tpl: r.tpl, size: r.size, text: r.text, alias: r.alias, at: r.at } : null;
+  }
   usedTonight(dev, night) { return this.n('SELECT COUNT(*) FROM cpost WHERE dev = ? AND night = ?', dev, night); }
 
   /** post now — only inside 12:00:00–12:30:00 (+1 s grace); outside it the server says "closed" (drafts stay on the device) — 2 per device per night */

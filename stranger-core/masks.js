@@ -86,6 +86,12 @@ export function parseMaskId(s) {
   return m ? { name: m[1], num: Number(m[2]) } : null;
 }
 
+/** The short, English-only link code of a Mask (/m/<code>): 6 letters/digits without look-alikes (no 0 o 1 l i). Made once,
+ *  kept when the name changes. */
+export const LINK_CODE_ABC = 'abcdefghjkmnpqrstuvwxyz23456789';
+export function newLinkCode() { const b = new Uint8Array(6); crypto.getRandomValues(b); return [...b].map((x) => LINK_CODE_ABC[x % LINK_CODE_ABC.length]).join(''); }
+export const validLinkCode = (s) => typeof s === 'string' && /^[a-hjkmnp-z2-9]{6}$/.test(s);
+
 /** How many renames are left today, from the timestamps of past renames. */
 export function renamesLeft(times, now = Date.now()) {
   const today = (times || []).filter((t) => now - t < 24 * 3600 * 1000).length;

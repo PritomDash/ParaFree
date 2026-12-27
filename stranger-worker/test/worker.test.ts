@@ -442,8 +442,24 @@ describe('Mask IDs', () => {
     const r = (await (await api('/api/mask/update', { device: dev('mask-bio'), bio: '  tea, rain and   old songs ' })).json()) as any;
     expect(r.mask.bio).toBe('tea, rain and old songs');
     const peek = (await (await api('/api/mask/peek', { device: dev('mask-peek'), mask: m.id.toLowerCase() })).json()) as any;
-    expect(peek.card).toEqual({ id: m.id, avatar: m.avatar, color: m.color, bio: 'tea, rain and old songs' });
+    expect(peek.card).toEqual({ id: m.id, avatar: m.avatar, color: m.color, bio: 'tea, rain and old songs', code: m.code });
     expect(((await (await api('/api/mask/peek', { device: dev('mask-peek'), mask: 'Nobody#0000' })).json()) as any).error).toBe('mask_not_found');
+  });
+  it('a short English link code (/m/<code>): made once, unique, kept on rename; /mask-info by code or old name; peek by code', async () => {
+    const m = ((await (await api('/api/mask', { device: dev('mask-code') })).json()) as any).mask;
+    expect(m.code).toMatch(/^[a-hjkmnp-z2-9]{6}$/);
+    const m2 = ((await (await api('/api/mask', { device: dev('mask-code2') })).json()) as any).mask;
+    expect(m2.code).not.toBe(m.code);
+    const r = (await (await api('/api/mask/update', { device: dev('mask-code'), name: 'Newname' })).json()) as any;
+    expect(r.ok).toBe(true); expect(r.mask.code).toBe(m.code); expect(r.mask.id).toMatch(/^Newname#\d{4}$/);
+    const info = (await (await SELF.fetch('https://stranger.test/mask-info?code=' + m.code)).json()) as any;
+    expect(info.card).toEqual({ id: r.mask.id, avatar: m.avatar, color: m.color, code: m.code });   // never the bio or anything else
+    const old = (await (await SELF.fetch('https://stranger.test/mask-info?id=' + encodeURIComponent(r.mask.id.replace('#', '-')))).json()) as any;
+    expect(old.card.code).toBe(m.code);
+    expect((await SELF.fetch('https://stranger.test/mask-info?code=zzzzzz')).status).toBe(404);
+    expect((await SELF.fetch('https://stranger.test/mask-info?code=<x>')).status).toBe(404);
+    const peek = (await (await api('/api/mask/peek', { device: dev('mask-peek'), code: m.code })).json()) as any;
+    expect(peek.card.id).toBe(r.mask.id);
   });
   it('made on first visit, stable, unique number assigned by the server; Bangla names on request', async () => {
     const m1 = ((await (await api('/api/mask', { device: dev('mask-a') })).json()) as any).mask;

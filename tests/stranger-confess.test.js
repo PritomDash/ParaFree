@@ -21,6 +21,16 @@ ok('window: 12:00:00 open, 12:29:59 open, 12:30:00 open (grace), 12:30:01 closed
   assert.equal(nightOf(at(0, 10)), '2026-12-27');
   assert.equal(windowState(at(13, 0)).opensAt, at(0, 0, 0, 1));
 });
+ok('/c/<id> card: the poster only (no counts, device or alias of others); hidden / under review / junk ids → null', () => {
+  const e = mk();
+  const id = e.post('d1', 'i', P(), at(0, 5)).post.id;
+  const c = e.publicPost(id);
+  assert.deepEqual(Object.keys(c).sort(), ['alias', 'at', 'id', 'size', 'text', 'tpl']);
+  assert.equal(c.text, P().text);
+  e.db.run('UPDATE cpost SET review = 1 WHERE id = ?', id); assert.equal(e.publicPost(id), null);
+  e.db.run('UPDATE cpost SET review = 0, hidden = 1 WHERE id = ?', id); assert.equal(e.publicPost(id), null);
+  assert.equal(e.publicPost("x' OR 1=1 --"), null);
+});
 ok('server: a post at 12:30:01 BD is rejected (closed), at 12:29:59 accepted', () => {
   const e = mk();
   assert.equal(e.post('d1', 'i', P(), at(0, 29, 59)).ok, true);

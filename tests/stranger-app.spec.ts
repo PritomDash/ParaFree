@@ -49,6 +49,17 @@ async function setup(ctx: BrowserContext, device: string, opts: { rulesAccepted?
       return route.fulfill({ contentType: 'application/json', body: JSON.stringify(opts.config || { proto: 1, configured: true, backend: 'cf', ws: `ws://127.0.0.1:${PORT}`, friendWs: `ws://127.0.0.1:${PORT}`,
         api: `http://127.0.0.1:${PORT}`, friendApi: `http://127.0.0.1:${PORT}`, online: 3, rooms: [{ room: 'everyone', online: 2 }], roomsOpen: true, full: false, vapid: null }) });
     }
+    if (/^\/(m|c)\/[^/]+\/?$/.test(u.pathname)) {   // /m/<code> (+ old /m/<Name-1234> → 301) and /c/<id>: api/stranger-share.js, backed by the local hub
+      process.env.STRANGER_CF_URL = `http://127.0.0.1:${PORT}`;
+      const handler = require(path.join(ROOT, 'api', 'stranger-share.js'));
+      const [, kind, id] = u.pathname.match(/^\/(m|c)\/([^/]+)/)!;
+      return new Promise<void>((done) => {
+        const res: any = { code: 200, h: {} as any, setHeader(k: string, v: string) { this.h[k] = v; return this; }, status(c: number) { this.code = c; return this; },
+          send(b: string) { route.fulfill({ status: this.code, contentType: 'text/html; charset=utf-8', headers: this.h, body: b }).then(() => done()); },
+          end() { const loc = this.h.Location; route.fulfill({ status: this.code, headers: { ...this.h, Location: loc ? ORIGIN + loc : '' }, body: '' }).then(() => done()); } };
+        handler({ query: { kind, id, ...Object.fromEntries(u.searchParams) }, headers: { host: 'stranger.parafree.app' } }, res);
+      });
+    }
     if (/^\/(g|j)\/[a-z0-9-]+\/?$/.test(u.pathname)) {   // a group's link page (Vercel function api/stranger-group.js), backed by the local hub
       process.env.STRANGER_CF_URL = `http://127.0.0.1:${PORT}`;
       const handler = require(path.join(ROOT, 'api', 'stranger-group.js'));
@@ -1031,7 +1042,7 @@ test('QA 18 (390px): the bottom nav says "Me" with my own avatar (not a gear / e
   await ctx.close();
 });
 
-test('extra 21 (320 + 390 px): the chat list shows the online count, then "You are <Mask name>" with my avatar on its own line — no overlap', async ({ browser }) => {
+test('extra 21 (320 + 390 px): the online count only in the header (once), then "You are <Mask name>" with my avatar on its own line — no overlap', async ({ browser }) => {
   for (const width of [320, 390]) {
     const ctx = await browser.newContext({ viewport: { width, height: 760 } });
     await setup(ctx, DEV.c, { rulesAccepted: true });
@@ -1040,8 +1051,9 @@ test('extra 21 (320 + 390 px): the chat list shows the online count, then "You a
     const on = P.locator('.who-line .online'), ya = P.locator('.who-line .you-are');
     await expect(ya).toContainText(/You are \S+/, { timeout: 10000 }); await expect(ya).not.toContainText(/#\d{4}/);   // Phase 0: the number only in the chat header, profile card, member list
     await P.waitForTimeout(800);   // the list settles (friends / presence arrive)
-    const a = (await on.boundingBox())!, b = (await ya.boundingBox())!, av = (await ya.locator('.avatar').boundingBox())!, txt = (await ya.locator('.ya-t').boundingBox())!;
-    expect(b.y).toBeGreaterThanOrEqual(a.y + a.height - 1);                  // a line below the count
+    const b = (await ya.boundingBox())!, av = (await ya.locator('.avatar').boundingBox())!, txt = (await ya.locator('.ya-t').boundingBox())!;
+    await expect(on).toBeHidden();   // Mobile fixes: "Online now" only once — in the header
+    await expect(P.locator('.top-bar').getByText(/Online now|online now/)).toBeVisible();
     expect(av.x + av.width).toBeLessThanOrEqual(txt.x + 1);                   // the avatar never covers the text
     expect(b.x + b.width).toBeLessThanOrEqual(width);
     expect(await P.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
@@ -1917,8 +1929,18 @@ test('My anonymous link (360 px): off → on in Me, 9:16 share picture; a visito
   await expect(toggle).not.toBeChecked();                                     // off until its owner turns it on
   await expect(card.locator('.link-on')).toBeHidden();
   const link = await card.locator('.link-chip b').textContent();
-  expect(link).toMatch(/^stranger\.parafree\.app\/m\/[A-Za-z]+-\d{4}$/);
-  const PATH = '/' + link!.split('/').slice(1).join('/'), name = PATH.slice(3).replace(/-(\d{4})$/, '#$1');
+  expect(link).toMatch(/^stranger\.parafree\.app\/m\/[a-hjkmnp-z2-9]{6}$/);   // short, English-only: /m/<code>
+  const PATH = '/' + link!.split('/').slice(1).join('/'), name = await O.evaluate(() => JSON.parse(localStorage.getItem('stranger_mask') || '{}').id as string);
+  // the link preview is in the HTML (crawlers don't run JS): no emoji in the title, the per-user picture, the short URL
+  await W.goto(ORIGIN + PATH);
+  await expect(W.locator('meta[property="og:title"]')).toHaveAttribute('content', 'আমার সাথে বেনামে চ্যাট করো | Chat with me anonymously');
+  await expect(W.locator('meta[property="og:description"]')).toHaveAttribute('content', name.replace(/#\d{4}$/, '').replace(/_/g, ' ') + '-এর সাথে বেনামে চ্যাট করো — নাম বা সাইন-আপ লাগবে না। Stranger Chat BD');
+  await expect(W.locator('meta[property="og:image"]')).toHaveAttribute('content', new RegExp('^https://stranger\\.parafree\\.app/og/m/' + PATH.slice(3) + '\\.png\\?v='));
+  await expect(W.locator('meta[property="og:url"]')).toHaveAttribute('content', 'https://stranger.parafree.app' + PATH);
+  await expect(W.locator('meta[name="twitter:card"]')).toHaveAttribute('content', 'summary_large_image');
+  await expect(W.locator('meta[property="og:image:width"]')).toHaveAttribute('content', '1200');
+  await expect(W.locator('meta[property="og:image"]')).toHaveCount(1);
+  // (old /m/<Name-1234> → 301 /m/<code>: tests/stranger-share-links.test.js — a routed page can't follow a fulfilled redirect)
   // while it is off, a visitor gets a polite "off", and the owner hears nothing
   await W.goto(ORIGIN + PATH); await expect(W.locator('#who')).toContainText(name);
   await W.click('#askBtn');
