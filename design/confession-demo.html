@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>মাঝরাতের কনফেশন ডেমো</title>
+<meta name="claude:search" content="A playable demo of a premium midnight anonymous confession wall inside a Bangla chat app. Confessions appear as designed poster cards on a dark starry wall; you pick a poster template, write your confession with emoji, post it, react with hugs and hearts and reply anonymously. Night-themed, glassy interface with a countdown to when the wall closes.">
+<link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Noto+Serif+Bengali:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0a0b1a;--ink:#f3f0ff;--mut:#a9a3c9;--glass:rgba(255,255,255,.07);--line:rgba(255,255,255,.12);--g:#19b37f;--r:#ff5d73;--gold:#ffcf6e}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Hind Siliguri",system-ui,sans-serif;overflow-x:clip;min-height:100vh}
+button{font:inherit;cursor:pointer;border:0;color:inherit;background:none}
+button:focus-visible,textarea:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#sky{position:fixed;inset:0;z-index:-1;background:radial-gradient(1000px 600px at 70% -10%,#2a2366 0%,transparent 60%),radial-gradient(800px 500px at 0% 20%,#1b2b55 0%,transparent 55%),var(--bg)}
+.star{position:absolute;width:2px;height:2px;border-radius:50%;background:#fff;animation:tw 3s infinite ease-in-out}
+@keyframes tw{50%{opacity:.2}}
+.moon{position:absolute;right:8%;top:70px;width:70px;height:70px;border-radius:50%;box-shadow:-14px 10px 0 2px #f6e7b4;filter:drop-shadow(0 0 24px rgba(246,231,180,.45))}
+header{position:sticky;top:0;z-index:5;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);background:rgba(10,11,26,.6);border-bottom:1px solid var(--line)}
+.hd{max-width:1100px;margin:0 auto;display:flex;align-items:center;gap:10px;padding:10px 16px}
+.logo{width:30px;height:30px;position:relative;flex:none}.logo i{position:absolute;width:20px;height:20px;border-radius:50%}
+.logo i:first-child{background:var(--g);left:0;top:2px}.logo i:last-child{background:var(--r);right:0;top:8px}
+.hd b{display:block;line-height:1.15;font-size:16px}.hd small{color:var(--mut)}
+.live{margin-left:auto;display:flex;align-items:center;gap:8px;background:var(--glass);border:1px solid var(--line);padding:6px 12px;border-radius:20px;font-weight:600;font-size:13px;white-space:nowrap}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--r);box-shadow:0 0 0 0 rgba(255,93,115,.7);animation:pl 1.6s infinite}
+@keyframes pl{70%{box-shadow:0 0 0 10px rgba(255,93,115,0)}}
+.hero{max-width:1100px;margin:0 auto;padding:34px 16px 18px}
+.hero h1{font-family:"Noto Serif Bengali",serif;font-size:clamp(34px,6vw,54px);line-height:1.08;margin:0;letter-spacing:-.5px}
+.hero h1 span{background:linear-gradient(90deg,#ffcf6e,#ff8fa3);-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero p{color:var(--mut);max-width:560px;margin:10px 0 18px;font-size:16px}
+.stats{display:flex;gap:10px;flex-wrap:wrap}
+.stat{background:var(--glass);border:1px solid var(--line);border-radius:16px;padding:10px 14px;min-width:120px}
+.stat b{display:block;font-size:22px}.stat small{color:var(--mut)}
+.filters{max-width:1100px;margin:0 auto;padding:8px 16px;display:flex;gap:8px;overflow-x:auto}
+.chip{flex:none;padding:8px 14px;border-radius:20px;background:var(--glass);border:1px solid var(--line);font-weight:600;min-height:40px}
+.chip.on{background:var(--ink);color:#120f2a}
+.sample{max-width:1100px;margin:0 auto;padding:2px 16px;color:var(--mut);font-size:12px}
+</style>
+<div id="sky"><div class="moon"></div></div>
+<header><div class="hd"><div class="logo"><i></i><i></i></div><div><b>মাঝরাতের কনফেশন</b><small>Stranger Chat BD · প্রতি রাত ১২টা</small></div>
+<div class="live"><span class="dot"></span><span id="cd">লেখা চলছে · ২৮:১২ বাকি</span></div></div></header>
+
+<section class="hero">
+  <h1>যা কাউকে বলা হয়নি,<br><span>আজ রাতে বলে ফেলো।</span></h1>
+  <p style="display:inline-flex;align-items:center;gap:10px;margin:14px 0 18px;padding:10px 16px;border-radius:16px;background:rgba(25,179,127,.14);border:1px solid rgba(25,179,127,.45);color:#eafff6;font-size:16px;max-width:none"><span style="font-size:22px">🔒</span><span><b>১০০% বেনামি।</b> তোমার নাম, ছবি বা আইডি কেউ কখনো দেখবে না — কেউ জানবে না এটা তুমি।</span></p>
+  <div id="big" style="margin:4px 0 22px;display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;width:100%;padding:12px 20px 18px;position:relative;border-radius:20px;background:linear-gradient(90deg,rgba(255,207,110,.12),rgba(255,143,163,.12));border:1px solid rgba(255,207,110,.3);overflow:hidden"><div><span id="bl" style="font-weight:700;color:#fff;font-size:17px;display:block">⏳ পোস্ট করার সময় বাকি</span><span id="bx" style="color:var(--mut);font-size:14px;display:block;margin-top:2px">শুধু রাত ১২:০০ থেকে ১২:৩০ পর্যন্ত পোস্ট করা যাবে। ১২:৩০-এর পর আর পোস্ট করা যাবে না।</span></div><div id="bd" style="display:flex;align-items:center;gap:8px;margin-left:auto;font-family:'Noto Serif Bengali',serif;font-weight:700"></div><div style="position:absolute;left:0;right:0;bottom:0;height:5px;background:rgba(255,255,255,.08)"><i id="bp" style="display:block;height:100%;width:94%;background:linear-gradient(90deg,#ffcf6e,#ff8fa3);transition:width 1s linear"></i></div></div>
+</section>
+<div class="filters" id="flt"></div>
+<p class="sample">নমুনা কনফেশন — শুধু ডেমোর জন্য লেখা। <button id="skip" style="color:var(--gold);text-decoration:underline;font-size:12px">⏩ ডেমো: ৩০ মিনিট শেষ হলে কেমন দেখায়</button></p>
+
+<style>
+#wall{max-width:1100px;margin:0 auto;padding:10px 16px 120px;columns:3 300px;column-gap:16px}
+.card{break-inside:avoid;margin:0 0 16px;border-radius:22px;overflow:hidden;background:rgba(255,255,255,.04);border:1px solid var(--line);box-shadow:0 18px 40px rgba(0,0,0,.35);animation:rise .5s ease both;cursor:pointer}
+@keyframes rise{from{opacity:0;transform:translateY(16px) scale(.98)}}
+.poster{position:relative;padding:26px 22px 22px;min-height:190px;display:flex;flex-direction:column;justify-content:center;overflow:hidden}
+.poster .tag{position:absolute;top:14px;left:16px;font-size:12px;font-weight:700;padding:3px 10px;border-radius:12px;background:rgba(0,0,0,.25);backdrop-filter:blur(6px)}
+.poster .deco{position:absolute;font-size:64px;opacity:.16;right:-6px;bottom:-12px;transform:rotate(-12deg)}
+.poster .q{font-family:"Noto Serif Bengali",serif;font-weight:700;line-height:1.45;margin-top:14px;white-space:pre-wrap;word-break:break-word}
+.poster .who{margin-top:14px;font-size:12px;opacity:.75}
+.bar{display:flex;align-items:center;gap:4px;padding:8px 10px;flex-wrap:wrap}
+.rx{display:flex;align-items:center;gap:4px;padding:6px 9px;border-radius:14px;font-weight:600;font-size:13px;min-height:34px;transition:transform .12s,background .2s}
+.rx:hover{background:var(--glass)}.rx.on{background:rgba(255,207,110,.18);color:var(--gold)}.rx:active{transform:scale(.9)}
+.rep{margin-left:auto;color:var(--mut);font-size:13px;padding:6px 8px}
+.t-rain{background:linear-gradient(160deg,#1c2f5a,#0f1730);color:#e6ecff}
+.t-love{background:linear-gradient(150deg,#ff7aa2,#b8336a);color:#fff}
+.t-regret{background:linear-gradient(160deg,#2b2b30,#121214);color:#efe9dd}
+.t-dream{background:linear-gradient(150deg,#5b3bd1,#1f1a5e);color:#f2edff}
+.t-funny{background:linear-gradient(150deg,#ffd36e,#ff9f43);color:#3b2400}
+.t-friend{background:linear-gradient(150deg,#1fb98a,#0b6b52);color:#effff8}
+.t-rain::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(105deg,transparent 0 18px,rgba(255,255,255,.06) 18px 19px);animation:rain 1.2s linear infinite}
+@keyframes rain{to{background-position:0 40px}}
+.t-regret::after{content:"🕯️";position:absolute;right:16px;top:12px;font-size:22px;filter:drop-shadow(0 0 10px #ffb347)}
+#fab{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:6;display:flex;align-items:center;gap:10px;padding:0 26px;min-height:56px;border-radius:30px;font-weight:700;font-size:17px;color:#1b1030;background:linear-gradient(90deg,#ffcf6e,#ff8fa3);box-shadow:0 14px 34px rgba(255,143,163,.4),inset 0 1px 0 rgba(255,255,255,.6)}
+#fab:active{transform:translateX(-50%) scale(.97)}
+</style>
+<main id="wall"></main>
+<button id="fab">✍️ কনফেস করো</button><div id="closed" style="display:none;position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:6;text-align:center;background:rgba(20,21,48,.92);backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:22px;padding:12px 22px;white-space:nowrap"><b>🔒 আজকের পোস্ট করা বন্ধ</b><br><small style="color:var(--mut)">কাল রাত ১২টায় আবার খুলবে · পড়া, রিয়েক্ট আর রিপ্লাই চলবে</small></div>
+
+<style>
+.sheet{position:fixed;inset:0;z-index:20;display:none;background:rgba(5,5,15,.6);backdrop-filter:blur(6px)}
+.sheet.on{display:flex;align-items:flex-end;justify-content:center}
+.panel{width:100%;max-width:640px;max-height:92vh;overflow-y:auto;background:#141530;border:1px solid var(--line);border-bottom:0;border-radius:26px 26px 0 0;padding:18px 18px 24px;animation:up .3s ease}
+@keyframes up{from{transform:translateY(40px);opacity:0}}
+@media(min-width:760px){.sheet.on{align-items:center}.panel{border-radius:26px;border-bottom:1px solid var(--line)}}
+.ph{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}.ph h3{margin:0;font-size:20px}
+.x{width:40px;height:40px;border-radius:50%;background:var(--glass);font-size:18px}
+.tpls{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px}
+.tpl{flex:none;width:86px;height:64px;border-radius:14px;position:relative;font-size:12px;font-weight:700;display:flex;align-items:flex-end;padding:6px 8px;border:2px solid transparent;overflow:hidden}
+.tpl.on{border-color:#fff}
+textarea{width:100%;min-height:120px;resize:vertical;font:inherit;font-size:17px;color:var(--ink);background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin-top:10px}
+.tools{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+.tools button{min-width:40px;min-height:40px;border-radius:12px;background:var(--glass);font-size:18px}
+.tools .sz{font-size:14px;font-weight:700;padding:0 12px}
+.lbl{color:var(--mut);font-size:13px;margin:12px 0 6px;display:flex;justify-content:space-between}
+.moods{display:flex;gap:6px;flex-wrap:wrap}
+.prev{margin-top:10px;border-radius:20px;overflow:hidden;border:1px solid var(--line)}
+.warn{margin-top:10px;padding:10px 12px;border-radius:14px;background:rgba(255,93,115,.12);border:1px solid rgba(255,93,115,.35);font-size:14px;display:none}
+.help{margin-top:10px;padding:12px 14px;border-radius:14px;background:rgba(25,179,127,.12);border:1px solid rgba(25,179,127,.4);font-size:14px;display:none}
+.post{width:100%;margin-top:14px;min-height:52px;border-radius:16px;font-weight:700;font-size:17px;color:#1b1030;background:linear-gradient(90deg,#ffcf6e,#ff8fa3)}
+.post:disabled{opacity:.4}
+.rules{color:var(--mut);font-size:12px;margin-top:8px;text-align:center}
+.thread{margin-top:12px;display:flex;flex-direction:column;gap:8px}
+.msg{background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:16px;padding:8px 12px}
+.msg small{color:var(--gold);font-weight:600;display:block;font-size:12px}
+.rf{display:flex;gap:8px;margin-top:12px;position:sticky;bottom:0;background:#141530;padding-top:8px}
+.rf input{flex:1;font:inherit;font-size:16px;color:var(--ink);background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:22px;padding:10px 14px}
+.rf button{min-width:48px;border-radius:50%;background:var(--g);font-size:18px}
+.quick{display:flex;gap:6px;overflow-x:auto;margin-top:8px}.quick button{flex:none;padding:6px 12px;border-radius:16px;background:var(--glass);border:1px solid var(--line);font-size:13px}
+.toast{position:fixed;left:50%;top:76px;transform:translateX(-50%);z-index:30;background:#fff;color:#1b1030;font-weight:700;padding:10px 18px;border-radius:20px;box-shadow:0 10px 30px rgba(0,0,0,.4);animation:up .3s}
+</style>
+<div class="sheet" id="cr"><div class="panel">
+  <div class="ph"><h3>তোমার কনফেশন ✍️</h3><button class="x" data-close>✕</button></div>
+  <div class="lbl"><span>পোস্টারের ধরন</span></div><div class="tpls" id="tpls"></div>
+  <textarea id="tx" maxlength="400" placeholder="যা মনে আছে লিখে ফেলো… কেউ জানবে না এটা তুমি।"></textarea>
+  <div class="tools" id="emo"></div>
+  <div class="lbl"><span>অক্ষরের আকার</span><span id="cnt">০/৪০০</span></div>
+  <div class="tools"><button class="sz" data-s="18">ছোট</button><button class="sz" data-s="22">মাঝারি</button><button class="sz" data-s="28">বড়</button></div>
+  <div class="warn" id="warn"></div>
+  <div class="help" id="help">💚 মনে হচ্ছে তুমি অনেক কষ্টে আছো। তুমি একা নও। কারো সাথে কথা বলতে চাইলে <b>কান পেতে রই</b> (বিনামূল্যে মানসিক সহায়তা) আছে, আর জরুরি বিপদে <b>৯৯৯</b>-এ কল করো। তুমি চাইলে কনফেশনটা পোস্ট করতে পারো, এখানকার মানুষ পাশে থাকবে।</div>
+  <div class="lbl"><span>প্রিভিউ</span></div><div class="prev" id="prev"></div>
+  <button class="post" id="post" disabled>সবার সামনে পোস্ট করো 🌙</button>
+  <p class="rules">কোনো আসল নাম, ফোন নম্বর, লিংক বা কাউকে ছোট করা যাবে না। ২৪ ঘণ্টা পর পোস্টার মুছে যাবে।</p>
+</div></div>
+<div class="sheet" id="dt"><div class="panel">
+  <div class="ph"><h3>কনফেশন</h3><button class="x" data-close>✕</button></div>
+  <div id="dcard"></div><div class="lbl"><span id="rc">রিপ্লাই</span></div><div class="thread" id="th"></div>
+  <div class="quick" id="qk"></div>
+  <form class="rf" id="rf"><input id="ri" placeholder="বেনামে রিপ্লাই দাও…" autocomplete="off"><button aria-label="পাঠাও">➤</button></form>
+</div></div>
+
+<script>
+{
+const $=i=>document.getElementById(i);
+const bn=n=>String(n).replace(/\d/g,d=>'০১২৩৪৫৬৭৮৯'[d]);
+const esc=s=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+/* stars */
+for(let i=0;i<70;i++){const s=document.createElement('i');s.className='star';s.style.left=Math.random()*100+'%';s.style.top=Math.random()*70+'%';s.style.animationDelay=Math.random()*3+'s';s.style.opacity=.3+Math.random()*.7;$('sky').appendChild(s)}
+const T={rain:['বৃষ্টির রাত','🌧️','t-rain'],love:['গোপন ভালোবাসা','💗','t-love'],regret:['অনুশোচনা','🕯️','t-regret'],dream:['স্বপ্ন','✨','t-dream'],funny:['হাসির কথা','😂','t-funny'],friend:['বন্ধুত্ব','🤝','t-friend']};
+const RX=[['hug','🫂','পাশে আছি'],['love','❤️',''],['sad','😢',''],['haha','😂',''],['fire','🔥','']];
+const MASKS=['নীল প্রজাপতি','রাতজাগা পেঁচা','চুপচাপ মেঘ','ভাঙা গিটার','হারানো তারা','শিউলি ফুল','একলা চাঁদ','বৃষ্টিভেজা কাক'];
+let posts=[
+ {t:'love',s:22,q:'৩ বছর ধরে একজনকে প্রতিদিন "শুভ সকাল" লিখি, আর পাঠাই না। আজ এখানে লিখলাম, অন্তত কেউ তো পড়লো। 🥲',m:'নীল প্রজাপতি',r:{hug:41,love:88,sad:12,haha:0,fire:3},reps:['পাঠিয়ে দাও ভাই, কী আর হবে! 💪','আমিও ঠিক এমন করি 😭','হয়তো সেও তোমার মেসেজের অপেক্ষায় 💗']},
+ {t:'regret',s:20,q:'আব্বুর সাথে শেষ কথাটা ছিল রাগ করে। এখন প্রতিদিন মনে হয় যদি একবার "সরি" বলতে পারতাম।',m:'একলা চাঁদ',r:{hug:156,love:40,sad:97,haha:0,fire:0},reps:['🫂 তুমি একা না। উনি জানতেন তুমি তাকে ভালোবাসো।','দোয়া করি উনি ভালো থাকুক 🤲']},
+ {t:'funny',s:22,q:'ক্লাসে ঘুমিয়ে পড়ে স্যারের প্রশ্নে "জি আম্মু" বলে ফেলছিলাম। পুরো ক্লাস এখনো আমাকে "আম্মুর বাবু" ডাকে 😂',m:'রাতজাগা পেঁচা',r:{hug:2,love:15,sad:0,haha:203,fire:22},reps:['হাহাহা এইটা লিজেন্ডারি 🤣','আমি তো স্যারকে "আব্বু" বলছিলাম 💀']},
+ {t:'rain',s:20,q:'সবাই ভাবে আমি অনেক হাসিখুশি মানুষ। আসলে রাতে বালিশে মুখ চেপে কাঁদি, যাতে কেউ শুনতে না পায়।',m:'বৃষ্টিভেজা কাক',r:{hug:122,love:30,sad:64,haha:0,fire:1},reps:['আমরা শুনছি, এখানে লুকানোর দরকার নাই 🫂','কাল সকালে নিজের জন্য একটা চা বানাও, প্রমিজ? ☕']},
+ {t:'dream',s:22,q:'আমি গোপনে গান লিখি। একদিন নিজের গান স্টেজে গাইবো, এই স্বপ্নটা কাউকে বলি নাই আজ পর্যন্ত। 🎸',m:'ভাঙা গিটার',r:{hug:20,love:74,sad:0,haha:0,fire:61},reps:['প্রথম কনসার্টের টিকিট আমি কিনবো 🔥','লেখা থামিও না!']},
+ {t:'friend',s:22,q:'স্কুলের বেস্ট ফ্রেন্ডের সাথে ৫ বছর কথা নাই। কে আগে ভুল করেছিল ভুলে গেছি, কিন্তু ওকে ভুলি নাই।',m:'শিউলি ফুল',r:{hug:67,love:52,sad:21,haha:1,fire:4},reps:['আজই একটা "কেমন আছিস" পাঠাও 🤝']},
+];
+posts.forEach((p,i)=>{p.id=i;p.mine={};p.age=i*7});
+let filter='all',cur=null;
+function poster(p,big){return `<div class="poster ${T[p.t][2]}"><span class="tag">${T[p.t][1]} ${T[p.t][0]}</span><span class="deco">${T[p.t][1]}</span><div class="q" style="font-size:${big?p.s+2:p.s}px">${esc(p.q)}</div><div class="who">— ${esc(p.m)} · ${p.age?bn(p.age)+' মিনিট আগে':'এইমাত্র'}</div></div>`}
+function bar(p){return `<div class="bar">${RX.map(([k,e,l])=>`<button class="rx ${p.mine[k]?'on':''}" data-p="${p.id}" data-r="${k}">${e} ${l?l+' ':''}${bn(p.r[k])}</button>`).join('')}<span class="rep">💬 ${bn(p.reps.length)}</span></div>`}
+function render(){
+  const list=posts.filter(p=>filter==='all'||p.t===filter);
+  $('wall').innerHTML=list.map(p=>`<article class="card" data-open="${p.id}">${poster(p)}${bar(p)}</article>`).join('');
+  
+}
+$('flt').innerHTML=[['all','সব']].concat(Object.entries(T).map(([k,v])=>[k,v[1]+' '+v[0]])).map(([k,l])=>`<button class="chip ${k==='all'?'on':''}" data-f="${k}">${l}</button>`).join('');
+$('flt').onclick=e=>{const b=e.target.closest('[data-f]');if(!b)return;filter=b.dataset.f;$('flt').querySelectorAll('.chip').forEach(c=>c.classList.toggle('on',c===b));render()};
+function react(id,k){const p=posts[id];p.mine[k]=!p.mine[k];p.r[k]+=p.mine[k]?1:-1;render();if(cur===id)openDetail(id)}
+document.addEventListener('click',e=>{
+  const r=e.target.closest('[data-r]');if(r){e.stopPropagation();react(+r.dataset.p,r.dataset.r);return}
+  const o=e.target.closest('[data-open]');if(o){openDetail(+o.dataset.open);return}
+  if(e.target.closest('[data-close]')||e.target.classList.contains('sheet')){document.querySelectorAll('.sheet').forEach(s=>s.classList.remove('on'));cur=null}
+});
+function toast(t){const d=document.createElement('div');d.className='toast';d.textContent=t;document.body.appendChild(d);setTimeout(()=>d.remove(),2200)}
+
+/* detail + replies */
+function openDetail(id){cur=id;const p=posts[id];
+  $('dcard').innerHTML=`<div class="card" style="animation:none;cursor:default">${poster(p,1)}${bar(p)}</div>`;
+  $('rc').textContent=`💬 ${bn(p.reps.length)}টা রিপ্লাই — সবাই বেনামি`;
+  $('th').innerHTML=p.reps.map((t,i)=>`<div class="msg"><small>${MASKS[(i+id+2)%MASKS.length]}</small>${esc(t)}</div>`).join('')||'<div class="msg" style="color:var(--mut)">প্রথম রিপ্লাইটা তুমিই দাও 💬</div>';
+  $('qk').innerHTML=['🫂 তুমি একা না','তোমার কথা বুঝলাম','সব ঠিক হয়ে যাবে 💚','হাহা জোস 😂'].map(q=>`<button data-q="${q}">${q}</button>`).join('');
+  $('dt').classList.add('on')}
+$('qk').onclick=e=>{const b=e.target.closest('[data-q]');if(b){$('ri').value=b.dataset.q;$('ri').focus()}};
+$('rf').onsubmit=e=>{e.preventDefault();const v=$('ri').value.trim();if(!v||cur==null)return;const bad=check(v);if(bad){toast(bad);return}
+  posts[cur].reps.push(v);$('ri').value='';openDetail(cur);render();
+  setTimeout(()=>{if(cur==null)return;posts[cur].reps.push(pick(['ঠিক বলছো 🫂','আমিও তাই ভাবি','💚💚']));openDetail(cur);render()},2200)};
+
+/* create */
+let tpl='rain',size=22;
+$('tpls').innerHTML=Object.entries(T).map(([k,v])=>`<button class="tpl ${v[2]} ${k===tpl?'on':''}" data-t="${k}">${v[1]} ${v[0]}</button>`).join('');
+$('tpls').onclick=e=>{const b=e.target.closest('[data-t]');if(!b)return;tpl=b.dataset.t;$('tpls').querySelectorAll('.tpl').forEach(x=>x.classList.toggle('on',x===b));prev()};
+$('emo').innerHTML=['😭','🥲','💔','❤️','🙂','😂','🌧️','🌙','✨','🫂','🙏','🔥'].map(e=>`<button data-e="${e}">${e}</button>`).join('');
+$('emo').onclick=e=>{const b=e.target.closest('[data-e]');if(!b)return;const t=$('tx'),s=t.selectionStart;t.value=t.value.slice(0,s)+b.dataset.e+t.value.slice(t.selectionEnd);t.focus();t.selectionStart=t.selectionEnd=s+b.dataset.e.length;prev()};
+document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{size=+b.dataset.s;prev()});
+function check(v){
+  if(/(\+?88)?01[3-9]\d{8}/.test(v.replace(/[\s-]/g,'')))return 'ফোন নম্বর দেওয়া যাবে না 🙅';
+  if(/https?:\/\/|www\.|\.com\b|@\w{3,}/i.test(v))return 'লিংক বা আইডি দেওয়া যাবে না 🙅';
+  return ''}
+const SH=/আত্মহত্যা|মরে যেতে|বাঁচতে চাই না|নিজেকে শেষ|সুইসাইড|suicide|মরতে চাই/i;
+function prev(){const v=$('tx').value;$('cnt').textContent=bn(v.length)+'/৪০০';
+  $('prev').innerHTML=poster({t:tpl,s:size,q:v||'তোমার কনফেশন এখানে দেখা যাবে…',m:'তোমার মাস্ক নাম',age:0});
+  const bad=check(v);$('warn').style.display=bad?'block':'none';$('warn').textContent=bad;
+  $('help').style.display=SH.test(v)?'block':'none';
+  $('post').disabled=!v.trim()||!!bad}
+$('tx').oninput=prev;
+$('fab').onclick=()=>{$('tx').value='';prev();$('cr').classList.add('on');setTimeout(()=>$('tx').focus(),200)};
+$('post').onclick=()=>{const v=$('tx').value.trim();if(!v)return;
+  posts.forEach(p=>p.age+=1);posts.unshift({id:posts.length,t:tpl,s:size,q:v,m:pick(MASKS),r:{hug:0,love:0,sad:0,haha:0,fire:0},reps:[],mine:{},age:0});
+  posts.forEach((p,i)=>p.id=i);$('cr').classList.remove('on');filter='all';render();scrollTo({top:$('wall').offsetTop-80,behavior:'smooth'});toast('🌙 তোমার কনফেশন এখন সবার সামনে');
+  setTimeout(()=>{posts[0].r.hug+=3;posts[0].r.love+=2;posts[0].reps.push('🫂 পড়লাম, তুমি একা না');render();toast('🫂 কেউ তোমার পাশে দাঁড়ালো')},3500)};
+
+/* countdown */
+let left=28*60+12;
+function closeNow(){left=0;$('big').innerHTML='<span style="font-weight:700;color:var(--mut)">🔒 আজকের পোস্ট করা শেষ</span><span style="font-family:Noto Serif Bengali,serif;font-weight:700;font-size:clamp(28px,6vw,44px)">কাল রাত ১২:০০</span>';$('fab').style.display='none';$('closed').style.display='block';$('cr').classList.remove('on');$('cd').textContent='পোস্ট বন্ধ · কাল রাত ১২টায় আবার';document.querySelector('.dot').style.background='#888';document.querySelector('.hero h1').innerHTML='আজকের কনফেশন শেষ,<br><span>কাল রাত ১২টায় আবার।</span>'}
+function big(){const m=String(Math.floor(left/60)).padStart(2,'0'),sx=String(left%60).padStart(2,'0');const box=t=>`<span style="display:inline-grid;place-items:center;min-width:64px;padding:4px 10px;font-size:clamp(34px,6vw,46px);line-height:1;color:#fff;border-radius:12px;background:rgba(10,11,26,.55);border:1px solid rgba(255,255,255,.18)">${bn(t)}</span>`;
+ $('bd').innerHTML=box(m)+'<span style="font-size:clamp(30px,5vw,40px);color:#fff;opacity:.8">:</span>'+box(sx);$('bp').style.width=(left/1800*100)+'%';if(left<=300){$('bl').textContent='🔥 শেষ ৫ মিনিট';$('bl').style.color='#ff8fa3'}}
+big();
+const tick=setInterval(()=>{if(left<=0)return;left--;if(left<=0){closeNow();return}$('cd').textContent=`লেখা চলছে · ${bn(String(Math.floor(left/60)).padStart(2,'0'))}:${bn(String(left%60).padStart(2,'0'))} বাকি`;if(left<=300)$('cd').style.color='#ff8fa3';big()},1000);
+$('skip').onclick=closeNow;
+render();
+}
+</script>
+</body>
+</html>

@@ -200,6 +200,14 @@ export class ModerationDO extends DurableObject<Env> {
     const rooms = (this.sql.exec("SELECT DISTINCT room FROM reports WHERE target = ? AND room IS NOT NULL AND room != ''", target).toArray() as any[]).map((x) => x.room as string);
     for (const room of rooms) this.ctx.waitUntil((this.env.CHATROOM.get(this.env.CHATROOM.idFromName(room)) as any).purge(pub).catch(() => 0));
   }
+  /** a ban without a chat report (Midnight Confession admin queue: "ban device") */
+  banDirect(device: string, iph: string, duration: '7d' | 'permanent', reason = 'confession') {
+    if (!device) return { ok: false, error: 'no device' };
+    const ms = BAN_DURATIONS[duration];
+    const until = ms === null || ms === undefined ? null : Date.now() + ms;
+    this.sql.exec('INSERT INTO bans (device, iph, until, reason, at, kind) VALUES (?, ?, ?, ?, ?, ?)', device, iph || '', until, reason, Date.now(), duration);
+    return { ok: true, until };
+  }
   unban(banId: number) { this.sql.exec('DELETE FROM bans WHERE id = ?', banId); return { ok: true }; }
   dismiss(reportId: number) { this.sql.exec("UPDATE reports SET status = 'dismissed' WHERE id = ?", reportId); return { ok: true }; }
   /** "This is wrong? Tell us" on a blocked message: only the rule and the matched part (digits masked) — never the message, never who */

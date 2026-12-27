@@ -317,11 +317,11 @@ export class ChatRoomDO extends DurableObject<Env> {
   }
   /** what a member sees about the group when joining (and after an edit) */
   async groupInfo(owner: boolean, pub: string) {
-    const m = await this.ctx.storage.get(['icon', 'canInvite', 'pub', 'vibe', 'tags', 'slug', 'pinned', 'muted', 'v3', 'code', 'title']);
+    const m = await this.ctx.storage.get(['icon', 'canInvite', 'pub', 'vibe', 'tags', 'slug', 'pinned', 'muted', 'v3', 'code', 'title', 'confessOff']);
     const v3 = !!m.get('v3'), isPub = !!m.get('pub');
     return { icon: (m.get('icon') as string) || '🔒', members: this.memberCount(), today: this.activeToday(), canInvite: owner || isPub || !!m.get('canInvite'), membersCanInvite: isPub || !!m.get('canInvite'), max: await this.maxMembers(),
       v3, pub: isPub, vibe: (m.get('vibe') as string) || '', tags: (m.get('tags') as string[]) || [], slug: (m.get('slug') as string) || '', title: m.get('title'), pinned: m.get('pinned') || null,
-      mutedMe: ((m.get('muted') as string[]) || []).includes(pub), ...(owner && !isPub && v3 ? { code: m.get('code') } : {}),
+      mutedMe: ((m.get('muted') as string[]) || []).includes(pub), confessOff: !!m.get('confessOff'), ...(owner && !isPub && v3 ? { code: m.get('code') } : {}),
       brought: this.brought(), invited: this.invitedTotal(), wallGoal: GROUP.wallGoal };
   }
 
@@ -357,6 +357,11 @@ export class ChatRoomDO extends DurableObject<Env> {
           if (await this.ctx.storage.get('v3')) await this.dir().setCode(this.name.slice(2), code);   // the old /j/ link stops working at once
         }
         return ws.send(frame('invite_link', { group: this.name.slice(2), code: (await this.ctx.storage.get('code')) || '' }));
+      }
+      case 'set_confess': {   // the owner turns the Midnight Confession card + pop-up off (or on) for this group
+        if (this.kind !== 'g' || !((await this.isOwner(me.device)) || (me as any).owner)) return ws.send(frame('error', { code: 'not_allowed' }));
+        await this.ctx.storage.put('confessOff', m.on !== true);
+        return this.broadcast(frame('group_settings', { confessOff: m.on !== true }));
       }
       case 'set_invites': {
         if (this.kind !== 'g' || !((await this.isOwner(me.device)) || (me as any).owner)) return ws.send(frame('error', { code: 'not_allowed' }));

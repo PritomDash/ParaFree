@@ -5,6 +5,7 @@ import type { FriendDO } from './friend';
 import type { ModerationDO } from './moderation';
 import type { GuardDO } from './guard';
 import type { DirectoryDO } from './directory';
+import type { ConfessionDO } from './confession';
 
 export interface Env {
   MATCHMAKER: DurableObjectNamespace<MatchmakerDO>;
@@ -13,6 +14,7 @@ export interface Env {
   MODERATION: DurableObjectNamespace<ModerationDO>;
   GUARD: DurableObjectNamespace<GuardDO>;
   DIRECTORY: DurableObjectNamespace<DirectoryDO>;
+  CONFESSION: DurableObjectNamespace<ConfessionDO>;
   HMAC_SECRET: string;          // secret — derives public keys, friend keys, IP hashes, chat tokens
   ADMIN_TOKEN: string;          // secret — /admin/* (admin.html "Stranger" tab)
   VAPID_PRIVATE_JWK?: string;   // secret — web push ("New message" only, never content)

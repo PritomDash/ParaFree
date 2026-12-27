@@ -63,7 +63,7 @@ export class MatchmakerDO extends DurableObject<Env> {
   async openKnock(who: Who, u: URL) {
     const now = Date.now(), side = u.searchParams.get('knock')!, kid = u.searchParams.get('kid') || '', owner = u.searchParams.get('owner') || '';
     const p = new WebSocketPair(), ws = p[1], done = () => new Response(null, { status: 101, webSocket: p[0] });
-    const a: any = { ...who, interests: [], since: now, blocked: [], ready: false, region: 'world', pk: u.searchParams.get('pk') || '', knock: side, kid, owner };
+    const a: any = { ...who, interests: [], since: now, blocked: [], ready: false, region: 'world', pk: u.searchParams.get('pk') || '', knock: side, kid, owner, src: u.searchParams.get('src') === 'confess' ? 'confess' : '' };
     this.ctx.acceptWebSocket(ws);
     ws.serializeAttachment(a);
     if (side === 'answer') {
@@ -85,7 +85,7 @@ export class MatchmakerDO extends DurableObject<Env> {
     await this.ctx.storage.put('knockBook', book);
     ws.send(frame('knock_waiting', { ms: Math.max(1000, a.since + KNOCK.waitMs - now) }));
     await this.scheduleSweep(a.since + KNOCK.waitMs);
-    if ((await this.ownerOf(owner).knock({ id: kid, pub: who.pub, emoji: who.emoji, hue: who.hue, at: a.since })) === 'off') this.endKnock(ws, 'knock_off');
+    if ((await this.ownerOf(owner).knock({ id: kid, pub: who.pub, emoji: who.emoji, hue: who.hue, at: a.since, ...(a.src ? { src: a.src } : {}) })) === 'off') this.endKnock(ws, 'knock_off');
     return done();
   }
   /** RPC from the owner's FriendDO: "not now" (one visitor) / the link was turned off (all of them) */
@@ -188,7 +188,7 @@ export class MatchmakerDO extends DurableObject<Env> {
     for (const [me, other] of [[x, y], [y, x]] as const) {
       const token = await chatToken(this.env.HMAC_SECRET, chat, me.a.device);
       try {
-        me.ws.send(frame('matched', { chat, token, peer: peer(other.a), common, again: !!x.a.again, ...((x.a as any).knock ? { knock: true } : {}), peerPk: (other.a as any).pk || '' }));   // the peer's key for this chat only
+        me.ws.send(frame('matched', { chat, token, peer: peer(other.a), common, again: !!x.a.again, ...((x.a as any).knock ? { knock: true, ...((x.a as any).src || (other.a as any).src ? { src: 'confess' } : {}) } : {}), peerPk: (other.a as any).pk || '' }));   // the peer's key for this chat only
         me.ws.close(1000, 'matched');
       } catch (_) {}
     }
