@@ -87,7 +87,7 @@ test('home: H1, start button, live online count, Bangla toggle, no chat code bef
   await page.goto(ORIGIN + '/');
   await expect(page.locator('h1')).toHaveText('Talk to Strangers — Free Random Chat');
   await expect(page).toHaveTitle('Stranger — অচেনা মানুষের সাথে চ্যাট | Talk to Strangers BD, Free Random Chat');
-  await expect(page.locator('#onlineText')).toHaveText('3 people online now', { timeout: 8000 });
+  await expect(page.locator('#onlineText')).toHaveText('Online now 🟢', { timeout: 8000 });
   expect(scripts.some((u) => /\/js\/app\.js/.test(u)), 'app.js is not loaded on the home page').toBe(false);
   await page.click('#langBtn');
   await expect(page.locator('h1')).toHaveText('অচেনা মানুষের সাথে কথা বলুন — ফ্রি র‍্যান্ডম চ্যাট');
@@ -121,7 +121,7 @@ test('two browsers: rules gate → matched → text, link blocked, sticker, reac
   await expect(B.locator('.sys').first()).toContainText('You are chatting with a stranger');
   // the messenger header: name, status line, ⋮ menu; dark theme by default
   await expect(A.locator('.chat-bar b')).toHaveText('Stranger');
-  await expect(A.locator('.chat-bar .status')).toHaveText('● 3 online');
+  await expect(A.locator('.chat-bar .status')).toHaveText('Chatting with a stranger');
   expect(await A.locator('.chat-bar button').count()).toBe(3);   // the header: ← back, Add friend, ⋮ — nothing else (Next is at the left of the message bar, Phase 0)
   expect(await A.evaluate(() => document.documentElement.getAttribute('data-theme'))).toBe('light');   // desktop → light by default (phones → dark)
   // text; B reads it → "Seen" under A's message
@@ -152,20 +152,24 @@ test('two browsers: rules gate → matched → text, link blocked, sticker, reac
   await A.fill('.composer textarea', 'nice sticker');
   await A.keyboard.press('Enter');
   await expect(A.locator('.reply-bar')).toBeHidden();
-  await expect(B.locator('.msg:not(.mine) .quote').last()).toContainText('Replying to You');
+  await expect(B.locator('.msg:not(.mine) .quote').last()).toContainText('You');
+  await expect(B.locator('.msg:not(.mine) .reply-label').last()).toHaveText('↩ Stranger replied');   // 2.8
+  await expect(A.locator('.msg.mine .reply-label').last()).toHaveText('↩ You replied');
   await expect(B.locator('.msg:not(.mine) .bubble').last()).toHaveText('nice sticker');
   // icebreaker fills the box
   await A.click('.composer button[aria-label="Icebreaker"]');
   expect((await A.inputValue('.composer textarea')).length).toBeGreaterThan(10);
   await A.fill('.composer textarea', '');
-  // typing: dots in the list + "Typing…" in the header
+  // typing: dots + label in the list, "Stranger is typing…" in the header
   await B.type('.composer textarea', 'typing');
   await expect(A.locator('.typing-row .dots')).toBeVisible();
-  await expect(A.locator('.chat-bar .status')).toHaveText('Typing…');
+  await expect(A.locator('.chat-bar .status')).toHaveText('Stranger is typing…');
+  await expect(A.locator('.typing-row .typing-label')).toHaveText('Stranger is typing');   // 2.8: "••• Stranger is typing" above the box
   // Next pill: asks (Stay / Next, Don’t ask again), then the other side hears "Stranger left" (no "Talk again" after a skip)
   await A.click('.composer .next-pill');
   await A.getByRole('dialog').getByRole('button', { name: 'Next' }).click();
   await expect(B.locator('.sys').last()).toContainText('Stranger left the chat.');
+  await expect(B.locator('.sys.sys-left')).toHaveCount(1);                                    // the red line (2.8)
   await expect(B.locator('.chat-bar .status')).toHaveText('Stranger left');
   await expect(B.locator('.ended button:has-text("Find new stranger")')).toBeVisible();
   await expect(B.locator('.ended button:has-text("Talk again")')).toHaveCount(0);
@@ -246,7 +250,7 @@ test('both tap "Add friend" (⋮ menu) → friends; friend chat relayed and kept
   await hoverAct(B, '.msg:not(.mine)', 'Reply');
   await B.fill('.composer textarea', 'hello back'); await B.keyboard.press('Enter');
   await A.bringToFront();
-  await expect(A.locator('.msg:not(.mine) .quote')).toContainText('Replying to You', { timeout: 10000 });
+  await expect(A.locator('.msg:not(.mine) .quote')).toContainText('You', { timeout: 10000 });
   const stored = await B.evaluate(() => new Promise((res) => { const r = indexedDB.open('stranger'); r.onsuccess = () => { const g = r.result.transaction('friendmsgs').objectStore('friendmsgs').getAll(); g.onsuccess = () => res(g.result.map((m: any) => m.text)); }; }));
   expect(stored).toContain('hi friend');
   await ca.close(); await cb.close();
@@ -376,8 +380,8 @@ test('a dropped connection (phone locked / app switched) RESUMES the same chat �
     const victim = round % 2 ? A : B, other = round % 2 ? B : A;
     expect(await victim.evaluate(() => (window as any).__strangerTest.dropChat())).toBe(true);
     await expect(other.locator('.chat-bar .status')).toHaveText(/waiting for the stranger|online/, { timeout: 8000 });
-    await expect(victim.locator('.chat-bar .status')).toHaveText('● 3 online', { timeout: 10000 });   // reconnected
-    await expect(other.locator('.chat-bar .status')).toHaveText('● 3 online', { timeout: 10000 });
+    await expect(victim.locator('.chat-bar .status')).toHaveText('Chatting with a stranger', { timeout: 10000 });   // reconnected
+    await expect(other.locator('.chat-bar .status')).toHaveText('Chatting with a stranger', { timeout: 10000 });
   }
   for (let i = 0; i < 32; i++) {
     const [from, to] = i % 2 ? [B, A] : [A, B];
@@ -523,7 +527,7 @@ test('no sideways scrolling at 320 / 360 / 390 / 414 px (landing, start screen, 
   await ca.close(); await cb.close();
 });
 
-test('group chat history: B joins after A left and sees A\'s messages (24 h) above "— You joined —"', async ({ browser }) => {
+test('group chat history: B joins after A left and sees A\'s messages (24 h); no "joined" line (2.5), the rules sit behind a chip', async ({ browser }) => {
   const ca = await browser.newContext(); await setup(ca, DEV.a, { rulesAccepted: true });
   const A = await ca.newPage(); await A.goto(ORIGIN + '/group-chat');
   await A.click('.list .item:has-text("Gaming group")');
@@ -534,7 +538,8 @@ test('group chat history: B joins after A left and sees A\'s messages (24 h) abo
   const B = await cb.newPage(); await B.goto(ORIGIN + '/group-chat');
   await B.click('.list .item:has-text("Gaming group")');
   await expect(B.locator('.msg:not(.mine) .bubble')).toHaveText(['anyone up for chess?', 'or ludo', 'ok I will be back later'], { timeout: 8000 });
-  await expect(B.locator('.sys').last()).toHaveText('— You joined —');
+  await expect(B.locator('.sys', { hasText: 'joined' })).toHaveCount(0);
+  await B.click('.rules-chip'); await expect(B.getByRole('dialog')).toContainText('Group rules'); await B.getByRole('dialog').getByRole('button', { name: 'Got it' }).click();
   await cb.close();
 });
 
@@ -1176,7 +1181,7 @@ test('combined item 1: boot < 2 s — the chat list renders at once from local d
   await expect(P.locator('.tabs')).toBeVisible({ timeout: 2000 });
   await expect(P.locator('.waiting .spinner')).toHaveCount(0, { timeout: 2000 });
   expect(Date.now() - t0).toBeLessThan(2500);
-  await expect(P.locator('.who-line .online')).toContainText('3 people online now');   // the last known count at once…
+  await expect(P.locator('.who-line .online')).toContainText('Online now 🟢');   // the last known count at once (below 5: no number)…
   await expect(P.locator('.top-bar .live-count')).toContainText('7 online', { timeout: 6000 });   // …the fresh one when it lands
   await expect(P.locator('.who-line .online')).toContainText('7 people online now');
   await ctx.close();
@@ -1818,8 +1823,8 @@ test('Fixes: no random chat left in the Chat list after it ends (stranger left w
   // online: the home page and the app header show the same number (one source: the config)
   const c0 = await browser.newContext(opt); await setup(c0, DEV.c, { rulesAccepted: true });
   const H = await c0.newPage(); await H.goto(ORIGIN + '/');
-  await expect(H.locator('#onlineText')).toHaveText('3 people online now');
-  await H.goto(ORIGIN + '/app'); await expect(H.locator('.live-count .n').first()).toHaveText('3 online');
+  await expect(H.locator('#onlineText')).toHaveText('Online now 🟢');
+  await H.goto(ORIGIN + '/app'); await expect(H.locator('.live-count .n').first()).toHaveText('Online now 🟢');
   await c0.close();
   const ca = await browser.newContext(opt), cb = await browser.newContext(opt);
   await setup(ca, 'deviceplaywrightnavaaaaaaaaaaaaa', { rulesAccepted: true }); await setup(cb, 'deviceplaywrightfixbbbbbbbbbbbbbb', { rulesAccepted: true });
@@ -2445,4 +2450,30 @@ test('7.14 illustration: tea-stall hangout on the home page (dusk in light, nigh
     expect(errors).toEqual([]);
     await ctx.close();
   }
+});
+
+test('2.7 (360 px): after 15+ messages with both sides talking → one slim "Add friend" banner under the header + a green dot on the header icon; tapping Add friend sends the request and clears both', async ({ browser }) => {
+  test.setTimeout(90000);
+  const ca = await browser.newContext({ viewport: { width: 360, height: 760 } }), cb = await browser.newContext({ viewport: { width: 360, height: 760 } });
+  await setup(ca, 'deviceplaywrightemojiaaaaaaaaaaaa', { rulesAccepted: true }); await setup(cb, 'deviceplaywrightemojibbbbbbbbbbbb', { rulesAccepted: true });
+  const A = await ca.newPage(), B = await cb.newPage();
+  await startBoth(A, B);
+  for (let i = 0; i < 16; i++) {
+    const P = i % 2 ? B : A; await P.bringToFront();
+    await P.fill('.composer textarea', 'message ' + i); await P.press('.composer textarea', 'Enter');
+    await P.waitForTimeout(700);
+    if (i === 12) { await expect(A.locator('.friend-nudge')).toHaveCount(0); }   // not before 15
+  }
+  await A.bringToFront();
+  await expect(A.locator('.friend-nudge')).toBeVisible({ timeout: 8000 });
+  await expect(A.locator('.friend-nudge')).toContainText('Enjoying this chat?');
+  await expect(A.locator('.chat-bar .add-friend-ic.has-dot')).toHaveCount(1);
+  const nb = (await A.locator('.friend-nudge').boundingBox())!, hb = (await A.locator('.chat-bar').boundingBox())!;
+  expect(nb.y).toBeGreaterThanOrEqual(hb.y + hb.height - 1); expect(nb.height).toBeLessThan(80);
+  await A.screenshot({ path: path.join(ROOT, 'tests', 'screenshots', 'addfriend-nudge-360.png') });
+  await A.click('.friend-nudge .fn-add');
+  await expect(A.locator('.friend-nudge')).toHaveCount(0);
+  await expect(A.locator('.chat-bar .add-friend-ic.has-dot')).toHaveCount(0);
+  await B.bringToFront(); await expect(B.locator('.sys', { hasText: 'wants to be friends' })).toHaveCount(1, { timeout: 8000 });
+  await ca.close(); await cb.close();
 });

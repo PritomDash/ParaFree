@@ -175,7 +175,8 @@ if(/[?&]start=(1|chat|rooms|group-chat|friends)\b/.test(location.search)||/\/(gr
       var el = document.getElementById('onlineText');
       if (!c || !c.configured) { el.dataset.en = 'Free random text chat'; el.dataset.bn = 'ফ্রি র‍্যান্ডম টেক্সট চ্যাট'; }
       else if (c.full) { el.dataset.en = 'Stranger is full right now — try again in a few minutes.'; el.dataset.bn = 'Stranger এখন পূর্ণ — কয়েক মিনিট পরে আবার চেষ্টা করুন।'; }
-      else { el.dataset.en = (c.online || 0) + ' people online now'; el.dataset.bn = 'এখন ' + (c.online || 0) + ' জন অনলাইনে'; }
+      else if ((c.online || 0) < 5) { el.dataset.en = 'Online now 🟢'; el.dataset.bn = 'এখন অনলাইনে 🟢'; }   /* honest: no small numbers (2.4) */
+      else { el.dataset.en = c.online + ' people online now'; el.dataset.bn = 'এখন ' + c.online + ' জন অনলাইনে'; }
       el.textContent = lang === 'bn' ? el.dataset.bn : el.dataset.en;
     }).catch(function () {});
   }
