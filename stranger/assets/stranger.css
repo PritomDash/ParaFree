@@ -1136,3 +1136,97 @@ button:active:not(:disabled), .btn:active:not(:disabled) { transform: scale(.97)
 .my-link .link-on[hidden] { display: none; }
 .my-link .link-chip { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 100%; }
 .my-link .link-chip b { font-size: 12.5px; font-weight: 600; color: var(--muted, #6b7280); overflow-wrap: anywhere; }
+
+/* ══════════ 🎮 Games (G1–G3): sheet, Game Card, split view, কী আঁকলাম ══════════ */
+.games-btn { font-size: 21px; }
+.games-sheet { max-height: 86vh; overflow-y: auto; }
+.gm-head { display: flex; align-items: center; justify-content: space-between; }
+.gm-head h3 { margin: 0; }
+.gm-sec { font-size: 13px; font-weight: 700; color: var(--text2); margin: 14px 2px 6px; letter-spacing: .02em; }
+.gm-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); margin-bottom: 8px; }
+.gm-row.soon { opacity: .72; }
+.gm-ic { font-size: 30px; width: 44px; height: 44px; display: grid; place-items: center; background: var(--surface2); border-radius: 12px; flex: none; }
+.gm-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.gm-name { font-size: 16px; display: flex; align-items: center; gap: 6px; }
+.gm-new { font-size: 10px; font-weight: 800; background: var(--red); color: #fff; padding: 2px 6px; border-radius: 99px; letter-spacing: .04em; }
+.gm-desc { font-size: 13px; color: var(--text2); }
+.gm-pl { font-size: 12px; color: var(--text3); }
+.gm-soon { font-size: 12px; color: var(--text2); border: 1px dashed var(--border); padding: 4px 8px; border-radius: 99px; }
+.gm-topic { width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; margin-top: 10px; padding: 10px 12px; border-radius: 14px; border: 1px solid var(--border); background: var(--surface2); color: var(--text); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.game-card { align-self: center; width: min(100%, 420px); margin: 8px auto; padding: 12px 14px; border-radius: 20px; background: linear-gradient(135deg, #1b4332, #2d6a4f); color: #fff; box-shadow: 0 8px 24px rgba(0,0,0,.18); display: flex; flex-direction: column; gap: 10px; }
+.game-card.done { opacity: .7; background: var(--surface2); color: var(--text); box-shadow: none; }
+.gc-head { display: flex; gap: 10px; align-items: center; }
+.gc-ic { font-size: 32px; }
+.gc-t { display: flex; flex-direction: column; min-width: 0; }
+.gc-t b { font-size: 15px; }
+.gc-sub { font-size: 13px; opacity: .85; font-variant-numeric: tabular-nums; }
+.gc-btns { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.game-card .gc-join { background: #facc15; color: #1a1814; box-shadow: none; }
+.game-card .gc-start { background: #fff; color: #1b4332; border: 0; }
+.gc-in { font-size: 13px; font-weight: 700; }
+.sys-game { color: var(--text2); }
+.sys-got { color: #16a34a; font-weight: 700; }
+.sys-close { color: #f97316; font-weight: 700; }
+.sys-won { color: #ca8a04; font-weight: 800; }
+/* the split: game on top (≈56 %), the chat underneath; desktop: game left, chat right */
+.view.has-game { overflow: hidden; }
+.gp { position: relative; flex: 0 0 56%; min-height: 0; display: flex; flex-direction: column; background: var(--surface); border-bottom: 1px solid var(--border); overflow: hidden; }
+.gp.min { flex: 0 0 auto; }
+.gp.min .gp-stage, .gp.min .gp-tools, .gp.min .gp-players, .gp.min .gp-watch, .gp.min .gp-howto { display: none !important; }
+.gp-top { display: flex; align-items: center; gap: 8px; padding: 6px 10px; font-size: 14px; min-height: 40px; }
+.gp-title { white-space: nowrap; }
+.gp-round { font-size: 12px; color: var(--text2); white-space: nowrap; }
+.gp-timer { font-variant-numeric: tabular-nums; font-weight: 700; font-size: 14px; white-space: nowrap; }
+.gp-timer.low { color: var(--red); }
+.gp-sp { flex: 1; }
+.gp-stage { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 4px; padding: 0 8px; }
+.gp-hint { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 4px 10px; min-height: 24px; text-align: center; }
+.gp-blanks { font-size: 20px; font-weight: 700; letter-spacing: .12em; }
+.gp-blanks.known { color: var(--accent); letter-spacing: .02em; }
+.gp-gh { color: var(--text2); }
+.gp-cwrap { position: relative; border-radius: 14px; overflow: hidden; box-shadow: 0 0 0 1px var(--border); background: #fff; flex: none; }
+.gp-canvas { width: 100%; height: 100%; display: block; background: #fff; }
+.gp-canvas.mine { cursor: crosshair; }
+.gp-over { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; background: rgba(15,23,20,.78); color: #fff; padding: 10px; text-align: center; }
+.gp-over.reveal { background: rgba(15,23,20,.6); }
+.gp-ot { font-size: 18px; }
+.gp-word { font-size: 30px; color: #facc15; }
+.gp-picks { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.gp-pick { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 14px; border-radius: 14px; border: 0; background: #fff; color: #1a1814; font: inherit; cursor: pointer; min-width: 84px; }
+.gp-pick b { font-size: 17px; }
+.gp-pick span { font-size: 11px; font-weight: 700; }
+.gp-pick.d-e span { color: #16a34a; } .gp-pick.d-m span { color: #ca8a04; } .gp-pick.d-h span { color: #dc2626; }
+.gp-podium { display: flex; flex-direction: column; gap: 6px; width: min(100%, 300px); }
+.gp-pod { display: flex; align-items: center; gap: 8px; background: rgba(255,255,255,.12); border-radius: 12px; padding: 6px 10px; }
+.gp-pod.p1 { background: rgba(250,204,21,.25); }
+.gp-pod .gp-pn { flex: 1; text-align: left; }
+.gp-medal { font-size: 20px; }
+.gp-endbtns { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+.gp-endbtns .btn-ghost { color: #fff; border-color: rgba(255,255,255,.4); background: transparent; }
+.gp-tools { display: flex; gap: 4px; justify-content: center; flex-wrap: wrap; padding: 4px 6px; }
+.gt { width: 32px; height: 32px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface2); display: grid; place-items: center; font-size: 16px; cursor: pointer; padding: 0; color: var(--text); }
+.gt.on { outline: 2px solid var(--accent2); outline-offset: 1px; }
+.gt-dot { width: 18px; height: 18px; border-radius: 50%; display: block; }
+.gt-w { display: block; border-radius: 99px; background: var(--text); }
+.gt-w0 { width: 6px; height: 6px; } .gt-w1 { width: 14px; height: 14px; }
+.gp-players { display: flex; gap: 6px; overflow-x: auto; padding: 4px 8px 6px; scrollbar-width: none; }
+.gp-pl { flex: none; display: flex; align-items: center; gap: 4px; font-size: 12px; padding: 3px 8px; border-radius: 99px; background: var(--surface2); }
+.gp-pl.drawer { background: var(--accent-light); } .gp-pl.got { box-shadow: inset 0 0 0 1.5px #16a34a; } .gp-pl.away { opacity: .5; } .gp-pl.me .gp-pn { font-weight: 700; }
+.gp-pn { max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gp-watch { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 4px; font-size: 13px; background: var(--surface2); }
+.gp-handle { height: 16px; display: grid; place-items: center; cursor: row-resize; touch-action: none; flex: none; }
+.gp-handle span { width: 44px; height: 5px; border-radius: 99px; background: var(--border); }
+.gp-howto { position: absolute; inset: 0; z-index: 3; background: var(--surface); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 16px; text-align: center; }
+.ht-h { font-size: 17px; }
+.ht-ill { font-size: 64px; }
+.ht-ill.pop { animation: htpop .5s ease; }
+@keyframes htpop { from { transform: scale(.6) rotate(-8deg); opacity: 0; } to { transform: none; opacity: 1; } }
+.ht-t { max-width: 320px; font-size: 15px; margin: 0; }
+.ht-dots { display: flex; gap: 6px; } .ht-dots span { width: 8px; height: 8px; border-radius: 50%; background: var(--border); } .ht-dots span.on { background: var(--accent); }
+.ht-btns { display: flex; gap: 8px; }
+@media (prefers-reduced-motion: reduce) { .ht-ill.pop { animation: none; } }
+@media (min-width: 900px) {
+  .view.has-game { position: relative; padding-left: 55%; }
+  .view.has-game > .gp { position: absolute; left: 0; top: 0; bottom: 0; width: 55%; border-bottom: 0; border-right: 1px solid var(--border); }
+  .gp-handle { display: none; }
+}

@@ -17,6 +17,7 @@ import { HUMAN, TURNSTILE_TEST, issueTicket, verifyTicket, verifyTurnstile, auto
 import { CALL, callPerm, setMine, setTheirs, dropPerm, bothAllow, inQuiet, attemptOk, askOk, okCallId, cleanSignal, cleanQuiet, callState, END_REASONS } from '../../stranger-core/calls.js';
 import { ConfessEngine, bdMsOfDay } from '../../stranger-core/confess.js';
 import { GROUP, bdDayStart, inQuietHours, mentionsIn, TEMPLATES, cleanTitle, cleanEmoji, checkGroupText, inferTags, uniqueSlug, nameKey, pickMerges } from '../../stranger-core/groups.js';
+import { GameHost } from '../../stranger-core/games.js';
 import { createHash, timingSafeEqual } from 'node:crypto';
 
 const sha256 = (s) => createHash('sha256').update(s).digest('hex');
@@ -584,6 +585,36 @@ export class Hub {
     if (meta.kind === 'friend') return this.friendMessage(sock, m);
   }
 
+  /** games inside a chat (G2): one host per 1-to-1 chat / group, same as the worker's ChatRoomDO */
+  gameHost(holder, kind, socks) {
+    if (holder.games) return holder.games;
+    const list = () => [...socks()].filter((o) => o.meta && o.meta.who);
+    const out = (f) => { const { t, ...rest } = f; return frame(t, rest); };
+    let timer = null;
+    holder.games = new GameHost({ kind, now: () => this.now(),
+      send: (pub, f) => { const s = out(f); for (const o of list()) if (o.meta.who.pub === pub) try { o.send(s); } catch (_) {} },
+      sendAll: (f, except) => { const s = out(f); for (const o of list()) if (o.meta.who.pub !== except) try { o.send(s); } catch (_) {} },
+      online: () => new Set(list().map((o) => o.meta.who.pub)),
+      save: () => {}, timer: (ms, fn) => { clearTimeout(timer); timer = ms ? setTimeout(fn, ms) : null; timer?.unref?.(); } });
+    return holder.games;
+  }
+  gameFrame(sock, m, holder, kind, socks) {
+    const now = this.now(), s = this.limits(sock);
+    const w = s.gwin && now - s.gwin.at < 1000 ? s.gwin : (s.gwin = { at: now, n: 0 });
+    if (++w.n > 40) return null;
+    const host = this.gameHost(holder, kind, socks), me = sock.meta.who;
+    if (m.a === 'report') {   // "Report drawing": the turn's strokes go with the report as the snapshot (like the worker)
+      const snap = host.snapshot(); if (!snap || snap.drawer === me.pub || s.greported === host.g.id + ':' + host.g.turn) return null;
+      s.greported = host.g.id + ':' + host.g.turn;
+      const t = [...socks()].map((o) => o.meta && o.meta.who).find((x) => x && x.pub === snap.drawer); if (!t) return null;
+      const res = this.store.report({ reporter: me.device, target: t.device, targetPub: t.pub, targetIph: t.iph, targetMask: t.nick, context: 'game drawing (কী আঁকলাম)', reason: 'drawing',
+        transcript: [{ from: 'reported', text: '[drawing snapshot] word: ' + (snap.word || '') + ' · strokes: ' + JSON.stringify(snap.strokes).slice(0, 30000), at: now }] });
+      sock.send(frame('reported', { saved: res.saved, game: true }));
+      return null;
+    }
+    return host.handle(me, m);
+  }
+
   checkSend(sock, m) {
     const s = this.limits(sock), now = this.now();
     const limited = allowMessage(s, now);
@@ -600,6 +631,7 @@ export class Hub {
     const id = sock.meta.key, chat = this.chats.get(id), me = sock.meta.who;
     if (!chat) return;
     const peer = chat.members.find((x) => x.device !== me.device), peerSock = chat.socks.get(peer.device);
+    if (m.t === 'game') { if (!chat.ended) this.gameFrame(sock, m, chat, 'p', () => chat.socks.values()); return; }
     if (m.t === 'msg') {
       if (!peerSock && chat.ended) return sock.send(frame('blocked', { id: m.id, reason: 'peer_gone' }));
       if (m.e === undefined) return sock.send(frame('blocked', { id: m.id, reason: 'encryption_required' }));   // 1-to-1: end-to-end encrypted only
@@ -650,13 +682,21 @@ export class Hub {
     const r = this.rooms.get(sock.meta.key), me = sock.meta.who;
     if (!r) return;
     const isGroup = sock.meta.kind === 'group';
+    if (m.t === 'game') {
+      if ((isGroup && m.a !== 'state' && r.meta.muted && r.meta.muted.has(me.pub))) return;
+      const res = this.gameFrame(sock, m, r, 'g', () => r.socks);
+      // a wrong guess is an ordinary chat line (same filters, no slow mode for guesses), like the worker
+      if (res === 'no' && typeof m.text === 'string' && m.text.trim()) return this.roomMessage(sock, { t: 'msg', text: m.text.trim().slice(0, LIMITS.textMax), id: typeof m.id === 'string' ? m.id.slice(0, 40) : undefined, guess: true });
+      return;
+    }
     if (m.t === 'msg') {
       const s = this.limits(sock), now = this.now();
       if (isGroup && r.meta.muted && r.meta.muted.has(me.pub)) return sock.send(frame('blocked', { id: m.id, reason: 'muted_by_owner' }));
-      if (isGroup && now - s.lastSent < LIMITS.groupSlowModeMs) return sock.send(frame('blocked', { id: m.id, reason: 'slow_mode', waitMs: LIMITS.groupSlowModeMs - (now - s.lastSent) }));
+      if (isGroup && !m.guess && now - s.lastSent < LIMITS.groupSlowModeMs) return sock.send(frame('blocked', { id: m.id, reason: 'slow_mode', waitMs: LIMITS.groupSlowModeMs - (now - s.lastSent) }));
       const bad = this.checkSend(sock, m);
       if (bad) return sock.send(frame('blocked', { id: m.id, reason: bad }));
-      s.lastSent = now;
+      if (m.text && r.games && r.games.blocksChat(me.pub, m.text)) return sock.send(frame('blocked', { id: m.id, reason: 'game_word' }));   // the drawer can't type the word
+      if (!m.guess) s.lastSent = now;
       const line = { from: me.pub, nick: me.nick, emoji: me.emoji, hue: me.hue, ...(m.sticker ? { sticker: m.sticker } : { text: m.text }), at: now, id: m.id, ...(m.re ? { re: m.re } : {}) };
       r.history.push(line); if (r.history.length > LIMITS.historyMax) r.history.shift();
       if (isGroup) {
@@ -887,6 +927,7 @@ export class Hub {
       const chat = this.chats.get(meta.key);
       if (chat && chat.socks.get(meta.who.device) === sock) {
         chat.socks.delete(meta.who.device);
+        if (chat.games) chat.games.tick();
         // a dropped socket doesn't end the chat: "reconnecting…" for the other side, 60 s to come back (like the worker)
         if (!chat.ended) {
           for (const s of chat.socks.values()) s.send(frame('peer_away', { graceMs: LIMITS.resumeGraceMs }));
@@ -897,7 +938,7 @@ export class Hub {
       }
     } else if (meta.kind === 'room' || meta.kind === 'group') {
       const r = this.rooms.get(meta.key);
-      if (r) { r.socks.delete(sock); r.typing.delete(meta.who.pub); r.dirty = true; const mm = r.meta && r.meta.members && r.meta.members.get(meta.who.device); if (mm && ![...r.socks].some((o) => o.meta.who.device === meta.who.device)) mm.seen = this.now(); }
+      if (r) { r.socks.delete(sock); if (r.games) r.games.tick(); r.typing.delete(meta.who.pub); r.dirty = true; const mm = r.meta && r.meta.members && r.meta.members.get(meta.who.device); if (mm && ![...r.socks].some((o) => o.meta.who.device === meta.who.device)) mm.seen = this.now(); }
     } else if (meta.kind === 'friend') this.friendSocks.get(meta.key)?.delete(sock);
     meta.kind = '';
   }

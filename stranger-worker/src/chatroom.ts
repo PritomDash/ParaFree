@@ -18,6 +18,7 @@ import { parseMaskId } from '../../stranger-core/masks.js';
 import { friendKey, randomId, refKey, isRefKey } from '../../stranger-core/identity.js';
 import { GROUP, bdDayStart, mentionsIn, cleanTitle, cleanEmoji, checkGroupText, inferTags } from '../../stranger-core/groups.js';
 import { whoFrom, extraTerms, type Env, type Who } from './env';
+import { GameHost } from '../../stranger-core/games.js';
 
 type Kind = 'p' | 'r' | 'g';
 interface Line { from: string; nick?: string; emoji?: string; hue?: number; text?: string; sticker?: string; at: number; id?: string; re?: string }
@@ -37,6 +38,8 @@ export class ChatRoomDO extends DurableObject<Env> {
   statsDirty = false;
   lastStats = 0;
   lastMsgAt = 0;
+  games: GameHost | null = null;              // games inside this chat (groups + 1-to-1); state kept in storage 'game'
+  gameTimer: any = null;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -235,6 +238,44 @@ export class ChatRoomDO extends DurableObject<Env> {
     if (!a) await this.ctx.storage.setAlarm(Date.now() + 3600 * 1000);
   }
 
+  /** the game host for this chat (G2): only what each person may see goes to their sockets */
+  async gameHost() {
+    if (this.games) return this.games;
+    const send = (pub: string, f: any) => { const { t, ...rest } = f; const out = frame(t, rest); for (const o of this.sockets()) if (this.att(o).pub === pub) try { o.send(out); } catch (_) {} };
+    const host = new GameHost({
+      kind: this.kind === 'p' ? 'p' : 'g', now: () => Date.now(),
+      send,
+      sendAll: (f: any, except?: string) => { const { t, ...rest } = f; const out = frame(t, rest); for (const o of this.sockets()) if (this.att(o).pub !== except) try { o.send(out); } catch (_) {} },
+      online: () => new Set(this.sockets().map((o) => this.att(o).pub)),
+      save: (st: any) => { this.ctx.waitUntil(st ? this.ctx.storage.put('game', st) : this.ctx.storage.delete('game')); },
+      timer: (ms: number | null, fn: () => void) => { clearTimeout(this.gameTimer); this.gameTimer = ms ? setTimeout(fn, ms) : null; },
+    });
+    host.load((await this.ctx.storage.get('game')) || null);
+    this.games = host;
+    return host;
+  }
+  async onGame(ws: WebSocket, me: any, m: any) {
+    if (this.kind === 'p' && (await this.ctx.storage.get('ended'))) return;
+    const s: any = this.st(ws), now = Date.now();
+    const w = s.gwin && now - s.gwin.at < 1000 ? s.gwin : (s.gwin = { at: now, n: 0 });   // strokes ~20/s; anything above 40 frames a second is dropped
+    if (++w.n > 40) return;
+    if (this.kind === 'g' && m.a !== 'state' && ((await this.ctx.storage.get<string[]>('muted')) || []).includes(me.pub)) return;
+    const host = await this.gameHost();
+    if (m.a === 'report') {   // "Report drawing": the turn's strokes go with the report as the snapshot
+      const snap = host.snapshot(); if (!snap || snap.drawer === me.pub || s.greported === host.g.id + ':' + host.g.turn) return;
+      s.greported = host.g.id + ':' + host.g.turn;
+      const t = this.sockets().map((o) => this.att(o)).find((a) => a.pub === snap.drawer); if (!t) return;
+      const mod = this.env.MODERATION.get(this.env.MODERATION.idFromName('global'));
+      const res = await mod.report({ reporter: me.device, reporterIph: me.iph, target: t.device, targetPub: t.pub, targetIph: t.iph || '', room: this.kind === 'p' ? '' : this.name, targetMask: t.nick,
+        context: 'game drawing (কী আঁকলাম)', reason: 'drawing', transcript: [{ from: 'reported', text: '[drawing snapshot] word: ' + (snap.word || '') + ' · strokes: ' + JSON.stringify(snap.strokes).slice(0, 30000), at: now }] });
+      ws.send(frame('reported', { saved: res.saved, game: true }));
+      return;
+    }
+    const r = host.handle(me, m);
+    // a wrong guess in a group is an ordinary chat line (same filters; no slow mode for guesses). 1-to-1 chats are
+    // end-to-end encrypted: the app sends that line itself.
+    if (r === 'no' && this.kind !== 'p' && typeof m.text === 'string' && m.text.trim()) return this.onMsg(ws, me, { t: 'msg', text: m.text.trim().slice(0, LIMITS.textMax), id: typeof m.id === 'string' ? m.id.slice(0, 40) : undefined }, true);
+  }
   sockets() { return this.ctx.getWebSockets().filter((w) => w.readyState === WebSocket.OPEN); }
   att(ws: WebSocket) { return ws.deserializeAttachment() as Who & { owner?: boolean; joined: number } }
   st(ws: WebSocket) {
@@ -334,6 +375,7 @@ export class ChatRoomDO extends DurableObject<Env> {
     this.countMsg();
     switch (m.t) {
       case 'msg': return this.onMsg(ws, me, m);
+      case 'game': return this.onGame(ws, me, m);
       case 'typing': return this.onTyping(ws, me, m.on);
       case 'react': return this.onReact(ws, me, m);
       case 'read': if (this.kind === 'p' && this.st(ws).bucket.take(0.2)) this.toOthers(ws, frame('read', { id: m.id })); return;   // "Seen" (rate-limited)
@@ -391,7 +433,7 @@ export class ChatRoomDO extends DurableObject<Env> {
     }
   }
 
-  async onMsg(ws: WebSocket, me: Who & { owner?: boolean }, m: any) {
+  async onMsg(ws: WebSocket, me: Who & { owner?: boolean }, m: any, guess = false) {
     if (ws.readyState !== WebSocket.OPEN) return;
     const s: any = this.st(ws), now = Date.now();
     if (m.hp) { try { ws.close(1000, 'bye'); } catch (_) {} return; }   // Part E: the hidden honeypot was filled → silently dropped
@@ -400,7 +442,7 @@ export class ChatRoomDO extends DurableObject<Env> {
     if (peerAway && (await this.ctx.storage.get('ended'))) return ws.send(frame('blocked', { id: m.id, reason: 'peer_gone' }));
     if (this.kind === 'g') this.ctx.waitUntil(this.touch(now));
     if (this.kind === 'g' && ((await this.ctx.storage.get<string[]>('muted')) || []).includes(me.pub)) return ws.send(frame('blocked', { id: m.id, reason: 'muted_by_owner' }));
-    if (this.kind === 'g' && now - s.lastSent < LIMITS.groupSlowModeMs) return ws.send(frame('blocked', { id: m.id, reason: 'slow_mode', waitMs: LIMITS.groupSlowModeMs - (now - s.lastSent) }));
+    if (this.kind === 'g' && !guess && now - s.lastSent < LIMITS.groupSlowModeMs) return ws.send(frame('blocked', { id: m.id, reason: 'slow_mode', waitMs: LIMITS.groupSlowModeMs - (now - s.lastSent) }));
     const limited = allowMessage(s, now);
     if (limited) return ws.send(frame('blocked', { id: m.id, reason: limited }));
     if (this.kind === 'p' && m.e === undefined && this.env.E2E_REQUIRED === '1') return ws.send(frame('blocked', { id: m.id, reason: 'encryption_required' }));   // 1-to-1 chats are end-to-end encrypted: never plaintext
@@ -408,8 +450,9 @@ export class ChatRoomDO extends DurableObject<Env> {
       const bad = checkMessage(m.text, { recent: s.recent, now, extraTerms: extraTerms(this.env), contact: this.kind !== 'g' || !!(await this.ctx.storage.get('pub')), strikes: s });   // private groups may share contacts; public ones may not
       if (bad) return ws.send(frame('blocked', { id: m.id, reason: bad, ...(CONTACT_REASONS.includes(bad) ? { match: (contactMatch(m.text) || {}).match, rule: (contactMatch(m.text) || {}).rule } : {}) }));   // the sender sees why
       remember(s.recent, m.text, now);
+      if (this.kind !== 'p' && (this.games || (await this.ctx.storage.get('game'))) && (await this.gameHost()).blocksChat(me.pub, m.text)) return ws.send(frame('blocked', { id: m.id, reason: 'game_word' }));   // the drawer can't type the word
     }
-    s.lastSent = now;
+    if (!guess) s.lastSent = now;
     const body: any = m.e !== undefined ? { e: m.e, n: m.n } : m.sticker ? { sticker: m.sticker } : { text: m.text };   // ciphertext is relayed as it is
     if (m.re) body.re = m.re;   // a reply: only the quoted message's id travels
     const line: Line = { from: me.pub, nick: me.nick, emoji: me.emoji, hue: me.hue, ...body, at: now, id: m.id };
@@ -723,6 +766,7 @@ export class ChatRoomDO extends DurableObject<Env> {
     }
     if (this.kind === 'g') { this.statsDirty = true; if (a && a.device && !this.sockets().some((o) => o !== ws && this.att(o).device === a.device)) try { this.sql.exec('UPDATE gmem SET seen = ? WHERE device = ?', Date.now(), a.device); } catch (_) {} }   // "new messages" count from when I left
     if (this.kind !== 'p') this.markDirty();
+    if (this.games) try { this.games.tick(); } catch (_) {}   // a player gone: their 30 s grace starts
     if (!this.sockets().filter((o) => o !== ws).length) { this.history = []; this.flushUsage(); }
     this.reportCount(true);
   }
