@@ -1230,3 +1230,6 @@ button:active:not(:disabled), .btn:active:not(:disabled) { transform: scale(.97)
   .view.has-game > .gp { position: absolute; left: 0; top: 0; bottom: 0; width: 55%; border-bottom: 0; border-right: 1px solid var(--border); }
   .gp-handle { display: none; }
 }
+/* while a game is on (phones): the chat keeps its room — the goal bar, rules chip and confession card wait */
+@media (max-width: 899px) { .view.has-game > .goal-bar, .view.has-game > .chip-row, .view.has-game > .gcf-card, .view.has-game > .pin-bar { display: none !important; } }
+.gp-stage { overflow: hidden; }

@@ -152,7 +152,8 @@ export function createGameUI({ h, lang, kind, send, list, me, toast, ga = () => 
   function fit() {   // the canvas keeps 4:3 inside whatever room the stage has
     if (!wrap.isConnected) return;
     const r = stage.getBoundingClientRect(); if (!r.width || !r.height) return;
-    const w = Math.max(120, Math.min(r.width, r.height * 4 / 3)); wrap.style.width = Math.floor(w) + 'px'; wrap.style.height = Math.floor(w * 0.75) + 'px';
+    const hint = stage.querySelector('.gp-hint'), room = r.height - (hint ? hint.offsetHeight + 6 : 0) - 2;   // the word line sits above the canvas
+    const w = Math.max(120, Math.min(r.width - 4, room * 4 / 3)); wrap.style.width = Math.floor(w) + 'px'; wrap.style.height = Math.floor(w * 0.75) + 'px';
   }
   window.addEventListener('resize', () => requestAnimationFrame(fit));
   if (window.visualViewport) window.visualViewport.addEventListener('resize', () => requestAnimationFrame(fit));
@@ -220,6 +221,7 @@ export function createGameUI({ h, lang, kind, send, list, me, toast, ga = () => 
     if (g.kind === 'draw') renderDraw(lg);
     tools.hidden = !iDraw() || minimised;
     if (iDraw() && !tools.childNodes.length) drawTools();
+    fit();
     if (!howtoShown && mine() && g.phase !== 'end') howto(g.kind);
     requestAnimationFrame(fit);
   }
