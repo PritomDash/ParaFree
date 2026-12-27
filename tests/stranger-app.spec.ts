@@ -2881,3 +2881,61 @@ test('Chat home (360 px + desktop): hero without friends / live groups; 💬 Cha
     await ctx.close();
   }
 });
+
+// ── Mobile fixes: the keyboard stays open after send; scroll-up closes it; the home fits 360×740; Invite link; landing fonts ──
+test('Mobile fixes (390 px + 360×740): focus stays in the box after send (random + group), a finger scrolling up closes the keyboard; Start chatting above the fold, picture ≤ 28%, Online now once; "Invite link"; landing Bangla = English size', async ({ browser }) => {
+  test.setTimeout(120000);
+  const { ca, cb, A, B } = await matchPair(browser);
+  await startBoth(A, B);
+  await B.click('.composer textarea'); await B.fill('.composer textarea', 'hello 1');
+  await B.click('.composer .send');
+  await expect(B.locator('.msg.mine', { hasText: 'hello 1' })).toBeVisible();
+  expect(await B.evaluate(() => document.activeElement && document.activeElement.tagName)).toBe('TEXTAREA');   // the keyboard would stay open
+  await B.fill('.composer textarea', 'hello 2'); await B.press('.composer textarea', 'Enter');
+  await expect(B.locator('.msg.mine', { hasText: 'hello 2' })).toBeVisible();
+  expect(await B.evaluate(() => document.activeElement && document.activeElement.tagName)).toBe('TEXTAREA');
+  // a finger dragging the messages down-the-screen (= scrolling up) closes the keyboard
+  await B.evaluate(() => {
+    const l = document.querySelector('.msgs')!, mk = (y: number) => new Touch({ identifier: 1, target: l, clientX: 100, clientY: y });
+    l.dispatchEvent(new TouchEvent('touchstart', { touches: [mk(300)], bubbles: true }));
+    l.dispatchEvent(new TouchEvent('touchmove', { touches: [mk(380)], bubbles: true }));
+    l.dispatchEvent(new TouchEvent('touchend', { touches: [], bubbles: true }));
+  });
+  expect(await B.evaluate(() => document.activeElement && document.activeElement.tagName)).not.toBe('TEXTAREA');
+  await ca.close(); await cb.close();
+  // a group chat: the same (and the menu says just "Invite link")
+  const cg = await browser.newContext({ viewport: { width: 390, height: 844 } }); await setup(cg, 'deviceplaywrightkbgroupaaaaaaaaa', { rulesAccepted: true });
+  const G = await cg.newPage(); const errs = errorsOf(G);
+  await G.goto(ORIGIN + '/app'); await G.click('.tabs button[data-tab="rooms"]');
+  await G.click('.fab'); await G.fill('.g-name-in', 'Keyboard adda'); await G.click('.g-create button:has-text("Next")'); await G.click('.g-create button:has-text("Done")');
+  await expect(G.locator('.chat-bar b')).toHaveText('Keyboard adda', { timeout: 8000 });
+  await G.click('.composer textarea'); await G.fill('.composer textarea', 'group hello'); await G.click('.composer .send');
+  await expect(G.locator('.msg.mine', { hasText: 'group hello' })).toBeVisible();
+  expect(await G.evaluate(() => document.activeElement && document.activeElement.tagName)).toBe('TEXTAREA');
+  await G.locator('.composer textarea').pressSequentially('abc'); await G.waitForTimeout(1500);
+  await expect(G.locator('.chat-bar')).not.toContainText('typing');   // never my own name typing…
+  await G.click('.chat-bar .icon-btn[aria-label="More"]');
+  await expect(G.locator('.pop button', { hasText: 'Invite link' })).toHaveText(/Invite link$/);
+  await expect(G.locator('.pop')).not.toContainText('max 20');
+  await cg.close();
+  // the home on a 360×740 phone
+  const ch = await browser.newContext({ viewport: { width: 360, height: 740 } }); await setup(ch, 'deviceplaywrightkbhomeaaaaaaaaaa', { rulesAccepted: true });
+  const H = await ch.newPage();
+  await H.goto(ORIGIN + '/app');
+  await expect(H.locator('.find-btn')).toBeVisible(); await expect(H.locator('.tabs')).toBeVisible();
+  await H.screenshot({ path: path.join(__dirname, 'screenshots', 'home-360x740.png') });
+  const fb = (await H.locator('.find-btn').boundingBox())!, tabs = (await H.locator('.tabs').boundingBox())!;
+  expect(fb.y + fb.height, 'Start chatting is above the bottom nav without scrolling').toBeLessThanOrEqual(tabs.y);
+  expect((await H.locator('.hero-card .hc-scene').boundingBox())!.height).toBeLessThanOrEqual(740 * 0.28 + 1);
+  await expect(H.locator('.hero-card .online')).toBeHidden();
+  await expect(H.locator('.top-bar, header').getByText('Online now').first()).toBeVisible();
+  await H.screenshot({ path: path.join(__dirname, 'screenshots', 'home-360x740.png') });
+  await ch.close();
+  // landing: the Bangla sentence under the hero = the English next to it
+  const cl = await browser.newContext({ viewport: { width: 390, height: 844 } }); await setup(cl, 'deviceplaywrightkblandaaaaaaaaaa');
+  const L = await cl.newPage(); await L.goto(ORIGIN + '/');
+  const [fe, fbn] = await L.evaluate(() => ['.lp-seo .banglish', '.lp-seo .bn-lead'].map((q) => { const c = getComputedStyle(document.querySelector(q)!); return c.fontSize + ' ' + c.fontWeight; }));
+  expect(fbn).toBe(fe);
+  await cl.close();
+  expect(errs).toEqual([]);
+});
