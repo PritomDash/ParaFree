@@ -56,6 +56,8 @@ let stage = usageStage(0, 100000), stageAt = 0;
 const guard = (env: Env): any => env.GUARD.get(env.GUARD.idFromName('global'));
 const moderation = (env: Env): any => env.MODERATION.get(env.MODERATION.idFromName('global'));
 const directory = (env: Env): any => env.DIRECTORY.get(env.DIRECTORY.idFromName('global'));
+let mergedCache: { at: number; map: Record<string, any> } | null = null;   // Phase 3: merged duplicate groups (dup id → main)
+const mergedMap = async (env: Env) => { if (!mergedCache || Date.now() - mergedCache.at > 30000) mergedCache = { at: Date.now(), map: await directory(env).merged() }; return mergedCache.map; };
 let groupsCache: { at: number; body: string } | null = null;   // the public list, per isolate, 10 s
 
 /** Count this request; every 25 requests (or 20 s) the isolate's tally goes to GuardDO and the stage comes back. */
@@ -161,7 +163,8 @@ export default {
       if (!groupsCache || Date.now() - groupsCache.at > 10000) {
         const list = (await directory(env).list(1000)).map((g: any) => ({ id: g.id, slug: g.slug, title: g.title, emoji: g.emoji, vibe: g.vibe, tags: g.tags, members: g.members,
           online: g.online, msgs1h: g.msgs1h, joinsWeek: g.joinsWeek, last: g.last, created: g.created, av: g.av, ...(g.back ? { back: true } : {}) }));
-        groupsCache = { at: Date.now(), body: JSON.stringify({ ok: true, at: Date.now(), groups: list }) };
+        const merged = await mergedMap(env);
+        groupsCache = { at: Date.now(), body: JSON.stringify({ ok: true, at: Date.now(), groups: list, merged }) };
       }
       return new Response(groupsCache.body, { headers: { ...h, 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=10' } });
     }
@@ -170,7 +173,8 @@ export default {
     if (path === '/group-info' && req.method === 'GET') {
       const slug = (url.searchParams.get('slug') || '').toLowerCase().slice(0, 60), code = (url.searchParams.get('code') || '').slice(0, 32);
       const d = directory(env);
-      const g: any = /^[a-z0-9-]{1,60}$/.test(slug) ? await d.get({ slug }) : /^[a-z0-9]{6,32}$/.test(code) ? await d.get({ code }) : null;
+      let g: any = /^[a-z0-9-]{1,60}$/.test(slug) ? await d.get({ slug }) : /^[a-z0-9]{6,32}$/.test(code) ? await d.get({ code }) : null;
+      if (g && g.pub) { const into = (await mergedMap(env))[g.id]; if (into) g = await d.get({ id: into.id }); }   // a merged duplicate's link shows the main group
       const open = g && !g.hidden && !g.deleted && !g.archived && (slug ? g.pub : !g.pub);
       const card = (x: any) => ({ id: x.id, slug: x.slug, title: x.title, emoji: x.emoji, vibe: x.vibe, tags: x.tags, members: x.members, online: x.online, joinsWeek: x.joinsWeek, last: x.last, created: x.created });
       const similar = (await d.similar(g ? g.tags : [], g ? g.id : '', 4)).map(card);
@@ -257,6 +261,7 @@ export default {
       }
       // (a reconnect of a socket that was already in — resume=1 — is not a new join; the per-IP limit above still applies)
       if ((path.startsWith('/ws/room/') || path.startsWith('/ws/group/')) && url.searchParams.get('resume') !== '1' && !deviceJoins.hit(who!.device)) return wsSay('error', { code: 'slow_down' });
+      if (path.startsWith('/ws/group/')) { const into = (await mergedMap(env))[path.slice('/ws/group/'.length).split('/')[0]]; if (into) return wsSay('group_merged', into); }   // Phase 3: this name lives on in the main group
       m = path.match(/^\/ws\/room\/([a-z]+)$/);
       if (m) {
         if (!TOPIC_ROOMS.includes(m[1])) return wsSay('error', { code: 'no_room' });
@@ -330,7 +335,7 @@ export default {
         const pub = body.pub === true, emoji = cleanEmoji(body.icon, tpl ? tpl.emoji : '💬'), tags = inferTags(title, vibe, tpl && tpl.id);
         const id = randomId(9), ownerToken = randomId(16), code = randomId(8);
         const reg: any = await directory(env).create({ id, title, emoji, vibe, tags, pub, jcode: pub ? null : code, dev: who!.pub, iph: who!.iph });
-        if (!reg.ok) return json({ ok: false, error: reg.error }, 429, h);
+        if (!reg.ok) return json({ ok: false, error: reg.error, ...(reg.group ? { group: reg.group } : {}) }, reg.error === 'name_taken' ? 409 : 429, h);
         const made: any = await (env.CHATROOM.get(env.CHATROOM.idFromName('g:' + id)) as any).initGroup(id, await sha256(ownerToken), title, who, emoji, { pub, vibe, tags, slug: reg.slug, code });
         ctx.waitUntil(guard(env).count('group_create'));
         groupsCache = null;

@@ -14,7 +14,7 @@ import { pushEmpty, pushKind, pushData, cleanSub } from '../../stranger-core/pus
 import { AGAIN_WINDOW_MS, RATE_AFTER_MS } from '../../stranger-core/moderation.js';
 import { HUMAN, TURNSTILE_TEST, issueTicket, verifyTicket, verifyTurnstile, automationReason, machineRhythm, noteSend } from '../../stranger-core/human.js';
 import { CALL, callPerm, setMine, setTheirs, dropPerm, bothAllow, inQuiet, attemptOk, askOk, okCallId, cleanSignal, cleanQuiet, callState, END_REASONS } from '../../stranger-core/calls.js';
-import { GROUP, bdDayStart, inQuietHours, mentionsIn, TEMPLATES, cleanTitle, cleanEmoji, checkGroupText, inferTags, uniqueSlug } from '../../stranger-core/groups.js';
+import { GROUP, bdDayStart, inQuietHours, mentionsIn, TEMPLATES, cleanTitle, cleanEmoji, checkGroupText, inferTags, uniqueSlug, nameKey, pickMerges } from '../../stranger-core/groups.js';
 import { createHash, timingSafeEqual } from 'node:crypto';
 
 const sha256 = (s) => createHash('sha256').update(s).digest('hex');
@@ -89,6 +89,7 @@ export class Hub {
     if (path === '/ws/match') return this.openMatch(sock, who, q);
     if ((m = path.match(/^\/ws\/chat\/([a-z0-9]{8,32})$/))) return this.openChat(sock, who, m[1], q.get('token') || '');
     if ((m = path.match(/^\/ws\/room\/([a-z]+)$/))) return this.openRoom(sock, who, m[1]);
+    if ((m = path.match(/^\/ws\/group\/([a-z0-9]{8,32})$/)) && this.dirMerged()[m[1]]) return this.say(sock, 'group_merged', this.dirMerged()[m[1]]);
     if ((m = path.match(/^\/ws\/group\/([a-z0-9]{8,32})$/))) return this.openGroup(sock, who, m[1], q.get('owner'), q.get('code') || '', (q.get('ref') || '').slice(0, 40));
     if (path === '/ws/friend') return this.openFriend(sock, who);
     return this.say(sock, 'error', { code: 'not_found' });
@@ -277,8 +278,21 @@ export class Hub {
       members: mm.length, joinsWeek: mm.filter((m) => now - m.joined < 7 * 86400000).length, av: [...seen.values()].slice(0, 5), hidden: d.hidden, deleted: d.deleted,
       resting: d.pub && now - last > GROUP.archiveMs, back: now - (d.backAt || 0) < GROUP.backMs };
   }
+  /** Phase 3 (same as DirectoryDO): duplicate public names merge into the biggest group */
+  dirMergeDups() {
+    const open = [...this.dir.values()].filter((d) => d.pub && !d.hidden && !d.deleted && !d.mergedInto);
+    for (const [dup, main] of pickMerges(open.map((d) => ({ id: d.id, title: d.title, members: this.dirRow(d).members, created: d.created })))) this.dir.get(dup).mergedInto = main;
+  }
+  dirMerged() {
+    this.dirMergeDups();
+    const out = {};
+    for (const d of this.dir.values()) if (d.mergedInto) { const m = this.dir.get(d.mergedInto); if (m) out[d.id] = { id: m.id, slug: m.slug, title: m.title, emoji: m.emoji }; }
+    return out;
+  }
+  dirNameTaken(title) { const k = nameKey(title); const d = [...this.dir.values()].find((x) => x.pub && !x.hidden && !x.deleted && !x.mergedInto && nameKey(x.title) === k); return d ? { id: d.id, slug: d.slug, title: d.title, emoji: d.emoji } : null; }
   dirList() {
-    return [...this.dir.values()].filter((d) => d.pub && !d.hidden && !d.deleted).map((d) => this.dirRow(d)).filter((g) => !g.resting)
+    this.dirMergeDups();
+    return [...this.dir.values()].filter((d) => d.pub && !d.hidden && !d.deleted && !d.mergedInto).map((d) => this.dirRow(d)).filter((g) => !g.resting)
       .sort((a, b) => (b.online * 3 + b.msgs1h / 4) - (a.online * 3 + a.msgs1h / 4) || b.last - a.last).slice(0, 1000);
   }
   dirTouch(id, now) {   // a message: a resting public group comes back ("🔄 Back online", 24 h)
@@ -873,7 +887,8 @@ export class Hub {
     }
     if (path === '/group-info' && method === 'GET') {
       const slug = String(q.get('slug') || '').toLowerCase(), code = String(q.get('code') || '');
-      const d = [...this.dir.values()].find((x) => (slug ? x.slug === slug : !!code && x.jcode === code));
+      let d = [...this.dir.values()].find((x) => (slug ? x.slug === slug : !!code && x.jcode === code));
+      if (d && d.pub) { this.dirMergeDups(); if (d.mergedInto) d = this.dir.get(d.mergedInto); }   // a merged duplicate's link shows the main group
       const row = d ? this.dirRow(d) : null;
       const open = row && !row.hidden && !row.deleted && (slug ? row.pub : !row.pub);
       const card = (x) => ({ id: x.id, slug: x.slug, title: x.title, emoji: x.emoji, vibe: x.vibe, tags: x.tags, members: x.members, online: x.online, joinsWeek: x.joinsWeek, last: x.last, created: x.created });
@@ -893,7 +908,7 @@ export class Hub {
     }
     if (path === '/groups-sitemap' && method === 'GET') return { status: 200, body: { ok: true, groups: this.dirList().map((g) => ({ slug: g.slug, last: g.last })) } };
     if (path === '/groups' && method === 'GET') {
-      return { status: 200, body: { ok: true, at: this.now(), groups: this.dirList().map(({ pub, hidden, deleted, resting, back, ...g }) => ({ ...g, ...(back ? { back: true } : {}) })) } };
+      return { status: 200, body: { ok: true, at: this.now(), groups: this.dirList().map(({ pub, hidden, deleted, resting, back, mergedInto, ...g }) => ({ ...g, ...(back ? { back: true } : {}) })), merged: this.dirMerged() } };
     }
     if (path.startsWith('/api/')) {
       if (method !== 'POST') return { status: 405, body: { ok: false, error: 'POST only' } };
@@ -937,6 +952,7 @@ export class Hub {
         if (bad) return { status: 400, body: { ok: false, error: 'bad_name', reason: bad } };
         const no = this.canCreate(who.pub, who.iph);
         if (no) return { status: 429, body: { ok: false, error: no } };
+        if (body.pub === true) { const same = this.dirNameTaken(title); if (same) return { status: 409, body: { ok: false, error: 'name_taken', group: same } }; }   // one public group per name
         this.dirCreates.push({ dev: who.pub, iph: who.iph, at: this.now() });
         const pub = body.pub === true, tags = inferTags(title, vibe, tpl && tpl.id);
         const slug = pub ? uniqueSlug(title, (x) => [...this.dir.values()].some((d) => d.slug === x)) : '';

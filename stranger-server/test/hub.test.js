@@ -263,7 +263,9 @@ test('Groups 2.0 (same as the worker): public join without a code, /groups never
   const post = (path, body, ip = '7.7.7.7') => hub.http('POST', path, new URLSearchParams(), { age: 18, ...body }, {}, ip, 'h');
   const pubG = (await post('/api/group', { device: dev(300), title: 'ক্রিকেট আড্ডা', icon: '🏏', pub: true })).body;
   assert.equal(pubG.slug, 'kriket-adda'); assert.ok(pubG.tags.includes('cricket'));
-  assert.equal((await post('/api/group', { device: dev(301), title: 'ক্রিকেট আড্ডা', pub: true }, '7.7.7.8')).body.slug, 'kriket-adda-2');
+  { const same = await post('/api/group', { device: dev(301), title: 'Kriket Adda', pub: true }, '7.7.7.8');   // Phase 3: one public group per name
+    assert.equal(same.status, 409); assert.equal(same.body.error, 'name_taken'); assert.equal(same.body.group.slug, 'kriket-adda'); }
+  assert.equal((await post('/api/group', { device: dev(301), title: 'ক্রিকেট আড্ডা ২', pub: true }, '7.7.7.8')).body.slug, 'kriket-adda-2');
   const priv = (await post('/api/group', { device: dev(302), title: 'Secret', pub: false }, '7.7.7.9')).body;
   old(dev(303));
   const j = await open('/ws/group/' + pubG.id, { device: dev(303) });

@@ -936,7 +936,7 @@ async function inbox() {
     const g = LS.get(k); const id = k.slice('stranger_group_'.length);
     const pi = pinOrder.indexOf(id);
     const gu = gunread.get(id);
-    if (g && g.title !== undefined) items.push({ at: Math.max(g.at || 0, gu ? (g.lastNew || 0) : 0), pin: pi >= 0 ? GROUP.pinsMax - pi : 0, el: chatRow({ av: h('span', { class: 'room-ic big', 'aria-hidden': 'true', text: g.icon || '🔒' }), name: (pi >= 0 ? '📌 ' : '') + (g.title || t('privateGroup')), preview: gu ? t('newInGroup', gu) : (g.pub ? t('publicGroup') : t('privateGroupT')), at: gu ? (g.lastNew || g.at) : g.at, badge: gu, onclick: () => openRoom({ group: id, source: 'mine' }) }) });
+    if (g && g.title !== undefined) items.push({ at: Math.max(g.at || 0, gu ? (g.lastNew || 0) : 0), pin: pi >= 0 ? GROUP.pinsMax - pi : 0, el: chatRow({ av: h('span', { class: 'room-ic big', 'aria-hidden': 'true', text: g.icon || '🔒' }), name: (pi >= 0 ? '📌 ' : '') + (g.title || t('privateGroup')), preview: groupPreview(g, gu), at: g.last && g.last.at ? Math.max(g.last.at, g.at || 0) : gu ? (g.lastNew || g.at) : g.at, badge: gu, onclick: () => openRoom({ group: id, source: 'mine' }) }) });
   }
   const saved = [];   // saved random chats (72 h, this device) are read-only, under Me → Saved chats — never a way to contact anyone
   saved.forEach((c) => { const last = c.lines[c.lines.length - 1]; items.push({ at: c.at, el: chatRow({ av: avatar(c.peer, 46), name: c.peer.nick, preview: t('savedChat') + (last ? ' · ' + snippet(last) : ''), at: c.at, badge: 0, onclick: () => showSaved(c) }) }); });
@@ -1360,6 +1360,25 @@ function reportFlow(onReport) {
 
 // ══════════ groups (Groups 2.0): my groups, pins, invites, the add-member picker ══════════
 const GROUP_ICONS = QUICK_EMOJI;
+/** a group's row in the chat list: the last message ("Nick: text"), never just "Public group" */
+function groupPreview(g, gu) {
+  const l = g.last;
+  if (l && (l.text || l.sticker)) return (l.mine ? t('you') : maskName(l.nick || '')) + ': ' + (l.sticker ? '🐱 ' + t('stickerWord') : l.text);
+  return gu ? t('newInGroup', gu) : t('noMessagesYet');
+}
+const noteGroupLast = (id, last) => { const g = LS.get('stranger_group_' + id); if (g) LS.set('stranger_group_' + id, { ...g, last: { nick: String(last.nick || ''), text: String(last.text || '').slice(0, 80), sticker: !!last.sticker, mine: !!last.mine, at: last.at || Date.now() } }); };
+/** Phase 3: merged duplicates — the saved copy becomes the main group (unread counts move with it) */
+function applyMerges(merged) {
+  for (const [dup, main] of Object.entries(merged || {})) {
+    const old = LS.get('stranger_group_' + dup); if (!old) continue;
+    const n = gunread.get(dup); gunread.clear(dup);
+    const pins = LS.get('stranger_gpins', []);
+    try { localStorage.removeItem('stranger_group_' + dup); } catch (_) {}
+    if (!LS.get('stranger_group_' + main.id)) keepGroup(main.id, { title: main.title, icon: main.emoji, pub: true, slug: main.slug, ...(old.last ? { last: old.last } : {}) });
+    if (n) gunread.add(main.id, n);
+    if (Array.isArray(pins)) LS.set('stranger_gpins', pins.map((x) => (x === dup ? main.id : x)).filter((x, i, a) => a.indexOf(x) === i));
+  }
+}
 function myGroups() {
   return Object.keys(localStorage).filter((k) => k.startsWith('stranger_group_')).map((k) => ({ id: k.slice('stranger_group_'.length), ...(LS.get(k) || {}) }))
     .filter((g) => g.title !== undefined).sort((a, b) => (b.at || 0) - (a.at || 0));
@@ -1452,6 +1471,11 @@ function createGroupFlow(prefill = '') {
         try {
           const r = await fetch(config.api + '/api/group', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device: DEVICE, age: 18, title: cleanTitle(nameIn.value), icon, pub, vibe, template }) });
           const g = await r.json();
+          if (!g.ok && g.error === 'name_taken' && g.group) {   // one public group per name: offer the one that exists
+            done.disabled = false;
+            if (await confirmBox(t('nameTakenTitle'), t('nameTakenBody', g.group.title), t('joinIt'), t('cancel'))) { close(); keepGroup(g.group.id, { title: g.group.title, icon: g.group.emoji, pub: true, slug: g.group.slug }); openRoom({ group: g.group.id, source: 'name_taken' }); }
+            return;
+          }
           if (!g.ok) { done.disabled = false; return showErr(groupErrText(g)); }
           close();
           keepGroup(g.id, { owner: g.ownerToken, title: g.title, code: g.code, icon: g.icon, pub: g.pub, slug: g.slug, vibe: g.vibe });
@@ -1481,7 +1505,7 @@ async function loadGroups(force = false) {
   try {
     const r = await fetch((config.api || '') + '/groups', { signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined });
     const j = await r.json();
-    if (j && j.ok) { groupsCache = { at: Date.now(), groups: j.groups || [] }; LS.set('stranger_groups_cache', groupsCache); }
+    if (j && j.ok) { groupsCache = { at: Date.now(), groups: j.groups || [] }; LS.set('stranger_groups_cache', groupsCache); applyMerges(j.merged); }
   } catch (_) { /* keep what we have */ }
   return groupsCache ? groupsCache.groups : null;
 }
@@ -1541,7 +1565,7 @@ function roomsView() {
   let chip = sessionStorage.getItem('stranger_gchip') || 'all', query = '';
   const search = h('input', { type: 'search', class: 'g-search', placeholder: t('searchGroupsPh'), 'aria-label': t('searchGroups'), autocomplete: 'off', enterkeyhint: 'search', maxlength: '60' });
   const chips = h('div', { class: 'chips-scroll g-chips', role: 'toolbar', 'aria-label': t('filters') },
-    ...['all', 'active', 'new', ...TAGS].map((c) => h('button', { type: 'button', class: 'chip', 'data-chip': c, 'aria-pressed': String(c === chip), text: t('gchip.' + c),
+    ...['all', 'active', ...TAGS].map((c) => h('button', { type: 'button', class: 'chip', 'data-chip': c, 'aria-pressed': String(c === chip), text: t('gchip.' + c),
       onclick: () => { chip = c; try { sessionStorage.setItem('stranger_gchip', c); } catch (_) {} chips.querySelectorAll('.chip').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.chip === c))); draw(); } })));
   const recents = h('div', { class: 'g-recent', hidden: true });
   const body = h('div', { class: 'g-body-list', 'aria-live': 'polite' });
@@ -1598,16 +1622,17 @@ function roomsView() {
       body.querySelectorAll('.gcard').forEach((c) => c.addEventListener('click', () => remember(q)));
       return;
     }
+    // Phase 3: only two sections — ⭐ My groups, then 🧭 Explore (every open public group I'm not in, busiest first)
     const mine = mineCards();
-    if (!loaded) { body.append(section('🔥 ' + t('trendingNow'), []), section('✨ ' + t('newGroups'), [])); body.querySelectorAll('.g-sec .g-empty').forEach((e) => e.replaceWith(skeleton(2))); }
-    else {
-      const tr = trending(all(), 8);
-      body.append(section('🔥 ' + t('trendingNow'), tr.map((g) => groupCard(g)), { empty: t('nobodyActive') }));
-      body.append(section('✨ ' + t('newGroups'), newest(all(), Date.now(), 8).map((g) => groupCard(g)), { empty: t('noNewGroups') }));
-    }
     const ms = section('⭐ ' + t('myGroups'), mine, { empty: t('noMyGroups'), cls: 'g-mine' });
     body.append(ms);
     wireDrag(ms);
+    if (!loaded) { body.append(section('🧭 ' + t('exploreGroups'), [])); body.querySelectorAll('.g-sec:last-child .g-empty').forEach((e) => e.replaceWith(skeleton(3))); }
+    else {
+      const minesIds = new Set(myGroups().map((g) => g.id));
+      const ex = [...all()].filter((g) => !minesIds.has(g.id)).sort((a, b) => trendScore(b) - trendScore(a) || (b.last || 0) - (a.last || 0)).slice(0, 40);
+      body.append(section('🧭 ' + t('exploreGroups'), ex.map((g) => groupCard(g, { source: 'explore' })), { empty: t('nobodyActive') }));
+    }
     // the always-open topic chats (the /chat/<topic> pages lead here) — compact, after the three sections
     const counts = {}; (config && config.rooms || []).forEach((r) => (counts[r.room] = r.online));
     body.append(h('section', { class: 'g-sec g-topics' }, h('h2', { class: 'g-h', text: '💬 ' + t('topicChats') }),
@@ -1728,6 +1753,7 @@ async function openRoom({ room, group, source }) {
       const id = newId();
       list.add({ id, mine: true, ...body, who: me, at: Date.now() });
       remember({ id, mine: true, name: me && me.nick, text: body.text, sticker: body.sticker });
+      if (group) noteGroupLast(group, { nick: me && me.nick, text: body.text, sticker: body.sticker, mine: true });
       sock.send({ t: 'msg', id, ...body });
       if (body.re) ga('stranger_reply', { where: group ? 'private_group' : 'group_chat' });
     },
@@ -1810,6 +1836,7 @@ async function openRoom({ room, group, source }) {
     const fresh = !joinedOnce; joinedOnce = true;
     f.history.forEach((l) => { if (!list.byId.has(l.id) && !blockedPubs.has(l.from)) { showLine(l); } });
     if (f.history.length) oldest = oldest ? Math.min(oldest, f.history[0].at) : f.history[0].at;
+    { const lh = [...f.history].reverse().find((l) => (l.text || l.sticker) && !blockedPubs.has(l.from)); if (group && lh) noteGroupLast(group, { nick: lh.nick, text: lh.text, sticker: lh.sticker, at: lh.at, mine: !!(f.you && lh.from === f.you.pub) }); }
     more = f.history.length >= 100;
     if (fresh && group && !f.history.length) list.note(t('emptyGroup'));
     if (!fresh) return;
@@ -1833,7 +1860,7 @@ async function openRoom({ room, group, source }) {
   });
   sock.on('purged', (f) => list.el.querySelectorAll('.msg').forEach((r) => { if (r.dataset.sender === f.from) r.remove(); }));
   whileDown(sock, () => status());
-  sock.on('msg', (f) => { if (blockedPubs.has(f.from)) return; remember({ id: f.id, mine: false, name: f.nick, text: f.text, sticker: f.sticker }); list.add({ id: f.id, mine: false, text: f.text, sticker: f.sticker, re: f.re, who: { nick: f.nick, emoji: f.emoji, hue: f.hue, pub: f.from }, at: f.at }); if (!muted()) beep(); });
+  sock.on('msg', (f) => { if (blockedPubs.has(f.from)) return; if (group) noteGroupLast(group, { nick: f.nick, text: f.text, sticker: f.sticker, at: f.at }); remember({ id: f.id, mine: false, name: f.nick, text: f.text, sticker: f.sticker }); list.add({ id: f.id, mine: false, text: f.text, sticker: f.sticker, re: f.re, who: { nick: f.nick, emoji: f.emoji, hue: f.hue, pub: f.from }, at: f.at }); if (!muted()) beep(); });
   sock.on('sent', (f) => {
     list.mark(f.id);
     if (!group) return;
@@ -1873,6 +1900,12 @@ async function openRoom({ room, group, source }) {
   });
   const out = (msg) => { if (!live) return; live = false; sock.close(); current = null; toast(msg, 4000); go(group ? 'chat' : 'rooms', { force: true }); };
   sock.on('kicked', () => out(t('kicked')));
+  sock.on('group_merged', (f) => {   // Phase 3: same name, one group — move to the main group
+    live = false; sock.close();
+    if (group) applyMerges({ [group]: f });
+    toast(t('groupMerged', f.title || ''), 4500);
+    current = null; openRoom({ group: f.id, source: 'merged' });
+  });
   sock.on('group_closed', (f) => { if (group) { localStorage.removeItem('stranger_group_' + group); gpins.set(gpins.list().filter((x) => x !== group)); } out(f && f.reason === 'hidden' ? t('groupGone') : t('groupClosed')); });
   const FATAL = /^(no_group|group_closed|kicked|not_member|group_full|group_unavailable|slow_down|rooms_full|no_room|room_full|bad_device)$/;
   sock.on('error', (f) => {

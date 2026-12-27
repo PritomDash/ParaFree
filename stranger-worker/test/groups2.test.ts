@@ -25,8 +25,10 @@ describe('Groups 2.0: create + join', () => {
     const a = await make(dev('g2-a'), { title: 'ক্রিকেট আড্ডা', icon: '🏏', pub: true }, '203.0.113.121');
     expect(a).toMatchObject({ ok: true, pub: true, slug: 'kriket-adda', icon: '🏏' });
     expect(a.tags).toEqual(expect.arrayContaining(['bangla', 'cricket', 'fun']));
-    const b = await make(dev('g2-b'), { title: 'ক্রিকেট আড্ডা', pub: true }, '203.0.113.122');
-    expect(b.slug).toBe('kriket-adda-2');   // duplicate names → unique slugs
+    const same = await make(dev('g2-b'), { title: 'ক্রিকেট আড্ডা', pub: true }, '203.0.113.122');
+    expect(same).toMatchObject({ ok: false, error: 'name_taken', group: { slug: 'kriket-adda' } });   // Phase 3: one public group per name
+    const b = await make(dev('g2-b'), { title: 'ক্রিকেট আড্ডা ২', pub: true }, '203.0.113.122');
+    expect(b.slug).toBe('kriket-adda-2');
     const p = await make(dev('g2-c'), { title: 'Secret study', pub: false }, '203.0.113.123');
     expect(p.pub).toBe(false);
     const j = await connect('/ws/group/' + a.id, { device: dev('g2-joiner') });   // no code needed

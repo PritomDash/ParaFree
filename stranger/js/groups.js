@@ -201,3 +201,20 @@ export function uniqueSlug(title, taken) {
   for (let n = 2; n < 10000; n++) if (!taken(base + '-' + n)) return base + '-' + n;
   return base + '-' + Date.now().toString(36);
 }
+
+// ── unique public group names (Phase 3): one public group per name. The name key is the slug base, so "আড্ডা", "Adda" and
+// "adda!" are the same name. Existing duplicates merge into the one with the most members (the older one on a tie): the
+// others leave every list and their link + socket point to the main group. Private groups never count.
+export const nameKey = (title) => searchKey(String(title || '')).replace(/\s+/g, '').replace(/j/g, 'i') || slugify(title);   // sounds folded (য় → j ≈ y)
+/** rows: { id, title, members, created }[] (open public groups not merged yet) → [dupId, mainId][] */
+export function pickMerges(rows) {
+  const by = new Map();
+  for (const r of rows) { const k = nameKey(r.title); if (!by.has(k)) by.set(k, []); by.get(k).push(r); }
+  const out = [];
+  for (const list of by.values()) {
+    if (list.length < 2) continue;
+    list.sort((a, b) => (b.members || 0) - (a.members || 0) || (a.created || 0) - (b.created || 0));
+    for (const d of list.slice(1)) out.push([d.id, list[0].id]);
+  }
+  return out;
+}

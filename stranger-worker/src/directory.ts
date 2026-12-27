@@ -5,7 +5,7 @@
 //   (an admin can restore it). A public group with no messages for 7 days "rests": off Trending, New, search and the
 //   sitemap, still fully open to its members; its next message brings it back ("🔄 Back online" for 24 h).
 import { DurableObject } from 'cloudflare:workers';
-import { GROUP, uniqueSlug } from '../../stranger-core/groups.js';
+import { GROUP, uniqueSlug, nameKey, pickMerges } from '../../stranger-core/groups.js';
 import type { Env } from './env';
 
 export interface GroupRow { id: string; slug: string; title: string; emoji: string; vibe: string; tags: string[]; pub: boolean; created: number; last: number;
@@ -21,8 +21,27 @@ export class DirectoryDO extends DurableObject<Env> {
       CREATE INDEX IF NOT EXISTS grp_jcode ON grp (jcode);
       CREATE TABLE IF NOT EXISTS greport (gid TEXT NOT NULL, dev TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (gid, dev));
       CREATE TABLE IF NOT EXISTS gcreate (dev TEXT NOT NULL, iph TEXT NOT NULL, at INTEGER NOT NULL);`);
+    try { ctx.storage.sql.exec('ALTER TABLE grp ADD COLUMN merged_into TEXT'); } catch (_) { /* already there */ }
   }
   get sql() { return this.ctx.storage.sql; }
+  /** Phase 3: duplicate public names merge into the biggest group (kept: merged_into, never flips back) */
+  mergeDups() {
+    const rows = this.sql.exec('SELECT id, title, members, created FROM grp WHERE pub = 1 AND hidden = 0 AND deleted = 0 AND merged_into IS NULL').toArray() as any[];
+    for (const [dup, main] of pickMerges(rows)) this.sql.exec('UPDATE grp SET merged_into = ?, updated = ? WHERE id = ?', main, Date.now(), dup);
+  }
+  /** dupId → the main group's { id, slug, title, emoji } */
+  merged() {
+    this.mergeDups();
+    const out: Record<string, any> = {};
+    for (const r of this.sql.exec('SELECT d.id AS dup, m.id, m.slug, m.title, m.emoji FROM grp d JOIN grp m ON m.id = d.merged_into WHERE d.merged_into IS NOT NULL').toArray() as any[]) out[r.dup] = { id: r.id, slug: r.slug, title: r.title, emoji: r.emoji };
+    return out;
+  }
+  /** an open public group with this name already? */
+  nameTaken(title: string, not = '') {
+    const k = nameKey(title);
+    const r = (this.sql.exec('SELECT id, slug, title, emoji FROM grp WHERE pub = 1 AND hidden = 0 AND deleted = 0 AND merged_into IS NULL AND id != ?', not).toArray() as any[]).find((x) => nameKey(x.title) === k);
+    return r ? { id: r.id, slug: r.slug, title: r.title, emoji: r.emoji } : null;
+  }
   row(r: any): GroupRow {
     return { id: r.id, slug: r.slug, title: r.title, emoji: r.emoji, vibe: r.vibe, tags: JSON.parse(r.tags || '[]'), pub: !!r.pub, created: r.created, last: r.last, online: r.online,
       msgs1h: r.msgs1h, members: r.members, joinsWeek: r.joins_week, av: JSON.parse(r.av || '[]'), hidden: !!r.hidden, archived: !!r.archived, deleted: !!r.deleted,
@@ -40,6 +59,7 @@ export class DirectoryDO extends DurableObject<Env> {
   create(g: { id: string; title: string; emoji: string; vibe: string; tags: string[]; pub: boolean; jcode: string; dev: string; iph: string }, now = Date.now()) {
     const no = this.canCreate(g.dev, g.iph, now);
     if (no) return { ok: false, error: no };
+    if (g.pub) { const same = this.nameTaken(g.title); if (same) return { ok: false, error: 'name_taken', group: same }; }   // one public group per name
     const taken = (s: string) => !!this.sql.exec('SELECT 1 FROM grp WHERE slug = ?', s).toArray().length;
     const slug = g.pub ? uniqueSlug(g.title, taken) : 'p-' + g.id;
     this.sql.exec('INSERT INTO grp (id, slug, title, emoji, vibe, tags, pub, jcode, created, last, creator, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
@@ -80,7 +100,8 @@ export class DirectoryDO extends DurableObject<Env> {
   list(max = 1000) {
     const now = Date.now();
     // a group whose object hasn't reported for 10 minutes has no one in it (its last sockets closed without a report)
-    return (this.sql.exec(`SELECT * FROM grp WHERE pub = 1 AND hidden = 0 AND archived = 0 AND deleted = 0 AND last > ? ORDER BY (online * 3 + msgs1h / 4.0) DESC, last DESC LIMIT ?`, now - GROUP.archiveMs, max).toArray() as any[])
+    this.mergeDups();
+    return (this.sql.exec(`SELECT * FROM grp WHERE pub = 1 AND hidden = 0 AND archived = 0 AND deleted = 0 AND merged_into IS NULL AND last > ? ORDER BY (online * 3 + msgs1h / 4.0) DESC, last DESC LIMIT ?`, now - GROUP.archiveMs, max).toArray() as any[])
       .map((r) => { const g = this.row(r); if (now - r.updated > 600000) { g.online = 0; g.av = []; } if (now - g.last > 3600000) g.msgs1h = 0; return g; });
   }
   /** similar open public groups (for a link to a group that is gone): same tags first, then the busiest */
@@ -111,6 +132,6 @@ export class DirectoryDO extends DurableObject<Env> {
   }
   /** public groups for the sitemap (open and not resting: a message in the last 7 days) */
   sitemap() {
-    return (this.sql.exec('SELECT slug, last FROM grp WHERE pub = 1 AND hidden = 0 AND archived = 0 AND deleted = 0 AND last > ? ORDER BY last DESC LIMIT 5000', Date.now() - GROUP.archiveMs).toArray() as any[]).map((r) => ({ slug: r.slug, last: r.last }));
+    return (this.sql.exec('SELECT slug, last FROM grp WHERE pub = 1 AND hidden = 0 AND archived = 0 AND deleted = 0 AND merged_into IS NULL AND last > ? ORDER BY last DESC LIMIT 5000', Date.now() - GROUP.archiveMs).toArray() as any[]).map((r) => ({ slug: r.slug, last: r.last }));
   }
 }

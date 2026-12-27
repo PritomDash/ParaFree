@@ -1987,8 +1987,10 @@ test('Groups 2.0 Part 1 (360 px): Group tab sections, 2-step create, Bangla/Bang
   await A.goto(ORIGIN + '/app');
   await A.click('.tabs button[data-tab="rooms"]');
   await expect(A.locator('.g-search')).toBeVisible();
-  for (const c of ['All', 'Active now', 'New', 'Bangla', 'Study', 'Fun', 'Cricket', 'Late night']) await expect(A.locator('.g-chips .chip', { hasText: c })).toBeVisible({ timeout: 5000 }).catch(async () => expect(A.locator('.g-chips .chip', { hasText: c })).toHaveCount(1));
-  for (const sec of ['Trending now', 'New', 'My groups']) await expect(A.locator('.g-h', { hasText: sec }).first()).toBeVisible();
+  for (const c of ['All', 'Active now', 'Bangla', 'Study', 'Fun', 'Cricket', 'Late night']) await expect(A.locator('.g-chips .chip', { hasText: c })).toBeVisible({ timeout: 5000 }).catch(async () => expect(A.locator('.g-chips .chip', { hasText: c })).toHaveCount(1));
+  for (const sec of ['My groups', 'Explore']) await expect(A.locator('.g-h', { hasText: sec }).first()).toBeVisible();   // Phase 3: two sections only
+  await expect(A.locator('.g-h', { hasText: /Trending|New groups|✨/ })).toHaveCount(0);
+  await expect(A.locator('.g-chips .chip[data-chip="new"]')).toHaveCount(0);
   await noSideways(A, 'group tab');
   // create: (1) name + emoji → (2) public → Done → inside the group
   await A.click('.fab');
@@ -2056,6 +2058,16 @@ test('Groups 2.0 Part 1 (360 px): Group tab sections, 2-step create, Bangla/Bang
   // the Chat list shows the pinned group first
   await B.click('.tabs button[data-tab="chat"]');
   await expect(B.locator('.chat-row').first()).toContainText('📌');
+  // Phase 2.2: a group row shows its last message, never just "Public group"
+  await expect(B.locator('.chat-row', { hasText: 'ক্রিকেট আড্ডা' }).first()).not.toContainText('Public group');
+  await expect(B.locator('.chat-row', { hasText: 'ক্রিকেট আড্ডা' }).first()).toContainText(/: /);
+  // Phase 3: a second public group with the same name is refused and the existing one is offered
+  await B.click('.tabs button[data-tab="rooms"]');
+  await B.click('.fab'); await B.fill('.g-name-in', 'Kriket Adda'); await B.click('.g-create button:has-text("Next")');
+  await B.click('.g-vis:has-text("Public group")'); await B.click('.g-create button:has-text("Done")');
+  await expect(B.locator('.modal', { hasText: 'already exists' })).toBeVisible({ timeout: 5000 });
+  await B.click('.modal button:has-text("Join it")');
+  await expect(B.locator('.chat-bar b')).toHaveText('ক্রিকেট আড্ডা', { timeout: 8000 });
   expect(errors).toEqual([]);
   await ca.close(); await cb.close();
 });
@@ -2274,7 +2286,8 @@ test('group notifications (360 px): messages in my group while I am elsewhere �
   await expect(A.locator('.toast.act')).toContainText('💬 1 new message in Notify adda', { timeout: 8000 });
   await expect(A.locator('.tabs [data-tab="chat"] .tab-badge')).toHaveText('1');
   await expect(A.locator('.tabs [data-tab="rooms"] .tab-badge')).toHaveText('1');
-  await expect(A.locator('.chat-row', { hasText: 'Notify adda' })).toContainText('1 new message');
+  await expect(A.locator('.chat-row', { hasText: 'Notify adda' })).toContainText('আজকে কে আছো?');   // Phase 2.2: last-message preview + unread badge
+  await expect(A.locator('.chat-row', { hasText: 'Notify adda' }).locator('.badge, .chat-badge, [class*="badge"]').first()).toHaveText('1');
   await A.click('.toast.act .toast-btn');                                    // Open
   await expect(A.locator('.chat-bar b')).toHaveText('Notify adda');
   await expect(A.locator('.msg', { hasText: 'আজকে কে আছো?' })).toBeVisible();
