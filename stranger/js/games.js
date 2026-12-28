@@ -67,7 +67,7 @@ const clock = (ms, lang) => { const s = Math.max(0, Math.ceil(ms / 1000)); retur
 export function openGamesSheet({ h, modal, lang, kind, onStart, onTopic, ga = () => {} }) {
   const L = S[lang()] || S.bn;
   ga('game_menu_opened', { chat_type: kind === 'g' ? 'group' : kind === 'p' ? 'random' : 'friend' });
-  const here = GAME_LIST.filter((g) => g.where.includes(kind));   // games not available in this chat are hidden (not greyed)
+  const here = GAME_LIST.filter((g) => g.where.includes(kind === 'f' ? 'p' : kind));   // games not available in this chat are hidden (not greyed); friends = the 2-player games
   const plays = (g) => { const p = L.players[g.id]; return typeof p === 'string' ? p : p[kind === 'g' ? 'g' : 'p']; };
   const row = (g, close) => h('div', { class: 'gm-row' + (g.soon ? ' soon' : ''), 'data-game': g.id },
     h('span', { class: 'gm-ic', 'aria-hidden': 'true', text: g.icon }),
@@ -76,8 +76,7 @@ export function openGamesSheet({ h, modal, lang, kind, onStart, onTopic, ga = ()
   const sec = (id, title, close) => { const list = here.filter((g) => g.sec === id); return list.length ? [h('div', { class: 'gm-sec', text: title }), ...list.map((g) => row(g, close))] : []; };
   return modal((box, close) => box.append(
     h('div', { class: 'gm-head' }, h('h3', { text: '🎮 ' + L.games }), h('button', { type: 'button', class: 'icon-btn ghost', 'aria-label': L.close2, text: '✕', onclick: () => close() })),
-    kind === 'f' ? h('p', { class: 'small muted gm-fsoon', text: L.friendSoon }) : '',
-    ...(kind === 'f' ? [] : [...sec('new', L.newSec, close), ...sec('more', L.moreSec, close), ...sec('classic', L.classicSec, close)]),
+    ...sec('new', L.newSec, close), ...sec('more', L.moreSec, close), ...sec('classic', L.classicSec, close),
     h('button', { type: 'button', class: 'gm-topic', onclick: () => { close(); onTopic(); } }, h('span', { text: L.topic }), h('span', { class: 'gm-desc', text: L.topicSub }))), 'sheet games-sheet');
 }
 

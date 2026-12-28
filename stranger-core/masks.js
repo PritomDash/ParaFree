@@ -119,7 +119,7 @@ export function cleanHandle(raw, extraTerms) {
   return { ok: true, handle: h };
 }
 /** no waiting: a link name can change any time (kept so older callers still get "0 = now") */
-export const handleNextAt = () => 0;
+export const handleNextAt = (_at = 0, _now = 0) => 0;
 // suggestions: ONE plain word (a-z 0-9, ≤ 12) — versions of their name + cute names; the server keeps only the free ones
 const HANDLE_CUTE = ['sleepypanda', 'tinymango', 'chailover', 'mooncookie', 'lazykoala', 'fuchkaqueen', 'nightowl', 'softpotato', 'jhalmuri',
   'rainyday', 'shyoctopus', 'tinytiger', 'mangomood', 'cloudnine', 'sugarcube', 'happyhippo', 'bookworm', 'starfish', 'cozycat', 'lemontea',
