@@ -1266,3 +1266,10 @@ button:active:not(:disabled), .btn:active:not(:disabled) { transform: scale(.97)
 .my-link.flash { animation: mlFlash 1.6s ease 2; }
 @keyframes mlFlash { 50% { box-shadow: 0 0 0 4px #FFCF6E; } }
 .own-ready .own-url { font-weight: 700; overflow-wrap: anywhere; margin: 0 0 8px; }
+/* Me: the link inside Copy link stays in its box (… at the end) */
+.my-link .ml-btns { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.my-link .ml-btns .link-chip { min-width: 0; overflow: hidden; padding: 6px 10px; }
+.my-link .ml-btns .link-chip b { display: block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }
+/* offline: the message box first, Cancel under it */
+.knock-wait.knock-offline { justify-content: flex-start; padding-top: 24px; }
+.knock-wait.knock-offline .am-compose { width: 100%; text-align: left; }
