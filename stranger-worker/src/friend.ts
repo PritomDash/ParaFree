@@ -12,6 +12,7 @@ import { pushEmpty, pushKind, pushData } from './push';
 import { CALL, callPerm, setMine, setTheirs, dropPerm, bothAllow, inQuiet, attemptOk, askOk, okCallId, cleanSignal, cleanQuiet, callState, END_REASONS } from '../../stranger-core/calls.js';
 import { KNOCK, okKnockId } from '../../stranger-core/knock.js';
 import { AMSG, okMsgId } from '../../stranger-core/amsg.js';
+import { LC, lcAlias } from '../../stranger-core/linkchat.js';
 import { GROUP, inQuietHours } from '../../stranger-core/groups.js';
 import { whoFrom, extraTerms, type Env, type Who } from './env';
 
@@ -33,6 +34,9 @@ export class FriendDO extends DurableObject<Env> {
       CREATE TABLE IF NOT EXISTS amsg (id TEXT PRIMARY KEY, at INTEGER NOT NULL, text TEXT NOT NULL, theme INTEGER NOT NULL, sender TEXT NOT NULL, read INTEGER NOT NULL DEFAULT 0, selfharm INTEGER NOT NULL DEFAULT 0, sender_dev TEXT NOT NULL DEFAULT '', sender_iph TEXT NOT NULL DEFAULT '');
       CREATE TABLE IF NOT EXISTS amsg_block (sender TEXT PRIMARY KEY, at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS amsg_log (to_link TEXT NOT NULL, at INTEGER NOT NULL);`);
+    // saved anonymous-link chats (LinkChatDO): my list entries — no message content, only who (Mask / alias), when, unread
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS lconv (id TEXT PRIMARY KEY, role TEXT NOT NULL, peer TEXT NOT NULL, src TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL, last INTEGER NOT NULL, unread INTEGER NOT NULL DEFAULT 0);
+      CREATE TABLE IF NOT EXISTS lc_block (pub TEXT PRIMARY KEY, at INTEGER NOT NULL);`);
   }
   kv(k: string) { return (this.sql.exec('SELECT v FROM kv WHERE k = ?', k).toArray()[0]?.v as string) ?? null; }
   setKv(k: string, v: string | null) { if (v === null) this.sql.exec('DELETE FROM kv WHERE k = ?', k); else this.sql.exec('INSERT INTO kv (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v', k, v); }
@@ -87,7 +91,7 @@ export class FriendDO extends DurableObject<Env> {
     this.sql.exec('DELETE FROM notices WHERE at < ?', Date.now() - 30 * 86400000);
     const notices = this.sql.exec('SELECT data FROM notices ORDER BY at').toArray().map((r: any) => JSON.parse(r.data));
     this.sql.exec('DELETE FROM notices');
-    pair[1].send(frame('friends', { you: { friend: who.friend, nick: who.nick, emoji: who.emoji, hue: who.hue }, friends, requests, notices, online: this.kv('visible') !== '0', invites: this.kv('invites') !== '0', link: this.linkOn(), knocks: this.knocks(), amsgUnread: this.amsgUnread(),
+    pair[1].send(frame('friends', { you: { friend: who.friend, nick: who.nick, emoji: who.emoji, hue: who.hue }, friends, requests, notices, lconvs: this.lcList(), online: this.kv('visible') !== '0', invites: this.kv('invites') !== '0', link: this.linkOn(), knocks: this.knocks(), amsgUnread: this.amsgUnread(),
       ...callState(this.get, friends.map((f: any) => f.friend)), ring: this.activeRing() }));
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
@@ -292,13 +296,35 @@ export class FriendDO extends DurableObject<Env> {
     await this.pushTo({ k: kind, n: from ? this.nickOf(from) : '', f: from, c: typeof n.call === 'string' ? n.call : '' }).catch(() => 'offline');
     return 'stored';
   }
+  // ── saved link chats (stranger-core/linkchat.js) ──
+  lcList() { return (this.sql.exec('SELECT id, role, peer, src, created, last, unread FROM lconv ORDER BY last DESC LIMIT ?', LC.listMax).toArray() as any[]).map((r) => ({ ...r, peer: JSON.parse(r.peer) })); }
+  lcSend(id: string) { const r = (this.sql.exec('SELECT id, role, peer, src, created, last, unread FROM lconv WHERE id = ?', id).toArray()[0]) as any; for (const o of this.sockets()) o.send(frame('lconv', r ? { ...r, peer: JSON.parse(r.peer) } : { id, gone: true })); }
+  lcAdd(c: { id: string; role: string; peer: any; src: string; at: number }) {
+    this.sql.exec('INSERT INTO lconv (id, role, peer, src, created, last, unread) VALUES (?, ?, ?, ?, ?, ?, 0) ON CONFLICT (id) DO NOTHING', c.id, c.role, JSON.stringify(c.peer), c.src || '', c.at, c.at);
+    this.lcSend(c.id);
+  }
+  lcTouch(id: string, at: number) { this.sql.exec('UPDATE lconv SET last = ?, unread = 0 WHERE id = ?', at, id); this.lcSend(id); }
+  lcRead(id: string) { this.sql.exec('UPDATE lconv SET unread = 0 WHERE id = ?', id); this.lcSend(id); }
+  /** a new message from the other side: unread + 1; with no tab open → a push that says who (Mask / alias), never what */
+  async lcBump(id: string, at: number, seen: boolean) {
+    const r = this.sql.exec('SELECT role, peer FROM lconv WHERE id = ?', id).toArray()[0] as any; if (!r) return;
+    this.sql.exec('UPDATE lconv SET last = ?, unread = unread + ? WHERE id = ?', at, seen ? 0 : 1, id);
+    this.lcSend(id);
+    if (seen || this.sockets().length) return;
+    const peer = JSON.parse(r.peer), name = peer.nick ? String(peer.nick).replace(/#\d+$/, '') : lcAlias(r.role === 'o' ? id : id + 'o', 'bn');
+    await this.pushTo({ k: 'lmsg', n: name, f: id }).catch(() => 'offline');
+  }
+  lcRemove(id: string) { this.sql.exec('DELETE FROM lconv WHERE id = ?', id); for (const o of this.sockets()) o.send(frame('lconv', { id, gone: true })); }
+  lcBlock(pub: string) { this.sql.exec('INSERT INTO lc_block (pub, at) VALUES (?, ?) ON CONFLICT (pub) DO NOTHING', pub, Date.now()); }
+  lcBlocked(pub: string) { return this.sql.exec('SELECT 1 FROM lc_block WHERE pub = ?', pub).toArray().length > 0; }
   // ── my anonymous link (stranger-core/knock.js) ──
   door(): any { return this.env.MATCHMAKER.get(this.env.MATCHMAKER.idFromName('knock:' + this.kv('me'))); }
   linkOn() { return this.kv('link') === '1'; }
   /** who is waiting right now: a knock id, an avatar and a block key — never a name */
   knocks(): any[] { return JSON.parse(this.kv('knocks') || '[]').filter((k: any) => k.at > Date.now() - KNOCK.waitMs); }
   async knock(k: { id: string; pub: string; emoji: string; hue: number; at: number; src?: string; about?: string }) {
-    if (!this.linkOn() && k.src !== 'confess' && k.src !== 'reply') return 'off';   // a confession message: the writer's own "allow messages" switch decided; a reply: they wrote to that person first
+    if (!this.linkOn() && k.src !== 'confess' && k.src !== 'reply') return 'off';
+    if (this.lcBlocked(k.pub)) return 'off';   // blocked in a saved link chat: the same answer as "off"   // a confession message: the writer's own "allow messages" switch decided; a reply: they wrote to that person first
     this.setKv('knocks', JSON.stringify([...this.knocks().filter((x) => x.id !== k.id), k].slice(-KNOCK.maxWaiting)));
     this.sql.exec("DELETE FROM notices WHERE id = ?", 'km' + k.id);   // (a reconnect: not missed after all)
     const socks = this.sockets();

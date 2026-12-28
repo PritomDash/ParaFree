@@ -49,6 +49,7 @@ export { ModerationDO } from './moderation';
 export { GuardDO } from './guard';
 export { DirectoryDO } from './directory';
 export { ConfessionDO } from './confession';
+export { LinkChatDO } from './linkchat';
 
 // ── per-isolate state (approximate on purpose; Durable Objects hold the real state) ──
 const ipConnects = new Window(600, 60000);        // 600 new sockets per IP per minute: Bangladeshi mobile networks put many people behind ONE address (CGNAT); per-device limits + the human check stop abuse
@@ -328,6 +329,8 @@ export default {
         return fwd(env.CHATROOM.get(env.CHATROOM.idFromName('g:' + m[1])), { name: 'g:' + m[1], ownerHash: owner ? await sha256(owner) : '', code: (url.searchParams.get('code') || '').slice(0, 32), ref: (url.searchParams.get('ref') || '').slice(0, 40) });
       }
       if (path === '/ws/friend') return fwd(env.FRIEND.get(env.FRIEND.idFromName(who!.friend)), {});
+      const lcm = path.match(/^\/ws\/lchat\/([a-z0-9]{24})$/);   // a saved link chat: LinkChatDO lets in only its two devices
+      if (lcm) return fwd(env.LINKCHAT.get(env.LINKCHAT.idFromName('l:' + lcm[1])), {});
       return wsSay('error', { code: 'not_found' });
     }
 

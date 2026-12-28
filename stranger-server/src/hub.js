@@ -18,6 +18,7 @@ import { CALL, callPerm, setMine, setTheirs, dropPerm, bothAllow, inQuiet, attem
 import { ConfessEngine, bdMsOfDay } from '../../stranger-core/confess.js';
 import { GROUP, bdDayStart, inQuietHours, mentionsIn, TEMPLATES, cleanTitle, cleanEmoji, checkGroupText, inferTags, uniqueSlug, nameKey, pickMerges } from '../../stranger-core/groups.js';
 import { GameHost, GAMES } from '../../stranger-core/games.js';
+import { LC, cleanLcMsg, lcAlias, lcAliasIndex } from '../../stranger-core/linkchat.js';
 import { createHash, timingSafeEqual } from 'node:crypto';
 
 const sha256 = (s) => createHash('sha256').update(s).digest('hex');
@@ -51,6 +52,8 @@ export class Hub {
     this.deviceJoins = new Window(30, 600000);   // group chat joins per device in 10 minutes   // Part E: > 20 matches per device in 10 min → refused
     this.turnstile = o.turnstile || { enabled: false };              // { enabled, siteKey, secret, preview, testSecret, verify? }
     this.timer = setInterval(() => this.sweepAll(), 1000);
+    this.lcTimer = setInterval(() => { for (const id of this.store.lcOld(this.now() - LC.keepMs)) this.lcRemove(id, ''); }, 3600000);   // 90 days quiet → gone (worker: LinkChatDO alarm)
+    this.lcTimer.unref?.();
     this.timer.unref?.();
     this.typingTimer = setInterval(() => this.flushRooms(), LIMITS.typingEveryMs);
     this.typingTimer.unref?.();
@@ -104,6 +107,7 @@ export class Hub {
     if ((m = path.match(/^\/ws\/group\/([a-z0-9]{8,32})$/)) && this.dirMerged()[m[1]]) return this.say(sock, 'group_merged', this.dirMerged()[m[1]]);
     if ((m = path.match(/^\/ws\/group\/([a-z0-9]{8,32})$/))) return this.openGroup(sock, who, m[1], q.get('owner'), q.get('code') || '', (q.get('ref') || '').slice(0, 40));
     if (path === '/ws/friend') return this.openFriend(sock, who);
+    if ((m = path.match(/^\/ws\/lchat\/([a-z0-9]{24})$/))) return this.openLink(sock, who, m[1]);
     if ((m = path.match(/^\/ws\/fgame\/([a-f0-9]{24})$/))) return this.openFriendGame(sock, who, m[1], q.get('token') || '');
     return this.say(sock, 'error', { code: 'not_found' });
   }
@@ -156,18 +160,19 @@ export class Hub {
     let owner = '', about = '';
     if (rmsg) {   // "Reply" on a 💌 message: a chat request back to whoever left it (never who)
       const sender = okMsgId(rmsg) ? this.store.amsgSender(who.friend, rmsg) : null;
-      if (!sender || sender === who.friend || this.store.amsgBlocked(sender, who.friend)) return this.say(sock, 'knock_off');
+      if (!sender || sender === who.friend || this.store.amsgBlocked(sender, who.friend) || this.store.lcBlocked(sender, who.pub)) return this.say(sock, 'knock_off');
       owner = sender;
     } else if (cpost) {   // "✉️ মেসেজ" on a confession: the writer allowed it (their friend key never leaves the server)
       const t = this.confess.messageThread(who.device, cpost);
       if (!t.ok) return t.error === 'slow_down' ? this.say(sock, 'error', { code: 'slow_down' }) : this.say(sock, t.error === 'threads_full' ? 'knock_busy' : 'knock_off');
       owner = t.owner; about = String(t.alias || '').slice(0, 40);
+      if (this.store.lcBlocked(owner, who.pub)) return this.say(sock, 'knock_off');
       if (owner === who.friend) return this.say(sock, 'error', { code: 'mask_is_you' });
     } else {
       const id = parseLinkMask(link), device = id ? this.store.resolveMask(id.name, id.num) : null;
       owner = device ? await friendKey(this.o.secret, device) : '';
       if (owner && owner === who.friend) return this.say(sock, 'error', { code: 'mask_is_you' });
-      if (!owner || !this.linkOn(owner)) return this.say(sock, 'knock_off');   // off or no such Mask: the same answer
+      if (!owner || !this.linkOn(owner) || this.store.lcBlocked(owner, who.pub)) return this.say(sock, 'knock_off');   // off or no such Mask: the same answer
       if (!this.knockHour) this.knockHour = new Map();
       const hl = this.knockHour.get(who.device) || [];
       if (!knockHourOk(hl, kid)) return this.say(sock, 'knock_wait', { ms: 3600000 }, 1000);   // 5 new chat requests an hour (same as the worker)
@@ -230,12 +235,107 @@ export class Hub {
     this.chats.set(id, chat);
     // a random stranger stays "Stranger" (avatar only) until both tap Add friend
     const peer = (w) => ({ emoji: w.emoji, hue: w.hue, pub: w.pub, friend: w.friend });
+    let lc = '';   // a link / 💌-reply / confession chat is also saved for both sides (worker: LinkChatDO)
+    if (knock) {
+      const mem = (s) => ({ device: s.meta.who.device, friend: s.meta.who.friend, pub: s.meta.who.pub, nick: s.meta.who.nick, emoji: s.meta.who.emoji, hue: s.meta.who.hue, pk: s.meta.pk || '' });
+      this.lcInit(id, mem(a), mem(b), b.meta.src || a.meta.src || ''); lc = id;
+    }
     for (const [me, other] of [[a, b], [b, a]]) {
       const token = await chatToken(this.o.secret, id, me.meta.who.device);
-      try { me.send(frame('matched', { chat: id, token, peer: peer(other.meta.who), common, again, ...(knock ? { knock: true, ...(me.meta.src || other.meta.src ? { src: me.meta.src || other.meta.src } : {}) } : {}), peerPk: other.meta.pk || '' })); me.meta.kind = 'matched'; me.close(1000, 'matched'); } catch (_) {}
+      try { me.send(frame('matched', { chat: id, token, peer: peer(other.meta.who), common, again, ...(knock ? { knock: true, ...(me.meta.src || other.meta.src ? { src: me.meta.src || other.meta.src } : {}) } : {}), peerPk: other.meta.pk || '', ...(lc ? { lc } : {}) })); me.meta.kind = 'matched'; me.close(1000, 'matched'); } catch (_) {}
     }
   }
 
+  // ── saved link chats (stranger-core/linkchat.js; the worker's LinkChatDO + FriendDO lconv) ──
+  lcOwnerShown(m) { return m.src ? { alias: lcAliasIndex(m.id + 'o'), emoji: m.o.emoji, hue: m.o.hue } : { nick: m.o.nick || '', emoji: m.o.emoji, hue: m.o.hue }; }
+  lcConv(owner, id) { const r = this.store.lconvRow(owner, id); this.toFriend(owner, 'lconv', r || { id, gone: true }); }
+  lcInit(id, o, v, src) {
+    const now = this.now(), meta = { id, o, v, src };
+    this.store.lcCreate(id, meta, now);
+    this.store.lconvAdd(o.friend, { id, role: 'o', peer: { alias: lcAliasIndex(id), emoji: v.emoji, hue: v.hue }, src, at: now });
+    this.store.lconvAdd(v.friend, { id, role: 'v', peer: this.lcOwnerShown(meta), src, at: now });
+    this.lcConv(o.friend, id); this.lcConv(v.friend, id);
+  }
+  lcSocks(id) { if (!this.lchats) this.lchats = new Map(); let s = this.lchats.get(id); if (!s) this.lchats.set(id, (s = new Map())); return s; }
+  openLink(sock, who, id) {
+    const m = this.store.lcMeta(id);
+    const side = m && (m.o.device === who.device ? 'o' : m.v.device === who.device ? 'v' : null);
+    if (!side) { sock.send(frame('lgone', { why: 'deleted' })); return sock.close(4000, 'gone'); }
+    const socks = this.lcSocks(id), other = side === 'o' ? 'v' : 'o';
+    const old = socks.get(side); if (old && old !== sock) { socks.delete(side); try { old.close(4001, 'replaced'); } catch (_) {} }
+    Object.assign(sock.meta, { kind: 'lchat', key: id, side });
+    socks.set(side, sock);
+    const hist = this.store.lcHist(id, LC.histSend).map((r) => ({ seq: r.seq, id: r.id, mine: r.side === side, e: r.e, n: r.n, s: r.s, at: r.at }));
+    const peer = side === 'o' ? { alias: lcAliasIndex(id), emoji: m.v.emoji, hue: m.v.hue } : this.lcOwnerShown(m);
+    sock.send(frame('lc_open', { id, role: side, src: m.src, peer, myPk: m[side].pk, peerPk: m[other].pk, hist, peerRead: m['read_' + other] || 0, peerHere: socks.has(other) }));
+    socks.get(other)?.send(frame('lpresence', { here: true }));
+    this.lcMarkRead(id, side);
+  }
+  lcMarkRead(id, side) {
+    const m = this.store.lcMeta(id); if (!m) return;
+    const top = this.store.lcTop(id);
+    this.store.lcSetRead(id, side, top);
+    this.store.lconvRead(m[side].friend, id); this.lcConv(m[side].friend, id);
+    this.lcSocks(id).get(side === 'o' ? 'v' : 'o')?.send(frame('lread', { seq: top }));
+  }
+  async lcMessage(sock, msg) {
+    const id = sock.meta.key, side = sock.meta.side, m = this.store.lcMeta(id);
+    if (!m) return;
+    const other = side === 'o' ? 'v' : 'o', socks = this.lcSocks(id);
+    if (msg.t === 'lmsg') {
+      const now = this.now();
+      if (msg.hp) { try { sock.close(1000, 'bye'); } catch (_) {} return; }   // the hidden honeypot was filled
+      const st = this.limits(sock);
+      if (machineRhythm(noteSend(st.times || (st.times = []), now))) { sock.send(frame('challenge', { why: 'rhythm' })); try { sock.close(4401, 'challenge'); } catch (_) {} return; }
+      const limited = allowMessage(st, now);
+      if (limited) return sock.send(frame('lerr', { id: msg.id, code: limited }));
+      const c = cleanLcMsg(msg); if (!c) return sock.send(frame('lerr', { id: msg.id, code: 'bad' }));
+      if (this.store.lcHas(id, c.id)) return;
+      const seq = this.store.lcPut(id, side, c, now, LC.histMax);
+      this.store.lcSetRead(id, side, seq);
+      sock.send(frame('lack', { id: c.id, seq, at: now }));
+      const theirs = socks.get(other);
+      theirs?.send(frame('lmsg', { ...c, seq, at: now, mine: false }));
+      this.store.lconvSet(m[side].friend, id, now, 0); this.lcConv(m[side].friend, id);
+      this.store.lconvBump(m[other].friend, id, now, theirs ? 0 : 1); this.lcConv(m[other].friend, id);
+      if (!theirs && !(this.friendSocks.get(m[other].friend)?.size)) {
+        const r = this.store.lconvRow(m[other].friend, id);
+        const name = r && r.peer.nick ? String(r.peer.nick).replace(/#\d+$/, '') : lcAlias(other === 'o' ? id : id + 'o', 'bn');
+        await this.pushTo(m[other].friend, { k: 'lmsg', n: name, f: id }).catch(() => 'offline');
+      }
+      return;
+    }
+    if (msg.t === 'lread') return this.lcMarkRead(id, side);
+    if (msg.t === 'ltyping') return socks.get(other)?.send(frame('ltyping', {}));
+    if (msg.t === 'ldelete') return this.lcRemove(id, side, !!msg.block);
+    if (msg.t === 'friend_add') {
+      if (!this.lcAdds) this.lcAdds = new Map();
+      const set = this.lcAdds.get(id) || new Set(); set.add(side); this.lcAdds.set(id, set);
+      const a = m[side], b = m[other];
+      if (set.has(other)) {
+        this.addFriendBoth({ friend: a.friend, nick: a.nick, emoji: a.emoji, hue: a.hue }, { friend: b.friend, nick: b.nick, emoji: b.emoji, hue: b.hue });
+        sock.send(frame('friend_added', { friend: b.friend, nick: b.nick, emoji: b.emoji, hue: b.hue }));
+        socks.get(other)?.send(frame('friend_added', { friend: a.friend, nick: a.nick, emoji: a.emoji, hue: a.hue }));
+      } else { sock.send(frame('friend_pending')); socks.get(other)?.send(frame('friend_asked')); }
+      return;
+    }
+    if (msg.t === 'report') {
+      const target = m[other], me = m[side];
+      const transcript = (Array.isArray(msg.transcript) ? msg.transcript : []).slice(0, 30).map((x) => ({ from: x.mine ? 'reporter' : 'reported', text: String(x.text ?? '').slice(0, 500), at: Number(x.at) || 0, sentBy: 'reporter device' }));
+      const r = this.store.report({ reporter: me.device, target: target.device, targetPub: target.pub, targetIph: '', targetMask: target.nick, context: 'anonymous link chat', reason: String(msg.reason || 'other').slice(0, 20), transcript });
+      sock.send(frame('reported', { saved: r.saved }));
+      return this.lcRemove(id, side, true);
+    }
+  }
+  lcRemove(id, by, block = false) {
+    const m = this.store.lcMeta(id); if (!m) return;
+    for (const s of ['o', 'v']) { this.store.lconvDrop(m[s].friend, id); this.toFriend(m[s].friend, 'lconv', { id, gone: true }); }
+    if (block && by === 'o') this.store.lcBlock(m.o.friend, m.v.pub);
+    this.store.lcDrop(id);
+    const socks = this.lcSocks(id);
+    for (const [s, k] of socks) { try { k.send(frame('lgone', { why: by ? (s === by ? 'mine' : 'theirs') : 'old' })); k.meta.kind = ''; k.close(1000, 'deleted'); } catch (_) {} }
+    this.lchats.delete(id);
+  }
   // ── a game between two friends (like the worker's ChatRoomDO "f:<id>"): game frames only ──
   async openFriendGame(sock, who, id, token) {
     if (!safeEqual(await chatToken(this.o.secret, 'f' + id, who.device), token)) return this.say(sock, 'error', { code: 'bad_token' });
@@ -485,7 +585,7 @@ export class Hub {
     const friends = this.store.friends(who.friend), kv = this.kvOf(who.friend);
     const ring = JSON.parse(this.store.kv(who.friend, 'ring') || 'null');
     sock.send(frame('friends', { you: { friend: who.friend, nick: who.nick, emoji: who.emoji, hue: who.hue }, friends,
-      requests: this.store.requests(who.friend), notices, online: this.store.kv(who.friend, 'visible') !== '0', link: this.linkOn(who.friend), amsgUnread: this.store.amsgUnread(who.friend), knocks: this.linkOn(who.friend) ? this.knocks(who.friend) : [],
+      requests: this.store.requests(who.friend), notices, lconvs: this.store.lconvList(who.friend, LC.listMax), online: this.store.kv(who.friend, 'visible') !== '0', link: this.linkOn(who.friend), amsgUnread: this.store.amsgUnread(who.friend), knocks: this.linkOn(who.friend) ? this.knocks(who.friend) : [],
       ...callState(kv.get, friends.map((f) => f.friend)), ring: ring && ring.until > Date.now() && this.store.isFriend(who.friend, ring.from) ? { from: ring.from, call: ring.call } : null }));
   }
   /** one person's key/value store as the get/set pair the shared call rules use */
@@ -601,6 +701,7 @@ export class Hub {
     if (meta.kind === 'chat') return this.chatMessage(sock, m);
     if (meta.kind === 'room' || meta.kind === 'group') return this.roomMessage(sock, m);
     if (meta.kind === 'friend') return this.friendMessage(sock, m);
+    if (meta.kind === 'lchat') return this.lcMessage(sock, m);
     if (meta.kind === 'fgame' && m.t === 'game') { const r = this.fgames && this.fgames.get(meta.key); if (r) this.gameFrame(sock, m, r, 'p', () => r.socks.values()); }
   }
 
@@ -967,6 +1068,7 @@ export class Hub {
       const r = this.rooms.get(meta.key);
       if (r) { r.socks.delete(sock); if (r.games) r.games.tick(); r.typing.delete(meta.who.pub); r.dirty = true; const mm = r.meta && r.meta.members && r.meta.members.get(meta.who.device); if (mm && ![...r.socks].some((o) => o.meta.who.device === meta.who.device)) mm.seen = this.now(); }
     } else if (meta.kind === 'friend') this.friendSocks.get(meta.key)?.delete(sock);
+    else if (meta.kind === 'lchat') { const socks = this.lchats?.get(meta.key); if (socks && socks.get(meta.side) === sock) { socks.delete(meta.side); for (const k of socks.values()) k.send(frame('lpresence', { here: false })); } }
     else if (meta.kind === 'fgame') { const r = this.fgames && this.fgames.get(meta.key); if (r && r.socks.get(meta.who.device) === sock) { r.socks.delete(meta.who.device); if (r.games) r.games.tick(); } }
     meta.kind = '';
   }

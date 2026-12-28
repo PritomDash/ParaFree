@@ -81,10 +81,17 @@
           "value": "chatwithme-anonymously.parafree.app"
         }
       ],
-      "headers": {
-        "Location": "https://stranger.parafree.app/"
-      },
-      "status": 302
+      "dest": "/api/stranger-cwm"
+    },
+    {
+      "src": "/og/chat-with-me\\.png",
+      "has": [
+        {
+          "type": "host",
+          "value": "chatwithme-anonymously.parafree.app"
+        }
+      ],
+      "dest": "/api/stranger-og?landing=1"
     },
     {
       "src": "/og/([a-z0-9._]{1,20}|none)\\.png",

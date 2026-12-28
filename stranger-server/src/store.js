@@ -37,6 +37,11 @@ export function openStore(file = ':memory:') {
   try { db.exec('ALTER TABLE masks ADD COLUMN handle_at INTEGER'); } catch (_) { /* already there */ }
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS masks_handle ON masks (handle)');
   db.exec('CREATE TABLE IF NOT EXISTS counters (k TEXT NOT NULL, day TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (k, day))');
+  // saved anonymous-link chats (the worker's LinkChatDO + each side's FriendDO list): encrypted messages only
+  db.exec(`CREATE TABLE IF NOT EXISTS lchat (id TEXT PRIMARY KEY, meta TEXT NOT NULL, last INTEGER NOT NULL, read_o INTEGER NOT NULL DEFAULT 0, read_v INTEGER NOT NULL DEFAULT 0);
+    CREATE TABLE IF NOT EXISTS lmsg (seq INTEGER PRIMARY KEY AUTOINCREMENT, chat TEXT NOT NULL, id TEXT NOT NULL, side TEXT NOT NULL, e TEXT NOT NULL, n INTEGER NOT NULL, s TEXT NOT NULL, at INTEGER NOT NULL, UNIQUE (chat, id));
+    CREATE TABLE IF NOT EXISTS lconv (owner TEXT NOT NULL, id TEXT NOT NULL, role TEXT NOT NULL, peer TEXT NOT NULL, src TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL, last INTEGER NOT NULL, unread INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (owner, id));
+    CREATE TABLE IF NOT EXISTS lc_block (owner TEXT NOT NULL, pub TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (owner, pub));`);
   const q = (sql) => db.prepare(sql);
   const giveCode = (device) => { for (let i = 0; i < 20; i++) { const c = newLinkCode(); if (q('SELECT 1 FROM masks WHERE handle = ?').get(c)) continue; try { q('UPDATE masks SET code = ? WHERE device = ? AND code IS NULL').run(c, device); return c; } catch (_) {} } return null; };
   const maskRow = (device) => { const r = q('SELECT name, num, avatar, color, renames, bio, created, code, handle, handle_at FROM masks WHERE device = ?').get(device); if (r && !r.code) r.code = giveCode(device); return r; };
@@ -232,6 +237,31 @@ export function openStore(file = ':memory:') {
     amsgUnread(owner) { return Number(q('SELECT COUNT(*) AS n FROM amsg WHERE owner = ? AND read = 0').get(owner).n); },
     amsgList(owner) { S.amsgTidy(); return { ok: true, unread: S.amsgUnread(owner), messages: q('SELECT id, at, text, theme, read, selfharm FROM amsg WHERE owner = ? ORDER BY at DESC LIMIT ?').all(owner, AMSG.inboxMax).map((r) => ({ id: r.id, at: r.at, text: r.text, theme: r.theme, read: !!r.read, selfharm: !!r.selfharm, reply: true })) }; },
     amsgSender(owner, id) { const r = okMsgId(id) ? q('SELECT sender FROM amsg WHERE owner = ? AND id = ?').get(owner, id) : null; return r ? r.sender : null; },
+    // ── saved link chats ──
+    lcMeta(id) { const r = q('SELECT meta, last, read_o, read_v FROM lchat WHERE id = ?').get(id); return r ? { ...JSON.parse(r.meta), last: r.last, read_o: r.read_o, read_v: r.read_v } : null; },
+    lcCreate(id, meta, at) { q('INSERT OR IGNORE INTO lchat (id, meta, last) VALUES (?, ?, ?)').run(id, JSON.stringify(meta), at); },
+    lcHist(id, n) { return q('SELECT seq, id, side, e, n, s, at FROM lmsg WHERE chat = ? ORDER BY seq DESC LIMIT ?').all(id, n).reverse(); },
+    lcTop(id) { return Number(q('SELECT MAX(seq) AS s FROM lmsg WHERE chat = ?').get(id)?.s || 0); },
+    lcHas(id, mid) { return !!q('SELECT 1 FROM lmsg WHERE chat = ? AND id = ?').get(id, mid); },
+    lcPut(id, side, c, at, keep) {
+      const r = q('INSERT INTO lmsg (chat, id, side, e, n, s, at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(id, c.id, side, c.e, c.n, c.s, at);
+      const seq = Number(r.lastInsertRowid);
+      q('DELETE FROM lmsg WHERE chat = ? AND seq <= (SELECT seq FROM lmsg WHERE chat = ? ORDER BY seq DESC LIMIT 1 OFFSET ?)').run(id, id, keep);
+      q('UPDATE lchat SET last = ? WHERE id = ?').run(at, id);
+      return seq;
+    },
+    lcSetRead(id, side, seq) { q(`UPDATE lchat SET read_${side === 'o' ? 'o' : 'v'} = ? WHERE id = ?`).run(seq, id); },
+    lcDrop(id) { q('DELETE FROM lmsg WHERE chat = ?').run(id); q('DELETE FROM lchat WHERE id = ?').run(id); },
+    lcOld(before) { return q('SELECT id FROM lchat WHERE last < ?').all(before).map((r) => r.id); },
+    lconvRow(owner, id) { const r = q('SELECT id, role, peer, src, created, last, unread FROM lconv WHERE owner = ? AND id = ?').get(owner, id); return r ? { ...r, peer: JSON.parse(r.peer) } : null; },
+    lconvList(owner, n) { return q('SELECT id, role, peer, src, created, last, unread FROM lconv WHERE owner = ? ORDER BY last DESC LIMIT ?').all(owner, n).map((r) => ({ ...r, peer: JSON.parse(r.peer) })); },
+    lconvAdd(owner, c) { q('INSERT OR IGNORE INTO lconv (owner, id, role, peer, src, created, last) VALUES (?, ?, ?, ?, ?, ?, ?)').run(owner, c.id, c.role, JSON.stringify(c.peer), c.src || '', c.at, c.at); },
+    lconvSet(owner, id, last, unread) { if (unread === null) q('UPDATE lconv SET last = ? WHERE owner = ? AND id = ?').run(last, owner, id); else q('UPDATE lconv SET last = ?, unread = ? WHERE owner = ? AND id = ?').run(last, unread, owner, id); },
+    lconvBump(owner, id, last, by) { q('UPDATE lconv SET last = ?, unread = unread + ? WHERE owner = ? AND id = ?').run(last, by, owner, id); },
+    lconvRead(owner, id) { q('UPDATE lconv SET unread = 0 WHERE owner = ? AND id = ?').run(owner, id); },
+    lconvDrop(owner, id) { q('DELETE FROM lconv WHERE owner = ? AND id = ?').run(owner, id); },
+    lcBlock(owner, pub) { q('INSERT OR IGNORE INTO lc_block (owner, pub, at) VALUES (?, ?, ?)').run(owner, pub, Date.now()); },
+    lcBlocked(owner, pub) { return !!q('SELECT 1 FROM lc_block WHERE owner = ? AND pub = ?').get(owner, pub); },
     amsgBlocked(owner, sender) { return !!q('SELECT 1 FROM amsg_block WHERE owner = ? AND sender = ?').get(owner, sender); },
     amsgAct(owner, id, action) {
       if (action === 'read_all') { q('UPDATE amsg SET read = 1 WHERE owner = ?').run(owner); return { ok: true, unread: 0 }; }

@@ -406,3 +406,37 @@ test('Phase 2.3 (same as the worker): @mention / reply reach an away member at o
   assert.equal(hub.groupActivity(fk, { ...a, group: 'hW' }, noon + 86400000), 'throttled');
   hub.pushTo = realPush;
 });
+
+test('saved link chats (same as the worker\'s LinkChatDO): saved for both, history after leaving, unread, delete + block', async () => {
+  const api = (path, body) => hub.http('POST', path, new URLSearchParams(), { age: 18, ...body }, {}, '8.8.4.6', 'h');
+  const PKO = 'B' + 'o'.repeat(86), PKV = 'B' + 'v'.repeat(86), O = dev(190), V = dev(191), X = dev(192);
+  for (const d of [O, V, X]) old(d);
+  const mask = (await api('/api/mask', { device: O })).body.mask.id, link = mask.replace('#', '-');
+  const F = await open('/ws/friend', { device: O }); await msg(F, { t: 'settings', link: true });
+  const VF = await open('/ws/friend', { device: V });
+  const v = await open('/ws/match', { device: V, knock: link, kid: 'lcknock0001', pk: PKV });
+  const a = await open('/ws/match', { device: O, answer: 'lcknock0001', pk: PKO });
+  const id = a.last('matched').lc;
+  assert.equal(v.last('matched').lc, id); assert.match(id, /^[a-z0-9]{24}$/);
+  assert.equal(F.last('lconv').role, 'o'); assert.equal(typeof F.last('lconv').peer.alias, 'number'); assert.equal(F.last('lconv').peer.nick, undefined);
+  assert.equal(VF.last('lconv').role, 'v'); assert.equal(VF.last('lconv').peer.nick, mask);
+  const E = (i) => ({ t: 'lmsg', id: 'hmsg' + i, e: 'Q' + 'x'.repeat(30) + i, n: 100 + i, s: 'saltsaltsaltsalt' });
+  const co = await open('/ws/lchat/' + id, { device: O }), cv = await open('/ws/lchat/' + id, { device: V });
+  assert.equal(co.last('lc_open').peerPk, PKV); assert.equal(cv.last('lc_open').role, 'v');
+  await msg(cv, E(1)); assert.equal(co.last('lmsg').id, 'hmsg1'); assert.equal(cv.last('lack').id, 'hmsg1');
+  await msg(cv, { t: 'lmsg', id: 'plain', text: 'hi' }); assert.equal(cv.last('lerr').code, 'bad');
+  co.close(1000); F.close(1000);
+  await msg(cv, E(2));
+  const F2 = await open('/ws/friend', { device: O });
+  assert.equal(F2.last('friends').lconvs.find((c) => c.id === id).unread, 1);
+  const co2 = await open('/ws/lchat/' + id, { device: O });
+  assert.deepEqual(co2.last('lc_open').hist.map((m) => [m.id, m.mine]), [['hmsg1', false], ['hmsg2', false]]);
+  assert.equal(F2.last('lconv').unread, 0);
+  assert.equal((await open('/ws/lchat/' + id, { device: X })).last('lgone').why, 'deleted');
+  await msg(co2, { t: 'ldelete', block: true });
+  assert.equal(cv.last('lgone').why, 'theirs'); assert.equal(VF.last('lconv').gone, true);
+  assert.equal(F2.last('friends').lconvs.length, 1);   // (the hello frame was before)
+  assert.equal((await open('/ws/lchat/' + id, { device: V })).last('lgone').t, 'lgone');
+  const again = await open('/ws/match', { device: V, knock: link, kid: 'lcknock0002', pk: PKV });
+  assert.ok(again.last('knock_off'));   // blocked: the link looks off to them
+});

@@ -2,7 +2,7 @@
 // "New message" — the push carries no content at all, so the notification can't say who or what.
 // The app shell only — never API answers or WebSockets (sockets don't go through fetch at all).
 const VERSION = 'stranger-v6';   // replaced per deploy with the commit (api/stranger-sw.js)
-const SHELL = ['./', 'app', 'assets/stranger.css', 'js/app.js', 'js/call.js', 'js/story.js', 'js/amsg.js', 'js/contact-filter.js', 'js/tips.js', 'js/e2e.js', 'js/filters.js', 'js/i18n.js', 'js/store.js', 'js/stickers.js', 'js/icebreakers.js', 'js/games.js', 'js/install.js', 'icons/icon.svg', 'icons/icon-192.png', 'manifest.webmanifest'];
+const SHELL = ['./', 'app', 'assets/stranger.css', 'js/app.js', 'js/call.js', 'js/story.js', 'js/amsg.js', 'js/contact-filter.js', 'js/tips.js', 'js/e2e.js', 'js/filters.js', 'js/i18n.js', 'js/store.js', 'js/stickers.js', 'js/icebreakers.js', 'js/games.js', 'js/install.js', 'js/linkchat-ui.js', 'js/confess-core.js', 'icons/icon.svg', 'icons/icon-192.png', 'manifest.webmanifest'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL.map((p) => new URL(p, self.registration.scope).toString()))).then(() => self.skipWaiting()));
@@ -37,6 +37,8 @@ const NOTE = {
   greengage: (d) => ({ title: 'তোমার গ্রুপে কথা চলছে 👀', body: (d.n || 'Your group') + ' is talking — come say hi', tag: 'group-' + (d.f || ''), open: d.f ? 'app#group=' + d.f : 'app' }),
   confess: () => ({ title: '🌙 কনফেশন এখন খোলা — ১২:৩০ পর্যন্ত', body: 'Midnight Confession is open until 12:30', tag: 'confess', open: 'confess?from=remind#confess=remind' }),
   knock: () => ({ title: 'Someone wants to chat with you anonymously 👀', body: 'তোমার বেনামি লিংক থেকে কেউ চ্যাট করতে চায় · From your anonymous link', tag: 'knock', open: 'app#notifications' }),
+  // 🔗 a new message in a saved link chat: who (their Mask, or the anonymous alias) — never the text; opens that chat
+  lmsg: (d) => ({ title: '🔗 ' + (d.n || 'বেনামি') + ' · নতুন মেসেজ', body: 'New message in your anonymous chat', tag: 'lmsg-' + (d.f || ''), open: d.f ? 'app#lchat=' + d.f : 'app#inbox' }),
   // 💌 a message left at my link / a reply to a message I left — never the text
   amsg: () => ({ title: 'You got a new anonymous message 💌', body: 'তোমার বেনামি লিংকে নতুন মেসেজ', tag: 'amsg', open: 'app#messages' }),
   reply: () => ({ title: 'They replied to your message 💬', body: 'তোমার বেনামি মেসেজের উত্তর এসেছে — চ্যাট করতে ট্যাপ করো', tag: 'reply', open: 'app#notifications' }),

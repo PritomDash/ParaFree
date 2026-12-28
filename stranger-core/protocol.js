@@ -68,6 +68,8 @@ const CLIENT = {
   set_confess: ['on'],                           // owner: Midnight Confession card / pop-up in this group (on = shown)
   set_invites: ['on'],                           // owner: "Members can invite"
   game: ['a', 'g', 'i', 'text', 'id', 's', 'v'],   // v = a game's own value (a vote, a bid, a card, a token)
+  lmsg: ['id', 'e', 'n', 's', 'hp'],                  // a saved link chat (LinkChatDO): end-to-end encrypted only
+  lread: ['seq'], ltyping: [], ldelete: ['block'],
   fgame: ['to', 'g'],                            // friend socket: a pass to the game room for me + this friend (g = the game I start: the friend is told)
          // games inside a chat (G1–G3): a = new | join | start | leave | pick | guess | stroke | undo | clear | again | state
   transfer: ['target'],                          // owner: make another member the owner
