@@ -123,7 +123,7 @@ async function maskSvg(card) {
   await engine();
   const A = await avatars();
   const face = card ? nested(A.avatarSvg(card.avatar, Number(card.color) || 0, 268), 116, 206, 268, 268) : LOGO.markSvg({ theme: 'light', gradient: false, id: 'og3' }).replace('<svg ', '<svg x="160" y="250" width="180" height="180" ');
-  const link = card ? `${LINK_HOST}/${card.handle || card.code}` : LINK_HOST;
+  const link = card && (card.handle || card.code) ? `${LINK_HOST}/${card.handle || card.code}` : LINK_HOST;
   const mark = LOGO.markSvg({ theme: 'dark', gradient: false, id: 'og' }).replace('<svg ', '<svg x="60" y="40" width="60" height="60" ');
   const BX = 470, BW = 670, BY = 124, BH = 236, H7 = 'h700', H5 = 'h500';
   const big = 'আমার সাথে বেনামে চ্যাট করো', guess = 'তুমি কে, আমি গেস করবো';
@@ -212,8 +212,9 @@ async function getInfo(q) {
 
 module.exports = async function handler(req, res) {
   try {
-    const q = req.query || {}, kind = q.mask || q.h ? 'm' : q.c ? 'c' : 'g';
-    const g = kind === 'g' ? await getGroup(q) : await getInfo(q);
+    const q = req.query || {}, kind = q.landing || q.mask || q.h ? 'm' : q.c ? 'c' : 'g';
+    // the chatwithme-anonymously home page: the panda card with the bare domain (no one's link)
+    const g = q.landing ? { avatar: 'panda', color: 7 } : kind === 'g' ? await getGroup(q) : await getInfo(q);
     const buf = await png(g, kind);
     res.setHeader('Content-Type', 'image/png');
     // a day at the CDN; the page asks for ?v=<avatar+name> so a changed Mask / group gets a fresh picture at once

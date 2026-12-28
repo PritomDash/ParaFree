@@ -122,6 +122,51 @@ export async function friendDecrypt(theirPub, m, lastSeen = 0, mine = false) {  
     return await open(key, 'f|' + m.n, m.e);
   } catch (_) { return null; }
 }
+// ── saved anonymous-link chats: one key pair per conversation, kept on this device (IndexedDB; the private key can't be
+// exported). The server stores only ciphertext. Each message: a fresh key (HKDF with a random salt), like friend chats. ──
+const idbDel = async (k) => { const db = await idb(); return new Promise((res) => { const t = db.transaction(STORE, 'readwrite').objectStore(STORE).delete(k); t.onsuccess = () => res(); t.onerror = () => res(); }); };
+/** a key pair for one link-chat request → { pub, adopt(lcId) (keep it for that conversation), finish() (the old unsaved chat) } */
+export async function linkKeys() {
+  const kp = await subtle().generateKey(ECDH, false, ['deriveBits']);
+  const pub = b64(await subtle().exportKey('raw', kp.publicKey));
+  return {
+    pub,
+    adopt: (lc) => idbPut('lc:' + lc, { privateKey: kp.privateKey, pub }),
+    async finish(peerPub, chat) {
+      if (!okPub(peerPub) || peerPub === pub) throw new Error('bad_peer_key');
+      const secret = await shared(kp.privateKey, peerPub), salt = enc.encode('stranger-random|' + chat);
+      const out = await hkdfKey(secret, salt, 'v1|' + pub + '>' + peerPub), inn = await hkdfKey(secret, salt, 'v1|' + peerPub + '>' + pub);
+      secret.fill(0);
+      return session(out, inn, 'r|' + chat);
+    },
+  };
+}
+const lcBase = new Map();   // lc id → { pub, secret } (memory only)
+async function lcSecret(lc, peerPub) {
+  if (!okPub(peerPub)) throw new Error('bad_key');
+  const c = lcBase.get(lc); if (c && c.peer === peerPub) return c;
+  const k = await idbGet('lc:' + lc).catch(() => null);
+  if (!k || !k.privateKey) throw new Error('no_key');
+  const v = { pub: k.pub, peer: peerPub, secret: await shared(k.privateKey, peerPub) };
+  lcBase.set(lc, v); return v;
+}
+/** does this device hold the key for that conversation (and is it the one the server knows)? */
+export async function linkHasKey(lc, myPk) { const k = await idbGet('lc:' + lc).catch(() => null); return !!(k && k.privateKey && (!myPk || k.pub === myPk)); }
+export async function linkEncrypt(lc, peerPub, obj) {
+  const k = await lcSecret(lc, peerPub), salt = globalThis.crypto.getRandomValues(new Uint8Array(16)), n = nextCounter();
+  const key = await hkdfKey(k.secret, salt, 'l1|' + lc + '|' + k.pub + '>' + peerPub);
+  return { e: await seal(key, 'l|' + lc + '|' + n, obj), n, s: b64(salt) };
+}
+/** → the message, or null. mine: one I sent (from the history / my other tab) */
+export async function linkDecrypt(lc, peerPub, m, mine = false) {
+  if (!Number.isSafeInteger(m.n) || typeof m.s !== 'string') return null;
+  try {
+    const k = await lcSecret(lc, peerPub);
+    const key = await hkdfKey(k.secret, unb64(m.s), 'l1|' + lc + '|' + (mine ? k.pub + '>' + peerPub : peerPub + '>' + k.pub));
+    return await open(key, 'l|' + lc + '|' + m.n, m.e);
+  } catch (_) { return null; }
+}
+export async function linkForget(lc) { lcBase.delete(lc); await idbDel('lc:' + lc).catch(() => {}); }
 /** The 12-digit safety code two friends compare (the same on both phones): SHA-256 over both public keys, in order. */
 export async function safetyCode(pubA, pubB) {
   const [x, y] = [pubA, pubB].sort();

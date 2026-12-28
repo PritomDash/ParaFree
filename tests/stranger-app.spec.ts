@@ -83,6 +83,8 @@ async function setup(ctx: BrowserContext, device: string, opts: { rulesAccepted?
 }
 // inside a conversation the bottom nav is hidden (QA 4): ← back first, then the tab
 // inside a conversation the bottom nav is hidden (QA 4): ← back first (a random chat asks "Leave?" — M2: leave it), then the tab
+// Friends left the bottom bar (🔗 লিংক is first now): Chats → 🤝
+const toFriends = async (p: Page) => { await toTab(p, '.tabs button[data-tab="chat"]'); await p.click('.top-bar .friends-btn'); };
 const toTab = async (p: Page, sel: string) => {
   const back = p.locator('.chat-bar .back-btn');
   if (await back.isVisible()) { await back.click(); const end = p.getByRole('dialog').getByRole('button', { name: 'End chat' }); if (await end.isVisible({ timeout: 800 }).catch(() => false)) await end.click(); }
@@ -248,10 +250,10 @@ test('both tap "Add friend" (⋮ menu) → friends; friend chat relayed and kept
   // to Friends (confirm leaving the live chat)
   // (each page is brought to the front before it is used: a page in the background doesn't paint)
   await A.bringToFront();
-  await toTab(A, '.tabs button:has-text("Friends")');                                  // leaves the random chat (Back asks first — M2)
+  await toFriends(A);                                  // leaves the random chat (Back asks first — M2)
   await expect(A.locator('.modal:visible')).toHaveCount(0);
   await B.bringToFront();
-  await toTab(B, '.tabs button:has-text("Friends")');
+  await toFriends(B);
   await expect(B.locator('.modal:visible')).toHaveCount(0);
   await A.bringToFront();
   await A.locator('.friend-row').first().click();
@@ -469,7 +471,7 @@ test('🔔 notifications: a friend request shows in the bell with Accept inline;
   await startBoth(A, B);
   await B.click('.chat-bar button[aria-label="More"]'); await B.click('.pop button:has-text("Leave chat")');
   await B.getByRole('dialog').getByRole('button', { name: 'End chat' }).click();
-  await toTab(B, '.tabs button:has-text("Friends")');
+  await toFriends(B);
   await B.click('.strip-item.met'); await B.getByRole('dialog').getByRole('button', { name: /Add friend/ }).click();
   await A.bringToFront();
   await toTab(A, '.tabs button:has-text("Chat")');
@@ -479,7 +481,7 @@ test('🔔 notifications: a friend request shows in the bell with Accept inline;
   await A.click('.notice-list .notice button:has-text("Accept")');
   await expect(A.locator('.notice-list .notice')).toHaveCount(0);
   await A.keyboard.press('Escape');
-  await toTab(A, '.tabs button:has-text("Friends")');
+  await toFriends(A);
   await expect(A.locator('.friend-row').first()).toBeVisible();
   await expect(A.locator('.bell .badge')).toHaveText('1', { timeout: 10000 });   // "You and … are now friends"
   await ca.close(); await cb.close();
@@ -534,7 +536,7 @@ test('no sideways scrolling at 320 / 360 / 390 / 414 px (landing, start screen, 
   await check(P, 'chats');
   await toTab(P, '.tabs button[data-tab="rooms"]'); await check(P, 'group chat list');
   await P.click('.list .item:has-text("Music group")'); await expect(P.locator('.chat-bar b')).toHaveText('Music group'); await check(P, 'group chat');
-  await toTab(P, '.tabs button:has-text("Friends")'); await check(P, 'friends');
+  await toFriends(P); await check(P, 'friends');
   await toTab(P, '.tabs button[data-tab="settings"]'); await check(P, 'settings');
   await ctx.close();
   const { ca, cb, A, B } = await matchPair(browser);
@@ -580,7 +582,7 @@ test('Mask ID: made on first visit (Name#1234), shown on the home screen; rename
   expect(await A.evaluate(() => JSON.parse(localStorage.getItem('stranger_mask') || '{}').avatar)).toBe('owl');
   // item 7: friends only by both tapping Add friend — no "Add by Mask ID" box, no invite links, no explanation cards
   await B.goto(ORIGIN + '/app');
-  await toTab(B, '.tabs button:has-text("Friends")');
+  await toFriends(B);
   await expect(B.locator('.add-mask, input[placeholder*="#"]')).toHaveCount(0);
   await expect(B.locator('button:has-text("invite link")')).toHaveCount(0);
   await expect(B.locator('.friends-empty')).toContainText('tap Add friend');
@@ -759,7 +761,7 @@ test('QA 6 (390px): leaving a group chat for another tab asks nothing and keeps 
   await expect(P.locator('.msg.mine .bubble').last()).toHaveText('popcorn time');
   await P.click('.chat-bar .back-btn');
   await expect(P.getByRole('dialog')).toHaveCount(0);                                // no "Leave this chat?"
-  await P.click('.tabs button[data-tab="friends"]');
+  await toFriends(P);
   await expect(P.getByRole('dialog')).toHaveCount(0);
   await toTab(P, '.tabs button[data-tab="rooms"]');
   await P.click('.list .item:has-text("Movies")');
@@ -805,7 +807,8 @@ test('extra 23 (320 + 390 px): every main tab shows the logo + "Stranger" + a li
       await expect(bar.locator('.logo svg')).toBeVisible();
       await expect(bar.locator('.bt b')).toHaveText('Stranger');
       await expect(bar.locator('.live-count')).toHaveText('Online now 🟢');
-      await expect(bar.locator('button')).toHaveCount(1);                     // only the bell
+      await expect(bar.locator('button:not(.friends-btn)')).toHaveCount(1);    // only the bell (+ 🤝 Friends on Chats)
+      await expect(bar.locator('.friends-btn')).toHaveCount(tab === 'chat' ? 1 : 0);
       await expect(bar.locator('.bell')).toBeVisible();
       for (const title of ['Chats', 'Group Chats', 'Friends']) await expect(bar.getByText(title, { exact: true })).toHaveCount(0);
       heights.push((await bar.boundingBox())!.height);
@@ -977,14 +980,14 @@ test('QA 14 + 16 (390px): after a random chat the stranger is in "People you met
   await setup(cc, 'deviceplaywrightmetaaaaaaaaaaaaa', { rulesAccepted: true }); await setup(cd, 'deviceplaywrightmetbbbbbbbbbbbbb', { rulesAccepted: true });
   const C = await cc.newPage(), D = await cd.newPage();
   await startBoth(C, D);
-  await C.bringToFront(); await toTab(C, '.tabs button[data-tab="friends"]');
+  await C.bringToFront(); await toFriends(C);
   await expect(C.locator('.strip-item.met')).toHaveCount(1);                       // people met today: the strip
   await C.click('.strip-item.met'); await C.getByRole('dialog').getByRole('button', { name: /Add friend/ }).click();
   await D.bringToFront(); await D.click('.chat-bar .back-btn');
   await expect(D.locator('.bell .badge')).toHaveText(/\d/, { timeout: 10000 });
   await D.click('.bell'); await D.click('.notice-list .notice button:has-text("Accept")'); await D.keyboard.press('Escape');
   await C.bringToFront();
-  await C.click('.tabs button[data-tab="chat"]'); await C.click('.tabs button[data-tab="friends"]');
+  await C.click('.tabs button[data-tab="chat"]'); await toFriends(C);
   await C.locator('.friend-row').first().click();
   await C.click('.chat-bar button[aria-label="More"]');
   for (const item of ['Invite to my group', 'View mask card', 'Mute']) await expect(C.locator('.pop button', { hasText: item })).toBeVisible();
@@ -1101,7 +1104,7 @@ test('item 24 (390px): active status — green dot + "Active now" for an online 
   await B.bringToFront(); await B.click('.banner button:has-text("Add friend")');
   await expect(B.locator('.sys').last()).toContainText('now friends', { timeout: 10000 });
   await A.bringToFront(); await A.goto(ORIGIN + '/app');
-  await A.click('.tabs button[data-tab="friends"]');
+  await toFriends(A);
   const row = A.locator('.friend-row').first();
   await expect(row.locator('.on-dot')).toBeVisible({ timeout: 10000 });
   await expect(row.locator('.act')).toHaveText('Active now');
@@ -1279,12 +1282,12 @@ test('combined item 7 (320 + 390 px): Friends, Messenger-style — requests chip
     const A = await ca.newPage(), B = await cb.newPage();
     await startBoth(A, B);
     // B: people met today → the strip (dashed, +) → Add friend
-    await B.bringToFront(); await toTab(B, '.tabs button[data-tab="friends"]');
+    await B.bringToFront(); await toFriends(B);
     await expect(B.locator('.friends-bar .title b')).toHaveText('Friends');
     await expect(B.locator('.strip-item.met .plus')).toBeVisible();
     await B.click('.strip-item.met'); await B.getByRole('dialog').getByRole('button', { name: /Add friend/ }).click();
     // A: the requests chip with a red badge → Accept
-    await A.bringToFront(); await toTab(A, '.tabs button[data-tab="friends"]');
+    await A.bringToFront(); await toFriends(A);
     await expect(A.locator('.req-chip .badge')).toHaveText('1', { timeout: 10000 });
     await A.click('.req-chip');
     await A.getByRole('dialog').getByRole('button', { name: 'Accept' }).click();
@@ -1492,7 +1495,7 @@ test('B: friend voice calls (360 px, fake mic) — ONE-step consent both ways (�
   await B.bringToFront(); await B.locator('.chat-bar .add-friend-ic').tap();
   await expect(B.locator('.sys', { hasText: 'You are now friends' })).toHaveCount(1, { timeout: 10000 });
   await expect(A.locator('.chat-bar .call-btn')).toHaveCount(0);   // never in a random chat
-  for (const P of [A, B]) { await P.bringToFront(); await toTab(P, '.tabs button:has-text("Friends")'); await P.locator('.friend-row').first().click(); }
+  for (const P of [A, B]) { await P.bringToFront(); await toFriends(P); await P.locator('.friend-row').first().click(); }
   const btnA = A.locator('.chat-bar .call-btn'), btnB = B.locator('.chat-bar .call-btn');
   for (const b of [btnA, btnB]) { await expect(b).toHaveClass(/off/); await expect(b).toHaveAttribute('aria-label', 'Calls are off — tap to turn on'); }
   const box = (await btnA.boundingBox())!; expect(box.width).toBeGreaterThanOrEqual(44);
@@ -1631,7 +1634,7 @@ test('E: no bots — Start runs Turnstile once → a human ticket on every socke
   await c1.route(`http://127.0.0.1:${PORT}/api/human`, async (r) => { bodies.push(JSON.parse(r.request().postData() || '{}')); await r.fulfill({ status: 403, contentType: 'application/json', body: '{"ok":false,"error":"automation"}', headers: { 'access-control-allow-origin': '*' } }); });
   const P = await c1.newPage(); await P.goto(ORIGIN + '/app');
   await P.mouse.click(5, 5);
-  await P.click('#view .find-btn, #view .btn-primary >> nth=0').catch(() => {});
+  await P.click('#view .find-btn').catch(() => {});
   await expect(P.locator('.toast').last()).toContainText('Automated browsers can’t chat here.', { timeout: 10000 });
   expect(bodies[0]).toMatchObject({ token: 'tok-123', sig: { wd: true } });
   await c1.close();
@@ -1642,7 +1645,7 @@ test('E: no bots — Start runs Turnstile once → a human ticket on every socke
   const Q = await c2.newPage();
   const urls: string[] = []; Q.on('websocket', (w) => urls.push(w.url()));
   await Q.goto(ORIGIN + '/app'); await Q.mouse.click(5, 5);
-  await Q.click('#view .find-btn, #view .btn-primary >> nth=0').catch(() => {});
+  await Q.click('#view .find-btn').catch(() => {});
   await expect.poll(() => urls.some((u) => u.includes('/ws/match') && u.includes('ticket=9999999999999.sig')), { timeout: 10000 }).toBe(true);
   expect(await Q.evaluate(() => JSON.parse(localStorage.getItem('stranger_human') || '{}').ticket)).toBe('9999999999999.sig');
   await c2.close();
@@ -1774,7 +1777,7 @@ test('Pre-launch 3: friend chats end-to-end encrypted — works after reload; �
   await A.bringToFront(); await A.locator('.chat-bar .add-friend-ic').tap();
   await B.bringToFront(); await B.locator('.chat-bar .add-friend-ic').tap();
   await expect(B.locator('.sys', { hasText: 'You are now friends' })).toHaveCount(1, { timeout: 10000 });
-  const openFriend = async (P: Page) => { await P.goto(ORIGIN + '/app'); await P.click('.tabs button:has-text("Friends")'); await P.locator('.friend-row').first().click(); };
+  const openFriend = async (P: Page) => { await P.goto(ORIGIN + '/app'); await toFriends(P); await P.locator('.friend-row').first().click(); };
   await openFriend(A); await openFriend(B);
   await expect(A.locator('.msgs .sys-note').first()).toHaveText('🔒 Messages are end-to-end encrypted. Not even Stranger can read them.');
   await A.bringToFront(); await A.fill('.composer textarea', 'hi friend, encrypted'); await A.keyboard.press('Enter');
@@ -1804,7 +1807,7 @@ test('Fixes: the bot check stays invisible; if Cloudflare wants a tap, a clean s
   await setup(c1, 'deviceplaywrightfixaaaaaaaaaaaaaa', { rulesAccepted: true, config: cfg }); await human(c1);
   await c1.route('https://challenges.cloudflare.com/**', (r) => r.fulfill({ contentType: 'text/javascript', body: 'window.turnstile = { remove(){}, render: (el, o) => { setTimeout(() => { o["before-interactive-callback"](); const b = document.createElement("button"); b.className = "fake-tick"; b.textContent = "☐ I am human"; b.onclick = () => o.callback("tok"); el.append(b); }, 30); return "w"; } };' }));
   const P = await c1.newPage(); await P.goto(ORIGIN + '/app'); await P.mouse.click(5, 5);
-  await P.click('#view .find-btn, #view .btn-primary >> nth=0').catch(() => {});
+  await P.click('#view .find-btn').catch(() => {});
   const sheet = P.locator('.ts-sheet.show');
   await expect(sheet).toBeVisible({ timeout: 10000 });
   await expect(sheet.locator('h3')).toHaveText('Quick check that you’re human ✅');
@@ -1821,7 +1824,7 @@ test('Fixes: the bot check stays invisible; if Cloudflare wants a tap, a clean s
   await Q.exposeFunction('__sheetShown', () => { shown = true; });
   await Q.addInitScript(() => new MutationObserver(() => { if (document.querySelector('.ts-sheet.show')) (window as any).__sheetShown(); }).observe(document, { subtree: true, childList: true, attributes: true }));
   await Q.goto(ORIGIN + '/app'); await Q.mouse.click(5, 5);
-  await Q.click('#view .find-btn, #view .btn-primary >> nth=0').catch(() => {});
+  await Q.click('#view .find-btn').catch(() => {});
   await expect(Q.locator('#view .tip-card')).toBeVisible({ timeout: 10000 });
   expect(shown).toBe(false);
   await c2.close();
@@ -1830,7 +1833,7 @@ test('Fixes: the bot check stays invisible; if Cloudflare wants a tap, a clean s
   await setup(c3, 'deviceplaywrightfixcccccccccccccc', { rulesAccepted: true, config: cfg });
   await c3.route('https://challenges.cloudflare.com/**', (r) => r.abort());
   const R = await c3.newPage(); await R.goto(ORIGIN + '/app'); await R.mouse.click(5, 5);
-  await R.click('#view .find-btn, #view .btn-primary >> nth=0').catch(() => {});
+  await R.click('#view .find-btn').catch(() => {});
   await expect(R.getByRole('dialog')).toContainText('Couldn’t verify — tap to try again', { timeout: 15000 });
   await expect(R.getByRole('dialog').getByRole('button', { name: 'Try again' })).toBeVisible();
   await c3.close();
@@ -1862,7 +1865,7 @@ test('Fixes: no random chat left in the Chat list after it ends (stranger left w
   await A.goto(ORIGIN + '/app'); await expect(A.locator('.chat-row').first()).toBeVisible({ timeout: 10000 });
   await expect(A.locator('.chat-row', { hasText: 'Stranger' })).toHaveCount(0);
   // B writes to A as a friend while A is on the list → 🔔 → tapping the notification opens the friend chat
-  await B.goto(ORIGIN + '/app'); await B.click('.tabs button:has-text("Friends")'); await B.locator('.friend-row').first().click();
+  await B.goto(ORIGIN + '/app'); await toFriends(B); await B.locator('.friend-row').first().click();
   await B.fill('.composer textarea', 'ping from your friend'); await B.keyboard.press('Enter');
   await A.bringToFront();
   await expect(A.locator('.bell .badge')).not.toHaveText('', { timeout: 10000 });
@@ -2446,12 +2449,12 @@ test('Phase 0 (360 px): bar = [Next] [😊] [💡] [box] [send]; 😊 opens "Emo
   await ca.close(); await cb.close();
 });
 
-test('Phase 0 nav: 5 tabs Chat · Groups · Friends · Confess · Me; "Live" on Chat only during a chat; desktop rail has theme + settings', async ({ browser }) => {
+test('Phase 0 nav: 5 tabs লিংক · Chat · Groups · Confess · Me (Friends: 🤝 on Chats); "Live" on Chat only during a chat; desktop rail has theme + settings', async ({ browser }) => {
   const ca = await browser.newContext({ viewport: { width: 360, height: 760 } }), cb = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   await setup(ca, 'deviceplaywrightemojiaaaaaaaaaaaa', { rulesAccepted: true }); await setup(cb, 'deviceplaywrightemojibbbbbbbbbbbb', { rulesAccepted: true });
   const A = await ca.newPage(), B = await cb.newPage();
   await A.goto(ORIGIN + '/app');
-  await expect(A.locator('.tabs > button')).toHaveText([/Chat/, /Groups/, /Friends/, /Confess/, /Me/]);   // 🌙 Midnight Confession
+  await expect(A.locator('.tabs > button')).toHaveText([/Link/, /Chat/, /Groups/, /Confess/, /Me/]);   // 🔗 the anonymous link first; 🌙 Midnight Confession
   await expect(A.locator('.tabs .live-badge')).toBeHidden();
   await expect(A.locator('.rail-tools')).toBeHidden();                       // phone: only the 4 items
   await startBoth(A, B);
@@ -2931,8 +2934,9 @@ test('Mobile fixes (390 px + 360×740): focus stays in the box after send (rando
   await H.goto(ORIGIN + '/app');
   await expect(H.locator('.find-btn')).toBeVisible(); await expect(H.locator('.tabs')).toBeVisible();
   await H.screenshot({ path: path.join(__dirname, 'screenshots', 'home-360x740.png') });
-  const fb = (await H.locator('.find-btn').boundingBox())!, tabs = (await H.locator('.tabs').boundingBox())!;
-  expect(fb.y + fb.height, 'Start chatting is above the bottom nav without scrolling').toBeLessThanOrEqual(tabs.y);
+  const fb = (await H.locator('#view .link-hero .lh-make').boundingBox())!, tabs = (await H.locator('.tabs').boundingBox())!;
+  expect(fb.y + fb.height, 'the 🔗 link card (first) is above the bottom nav without scrolling').toBeLessThanOrEqual(tabs.y);
+  expect((await H.locator('.hero-card').boundingBox())!.y, 'Start chatting is the next card').toBeLessThan(tabs.y);
   expect((await H.locator('.hero-card .hc-scene').boundingBox())!.height).toBeLessThanOrEqual(740 * 0.28 + 1);
   await expect(H.locator('.hero-card .online')).toBeHidden();
   await expect(H.locator('.top-bar, header').getByText('Online now').first()).toBeVisible();
@@ -2987,22 +2991,24 @@ test('Anonymous link upgrade (375 px, 3 sessions): two visitors wait at once ("W
   await other.fill('.am-ta', 'You were the kindest person in our class.'); await other.click('.am-send');
   await expect(other.locator('.own-card .oc-done')).toHaveText('Message sent ✅');
   await expect(other.locator('.own-card .btn-own')).toHaveText('Now make your own link 👀');
-  // the owner: Me badge → 💌 Messages
+  // the owner: the 🔗 লিংক tab badge → Me → 💌 বেনামি ইনবক্স (মেসেজ tab)
   await O.locator('.chat-bar .back-btn').dispatchEvent('click');   // (the other request's bar sits over the header)
   { const end = O.getByRole('dialog').getByRole('button', { name: 'End chat' }); if (await end.isVisible({ timeout: 1500 }).catch(() => false)) await end.click(); }
-  await expect(O.locator('.tabs [data-tab="settings"] .tab-badge')).toHaveText('1', { timeout: 10000 });
+  await expect(O.locator('.tabs [data-tab="link"] .tab-badge')).toBeVisible({ timeout: 10000 });   // (the message + the other request, still waiting)
   await O.click('.tabs button[data-tab="settings"]');
   await O.click('.am-row-me');
+  await expect(O.locator('[data-lcbadge="msg"]')).toHaveText('1');   // (opening the মেসেজ tab marks them read)
+  await O.click('.lci-tab[data-t="msg"]');
   await expect(O.locator('.am-card .am-text')).toHaveText('You were the kindest person in our class.');
   await expect(O.locator('.am-card .am-anon')).toContainText('anonymous');
   for (const b of ['💬 Reply', '📸 Share to story', 'Delete', 'Report', 'Block']) await expect(O.locator('.am-acts button', { hasText: b })).toBeVisible();
-  await expect(O.locator('.am-inbox')).not.toContainText(/visit2|visit1|#\d{4}/);   // never who
+  await expect(O.locator('.lci')).not.toContainText(/visit2|visit1|#\d{4}/);   // never who
   await O.screenshot({ path: path.join(SH, 'inbox-375.png') });
   await O.locator('.am-acts button', { hasText: '📸 Share to story' }).click();
   const img = O.locator('.modal .story-prev').last(); await expect.poll(() => img.evaluate((i: HTMLImageElement) => i.naturalWidth + 'x' + i.naturalHeight), { timeout: 15000 }).toBe('1080x1920');
   await O.screenshot({ path: path.join(SH, 'message-story-sheet-375.png') });
   await O.locator('.modal').last().getByRole('button', { name: 'Back' }).click();
-  await expect(O.locator('.tabs [data-tab="settings"] .tab-badge')).toBeHidden();   // read
+  await expect(O.locator('[data-lcbadge="msg"]')).toBeHidden();   // read
   // 💬 Reply: an anonymous chat request back to whoever left it — they see "They replied to your message 💬"
   await other.goto(ORIGIN + '/app'); await expect(other.locator('#view .who-line')).toBeVisible({ timeout: 15000 });
   await O.locator('.am-acts button', { hasText: '💬 Reply' }).click();
@@ -3179,12 +3185,13 @@ test('ME LINK final (375×812, Bangla, owner + 2 visitors): choose the link name
   await O.locator('.knock-bar .btn-primary').first().click();
   for (const p of [O, V1]) await expect(p.locator('.composer textarea')).toBeVisible({ timeout: 15000 });
   // (a brand-new device waits 10 s before its first message — the existing anti-spam rule — so send again after it)
-  await expect.poll(async () => { if (await O.locator('.msg:not(.mine) .bubble').count()) return true; await V1.fill('.composer textarea', 'হাই, কেমন আছো'); await V1.click('.composer button.send'); await O.waitForTimeout(3000); return (await O.locator('.msg:not(.mine) .bubble').count()) > 0; }, { timeout: 30000, intervals: [500] }).toBe(true);
-  await expect(O.locator('.msg:not(.mine) .bubble').first()).toHaveText('হাই, কেমন আছো');
+  await expect.poll(async () => { if (await O.locator('.msg:not(.mine):not(.typing-row) .bubble').count()) return true; await V1.fill('.composer textarea', 'হাই, কেমন আছো'); await V1.click('.composer button.send'); await O.waitForTimeout(3000); return (await O.locator('.msg:not(.mine):not(.typing-row) .bubble').count()) > 0; }, { timeout: 30000, intervals: [500] }).toBe(true);
+  await expect(O.locator('.msg:not(.mine):not(.typing-row) .bubble').first()).toHaveText('হাই, কেমন আছো');
   await O.locator('.chat-bar .back-btn').click(); { const end = O.getByRole('dialog').getByRole('button').first(); if (await end.isVisible({ timeout: 1500 }).catch(() => false)) await O.getByRole('dialog').locator('.btn-primary, .btn-danger').first().click(); }
-  await expect(V1.locator('.ended .own-card .btn-own')).toBeVisible({ timeout: 15000 });
-  await expect(V1.locator('.ended')).not.toContainText(/নতুন কাউকে|Find someone new/);
-  await V1.locator('.ended .own-card').scrollIntoViewIfNeeded(); await V1.screenshot({ path: path.join(SH, 'chat-end-own-card-375.png') });
+  // the chat is saved now (leaving doesn't end it): the visitor's "make your own link" is the slim pinned bar, never random matchmaking
+  await expect(V1.locator('.lc-pin')).toHaveText('✨ তুমিও নিজের লিংক বানাও — বন্ধুরা বেনামে চ্যাট করবে');
+  await expect(V1.locator('#view')).not.toContainText(/নতুন কাউকে|Find someone new/);
+  await V1.screenshot({ path: path.join(SH, 'chat-end-own-card-375.png') });
   // owner offline → "ও এখন অনলাইনে নেই…" + the message box at once → sent → success + make your own link (a new visitor)
   await O.close(); await V2.close();
   const c3 = await browser.newContext(phone); await setup(c3, 'deviceplaywrightmelinkvisit3xxxxx', { rulesAccepted: true });
@@ -3223,7 +3230,8 @@ test('ME LINK final (375×812, Bangla, owner + 2 visitors): choose the link name
   await chips.first().click();
   await expect(V3.locator('.modal.own-ready .own-url')).toHaveText('chatwithme-anonymously.parafree.app/' + pick, { timeout: 8000 });
   await V3.locator('.modal.own-ready').getByRole('button', { name: /Back|পেছনে/ }).click();
-  // rename 3 times in a row: no limit; each time the warning first
+  // rename 3 times in a row: no limit; each time the warning first (a chosen name is changed in Me; the লিংক tab has ✏️)
+  await V3.locator('.lm-edit').click(); await expect(V3.locator('.tabs button[data-tab="settings"]')).toHaveAttribute('aria-current', 'page');
   let old = pick;
   for (const n of [1, 2, 3]) {
     const nm = 'mango' + String(Date.now()).slice(-5) + n;
@@ -3258,8 +3266,8 @@ test('Phase 5 sweep (320 / 360 / 375 / 414 + 414×896): Start chatting above the
     const H = await ctx.newPage(); const errors = errorsOf(H);
     await H.goto(ORIGIN + '/app');
     await expect(H.locator('.find-btn')).toBeVisible(); await expect(H.locator('.tabs')).toBeVisible();
-    const fb = (await H.locator('.find-btn').boundingBox())!, tabs = (await H.locator('.tabs').boundingBox())!;
-    expect(fb.y + fb.height, `Start chatting above the nav at ${w}×${hh}`).toBeLessThanOrEqual(tabs.y);
+    const fb = (await H.locator('#view .link-hero .lh-make').boundingBox())!, tabs = (await H.locator('.tabs').boundingBox())!;
+    expect(fb.y + fb.height, `the 🔗 link card above the nav at ${w}×${hh}`).toBeLessThanOrEqual(tabs.y);
     expect((await H.locator('.hero-card .hc-scene').boundingBox())!.height).toBeLessThanOrEqual(hh * 0.28 + 1);
     await expect(H.locator('.hero-card .online')).toBeHidden();
     expect(await H.getByText('Online now').evaluateAll((els) => els.filter((e) => (e as HTMLElement).offsetParent !== null).length)).toBe(1);
@@ -3370,7 +3378,7 @@ test('GAMES in friend chats (375×812): 🎮 → the 2-player games; A starts �
   await startBoth(A, B);
   await A.locator('.chat-bar .add-friend-ic').click(); await B.locator('.chat-bar .add-friend-ic').click();
   await expect(B.locator('.sys', { hasText: 'You are now friends' })).toHaveCount(1, { timeout: 10000 });
-  for (const P of [A, B]) { await toTab(P, '.tabs button:has-text("Friends")'); await P.locator('.friend-row').first().click(); await expect(P.locator('.composer textarea')).toBeVisible(); }
+  for (const P of [A, B]) { await toFriends(P); await P.locator('.friend-row').first().click(); await expect(P.locator('.composer textarea')).toBeVisible(); }
   await A.click('.composer .games-btn');
   const sheet = A.locator('.games-sheet');
   expect(await sheet.locator('.gm-row').evaluateAll((r) => r.map((x) => (x as HTMLElement).dataset.game))).toEqual(['draw', 'ludo']);
@@ -3556,4 +3564,108 @@ test('GAMES G6 কল ব্রিজ (4 people, 375×812): 13 cards each; bids 
   for (const p of P.slice(0, 3)) await expect(p.locator('.gp-podium')).toBeVisible({ timeout: 10000 });
   await P[0].screenshot({ path: path.join(dir, 'cb-end-375.png') });
   noErr(G.errs); await G.close();
+});
+
+test('LINK CHATS (375 px, Bangla): saved for both — leave / reload / come back → full history; an offline message waits (🔗 badge + চ্যাট tab); বেনামি ইনবক্স tabs চ্যাট · মেসেজ · রিকোয়েস্ট (Accept); 🔗 rows in Chats; the visitor\'s pinned bar; home link card first; #lchat → chat → Back → inbox; delete = gone for both', async ({ browser }) => {
+  test.setTimeout(300000);
+  const phone = { viewport: { width: 375, height: 812 } };
+  const co = await browser.newContext(phone), cv = await browser.newContext(phone);
+  for (const c of [co, cv]) await c.addInitScript(() => { try { if (!localStorage.getItem('stranger_lang')) localStorage.setItem('stranger_lang', 'bn'); } catch (e) {} });
+  await setup(co, 'deviceplaywrightlchatownerxxxxxx', { rulesAccepted: true });
+  await setup(cv, 'deviceplaywrightlchatvisitxxxxxx', { rulesAccepted: true });
+  let O = await co.newPage(), V = await cv.newPage();
+  const errors = [...errorsOf(O), ...errorsOf(V)];
+  const SH = path.join(__dirname, 'screenshots', 'link-chats'); fs.mkdirSync(SH, { recursive: true });
+  // the home: the link card is the first, biggest card; the bottom bar starts with 🔗 লিংক
+  await O.goto(ORIGIN + '/app'); await expect(O.locator('#view .who-line')).toBeVisible({ timeout: 15000 });
+  await expect(O.locator('.tabs button').first()).toHaveAttribute('data-tab', 'link');
+  expect(await O.locator('.tabs button[data-tab]').evaluateAll((b) => b.map((x) => (x as HTMLElement).dataset.tab))).toEqual(['link', 'chat', 'rooms', 'confess', 'settings']);
+  await expect(O.locator('.tabs button[data-tab="link"]')).toContainText('লিংক');
+  const hero = O.locator('#view .view-pad > section').first();
+  await expect(hero).toHaveClass(/link-hero/);
+  await expect(hero.locator('.lh-title')).toHaveText('🔗 আমার সাথে বেনামে চ্যাট করো — নিজের লিংক বানাও');
+  await expect(hero.locator('.lh-sub')).toHaveText('তোমার ফ্রেন্ডলিস্টের যে কেউ নাম না জানিয়ে চ্যাট করবে, তুমি গেস করবে কে 👀');
+  await expect(hero.locator('.lh-make')).toHaveText('লিংক বানাও'); await expect(hero.locator('.lh-story')).toContainText('Share to story');
+  await noSideScroll(O); await O.screenshot({ path: path.join(SH, '1-home-card.png') });
+  // লিংক বানাও: the link is made at once → the লিংক tab with my link + the inbox
+  await hero.locator('.lh-make').click();
+  { const later = O.locator('.modal button', { hasText: /পরে|Later/ }).first(); if (await later.isVisible({ timeout: 3000 }).catch(() => false)) await later.click(); }
+  { const back = O.locator('.own-ready .btn-ghost'); if (await back.isVisible({ timeout: 5000 }).catch(() => false)) await back.click(); }
+  await expect(O.locator('.tabs button[data-tab="link"]')).toHaveAttribute('aria-current', 'page');
+  await expect(O.locator('.my-link .link-on')).toBeVisible();
+  await expect(O.locator('.lci-h')).toContainText('💌 বেনামি ইনবক্স');
+  expect(await O.locator('.lci-tab > span:first-child').allTextContents()).toEqual(['চ্যাট', 'মেসেজ', 'রিকোয়েস্ট']);
+  const link = (await O.locator('.my-link .link-chip b').textContent())!, PATH = '/u/' + link.split('/')[1];
+  const ownerName = await O.evaluate(() => JSON.parse(localStorage.getItem('stranger_mask') || '{}').name as string);
+  await O.waitForTimeout(400);
+  // a visitor asks → রিকোয়েস্ট tab (badge) → Accept
+  await V.goto(ORIGIN + PATH); await V.click('#askBtn');
+  await expect(V.locator('.knock-title')).toBeVisible({ timeout: 15000 });
+  await expect(O.locator('[data-lcbadge="req"]')).toHaveText('১', { timeout: 15000 }).catch(async () => expect(O.locator('[data-lcbadge="req"]')).toHaveText('1'));
+  await O.locator('.knock-bar .kb-no').evaluateAll((b) => b.forEach((x) => (x.closest('.knock-bar') as HTMLElement).style.display = 'none'));   // (use the inbox row, not the bar)
+  await O.click('.lci-tab[data-t="req"]');
+  await expect(O.locator('.lc-req')).toHaveCount(1); await expect(O.locator('.lc-req b')).toHaveText('কেউ তোমার লিংক থেকে চ্যাট করতে চায় 👀');
+  await O.screenshot({ path: path.join(SH, '2-inbox-requests.png') });
+  await O.click('.lc-req .lc-acc');
+  for (const p of [O, V]) await expect(p.locator('.composer textarea')).toBeVisible({ timeout: 15000 });
+  await expect(O.locator('.chat-bar b').first()).toContainText(/🔗 বেনামি /);        // the visitor is anonymous to the owner
+  await expect(V.locator('.chat-bar b').first()).toHaveText('🔗 ' + ownerName);   // the owner's Mask
+  await expect(V.locator('.lc-pin')).toHaveText('✨ তুমিও নিজের লিংক বানাও — বন্ধুরা বেনামে চ্যাট করবে');
+  await expect(O.locator('.lc-pin')).toBeHidden();
+  await V.fill('.composer textarea', 'হাই! তোমার স্টোরি থেকে এলাম'); await V.keyboard.press('Enter');
+  await expect(O.locator('.msg:not(.mine) .bubble')).toHaveText('হাই! তোমার স্টোরি থেকে এলাম', { timeout: 10000 });
+  await O.fill('.composer textarea', 'কে তুমি? 👀'); await O.keyboard.press('Enter');
+  await expect(V.locator('.msg:not(.mine) .bubble')).toHaveText('কে তুমি? 👀', { timeout: 10000 });
+  await V.fill('.composer textarea', 'call me 01712345678'); await V.keyboard.press('Enter');
+  await expect(V.locator('.contact-note')).toBeVisible(); await V.fill('.composer textarea', '');   // the contact filter stays
+  await V.screenshot({ path: path.join(SH, '3-visitor-chat-pin.png') });
+  await O.screenshot({ path: path.join(SH, '4-owner-chat.png') });
+  // both leave (close the app) — then the visitor comes back and writes while the owner is away
+  await O.close(); await V.close();
+  V = await cv.newPage(); errors.push(...errorsOf(V));
+  await V.goto(ORIGIN + '/app'); await expect(V.locator('#view .who-line')).toBeVisible({ timeout: 15000 });
+  const vrow = V.locator('.chat-list .lc-in-chats .chat-row');   // the visitor's Chats list: "🔗 <owner name>"
+  await expect(vrow).toHaveCount(1, { timeout: 15000 }); await expect(vrow.locator('b')).toHaveText('🔗 ' + ownerName);
+  await V.screenshot({ path: path.join(SH, '5-visitor-chats-row.png') });
+  await vrow.click();
+  await expect(V.locator('.msg .bubble')).toHaveText(['হাই! তোমার স্টোরি থেকে এলাম', 'কে তুমি? 👀'], { timeout: 15000 });   // the full history, on the other side's device too
+  await V.fill('.composer textarea', 'গেস করো 😄'); await V.keyboard.press('Enter');
+  await expect(V.locator('.msg.mine').last()).not.toHaveClass(/blocked/);
+  await V.waitForTimeout(800);
+  // the owner opens the app: unread on 🔗 লিংক + the চ্যাট tab; the row; the full history (3 messages)
+  O = await co.newPage(); errors.push(...errorsOf(O));
+  await O.goto(ORIGIN + '/app'); await expect(O.locator('#view .who-line')).toBeVisible({ timeout: 15000 });
+  await expect(O.locator('.tabs [data-tab="link"] .tab-badge')).toHaveText(/^(1|১)$/, { timeout: 15000 });
+  await expect(O.locator('.chat-list .lc-in-chats .chat-row b')).toContainText('🔗 বেনামি ');
+  await O.click('.tabs button[data-tab="link"]');
+  await expect(O.locator('.lci-tab[data-t="chat"]')).toHaveAttribute('aria-selected', 'true');
+  await expect(O.locator('[data-lcbadge="chat"]')).toBeVisible();
+  await expect(O.locator('.lc-list .chat-row .unread-badge')).toHaveText('1');
+  await O.screenshot({ path: path.join(SH, '6-inbox-chats-unread.png') });
+  await O.click('.lci-tab[data-t="msg"]'); await expect(O.locator('.lci-body')).toContainText(/মেসেজ|message/i);
+  await O.screenshot({ path: path.join(SH, '7-inbox-messages.png') });
+  // a notification tap: app#lchat=<id> → that chat → Back → the inbox (not the home)
+  const id = await O.evaluate(() => JSON.parse(localStorage.getItem('stranger_lconvs') || '[]')[0].id);
+  await O.goto(ORIGIN + '/app#lchat=' + id);
+  await expect(O.locator('.msg .bubble')).toHaveText(['হাই! তোমার স্টোরি থেকে এলাম', 'কে তুমি? 👀', 'গেস করো 😄'], { timeout: 15000 });
+  await expect(O.locator('.tabs [data-tab="link"] .tab-badge')).toBeHidden();   // read
+  await O.locator('.chat-bar .back-btn').click();
+  await expect(O.locator('.lci')).toBeVisible(); await expect(O.locator('.tabs button[data-tab="link"]')).toHaveAttribute('aria-current', 'page');
+  // the visitor taps the pinned bar → their own link at once (+ share sheet)
+  await V.click('.lc-pin');
+  { const later = V.locator('.modal button', { hasText: /পরে|Later/ }).first(); if (await later.isVisible({ timeout: 3000 }).catch(() => false)) await later.click(); }
+  await expect(V.locator('.own-ready')).toBeVisible({ timeout: 10000 });
+  await expect(V.locator('.own-ready .own-story')).toContainText('Share to story'); await expect(V.locator('.own-ready .own-bio')).toContainText('Copy for bio');
+  await V.screenshot({ path: path.join(SH, '8-visitor-own-link.png') });
+  await V.locator('.own-ready .btn-ghost').click();
+  // delete (the visitor) → gone for both
+  await expect(V.locator('.tabs button[data-tab="link"]')).toHaveAttribute('aria-current', 'page');   // (own link made → the লিংক tab)
+  await V.click('.lc-list .chat-row');
+  await expect(V.locator('.msg .bubble')).toHaveCount(3, { timeout: 15000 });
+  await V.click('.chat-bar button[aria-haspopup="menu"]'); await V.click('.pop button:has-text("চ্যাট মুছে ফেলো")');
+  await V.getByRole('dialog').locator('.btn-primary, .btn-danger').last().click();
+  await expect(V.locator('.lci')).toBeVisible({ timeout: 10000 });
+  await expect(O.locator('.lc-list .chat-row')).toHaveCount(0, { timeout: 10000 });
+  expect(errors).toEqual([]);
+  await co.close(); await cv.close();
 });

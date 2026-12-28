@@ -1335,3 +1335,40 @@ button:active:not(:disabled), .btn:active:not(:disabled) { transform: scale(.97)
 .hd-chip { border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; min-height: 36px; }
 .hd-chip.hd-more { font-weight: 500; color: var(--text2, #555); border-style: dashed; }
 .hd-warn { line-height: 1.6; }
+
+/* ── 🔗 the anonymous link first: the home card, the লিংক tab + বেনামি ইনবক্স, saved link chats ── */
+.link-hero { margin: 12px 0 16px; padding: 20px 18px 18px; border-radius: 22px; color: #fff; position: relative; overflow: hidden;
+  background: radial-gradient(120% 90% at 100% 0%, #ff7aa2 0%, transparent 55%), linear-gradient(135deg, #5b3bd1 0%, #2d6a4f 100%);
+  box-shadow: 0 14px 36px rgba(61, 40, 160, .28); }
+.link-hero .lh-title { margin: 0 0 8px; font-size: 1.32rem; line-height: 1.3; font-weight: 800; }
+.link-hero .lh-sub { margin: 0 0 16px; font-size: .98rem; line-height: 1.5; opacity: .95; }
+.link-hero .lh-btns { display: flex; flex-wrap: wrap; gap: 10px; }
+.link-hero .lh-btns .btn { flex: 1 1 140px; min-height: 48px; }
+.link-hero .btn-primary { background: #fff; color: #3d28a0; box-shadow: 0 6px 18px rgba(0,0,0,.18); }
+.link-hero .btn-ghost { background: rgba(255,255,255,.14); color: #fff; border-color: rgba(255,255,255,.45); }
+.link-hero .tab-badge { position: static; display: inline-block; margin-left: 4px; }
+.lci { margin: 18px 0 8px; }
+.lci-h { display: flex; align-items: center; gap: 6px; }
+.lci-h .tab-badge { position: static; }
+.lci-tabs { display: flex; gap: 6px; padding: 4px; margin: 8px 0 12px; background: var(--surface2); border-radius: 14px; }
+.lci-tab { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 42px; border: 0; border-radius: 11px; background: transparent; color: var(--text2); font: inherit; font-weight: 650; cursor: pointer; }
+.lci-tab[aria-selected="true"] { background: var(--surface); color: var(--accent); box-shadow: 0 2px 8px rgba(0,0,0,.08); }
+.lci-badge { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--red); color: #fff; font-size: .74rem; line-height: 20px; text-align: center; }
+.lc-req { display: flex; align-items: center; gap: 10px; padding: 12px; margin-bottom: 8px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
+.lc-req .grow { display: flex; flex-direction: column; min-width: 0; }
+.lc-req .grow b { font-size: .95rem; line-height: 1.35; }
+.lc-row-wrap .chat-row { width: 100%; }
+.lc-pin { display: block; width: 100%; padding: 9px 14px; border: 0; border-bottom: 1px solid var(--border); background: linear-gradient(90deg, #f3edff, #ffe9f1); color: #3d28a0;
+  font: inherit; font-size: .9rem; font-weight: 700; text-align: center; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+:root[data-theme="dark"] .lc-pin { background: linear-gradient(90deg, #2a2150, #3a1f30); color: #e6dcff; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .lc-pin { background: linear-gradient(90deg, #2a2150, #3a1f30); color: #e6dcff; } }
+.lc-pin[hidden] { display: none; }
+.chat-bar .status.on { color: var(--accent2); }
+.link-hero .lh-btns .btn { white-space: nowrap; min-width: 0; font-size: 1rem; padding-left: 12px; padding-right: 12px; }
+.lm-card { padding: 14px 16px; }
+.lm-card .lm-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.lm-card .lm-t { font-size: 1.05rem; }
+.lm-card .lm-edit { font-size: .88rem; }
+.lp-link { margin: 4px 0 12px; text-align: left; }
+.lp-link .lh-btns .btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+.lp-second { margin: 6px 0 10px; text-align: center; }

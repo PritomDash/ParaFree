@@ -188,10 +188,18 @@ export class MatchmakerDO extends DurableObject<Env> {
     catch (e) { for (const z of [x, y]) { try { const a = z.ws.deserializeAttachment() as any; a.taken = false; z.ws.serializeAttachment(a); } catch (_) {} } throw e; }
     // a random stranger stays "Stranger" (avatar only) until both tap Add friend — then their Mask ID is shown
     const peer = (a: Att) => ({ emoji: a.emoji, hue: a.hue, pub: a.pub, friend: a.friend });
+    // an anonymous-link / 💌-reply / confession chat is also saved (LinkChatDO "l:<chat>") for both sides
+    let lc = '';
+    const ka: any = x.a, kb: any = y.a;
+    if (ka.knock && kb.knock) {
+      const own: any = ka.knock === 'answer' ? ka : kb, vis: any = ka.knock === 'answer' ? kb : ka;
+      const mem = (a: any) => ({ device: a.device, friend: a.friend, pub: a.pub, nick: a.nick, emoji: a.emoji, hue: a.hue, pk: a.pk || '' });
+      try { await (this.env.LINKCHAT.get(this.env.LINKCHAT.idFromName('l:' + chat)) as any).init(chat, mem(own), mem(vis), vis.src || own.src || ''); lc = chat; } catch (_) { lc = ''; }
+    }
     for (const [me, other] of [[x, y], [y, x]] as const) {
       const token = await chatToken(this.env.HMAC_SECRET, chat, me.a.device);
       try {
-        me.ws.send(frame('matched', { chat, token, peer: peer(other.a), common, again: !!x.a.again, ...((x.a as any).knock ? { knock: true, ...((x.a as any).src || (other.a as any).src ? { src: (x.a as any).src || (other.a as any).src } : {}) } : {}), peerPk: (other.a as any).pk || '' }));   // the peer's key for this chat only
+        me.ws.send(frame('matched', { chat, token, peer: peer(other.a), common, again: !!x.a.again, ...((x.a as any).knock ? { knock: true, ...((x.a as any).src || (other.a as any).src ? { src: (x.a as any).src || (other.a as any).src } : {}) } : {}), peerPk: (other.a as any).pk || '', ...(lc ? { lc } : {}) }));   // the peer's key for this chat only
         me.ws.close(1000, 'matched');
       } catch (_) {}
     }
