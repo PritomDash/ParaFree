@@ -4,7 +4,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { shouldSuspend, banActive, shouldFlagRatings, REPORT_KEEP_MS, AUTO_SUSPEND_MS, AUTO_SUSPEND_WINDOW_MS, BAN_DURATIONS, RATING_WINDOW_MS } from '../../stranger-core/moderation.js';
 import { friendKey } from '../../stranger-core/identity.js';
-import { randomMask, randomMaskNumber, maskKey, maskId, cleanMaskName, cleanBio, renamesLeft, validAvatar, validColor, newLinkCode, cleanHandle, handleShape, handleNextAt } from '../../stranger-core/masks.js';
+import { randomMask, randomMaskNumber, maskKey, maskId, cleanMaskName, cleanBio, renamesLeft, validAvatar, validColor, newLinkCode, cleanHandle, handleShape, handleNextAt, handleIdeas } from '../../stranger-core/masks.js';
 import type { Env } from './env';
 
 export interface ReportIn {
@@ -62,20 +62,32 @@ export class ModerationDO extends DurableObject<Env> {
     const r = (this.sql.exec('SELECT name, num, avatar, color, bio, code, handle FROM masks WHERE handle = ?', h).toArray()[0] || this.sql.exec('SELECT name, num, avatar, color, bio, code, handle FROM masks WHERE code = ?', h).toArray()[0]) as any;
     return r ? { id: maskId(r.name, r.num), name: r.name, num: r.num, avatar: r.avatar, color: r.color, bio: r.bio || '', code: r.code, handle: r.handle || r.code } : null;
   }
-  /** choose / check a link name: unique (against handles and codes), filtered, once a week. check = only say if it's free */
-  setHandle(device: string, raw: string, extraTerms: string[] = [], check = false) {
+  /** 4 one-word names that are free right now: versions of `raw` (or the Mask name) + cute names */
+  handleSuggest(device: string, raw: string, extraTerms: string[] = [], seed = 0) {
+    const r = this.maskRow(device), out: string[] = [];
+    for (const x of handleIdeas(raw || (r && r.name) || '', seed)) {
+      if (out.length >= 4) break;
+      if (!cleanHandle(x, extraTerms).ok) continue;
+      if (this.sql.exec('SELECT 1 FROM masks WHERE handle = ? OR code = ?', x, x).toArray().length) continue;
+      out.push(x);
+    }
+    return out;
+  }
+  /** choose / check a link name: unique (against handles and codes), filtered; change it any time. check = only say if it's free.
+   *  The old name stops working at once and is free for anyone. Taken / empty / refused → 4 free suggestions */
+  setHandle(device: string, raw: string, extraTerms: string[] = [], check = false, seed = 0) {
     this.mask(device);
     const r = this.maskRow(device), now = Date.now();
+    const sug = () => this.handleSuggest(device, raw, extraTerms, seed);
+    if (!String(raw || '').trim()) return { ok: false, error: 'handle_empty', suggestions: sug() };
     const c = cleanHandle(raw, extraTerms);
-    if (!c.ok) return { ok: false, error: c.code };
+    if (!c.ok) return { ok: false, error: c.code, suggestions: check ? sug() : [] };
     const mine = c.handle === (r.handle || r.code);
-    if (!mine && this.sql.exec('SELECT 1 FROM masks WHERE (handle = ? OR code = ?) AND device != ?', c.handle, c.handle, device).toArray().length) return { ok: false, error: 'handle_taken' };
-    const next = handleNextAt(r.handle_at, now);
-    if (check) return { ok: true, available: true, handle: c.handle, mine, next };
+    if (!mine && this.sql.exec('SELECT 1 FROM masks WHERE (handle = ? OR code = ?) AND device != ?', c.handle, c.handle, device).toArray().length) return { ok: false, error: 'handle_taken', suggestions: sug() };
+    if (check) return { ok: true, available: true, handle: c.handle, mine, next: 0 };
     if (mine) return { ok: true, mask: this.maskOut(r) };
-    if (next) return { ok: false, error: 'handle_week', next };
-    try { this.sql.exec('UPDATE masks SET handle = ?, handle_at = ? WHERE device = ?', c.handle, now, device); } catch (_) { return { ok: false, error: 'handle_taken' }; }
-    return { ok: true, mask: this.maskOut(this.maskRow(device)) };
+    try { this.sql.exec('UPDATE masks SET handle = ?, handle_at = ? WHERE device = ?', c.handle, now, device); } catch (_) { return { ok: false, error: 'handle_taken', suggestions: sug() }; }
+    return { ok: true, mask: this.maskOut(this.maskRow(device)), old: r.handle || r.code || null };
   }
   maskOut(r: any) { return { name: r.name, num: r.num, id: maskId(r.name, r.num), code: r.code || null, handle: r.handle || r.code || null, handleNext: handleNextAt(r.handle_at), avatar: r.avatar, color: r.color, bio: r.bio || '', since: r.created, renamesLeft: renamesLeft(JSON.parse(r.renames || '[]')) }; }
   /** What others see when they tap a Mask: the Mask ID, avatar, colour and bio — nothing else. */

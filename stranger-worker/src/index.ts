@@ -386,7 +386,7 @@ export default {
         return json(card ? { ok: true, card } : { ok: false, error: 'mask_not_found' }, card ? 200 : 404, h);
       }
       if (path === '/api/mask/handle') {
-        const r: any = await (moderation(env) as any).setHandle(who!.device, String(body.handle || '').slice(0, 40), extraTerms(env), body.check === true);
+        const r: any = await (moderation(env) as any).setHandle(who!.device, String(body.handle || '').slice(0, 40), extraTerms(env), body.check === true, Number(body.seed) || 0);
         if (r.ok && !body.check) forgetDevice(who!.device);
         return json(r, r.ok ? 200 : 400, h);
       }

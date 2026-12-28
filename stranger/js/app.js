@@ -2121,8 +2121,11 @@ const CALL_FRAMES = ['call_perm', 'call_incoming', 'call_answer', 'call_signal',
 // the personal link: chatwithme-anonymously.parafree.app/<handle> — the handle the person chose in Me, else their short code
 const LINK_HOST = 'chatwithme-anonymously.parafree.app';
 const myHandle = () => (MASK ? MASK.handle || MASK.code || '' : '');
-const myLink = () => (myHandle() ? 'https://' + LINK_HOST + '/' + myHandle() : '');
+// what people see and copy has no "https://" (apps still turn it into a link); only the Facebook share box needs the full URL
+const myLinkUrl = () => (myHandle() ? 'https://' + LINK_HOST + '/' + myHandle() : '');
+const myLink = () => (myHandle() ? LINK_HOST + '/' + myHandle() : '');
 const myLinkShown = () => (myHandle() ? LINK_HOST + '/' + myHandle() : '…');
+const hasOwnName = () => !!(MASK && MASK.handle && MASK.handle !== MASK.code);
 const bioText = () => '👀 আমার সাথে বেনামে চ্যাট করো 👇 ' + myLink();
 const newKnockId = () => Array.from(crypto.getRandomValues(new Uint8Array(14)), (b) => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('');
 function gotKnock(k, liveNow) {
@@ -2237,31 +2240,59 @@ async function knockOn(link, cpost = '', rmsg = '', handle = '') {
 /** Me → "My anonymous link": off until turned on; copy, or share a 9:16 picture */
 /** "Choose your link name": a live preview of the full link + an availability check; once a week */
 function handleRow() {
-  const S2 = L(), cur = myHandle(), locked = MASK && MASK.handleNext > Date.now();
-  const when = () => new Date(MASK.handleNext).toLocaleDateString(getLang() === 'bn' ? 'bn-BD' : 'en-GB', { day: 'numeric', month: 'short' });
+  // the link name: type anything (1–20 a-z 0-9 . _), live check; taken / empty → 4 free one-word suggestions (tap = fill + save);
+  // no time limit; changing a chosen name asks first (the old link stops working)
+  const S2 = L(), cur = hasOwnName() ? MASK.handle : '';
   const inp = h('input', { class: 'hd-in', value: cur, maxlength: '20', autocapitalize: 'none', autocomplete: 'off', spellcheck: 'false', inputmode: 'url', 'aria-label': S2.handleTitle });
-  const prevName = h('b', { text: cur }), prev = h('p', { class: 'hd-prev' }, LINK_HOST + '/', prevName);
-  const st = h('p', { class: 'small hd-st muted', text: locked ? S2.handleLocked(when()) : S2.handleHint });
+  const prevName = h('b', { text: cur || myHandle() }), prev = h('p', { class: 'hd-prev' }, LINK_HOST + '/', prevName);
+  const st = h('p', { class: 'small hd-st muted', text: S2.handleHint });
   const save = h('button', { type: 'button', class: 'btn btn-primary btn-sm hd-save', text: S2.handleSave, disabled: true });
-  let seq = 0, timer = 0;
+  const sugBox = h('div', { class: 'hd-sug', hidden: true });
+  let seq = 0, timer = 0, seed = Math.floor(Math.random() * 1000);
   const say = (cls, text) => { st.className = 'small hd-st ' + cls; st.textContent = text; };
+  const showSug = (list) => {
+    sugBox.replaceChildren();
+    if (!list || !list.length) { sugBox.hidden = true; return; }
+    sugBox.append(h('p', { class: 'small muted hd-sug-t', text: S2.sugTitle }),
+      h('div', { class: 'hd-chips' }, ...list.map((x) => h('button', { type: 'button', class: 'hd-chip', text: x, onclick: () => { inp.value = x; prevName.textContent = x; doSave(x); } })),
+        h('button', { type: 'button', class: 'hd-chip hd-more', text: S2.sugMore, onclick: () => { seed += 1; more(); } })));
+    sugBox.hidden = false;
+  };
+  const more = async () => { const r = await amsgApi('/api/mask/handle', { handle: inp.value && inp.value !== cur ? inp.value : '', check: true, seed }); const r2 = r && r.ok ? await amsgApi('/api/mask/handle', { handle: '', check: true, seed }) : r; showSug(r2 && r2.suggestions); };
   const check = async () => {
     const v = inp.value; save.disabled = true;
-    if (!v || v === cur) return say('muted', locked ? S2.handleLocked(when()) : S2.handleHint);
-    const n = ++seq; say('muted', S2.checking);
-    const r = await amsgApi('/api/mask/handle', { handle: v, check: true });
+    if (v && v === cur) { showSug(null); return say('muted', S2.handleHint); }
+    const n = ++seq; if (v) say('muted', S2.checking);
+    const r = await amsgApi('/api/mask/handle', { handle: v, check: true, seed });
     if (n !== seq) return;
-    if (r && r.ok) { say('ok', '✓ ' + S2.available + (r.next ? ' · ' + S2.handleLocked(when()) : '')); save.disabled = !!r.next; }
-    else say('bad', '✗ ' + (S2['h.' + (r && r.error)] || t('connError')));
+    if (r && r.ok) { say('ok', '✓ ' + S2.available); save.disabled = !!r.mine; showSug(null); }
+    else { const empty = r && r.error === 'handle_empty'; say(empty ? 'muted' : 'bad', (empty ? '' : '✗ ') + (S2['h.' + (r && r.error)] || t('connError'))); showSug(r && r.suggestions); }
   };
-  inp.addEventListener('input', () => { const c = inp.value.toLowerCase().replace(/[^a-z0-9._]/g, '').slice(0, 20); if (c !== inp.value) inp.value = c; prevName.textContent = c || cur; clearTimeout(timer); timer = setTimeout(check, 350); });
-  save.onclick = async () => {
+  async function doSave(v) {
+    if (hasOwnName() && v !== MASK.handle) {   // the old link stops working: say so first
+      const yes = await modal((box, close) => box.append(h('h3', { text: S2.warnTitle }), h('p', { class: 'hd-warn', text: S2.warn(LINK_HOST + '/' + MASK.handle) }),
+        h('div', { class: 'row' }, h('button', { class: 'btn btn-ghost hd-no', text: S2.warnNo, onclick: () => close(false) }), h('button', { class: 'btn btn-danger hd-yes', text: S2.warnYes, onclick: () => close(true) }))), 'sheet hd-confirm');
+      if (!yes) return;
+    }
     save.disabled = true;
-    const r = await amsgApi('/api/mask/handle', { handle: inp.value });
-    if (r && r.ok && r.mask) { MASK = r.mask; LS.set('stranger_mask', MASK); ga('stranger_handle_set'); toast(S2.handleSaved, 3000); return go('settings', { force: true }); }
-    say('bad', '✗ ' + (S2['h.' + (r && r.error)] || t('connError')));
-  };
-  return h('div', { class: 'hd-row' }, h('label', { class: 'hd-label', text: S2.handleTitle }), h('div', { class: 'hd-field' }, inp, save), prev, st);
+    const r = await amsgApi('/api/mask/handle', { handle: v, seed });
+    if (r && r.ok && r.mask) { MASK = r.mask; LS.set('stranger_mask', MASK); ga('stranger_handle_set'); await go('settings', { force: true }); return linkReadySheet(); }
+    say('bad', '✗ ' + (S2['h.' + (r && r.error)] || t('connError'))); showSug(r && r.suggestions);
+  }
+  inp.addEventListener('input', () => { const c = inp.value.toLowerCase().replace(/[^a-z0-9._]/g, '').slice(0, 20); if (c !== inp.value) inp.value = c; prevName.textContent = c || myHandle(); clearTimeout(timer); timer = setTimeout(check, 350); });
+  save.onclick = () => doSave(inp.value);
+  // no name chosen yet: a cute free name filled in (not saved yet) + more chips
+  if (!cur) setTimeout(async () => { const r = await amsgApi('/api/mask/handle', { handle: '', check: true, seed }); if (!inp.value && r && r.suggestions && r.suggestions.length && inp.isConnected) { inp.value = r.suggestions[0]; prevName.textContent = inp.value; say('ok', '✓ ' + S2.available); save.disabled = false; showSug(r.suggestions.slice(1)); } }, 0);
+  return h('div', { class: 'hd-row' }, h('label', { class: 'hd-label', text: S2.handleTitle }), h('div', { class: 'hd-field' }, inp, save), prev, st, sugBox);
+}
+/** the new link, right after it was made or renamed: Share to story / Copy for bio */
+async function linkReadySheet() {
+  const S2 = L();
+  await modal((box, close) => box.append(h('h3', { class: 'own-ready-t', text: S2.ownReady }), h('p', { class: 'own-url', text: myLinkShown() }),
+    h('div', { class: 'list share-list' },
+      h('button', { type: 'button', class: 'item own-story', onclick: () => { close(); storySheet(); } }, '📸 Share to story / status'),
+      h('button', { type: 'button', class: 'item own-bio', onclick: () => { ga('share_click', { via: 'bio', where: 'own_link' }); copyText(bioText()); close(); } }, '📝 Copy for bio')),
+    h('div', { class: 'row' }, h('button', { class: 'btn btn-ghost', text: t('back'), onclick: () => close() }))), 'sheet own-ready');
 }
 function myLinkCard() {
   const on = !!settings.get('anonLink');
@@ -2296,10 +2327,10 @@ async function storySheet() {
   await modal((box, close) => box.append(h('h3', { text: t('shareMyLink') }), h('img', { class: 'story-prev', src, alt: t('storyText'), width: 1080, height: 1920 }),
     h('p', { class: 'small muted', text: t('storyHint') }),
     h('div', { class: 'list share-list' },
-      canFiles ? h('button', { type: 'button', class: 'item', onclick: async () => { ga('share_click', { via: 'story', where: 'my_link' }); try { await navigator.clipboard.writeText(link); } catch (_) {} try { await navigator.share({ files: [file], text: text + ' ' + link }); close(); } catch (_) {} } }, '📤 ', t('storyShare')) : null,
+      canFiles ? h('button', { type: 'button', class: 'item', onclick: async () => { ga('share_click', { via: 'story', where: 'my_link' }); try { await navigator.clipboard.writeText(link); } catch (_) {} try { await navigator.share({ files: [file], text }); close(); } catch (_) {} } }, '📤 ', t('storyShare')) : null,
       h('button', { type: 'button', class: 'item', onclick: () => { ga('share_click', { via: 'save_image', where: 'my_link' }); save(); } }, '⬇ ', t('storySave')),
-      h('button', { type: 'button', class: 'item', onclick: () => { ga('share_click', { via: 'whatsapp', where: 'my_link' }); window.open('https://wa.me/?text=' + encodeURIComponent(text + ' ' + link), '_blank', 'noopener'); } }, '🟢 WhatsApp'),
-      h('button', { type: 'button', class: 'item', onclick: () => { ga('share_click', { via: 'facebook', where: 'my_link' }); window.open('https://www.facebook.com/sharer/sharer.php?u=' + encodeURIComponent(link), '_blank', 'noopener'); } }, '📘 Facebook'),
+      h('button', { type: 'button', class: 'item', onclick: () => { ga('share_click', { via: 'whatsapp', where: 'my_link' }); window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank', 'noopener'); } }, '🟢 WhatsApp'),
+      h('button', { type: 'button', class: 'item', onclick: () => { ga('share_click', { via: 'facebook', where: 'my_link' }); window.open('https://www.facebook.com/sharer/sharer.php?u=' + encodeURIComponent(myLinkUrl()), '_blank', 'noopener'); } }, '📘 Facebook'),
       h('button', { type: 'button', class: 'item', onclick: () => { ga('share_click', { via: 'copy', where: 'my_link' }); copyText(link); } }, '🔗 ', t('copyLink'))),
     h('div', { class: 'row' }, h('button', { class: 'btn btn-ghost', text: t('back'), onclick: () => close() }))), 'sheet');
   URL.revokeObjectURL(src);
@@ -2375,12 +2406,7 @@ async function makeOwnLink(from = 'link') {
   await go('settings', { force: true });
   const card = document.querySelector('.my-link'); if (card) { card.scrollIntoView({ block: 'start' }); card.classList.add('flash'); }
   await notifFirst(true);
-  const S2 = L();
-  await modal((box, close) => box.append(h('h3', { class: 'own-ready-t', text: S2.ownReady }), h('p', { class: 'own-url', text: myLinkShown() }),
-    h('div', { class: 'list share-list' },
-      h('button', { type: 'button', class: 'item own-story', onclick: () => { close(); storySheet(); } }, '📸 Share to story / status'),
-      h('button', { type: 'button', class: 'item own-bio', onclick: () => { ga('share_click', { via: 'bio', where: 'own_link' }); copyText(bioText()); close(); } }, '📝 Copy for bio')),
-    h('div', { class: 'row' }, h('button', { class: 'btn btn-ghost', text: t('back'), onclick: () => close() }))), 'sheet own-ready');
+  await linkReadySheet();
 }
 /** Me → 💌 Messages: the inbox (newest first), each a poster card with Reply / Share to story / Delete / Report / Block */
 async function openInbox() {

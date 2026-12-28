@@ -203,7 +203,7 @@ async function getInfo(q) {
   const mask = String(q.mask || '').toLowerCase(), cid = String(q.c || '').toLowerCase(), hh = String(q.h || '').toLowerCase();
   if (!base) return null;
   try {
-    if (hh) { if (!/^[a-z0-9._]{3,20}$/.test(hh)) return null; const j = await (await fetch(base + '/mask-info?h=' + encodeURIComponent(hh), { signal: AbortSignal.timeout(3000) })).json(); return j && j.ok ? j.card : null; }
+    if (hh) { if (!/^[a-z0-9._]{1,20}$/.test(hh)) return null; const j = await (await fetch(base + '/mask-info?h=' + encodeURIComponent(hh), { signal: AbortSignal.timeout(3000) })).json(); return j && j.ok ? j.card : null; }
     if (mask) { if (!/^[a-hjkmnp-z2-9]{6}$/.test(mask)) return null; const j = await (await fetch(base + '/mask-info?code=' + mask, { signal: AbortSignal.timeout(3000) })).json(); return j && j.ok ? j.card : null; }
     if (cid) { if (!/^[0-9a-z]{6,20}$/.test(cid)) return null; const j = await (await fetch(base + '/confess-info?id=' + cid, { signal: AbortSignal.timeout(3000) })).json(); return j && j.ok ? j.post : null; }
   } catch (_) { return null; }

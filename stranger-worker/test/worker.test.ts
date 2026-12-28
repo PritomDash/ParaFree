@@ -445,16 +445,19 @@ describe('Mask IDs', () => {
     expect(peek.card).toEqual({ id: m.id, avatar: m.avatar, color: m.color, bio: 'tea, rain and old songs', code: m.code, handle: m.code });
     expect(((await (await api('/api/mask/peek', { device: dev('mask-peek'), mask: 'Nobody#0000' })).json()) as any).error).toBe('mask_not_found');
   });
-  it('a personal link name (chatwithme-anonymously.parafree.app/<handle>): check, save, unique vs handles + codes, once a week; /mask-info?h by name or code; own-link count', async () => {
+  it('a personal link name (chatwithme-anonymously.parafree.app/<handle>): check, save, unique vs handles + codes, no time limit, suggestions; /mask-info?h by name or code; own-link count', async () => {
     const m = ((await (await api('/api/mask', { device: dev('hd-a') })).json()) as any).mask, b = ((await (await api('/api/mask', { device: dev('hd-b') })).json()) as any).mask;
     expect(m.handle).toBe(m.code);
     const chk = (await (await api('/api/mask/handle', { device: dev('hd-a'), handle: 'Rain.Tea', check: true })).json()) as any;
     expect(chk).toMatchObject({ ok: true, available: true, handle: 'rain.tea' });
     const s = (await (await api('/api/mask/handle', { device: dev('hd-a'), handle: 'rain.tea' })).json()) as any;
-    expect(s.ok).toBe(true); expect(s.mask.handle).toBe('rain.tea'); expect(s.mask.handleNext).toBeGreaterThan(Date.now());
-    expect(((await (await api('/api/mask/handle', { device: dev('hd-b'), handle: 'rain.tea', check: true })).json()) as any).error).toBe('handle_taken');
+    expect(s.ok).toBe(true); expect(s.mask.handle).toBe('rain.tea'); expect(s.mask.handleNext).toBe(0);
+    const tk = (await (await api('/api/mask/handle', { device: dev('hd-b'), handle: 'rain.tea', check: true })).json()) as any;
+    expect(tk.error).toBe('handle_taken'); expect(tk.suggestions).toHaveLength(4); for (const x of tk.suggestions) expect(x).toMatch(/^[a-z0-9]{1,12}$/);
     expect(((await (await api('/api/mask/handle', { device: dev('hd-b'), handle: m.code, check: true })).json()) as any).error).toBe('handle_taken');
-    expect(((await (await api('/api/mask/handle', { device: dev('hd-a'), handle: 'rain.tea2' })).json()) as any).error).toBe('handle_week');
+    for (const n of ['rain.tea2', 'rain.tea3']) expect(((await (await api('/api/mask/handle', { device: dev('hd-a'), handle: n })).json()) as any).ok).toBe(true);
+    expect((await SELF.fetch('https://stranger.test/mask-info?h=rain.tea2')).status).toBe(404);   // the old name stops working at once
+    expect(((await (await api('/api/mask/handle', { device: dev('hd-a'), handle: 'rain.tea' })).json()) as any).ok).toBe(true);
     expect(((await (await api('/api/mask/handle', { device: dev('hd-b'), handle: 'sex_chat' })).json()) as any).error).toBe('handle_language');
     const byName = (await (await SELF.fetch('https://stranger.test/mask-info?h=rain.tea')).json()) as any, byCode = (await (await SELF.fetch('https://stranger.test/mask-info?h=' + m.code)).json()) as any;
     expect(byName.card).toEqual({ id: m.id, avatar: m.avatar, color: m.color, code: m.code, handle: 'rain.tea' });

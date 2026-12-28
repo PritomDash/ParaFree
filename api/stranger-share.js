@@ -16,7 +16,7 @@ const SITE = 'https://stranger.parafree.app';
 const LINK_HOST = 'chatwithme-anonymously.parafree.app';
 const linkBase = () => process.env.STRANGER_LINK_BASE || `https://${LINK_HOST}/`;   // (tests point these at the local server)
 const goBase = () => process.env.STRANGER_GO_BASE || SITE + '/';
-const HANDLE = /^[a-z0-9._]{3,20}$/;
+const HANDLE = /^[a-z0-9._]{1,20}$/;
 const httpBase = (u) => String(u || '').trim().replace(/^wss:/, 'https:').replace(/^ws:/, 'http:').replace(/\/+$/, '');
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const CODE = /^[a-hjkmnp-z2-9]{6}$/;

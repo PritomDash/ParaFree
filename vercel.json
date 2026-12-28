@@ -87,7 +87,7 @@
       "status": 302
     },
     {
-      "src": "/og/([a-z0-9._]{3,20}|none)\\.png",
+      "src": "/og/([a-z0-9._]{1,20}|none)\\.png",
       "has": [
         {
           "type": "host",
@@ -107,7 +107,7 @@
       "dest": "/stranger/$1"
     },
     {
-      "src": "/([A-Za-z0-9._]{3,20})/?",
+      "src": "/([A-Za-z0-9._]{1,20})/?",
       "has": [
         {
           "type": "host",
