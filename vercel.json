@@ -57,6 +57,83 @@
       "continue": true
     },
     {
+      "src": "/(.*)",
+      "has": [
+        {
+          "type": "host",
+          "value": "chatwithme-anonymously.parafree.app"
+        }
+      ],
+      "headers": {
+        "Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://www.googletagmanager.com https://*.google-analytics.com; connect-src 'self' https://stranger-worker.dashpritom713.workers.dev wss://stranger-worker.dashpritom713.workers.dev https://challenges.cloudflare.com https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com; media-src 'self' blob:; frame-src https://challenges.cloudflare.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+        "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "strict-origin-when-cross-origin",
+        "Permissions-Policy": "microphone=(self), camera=(), geolocation=(), payment=(), usb=(), interest-cohort=()",
+        "X-Frame-Options": "DENY"
+      },
+      "continue": true
+    },
+    {
+      "src": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "chatwithme-anonymously.parafree.app"
+        }
+      ],
+      "headers": {
+        "Location": "https://stranger.parafree.app/"
+      },
+      "status": 302
+    },
+    {
+      "src": "/og/([a-z0-9._]{3,20}|none)\\.png",
+      "has": [
+        {
+          "type": "host",
+          "value": "chatwithme-anonymously.parafree.app"
+        }
+      ],
+      "dest": "/api/stranger-og?h=$1"
+    },
+    {
+      "src": "/((?:assets|js|icons|brand)/.+|favicon\\.ico|favicon\\.svg|manifest\\.webmanifest|robots\\.txt)",
+      "has": [
+        {
+          "type": "host",
+          "value": "chatwithme-anonymously.parafree.app"
+        }
+      ],
+      "dest": "/stranger/$1"
+    },
+    {
+      "src": "/([A-Za-z0-9._]{3,20})/?",
+      "has": [
+        {
+          "type": "host",
+          "value": "chatwithme-anonymously.parafree.app"
+        }
+      ],
+      "dest": "/api/stranger-share?kind=h&id=$1",
+      "headers": {
+        "X-Robots-Tag": "noindex",
+        "Referrer-Policy": "no-referrer"
+      }
+    },
+    {
+      "src": "/(.*)",
+      "has": [
+        {
+          "type": "host",
+          "value": "chatwithme-anonymously.parafree.app"
+        }
+      ],
+      "headers": {
+        "Location": "https://stranger.parafree.app/"
+      },
+      "status": 302
+    },
+    {
       "src": "/sw\\.js",
       "has": [
         {
@@ -199,6 +276,20 @@
         }
       ],
       "dest": "/api/stranger-group?sitemap=1"
+    },
+    {
+      "src": "/(?:chat-with-me|anon-chat|chat-with-me-anonymously)/([^/?]+)/?",
+      "has": [
+        {
+          "type": "host",
+          "value": "stranger.parafree.app"
+        }
+      ],
+      "dest": "/api/stranger-share?kind=old&id=$1",
+      "headers": {
+        "X-Robots-Tag": "noindex",
+        "Referrer-Policy": "no-referrer"
+      }
     },
     {
       "src": "/m/([^/?]+)/?",
@@ -437,6 +528,14 @@
         }
       ],
       "dest": "/api/stranger-og?code=$1"
+    },
+    {
+      "src": "/stranger/(?:chat-with-me|anon-chat|chat-with-me-anonymously)/([^/?]+)/?",
+      "dest": "/api/stranger-share?kind=old&id=$1",
+      "headers": {
+        "X-Robots-Tag": "noindex",
+        "Referrer-Policy": "no-referrer"
+      }
     },
     {
       "src": "/stranger/m/([^/?]+)/?",

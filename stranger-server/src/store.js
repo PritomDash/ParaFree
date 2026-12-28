@@ -2,7 +2,7 @@
 // Stores: reports (with that transcript, 30 days), bans, device first-seen, friend lists / requests / invites / push
 // subscription / online setting. Never chat messages.
 import { DatabaseSync } from 'node:sqlite';
-import { randomMask, randomMaskNumber, maskKey, maskId, cleanMaskName, cleanBio, renamesLeft, validAvatar, validColor, newLinkCode } from '../../stranger-core/masks.js';
+import { randomMask, randomMaskNumber, maskKey, maskId, cleanMaskName, cleanBio, renamesLeft, validAvatar, validColor, newLinkCode, cleanHandle, handleShape, handleNextAt } from '../../stranger-core/masks.js';
 import { AMSG, okMsgId } from '../../stranger-core/amsg.js';
 import { shouldSuspend, banActive, shouldFlagRatings, REPORT_KEEP_MS, AUTO_SUSPEND_MS, AUTO_SUSPEND_WINDOW_MS, BAN_DURATIONS, RATING_WINDOW_MS } from '../../stranger-core/moderation.js';
 
@@ -33,10 +33,15 @@ export function openStore(file = ':memory:') {
     CREATE TABLE IF NOT EXISTS amsg_block (owner TEXT NOT NULL, sender TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (owner, sender));
     CREATE TABLE IF NOT EXISTS amsg_log (sender TEXT NOT NULL, to_link TEXT NOT NULL, at INTEGER NOT NULL);`);
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS masks_code ON masks (code)');
+  try { db.exec('ALTER TABLE masks ADD COLUMN handle TEXT'); } catch (_) { /* already there */ }
+  try { db.exec('ALTER TABLE masks ADD COLUMN handle_at INTEGER'); } catch (_) { /* already there */ }
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS masks_handle ON masks (handle)');
+  db.exec('CREATE TABLE IF NOT EXISTS counters (k TEXT NOT NULL, day TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (k, day))');
   const q = (sql) => db.prepare(sql);
-  const giveCode = (device) => { for (let i = 0; i < 20; i++) { const c = newLinkCode(); try { q('UPDATE masks SET code = ? WHERE device = ? AND code IS NULL').run(c, device); return c; } catch (_) {} } return null; };
-  const maskRow = (device) => { const r = q('SELECT name, num, avatar, color, renames, bio, created, code FROM masks WHERE device = ?').get(device); if (r && !r.code) r.code = giveCode(device); return r; };
-  const maskOut = (r) => ({ name: r.name, num: r.num, id: maskId(r.name, r.num), code: r.code || null, avatar: r.avatar, color: r.color, bio: r.bio || '', since: r.created, renamesLeft: renamesLeft(JSON.parse(r.renames || '[]')) });
+  const giveCode = (device) => { for (let i = 0; i < 20; i++) { const c = newLinkCode(); if (q('SELECT 1 FROM masks WHERE handle = ?').get(c)) continue; try { q('UPDATE masks SET code = ? WHERE device = ? AND code IS NULL').run(c, device); return c; } catch (_) {} } return null; };
+  const maskRow = (device) => { const r = q('SELECT name, num, avatar, color, renames, bio, created, code, handle, handle_at FROM masks WHERE device = ?').get(device); if (r && !r.code) r.code = giveCode(device); return r; };
+  const maskOut = (r) => ({ name: r.name, num: r.num, id: maskId(r.name, r.num), code: r.code || null, handle: r.handle || r.code || null, handleNext: handleNextAt(r.handle_at), avatar: r.avatar, color: r.color, bio: r.bio || '', since: r.created, renamesLeft: renamesLeft(JSON.parse(r.renames || '[]')) });
+  const card = (r) => (r ? { id: maskId(r.name, r.num), name: r.name, num: r.num, avatar: r.avatar, color: r.color, bio: r.bio || '', code: r.code, handle: r.handle || r.code } : null);
   const S = {
     db,
     // ── group chat history (24 h; same as the worker's group objects) ──
@@ -77,8 +82,25 @@ export function openStore(file = ':memory:') {
       if (ch.avatar !== undefined || ch.color !== undefined) q('UPDATE masks SET avatar = ?, color = ? WHERE device = ?').run(ch.avatar ?? r.avatar, ch.color ?? r.color, device);
       return { ok: true, mask: maskOut(maskRow(device)) };
     },
-    maskPublic(name, num) { const r = q('SELECT name, num, avatar, color, bio, code, device FROM masks WHERE name_key = ? AND num = ?').get(maskKey(name), num); return r ? { id: maskId(r.name, r.num), avatar: r.avatar, color: r.color, bio: r.bio || '', code: r.code || giveCode(r.device) } : null; },
-    maskByCode(code) { const r = q('SELECT name, num, avatar, color, bio, code FROM masks WHERE code = ?').get(code); return r ? { id: maskId(r.name, r.num), name: r.name, num: r.num, avatar: r.avatar, color: r.color, bio: r.bio || '', code: r.code } : null; },
+    maskPublic(name, num) { const r = q('SELECT name, num, avatar, color, bio, code, handle, device FROM masks WHERE name_key = ? AND num = ?').get(maskKey(name), num); if (!r) return null; const code = r.code || giveCode(r.device); return { id: maskId(r.name, r.num), avatar: r.avatar, color: r.color, bio: r.bio || '', code, handle: r.handle || code }; },
+    maskByCode(code) { return card(q('SELECT name, num, avatar, color, bio, code, handle FROM masks WHERE code = ?').get(code)); },
+    maskByHandle(h) { if (!handleShape(h)) return null; return card(q('SELECT name, num, avatar, color, bio, code, handle FROM masks WHERE handle = ?').get(h) || q('SELECT name, num, avatar, color, bio, code, handle FROM masks WHERE code = ?').get(h)); },
+    /** same as the worker's ModerationDO.setHandle */
+    setHandle(device, raw, extraTerms = [], check = false) {
+      S.mask(device);
+      const r = maskRow(device), now = Date.now(), c = cleanHandle(raw, extraTerms);
+      if (!c.ok) return { ok: false, error: c.code };
+      const mine = c.handle === (r.handle || r.code);
+      if (!mine && q('SELECT 1 FROM masks WHERE (handle = ? OR code = ?) AND device != ?').get(c.handle, c.handle, device)) return { ok: false, error: 'handle_taken' };
+      const next = handleNextAt(r.handle_at, now);
+      if (check) return { ok: true, available: true, handle: c.handle, mine, next };
+      if (mine) return { ok: true, mask: maskOut(r) };
+      if (next) return { ok: false, error: 'handle_week', next };
+      try { q('UPDATE masks SET handle = ?, handle_at = ? WHERE device = ?').run(c.handle, now, device); } catch (_) { return { ok: false, error: 'handle_taken' }; }
+      return { ok: true, mask: maskOut(maskRow(device)) };
+    },
+    count(k) { const day = new Date().toISOString().slice(0, 10); q('INSERT INTO counters (k, day, n) VALUES (?, ?, 1) ON CONFLICT (k, day) DO UPDATE SET n = n + 1').run(String(k).slice(0, 40), day); },
+    counters() { return q('SELECT k, day, n FROM counters ORDER BY day DESC, k').all(); },
     resolveMask(name, num) { const r = q('SELECT device FROM masks WHERE name_key = ? AND num = ?').get(maskKey(name), num); return r ? r.device : null; },
     maskIdOf(device) { const r = maskRow(device); return r ? maskId(r.name, r.num) : null; },
     /** "How was this chat?" — same rules as the worker's ModerationDO.rate */

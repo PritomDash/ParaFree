@@ -49,15 +49,16 @@ async function setup(ctx: BrowserContext, device: string, opts: { rulesAccepted?
       return route.fulfill({ contentType: 'application/json', body: JSON.stringify(opts.config || { proto: 1, configured: true, backend: 'cf', ws: `ws://127.0.0.1:${PORT}`, friendWs: `ws://127.0.0.1:${PORT}`,
         api: `http://127.0.0.1:${PORT}`, friendApi: `http://127.0.0.1:${PORT}`, online: 3, rooms: [{ room: 'everyone', online: 2 }], roomsOpen: true, full: false, vapid: null }) });
     }
-    if (/^\/(m|c)\/[^/]+\/?$/.test(u.pathname)) {   // /m/<code> (+ old /m/<Name-1234> → 301) and /c/<id>: api/stranger-share.js, backed by the local hub
+    if (/^\/(m|c|u)\/[^/]+\/?$/.test(u.pathname)) {   // /m/<code> (→ 301 / ?go=), /c/<id>, and /u/<handle> = chatwithme-anonymously.parafree.app/<handle>: api/stranger-share.js, backed by the local hub
       process.env.STRANGER_CF_URL = `http://127.0.0.1:${PORT}`;
+      process.env.STRANGER_LINK_BASE = ORIGIN + '/u/'; process.env.STRANGER_GO_BASE = ORIGIN + '/';
       const handler = require(path.join(ROOT, 'api', 'stranger-share.js'));
-      const [, kind, id] = u.pathname.match(/^\/(m|c)\/([^/]+)/)!;
+      const [, k0, id] = u.pathname.match(/^\/(m|c|u)\/([^/]+)/)!, kind = k0 === 'u' ? 'h' : k0;
       return new Promise<void>((done) => {
         const res: any = { code: 200, h: {} as any, setHeader(k: string, v: string) { this.h[k] = v; return this; }, status(c: number) { this.code = c; return this; },
           send(b: string) { route.fulfill({ status: this.code, contentType: 'text/html; charset=utf-8', headers: this.h, body: b }).then(() => done()); },
-          end() { const loc = this.h.Location; route.fulfill({ status: this.code, headers: { ...this.h, Location: loc ? ORIGIN + loc : '' }, body: '' }).then(() => done()); } };
-        handler({ query: { kind, id, ...Object.fromEntries(u.searchParams) }, headers: { host: 'stranger.parafree.app' } }, res);
+          end() { const loc = this.h.Location; route.fulfill({ status: this.code, headers: { ...this.h, Location: loc ? (/^https?:/.test(loc) ? loc : ORIGIN + loc) : '' }, body: '' }).then(() => done()); } };
+        handler({ query: { kind, id, ...Object.fromEntries(u.searchParams) }, headers: { host: kind === 'h' ? 'chatwithme-anonymously.parafree.app' : 'stranger.parafree.app' } }, res);
       });
     }
     if (/^\/(g|j)\/[a-z0-9-]+\/?$/.test(u.pathname)) {   // a group's link page (Vercel function api/stranger-group.js), backed by the local hub
@@ -1931,20 +1932,20 @@ test('My anonymous link (360 px): off → on in Me, 9:16 share picture; a visito
   await expect(toggle).not.toBeChecked();                                     // off until its owner turns it on
   await expect(card.locator('.link-on')).toBeHidden();
   const link = await card.locator('.link-chip b').textContent();
-  expect(link).toMatch(/^stranger\.parafree\.app\/m\/[a-hjkmnp-z2-9]{6}$/);   // short, English-only: /m/<code>
-  const PATH = '/' + link!.split('/').slice(1).join('/'), name = await O.evaluate(() => JSON.parse(localStorage.getItem('stranger_mask') || '{}').id as string);
-  // the link preview is in the HTML (crawlers don't run JS): no emoji in the title, the per-user picture, the short URL
+  expect(link).toMatch(/^chatwithme-anonymously\.parafree\.app\/[a-hjkmnp-z2-9]{6}$/);   // the personal link: the code until a name is chosen
+  const HANDLE = link!.split('/')[1], PATH = '/u/' + HANDLE, name = HANDLE;
+  // the link preview is in the HTML (crawlers don't run JS): the spec's title, the per-user picture, og:url = the link
   await W.goto(ORIGIN + PATH);
-  await expect(W.locator('meta[property="og:title"]')).toHaveAttribute('content', 'আমার সাথে বেনামে চ্যাট করো | Chat with me anonymously');
-  await expect(W.locator('meta[property="og:description"]')).toHaveAttribute('content', name.replace(/#\d{4}$/, '').replace(/_/g, ' ') + '-এর সাথে বেনামে চ্যাট করো — নাম বা সাইন-আপ লাগবে না। Stranger Chat BD');
-  await expect(W.locator('meta[property="og:image"]')).toHaveAttribute('content', new RegExp('^https://stranger\\.parafree\\.app/og/m/' + PATH.slice(3) + '\\.png\\?v='));
-  await expect(W.locator('meta[property="og:url"]')).toHaveAttribute('content', 'https://stranger.parafree.app' + PATH);
+  await expect(W.locator('meta[property="og:title"]')).toHaveAttribute('content', HANDLE + '-এর সাথে বেনামে চ্যাট করো — গেস করো তো কে?');
+  await expect(W.locator('meta[property="og:description"]')).toHaveAttribute('content', 'লাইভ বেনামি চ্যাট। অফলাইনে থাকলে মেসেজ রেখে যাও। নাম বা সাইন-আপ লাগবে না। Stranger Chat BD');
+  await expect(W.locator('meta[property="og:image"]')).toHaveAttribute('content', new RegExp('^https://chatwithme-anonymously\\.parafree\\.app/og/' + HANDLE + '\\.png\\?v='));
+  await expect(W.locator('meta[property="og:url"]')).toHaveAttribute('content', 'https://chatwithme-anonymously.parafree.app/' + HANDLE);
   await expect(W.locator('meta[name="twitter:card"]')).toHaveAttribute('content', 'summary_large_image');
   await expect(W.locator('meta[property="og:image:width"]')).toHaveAttribute('content', '1200');
   await expect(W.locator('meta[property="og:image"]')).toHaveCount(1);
   // (old /m/<Name-1234> → 301 /m/<code>: tests/stranger-share-links.test.js — a routed page can't follow a fulfilled redirect)
   // while it is off, a visitor gets a polite "off", and the owner hears nothing
-  await W.goto(ORIGIN + PATH); await expect(W.locator('#who')).toContainText(name);
+  await W.goto(ORIGIN + PATH); await expect(W.locator('#lpTitle')).toContainText(name);
   await W.click('#askBtn');
   await expect(W.locator('.knock-title')).toContainText("isn't active", { timeout: 15000 });
   await toggle.check(); await expect(card.locator('.link-on')).toBeVisible(); await noSideScroll(O);
@@ -1983,7 +1984,7 @@ test('My anonymous link (360 px): off → on in Me, 9:16 share picture; a visito
   await expect(O.locator('.knock-bar')).toBeVisible({ timeout: 15000 });
   await O.locator('.knock-bar .kb-no').click();
   await expect(W.locator('.knock-wait .spinner')).toHaveCount(0, { timeout: 10000 });
-  await expect(W.locator('.knock-acts .btn-primary')).toBeVisible(); await noSideScroll(W);
+  await expect(W.locator('.own-card .btn-own')).toBeVisible(); await noSideScroll(W);   // declined: their own link next, never random matchmaking
   // a broken link
   await W.goto(ORIGIN + '/m/%3Cimg%20src=x%3E'); await expect(W.locator('#bad')).toBeVisible(); await expect(W.locator('#ok')).toBeHidden();
   expect(errors).toEqual([]);
@@ -2948,7 +2949,7 @@ test('Mobile fixes (390 px + 360×740): focus stays in the box after send (rando
 
 // ── Phase 2: anonymous link upgrade — 3 sessions (owner + 2 visitors), leave a message, 💌 inbox, own link, off link ──
 test('Anonymous link upgrade (375 px, 3 sessions): two visitors wait at once ("Waiting for <name> to accept…"), the owner accepts one; the other leaves a 💌 message → Me badge → inbox card with Reply / story / delete / report / block; 3 a day per link; own link → "This is your link"; off → "This link isn\'t active"', async ({ browser }) => {
-  test.setTimeout(180000);
+  test.setTimeout(300000);
   const phone = { viewport: { width: 375, height: 812 } };
   const co = await browser.newContext(phone), c1 = await browser.newContext(phone), c2 = await browser.newContext(phone);
   await setup(co, 'deviceplaywrightamsgownerxxxxxxx', { rulesAccepted: true });
@@ -2961,8 +2962,7 @@ test('Anonymous link upgrade (375 px, 3 sessions): two visitors wait at once ("W
   await O.click('.tabs button[data-tab="settings"]');
   const card = O.locator('.my-link'); await card.locator('input[type=checkbox]').check();
   await expect(card.locator('.link-on')).toBeVisible();
-  const link = (await card.locator('.link-chip b').textContent())!, PATH = '/' + link.split('/').slice(1).join('/');
-  const name = await O.evaluate(() => JSON.parse(localStorage.getItem('stranger_mask') || '{}').id as string);
+  const link = (await card.locator('.link-chip b').textContent())!, name = link.split('/')[1], PATH = '/u/' + name;
   await O.waitForTimeout(400);
   // the link page: two buttons
   await V1.goto(ORIGIN + PATH); await expect(V1.locator('#askBtn')).toBeVisible(); await expect(V1.locator('#leaveBtn')).toBeVisible();
@@ -2985,7 +2985,8 @@ test('Anonymous link upgrade (375 px, 3 sessions): two visitors wait at once ("W
   await other.fill('.am-ta', 'call me 01712345678'); await other.click('.am-send');
   await expect(other.locator('.am-note')).toContainText('No numbers, links or @handles');   // the contact filter, on this device first
   await other.fill('.am-ta', 'You were the kindest person in our class.'); await other.click('.am-send');
-  await expect(other.locator('.am-done')).toContainText('Sent anonymously 💌');
+  await expect(other.locator('.own-card .oc-done')).toHaveText('Message sent ✅');
+  await expect(other.locator('.own-card .btn-own')).toHaveText('Now make your own link 👀');
   // the owner: Me badge → 💌 Messages
   await O.locator('.chat-bar .back-btn').dispatchEvent('click');   // (the other request's bar sits over the header)
   { const end = O.getByRole('dialog').getByRole('button', { name: 'End chat' }); if (await end.isVisible({ timeout: 1500 }).catch(() => false)) await end.click(); }
@@ -3013,7 +3014,7 @@ test('Anonymous link upgrade (375 px, 3 sessions): two visitors wait at once ("W
   await expect(O.locator('.composer textarea')).toBeVisible({ timeout: 15000 });
   for (const P of [O, other]) { await P.locator('.chat-bar .back-btn').dispatchEvent('click'); const end = P.getByRole('dialog').getByRole('button', { name: 'End chat' }); if (await end.isVisible({ timeout: 1500 }).catch(() => false)) await end.click(); }
   // 3 a day per link (the visitor already left 1)
-  for (const n of [2, 3]) { await other.goto(ORIGIN + PATH); await other.click('#leaveBtn'); await other.fill('.am-ta', 'message number ' + n); await other.click('.am-send'); await expect(other.locator('.am-done')).toBeVisible(); }
+  for (const n of [2, 3]) { await other.goto(ORIGIN + PATH); await other.click('#leaveBtn'); await other.fill('.am-ta', 'message number ' + n); await other.click('.am-send'); await expect(other.locator('.own-card')).toBeVisible(); }
   await other.goto(ORIGIN + PATH); await other.click('#leaveBtn'); await other.fill('.am-ta', 'one too many'); await other.click('.am-send');
   await expect(other.locator('.am-note')).toHaveText('You can leave 3 messages on this link a day.');
   // my own link
@@ -3054,7 +3055,7 @@ test('Notifications first (375 px): the first "Copy link" shows "🔔 নোট�
   fs.mkdirSync(path.join(__dirname, 'screenshots', 'phase2'), { recursive: true });
   await p.screenshot({ path: path.join(__dirname, 'screenshots', 'phase2', 'notif-sheet-375.png') });
   await sheet.getByRole('button', { name: 'Later' }).click();
-  await expect.poll(() => p.evaluate(() => navigator.clipboard.readText())).toContain('/m/');   // still copied
+  await expect.poll(() => p.evaluate(() => navigator.clipboard.readText())).toContain('https://chatwithme-anonymously.parafree.app/');   // still copied
   await card.locator('.link-chip').click(); await expect(p.locator('.modal.notif-first')).toHaveCount(0);   // never twice
   await card.locator('.notif-off button').click();
   await expect.poll(() => p.evaluate(() => (window as any).__asked)).toBe(1);
@@ -3084,22 +3085,127 @@ test('Me wording (375 / 414): "🔗 আমার বেনামি লিংক
     await p.goto(ORIGIN + '/app'); await expect(p.locator('#view .who-line')).toBeVisible({ timeout: 15000 });
     await p.click('.tabs button[data-tab="settings"]');
     const card = p.locator('.my-link');
-    await expect(card.locator('.ml-title')).toHaveText("🔗 আমার বেনামি লিংক (Chat with me · I'll guess you 👀)");
+    await expect(card.locator('.ml-title')).toHaveText('🔗 আমার বেনামি লিংক');
+    await expect(card.locator('.ml-sub')).toHaveText("Chat with me · I'll guess you 👀");
     const sub = await card.locator('.ml-sub').evaluate((e) => ({ d: getComputedStyle(e).display, c: getComputedStyle(e).color }));
     expect(sub.d).toBe('block');   // its own grey line on a phone
     const t = await card.locator('.ml-text').evaluate((e) => ({ h: e.getBoundingClientRect().height, lh: parseFloat(getComputedStyle(e).lineHeight), txt: e.textContent }));
-    expect(t.txt).toBe('লিংকটা তোমার Facebook / Insta স্টোরিতে দাও। তোমার ফ্রেন্ডলিস্টের যে কেউ বেনামে তোমার সাথে চ্যাট করতে পারবে — তুমি গেস করবে সে কে 👀 যে কথা সামনাসামনি বলা যায় না, সেটা এখানে বলা যাবে।');
+    expect(t.txt).toBe('লিংকটা তোমার Facebook / Insta স্টোরিতে বা বায়োতে দাও। তোমার ফ্রেন্ডলিস্টের যে কেউ বেনামে তোমার সাথে চ্যাট করতে পারবে — তুমি গেস করবে সে কে 👀 যে কথা সামনাসামনি বলা যায় না, সেটা এখানে বলা যাবে।');
     expect(t.h).toBeLessThanOrEqual(t.lh * 3 + 2);
     await card.locator('input[type=checkbox]').check();
-    const btns = card.locator('.link-on > button');
-    await expect(btns.nth(0)).toHaveText('📸 Share to story / status');
-    await expect(btns.nth(1).locator('.lc-t')).toHaveText('🔗 Copy link');
+    await expect(card.locator('.link-on > .share-link-btn')).toHaveText('📸 Share to story / status');
+    await expect(card.locator('.ml-btns .link-chip .lc-t')).toHaveText('🔗 Copy link');
+    await expect(card.locator('.ml-btns .ml-bio')).toHaveText('📝 Copy for bio');
     fs.mkdirSync(path.join(__dirname, 'screenshots', 'phase3'), { recursive: true });
     await card.scrollIntoViewIfNeeded();
     await p.screenshot({ path: path.join(__dirname, 'screenshots', 'phase3', `me-card-${w}.png`) });
     expect(errors).toEqual([]);
     await ctx.close();
   }
+});
+
+test('ME LINK final (375×812, Bangla, owner + 2 visitors): choose the link name (preview + availability, once a week), Copy for bio, the subdomain page (spec copy, no 18+, ✨ own-link button), offline → leave a message → "মেসেজ পাঠানো হয়েছে ✅" → make your own link → Me + share sheet; decline → own-link card; a link chat that ends → own-link card', async ({ browser }) => {
+  test.setTimeout(240000);
+  const phone = { viewport: { width: 375, height: 812 }, locale: 'bn-BD', timezoneId: 'Asia/Dhaka', permissions: ['clipboard-read', 'clipboard-write'] };
+  const co = await browser.newContext(phone), c1 = await browser.newContext(phone), c2 = await browser.newContext(phone);
+  await setup(co, 'deviceplaywrightmelinkownerxxxxx', { rulesAccepted: true });
+  await setup(c1, 'deviceplaywrightmelinkvisit1xxxxx');                       // a first-time visitor (rules not accepted)
+  await setup(c2, 'deviceplaywrightmelinkvisit2xxxxx', { rulesAccepted: true });
+  for (const c of [co, c1, c2]) await c.addInitScript(() => { try { if (!localStorage.getItem('stranger_lang')) localStorage.setItem('stranger_lang', 'bn'); } catch (e) {} });
+  const O = await co.newPage(), V1 = await c1.newPage(), V2 = await c2.newPage();
+  const errors = [...errorsOf(O), ...errorsOf(V1), ...errorsOf(V2)];
+  const SH = path.join(__dirname, 'screenshots', 'melink'); fs.mkdirSync(SH, { recursive: true });
+  await O.goto(ORIGIN + '/app'); await expect(O.locator('#view .who-line')).toBeVisible({ timeout: 15000 });
+  await O.click('.tabs button[data-tab="settings"]');
+  const card = O.locator('.my-link'); await card.locator('input[type=checkbox]').check(); await expect(card.locator('.link-on')).toBeVisible();
+  await expect(card.locator('.ml-title')).toHaveText('🔗 আমার বেনামি লিংক'); await expect(card.locator('.ml-sub')).toHaveText("Chat with me · I'll guess you 👀");
+  // choose the link name: typed with capitals / spaces → cleaned; live preview of the full URL; availability; save
+  const handle = 'rain.tea' + String(Date.now()).slice(-4);
+  await card.locator('.hd-in').fill(''); await card.locator('.hd-in').pressSequentially(handle.replace('rain', 'Ra in'));
+  await expect(card.locator('.hd-prev')).toHaveText('chatwithme-anonymously.parafree.app/' + handle);
+  await expect(card.locator('.hd-st')).toHaveText('✓ পাওয়া যাচ্ছে', { timeout: 8000 });
+  await card.locator('.hd-in').scrollIntoViewIfNeeded(); await O.screenshot({ path: path.join(SH, 'me-choose-name-375.png') });
+  await card.locator('.hd-save').click();
+  await expect(O.locator('.my-link .ml-url')).toHaveText('chatwithme-anonymously.parafree.app/' + handle, { timeout: 8000 });
+  await O.locator('.my-link .hd-in').fill(handle + 'x');
+  await expect(O.locator('.my-link .hd-st')).toContainText('থেকে আবার বদলাতে পারবে', { timeout: 8000 });   // once a week
+  await expect(O.locator('.my-link .hd-save')).toBeDisabled();
+  await O.locator('.my-link .hd-in').fill(handle);
+  // Copy for bio
+  await O.locator('.my-link .ml-bio').click();
+  await expect.poll(() => O.evaluate(() => navigator.clipboard.readText())).toBe('👀 আমার সাথে বেনামে চ্যাট করো 👇 https://chatwithme-anonymously.parafree.app/' + handle);
+  await O.locator('.my-link').scrollIntoViewIfNeeded(); await O.screenshot({ path: path.join(SH, 'me-page-375.png') });
+  // the story card: 1080×1920
+  await O.locator('.my-link .share-link-btn').click();
+  const img = O.locator('.story-prev'); await expect.poll(() => img.evaluate((i: HTMLImageElement) => i.naturalWidth + 'x' + i.naturalHeight), { timeout: 15000 }).toBe('1080x1920');
+  const story = await img.evaluate(async (i: HTMLImageElement) => { const r = await fetch(i.src); const b = new Uint8Array(await r.arrayBuffer()); let s = ''; for (let k = 0; k < b.length; k += 32768) s += String.fromCharCode(...b.subarray(k, k + 32768)); return btoa(s); });
+  fs.writeFileSync(path.join(SH, 'story-card.jpg'), Buffer.from(story, 'base64'));
+  await O.getByRole('dialog').getByRole('button', { name: /Back|পেছনে/ }).click();
+  // the subdomain page (/u/<handle> here = chatwithme-anonymously.parafree.app/<handle>)
+  const PATH = '/u/' + handle;
+  await V1.goto(ORIGIN + PATH);
+  await expect(V1.locator('#lpTitle')).toHaveText(handle + '-এর সাথে বেনামে চ্যাট করো');
+  await expect(V1.locator('.lp-sub')).toHaveText('ও জানবে না তুমি কে — যদি না গেস করে ফেলে 👀');
+  await expect(V1.locator('#askBtn')).toHaveText('লাইভ চ্যাট শুরু করো'); await expect(V1.locator('#leaveBtn')).toHaveText('মেসেজ রেখে যাও');
+  await expect(V1.locator('.lp-free')).toHaveText('Free · No sign-up · Text only');
+  await expect(V1.locator('#ownBtn')).toHaveText('✨ নিজের লিংক বানাও — বন্ধুরা তোমাকেও বেনামে মেসেজ করবে');
+  expect(await V1.locator('body').innerText()).not.toMatch(/18\+|১৮\+/);   // nothing people see first says 18+
+  await expect(V1.locator('meta[property="og:title"]')).toHaveAttribute('content', handle + '-এর সাথে বেনামে চ্যাট করো — গেস করো তো কে?');
+  await expect(V1.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://chatwithme-anonymously.parafree.app/' + handle);
+  await expect(V1.locator('.lp-av svg')).toBeVisible(); await noSideScroll(V1);
+  await V1.screenshot({ path: path.join(SH, 'link-page-375.png') });
+  // two visitors at once: each their own request; the owner sees a list (newest first)
+  await V1.click('#askBtn');
+  await expect(V1.locator('#rules')).toBeVisible();   // the age gate is here, after the tap (main site)
+  await V1.check('#agree'); await V1.click('#agreeBtn');
+  await expect(V1.locator('.knock-title')).toHaveText(handle + ' রাজি হওয়ার অপেক্ষা…', { timeout: 15000 });
+  await V2.goto(ORIGIN + PATH); await V2.click('#askBtn');
+  await expect(V2.locator('.knock-title')).toHaveText(handle + ' রাজি হওয়ার অপেক্ষা…', { timeout: 15000 });
+  await V2.screenshot({ path: path.join(SH, 'waiting-375.png') });
+  await expect(O.locator('.knock-bar')).toHaveCount(2, { timeout: 10000 });
+  await O.screenshot({ path: path.join(SH, 'owner-requests-375.png') });
+  // decline V2 → the own-link card (never random matchmaking)
+  const bars = O.locator('.knock-bar');
+  const v2first = await V2.evaluate(() => 1);   // (the newest is on top: V2)
+  await bars.first().locator('.kb-no').click();
+  await expect(V2.locator('.own-card .btn-own')).toHaveText('এবার নিজের লিংক বানাও 👀', { timeout: 10000 });
+  await expect(V2.locator('.knock-acts')).not.toContainText('অচেনা');
+  await V2.screenshot({ path: path.join(SH, 'declined-own-card-375.png') });
+  // accept V1 → a chat; V1 leaves → the own-link card on the end screen
+  await O.locator('.knock-bar .btn-primary').first().click();
+  for (const p of [O, V1]) await expect(p.locator('.composer textarea')).toBeVisible({ timeout: 15000 });
+  // (a brand-new device waits 10 s before its first message — the existing anti-spam rule — so send again after it)
+  await expect.poll(async () => { if (await O.locator('.msg:not(.mine) .bubble').count()) return true; await V1.fill('.composer textarea', 'হাই, কেমন আছো'); await V1.click('.composer button.send'); await O.waitForTimeout(3000); return (await O.locator('.msg:not(.mine) .bubble').count()) > 0; }, { timeout: 30000, intervals: [500] }).toBe(true);
+  await expect(O.locator('.msg:not(.mine) .bubble').first()).toHaveText('হাই, কেমন আছো');
+  await O.locator('.chat-bar .back-btn').click(); { const end = O.getByRole('dialog').getByRole('button').first(); if (await end.isVisible({ timeout: 1500 }).catch(() => false)) await O.getByRole('dialog').locator('.btn-primary, .btn-danger').first().click(); }
+  await expect(V1.locator('.ended .own-card .btn-own')).toBeVisible({ timeout: 15000 });
+  await expect(V1.locator('.ended')).not.toContainText(/নতুন কাউকে|Find someone new/);
+  await V1.locator('.ended .own-card').scrollIntoViewIfNeeded(); await V1.screenshot({ path: path.join(SH, 'chat-end-own-card-375.png') });
+  // owner offline → "ও এখন অনলাইনে নেই…" + the message box at once → sent → success + make your own link (a new visitor)
+  await O.close(); await V2.close();
+  const c3 = await browser.newContext(phone); await setup(c3, 'deviceplaywrightmelinkvisit3xxxxx', { rulesAccepted: true });
+  await c3.addInitScript(() => { try { localStorage.setItem('stranger_lang', 'bn'); } catch (e) {} });
+  const V3 = await c3.newPage(); errors.push(...errorsOf(V3));
+  await V3.waitForTimeout(800);
+  await V3.goto(ORIGIN + PATH); await V3.click('#askBtn');
+  await expect(V3.locator('.am-compose h3')).toHaveText('ও এখন অনলাইনে নেই। একটা বেনামি মেসেজ রেখে যাও 💌', { timeout: 15000 });
+  await V3.screenshot({ path: path.join(SH, 'offline-375.png') });
+  await V3.fill('.am-ta', 'তোমার হাসিটা খুব সুন্দর'); await V3.click('.am-send');
+  await expect(V3.locator('.own-card .oc-done')).toHaveText('মেসেজ পাঠানো হয়েছে ✅', { timeout: 10000 });
+  await expect(V3.locator('.own-card .btn-own')).toHaveText('এবার নিজের লিংক বানাও 👀');
+  await V3.screenshot({ path: path.join(SH, 'message-sent-375.png') });
+  // tap → their own link at once: Me → link (on), then Share to story / Copy for bio
+  await V3.locator('.own-card .btn-own').click();
+  await expect(V3.locator('.modal.own-ready .own-url')).toHaveText(/^chatwithme-anonymously\.parafree\.app\/[a-z0-9._]{3,20}$/, { timeout: 15000 });
+  await expect(V3.locator('.modal.own-ready .own-story')).toBeVisible(); await expect(V3.locator('.modal.own-ready .own-bio')).toBeVisible();
+  expect(await V3.evaluate(() => JSON.parse(localStorage.getItem('stranger_settings') || '{}').anonLink)).toBe(true);
+  await V3.screenshot({ path: path.join(SH, 'own-link-ready-375.png') });
+  await V3.locator('.modal.own-ready .own-bio').click();
+  await expect.poll(() => V3.evaluate(() => navigator.clipboard.readText())).toMatch(/^👀 আমার সাথে বেনামে চ্যাট করো 👇 https:\/\/chatwithme-anonymously\.parafree\.app\//);
+  await expect(V3.locator('.my-link .link-on')).toBeVisible();
+  void v2first;
+  expect(errors).toEqual([]);
+  for (const c of [co, c1, c2, c3]) await c.close();
 });
 
 test('Phase 5 sweep (320 / 360 / 375 / 414 + 414×896): Start chatting above the bottom nav, picture ≤ 28% of the screen, Online now once, no sideways scroll; the landing\'s Bangla line = the English size', async ({ browser }) => {

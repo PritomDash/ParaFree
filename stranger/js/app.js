@@ -1411,7 +1411,8 @@ function createRandomChat(m) {
     const shareRow = h('div', { class: 'share-row', hidden: true }, h('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: '📣 ' + t('shareStranger'), onclick: () => shareSheet('after_chat') }));
     const showShare = () => { shareRow.hidden = false; };
     if (transcript.length >= 6) showShare();
-    endPanel.append(...[rateRow, shareRow, h('div', { class: 'end-actions' }, againBtn, h('button', { type: 'button', class: 'btn btn-primary', text: t('findNew'), onclick: findNew })), againNote].filter(Boolean));
+    if (m.knock === 'visitor') endPanel.append(rateRow, ownCard('chat_end'), h('div', { class: 'end-actions' }, h('button', { type: 'button', class: 'btn btn-ghost', text: L().home, onclick: () => go('chat', { force: true }) })));   // a link chat: their own link next, never random matchmaking
+    else endPanel.append(...[rateRow, shareRow, h('div', { class: 'end-actions' }, againBtn, h('button', { type: 'button', class: 'btn btn-primary', text: t('findNew'), onclick: findNew })), againNote].filter(Boolean));
     async function rate(up) {
       rateRow.innerHTML = ''; rateRow.append(h('span', { class: 'muted', text: t('thanksRating') }));
       ga('stranger_rate', { rating: up ? 'up' : 'down' });
@@ -2115,10 +2116,12 @@ const CALL_FRAMES = ['call_perm', 'call_incoming', 'call_answer', 'call_signal',
 // ══════════ "My anonymous link" (/m/SilentTiger-4821): someone opens it, waits live, the owner lets them in ══════════
 // No message can be left and the owner never learns who it is: an avatar and [Chat] / [No thanks]. Accepting makes a
 // normal end-to-end encrypted random chat (Add friend, contact filter, Report and Block as always).
-// the short English link (/m/<code>, made once, kept on rename); a Mask from before codes falls back to the old name link
-const myPath = () => (MASK ? '/m/' + (MASK.code || encodeURIComponent(MASK.id.replace('#', '-'))) : '');
-const myLink = () => (MASK ? SITE_URL + myPath() : '');
-const myLinkShown = () => (MASK ? 'stranger.parafree.app' + (MASK.code ? '/m/' + MASK.code : '/m/' + MASK.id.replace('#', '-')) : '…');
+// the personal link: chatwithme-anonymously.parafree.app/<handle> — the handle the person chose in Me, else their short code
+const LINK_HOST = 'chatwithme-anonymously.parafree.app';
+const myHandle = () => (MASK ? MASK.handle || MASK.code || '' : '');
+const myLink = () => (myHandle() ? 'https://' + LINK_HOST + '/' + myHandle() : '');
+const myLinkShown = () => (myHandle() ? LINK_HOST + '/' + myHandle() : '…');
+const bioText = () => '👀 আমার সাথে বেনামে চ্যাট করো 👇 ' + myLink();
 const newKnockId = () => Array.from(crypto.getRandomValues(new Uint8Array(14)), (b) => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('');
 function gotKnock(k, liveNow) {
   if (blocks.keys().includes(k.pub)) return declineKnock(k.id);   // someone I blocked: a quiet no
@@ -2171,10 +2174,10 @@ async function answerKnock(id) {
   sock.on('close', () => gone(t('connError')));
 }
 /** a visitor opened someone's link (the 18+ rules are accepted by now): wait at the door */
-async function knockOn(link, cpost = '', rmsg = '') {
+async function knockOn(link, cpost = '', rmsg = '', handle = '') {
   if (!secureOk()) return go('chat', { force: true });
   if (config.turnstile && !(await ensureHuman())) return go('chat', { force: true });
-  const name = cpost ? t('confessWriter') : rmsg ? '🎭' : String(link || '').replace(/-(\d{4})$/, '#$1');
+  const name = cpost ? t('confessWriter') : rmsg ? '🎭' : handle || String(link || '').replace(/-(\d{4})$/, '#$1');
   view = 'chat'; shell();
   root.classList.add('in-convo');
   const v = viewEl(), kid = newKnockId(), keys = await E2E.randomKeys();
@@ -2189,7 +2192,8 @@ async function knockOn(link, cpost = '', rmsg = '') {
   if (canLeave) acts.append(h('button', { type: 'button', class: 'btn btn-ghost knock-leave', text: L().leave, onclick: () => leaveMessage(link) }));
   v.append(box);
   // not answered in 2 minutes (offline / busy): the message box comes up right here — the request keeps waiting too
-  if (canLeave) setTimeout(() => { if (!over && box.isConnected && !box.querySelector('.am-compose')) { box.querySelector('.knock-leave')?.remove(); box.append(composeBox(link, { offline: true })); } }, 120000);
+  const offlineBox = () => { if (!over && box.isConnected && !box.querySelector('.am-compose')) { box.querySelector('.knock-leave')?.remove(); box.append(composeBox(link, { offline: true })); } };
+  if (canLeave) setTimeout(offlineBox, 120000);
   const sock = connect(wsUrl(config.ws, '/ws/match', rmsg ? { rknock: rmsg, kid, pk: keys.pub } : cpost ? { cknock: cpost, kid, pk: keys.pub } : { knock: link, kid, pk: keys.pub }), { reconnect: true });
   current = { active: () => false, end: () => { over = true; clearInterval(tick); sock.close(); } };
   pushNav({ onBack: leave });
@@ -2207,11 +2211,16 @@ async function knockOn(link, cpost = '', rmsg = '') {
       title.textContent = L().notActive; text.textContent = '';
       return acts.append(h('button', { type: 'button', class: 'btn btn-primary btn-big', text: L().home, onclick: () => { current = null; go('chat', { force: true }); } }));
     }
-    if (canLeave && ['timeout', 'busy', 'no', 'wait', 'closed', 'error'].includes(how) && how !== 'no') box.append(composeBox(link, { offline: true }));   // never dropped: leave a message instead
+    if (canLeave) {   // a link visitor: never sent into random matchmaking — leave a message instead, and make their own link
+      if (['timeout', 'busy', 'wait', 'closed', 'error'].includes(how)) { title.textContent = how === 'timeout' ? L().offline : msg; text.textContent = ''; box.append(composeBox(link, { offline: true })); }
+      box.append(ownCard(how === 'no' ? 'declined' : 'timeout'));
+      return acts.append(h('button', { type: 'button', class: 'btn btn-ghost', text: L().home, onclick: () => { current = null; go('chat', { force: true }); } }));
+    }
     acts.append(h('button', { type: 'button', class: 'btn btn-primary btn-big', text: '🔎 ' + t('findStrangerBig'), onclick: () => { current = null; startMatching(); } }),
       h('button', { type: 'button', class: 'btn btn-ghost', text: '🔗 ' + t('getMyLink'), onclick: () => { current = null; go('settings', { force: true }); } }));
   };
   sock.on('knock_waiting', (f) => { until = Date.now() + (f.ms || 0); });
+  sock.on('knock_offline', () => { if (canLeave) offlineBox(); });   // the owner isn't in the app: "ও এখন অনলাইনে নেই…" + the message box (the request keeps waiting)
   sock.on('matched', async (f) => { over = true; clearInterval(tick); sock.close(); current = null;
     try { f.session = await keys.finish(f.peerPk, f.chat); } catch (_) { toast(t('secureFail'), 3500); return go('chat', { force: true }); }
     ga('stranger_link_chat', { side: 'visitor' }); f.knock = 'visitor'; beep('match'); openChat(f); });
@@ -2224,19 +2233,50 @@ async function knockOn(link, cpost = '', rmsg = '') {
   sock.on('close', () => end(t('connError'), 'closed'));
 }
 /** Me → "My anonymous link": off until turned on; copy, or share a 9:16 picture */
+/** "Choose your link name": a live preview of the full link + an availability check; once a week */
+function handleRow() {
+  const S2 = L(), cur = myHandle(), locked = MASK && MASK.handleNext > Date.now();
+  const when = () => new Date(MASK.handleNext).toLocaleDateString(getLang() === 'bn' ? 'bn-BD' : 'en-GB', { day: 'numeric', month: 'short' });
+  const inp = h('input', { class: 'hd-in', value: cur, maxlength: '20', autocapitalize: 'none', autocomplete: 'off', spellcheck: 'false', inputmode: 'url', 'aria-label': S2.handleTitle });
+  const prevName = h('b', { text: cur }), prev = h('p', { class: 'hd-prev' }, LINK_HOST + '/', prevName);
+  const st = h('p', { class: 'small hd-st muted', text: locked ? S2.handleLocked(when()) : S2.handleHint });
+  const save = h('button', { type: 'button', class: 'btn btn-primary btn-sm hd-save', text: S2.handleSave, disabled: true });
+  let seq = 0, timer = 0;
+  const say = (cls, text) => { st.className = 'small hd-st ' + cls; st.textContent = text; };
+  const check = async () => {
+    const v = inp.value; save.disabled = true;
+    if (!v || v === cur) return say('muted', locked ? S2.handleLocked(when()) : S2.handleHint);
+    const n = ++seq; say('muted', S2.checking);
+    const r = await amsgApi('/api/mask/handle', { handle: v, check: true });
+    if (n !== seq) return;
+    if (r && r.ok) { say('ok', '✓ ' + S2.available + (r.next ? ' · ' + S2.handleLocked(when()) : '')); save.disabled = !!r.next; }
+    else say('bad', '✗ ' + (S2['h.' + (r && r.error)] || t('connError')));
+  };
+  inp.addEventListener('input', () => { const c = inp.value.toLowerCase().replace(/[^a-z0-9._]/g, '').slice(0, 20); if (c !== inp.value) inp.value = c; prevName.textContent = c || cur; clearTimeout(timer); timer = setTimeout(check, 350); });
+  save.onclick = async () => {
+    save.disabled = true;
+    const r = await amsgApi('/api/mask/handle', { handle: inp.value });
+    if (r && r.ok && r.mask) { MASK = r.mask; LS.set('stranger_mask', MASK); ga('stranger_handle_set'); toast(S2.handleSaved, 3000); return go('settings', { force: true }); }
+    say('bad', '✗ ' + (S2['h.' + (r && r.error)] || t('connError')));
+  };
+  return h('div', { class: 'hd-row' }, h('label', { class: 'hd-label', text: S2.handleTitle }), h('div', { class: 'hd-field' }, inp, save), prev, st);
+}
 function myLinkCard() {
   const on = !!settings.get('anonLink');
-  // Phase 3 wording: the title (+ a grey second line on narrow screens), 3 lines of text, then Share / Copy
+  // the title + a grey second line, the text (3 lines), the link name, then Share to story / Copy link / Copy for bio
   const box = h('div', { class: 'link-on', hidden: !on },
+    handleRow(),
     h('button', { type: 'button', class: 'btn btn-primary share-link-btn', text: '📸 Share to story / status', onclick: async () => { await notifFirst(); storySheet(); } }),
-    h('button', { type: 'button', class: 'btn btn-ghost link-chip', 'aria-label': t('copyLink'), onclick: async () => { await notifFirst(); ga('share_click', { via: 'copy', where: 'my_link' }); copyText(myLink() + '?ref=mylink'); } },
-      h('span', { class: 'lc-t', text: '🔗 Copy link' }), h('b', { text: myLinkShown() })),
+    h('div', { class: 'ml-btns' },
+      h('button', { type: 'button', class: 'btn btn-ghost link-chip', 'aria-label': t('copyLink'), onclick: async () => { await notifFirst(); ga('share_click', { via: 'copy', where: 'my_link' }); copyText(myLink()); } },
+        h('span', { class: 'lc-t', text: '🔗 Copy link' }), h('b', { class: 'ml-url', text: myLinkShown() })),
+      h('button', { type: 'button', class: 'btn btn-ghost ml-bio', onclick: async () => { await notifFirst(); ga('share_click', { via: 'bio', where: 'my_link' }); copyText(bioText()); } }, h('span', { class: 'lc-t', text: '📝 Copy for bio' }))),
     notifOffLine(),
     h('p', { class: 'small muted', text: t('myLinkOnHint') }));
-  const more = h('p', { class: 'ml-text', text: 'লিংকটা তোমার Facebook / Insta স্টোরিতে দাও। তোমার ফ্রেন্ডলিস্টের যে কেউ বেনামে তোমার সাথে চ্যাট করতে পারবে — তুমি গেস করবে সে কে 👀 যে কথা সামনাসামনি বলা যায় না, সেটা এখানে বলা যাবে।',
+  const more = h('p', { class: 'ml-text', text: 'লিংকটা তোমার Facebook / Insta স্টোরিতে বা বায়োতে দাও। তোমার ফ্রেন্ডলিস্টের যে কেউ বেনামে তোমার সাথে চ্যাট করতে পারবে — তুমি গেস করবে সে কে 👀 যে কথা সামনাসামনি বলা যায় না, সেটা এখানে বলা যাবে।',
     onclick: (e) => e.currentTarget.classList.toggle('open') });
   return h('div', { class: 'card my-link' },
-    h('label', { class: 'switch' }, h('span', { class: 'ml-head' }, h('b', { class: 'ml-title' }, '🔗 আমার বেনামি লিংক', h('span', { class: 'ml-sub', text: ' (Chat with me · I\'ll guess you 👀)' }))),
+    h('label', { class: 'switch' }, h('span', { class: 'ml-head' }, h('b', { class: 'ml-title', text: '🔗 আমার বেনামি লিংক' }), h('span', { class: 'ml-sub', text: 'Chat with me · I\'ll guess you 👀' })),
       h('input', { type: 'checkbox', 'aria-label': t('myLink'), checked: on ? true : null, onchange: (e) => {
       settings.set('anonLink', e.target.checked); box.hidden = !e.target.checked; ga('stranger_link_toggle', { on: e.target.checked ? 'yes' : 'no' });
       const fs = ensureFriendSocket(); if (fs) fs.send({ t: 'settings', link: e.target.checked });
@@ -2248,7 +2288,7 @@ async function storySheet() {
   const { storyImage } = await import('./story.js');
   const file = await storyImage(myLinkShown(), LS.get('stranger_mask') ? avatarSvg(meCard().emoji, Number(meCard().hue) || 0, 260) : '').catch(() => null);
   if (!file) return toast(t('connError'));
-  const link = myLink() + '?ref=story', text = t('storyText'), src = URL.createObjectURL(file);
+  const link = myLink(), text = bioText(), src = URL.createObjectURL(file);
   const save = () => { const a = h('a', { href: src, download: file.name }); document.body.append(a); a.click(); a.remove(); toast(t('storySaved'), 3500); };
   const canFiles = !!(navigator.canShare && navigator.canShare({ files: [file] }));
   await modal((box, close) => box.append(h('h3', { text: t('shareMyLink') }), h('img', { class: 'story-prev', src, alt: t('storyText'), width: 1080, height: 1920 }),
@@ -2270,8 +2310,8 @@ const notifReady = () => pushPossible() && Notification.permission === 'granted'
 /** iPhone, not installed: web push needs the Home Screen app — the 3 steps */
 const iosSteps = () => h('div', { class: 'ios-first' }, h('p', { class: 'small', text: L().iosFirst }), h('ol', { class: 'inst-steps' }, ...L().iosSteps.map((s) => h('li', { text: s }))));
 /** the first "Copy link" / "Share to story": ask for notifications first (else a message would arrive unseen), then go on */
-async function notifFirst() {
-  if (LS.get('stranger_notif_first') || notifReady()) return;
+async function notifFirst(force = false) {
+  if ((!force && LS.get('stranger_notif_first')) || notifReady()) return;
   LS.set('stranger_notif_first', Date.now());
   const ios = isIOS() && !standalone();
   if (!ios && (!pushPossible() || Notification.permission === 'denied')) return;
@@ -2307,14 +2347,39 @@ function composeBox(link, { offline = false, onSent } = {}) {
     btn.disabled = true;
     const r = await amsgApi('/api/amsg/send', { link, text });
     btn.disabled = false;
-    if (r && r.ok) { ga('stranger_amsg_sent', { offline: offline ? 'yes' : 'no' }); box.replaceChildren(h('p', { class: 'am-done', text: S2.sent })); if (onSent) onSent(); return; }
+    if (r && r.ok) { ga('stranger_amsg_sent', { offline: offline ? 'yes' : 'no' }); box.parentElement?.querySelectorAll(':scope > .own-card').forEach((x) => x.remove()); box.replaceChildren(ownCard('sent', true)); if (onSent) onSent(); return; }   // one card: "sent" replaces the plain one
     const e = r && r.error;
     note.hidden = false; note.textContent = S2['err.' + e] || (['link', 'email', 'phone', 'handle'].includes(e) ? S2.contact : e === 'language' ? S2.abuse : t('connError'));
   };
   const box = h('div', { class: 'am-compose' }, h('h3', { text: offline ? S2.offline : S2.leaveTitle }), ta, h('div', { class: 'am-row' }, count, btn), note, h('p', { class: 'small muted am-keep', text: S2.keep }));
   return box;
 }
-function leaveMessage(link) { return modal((box, close) => box.append(composeBox(link, { onSent: () => setTimeout(() => close(), 1600) }), h('div', { class: 'row' }, h('button', { class: 'btn btn-ghost', text: t('back'), onclick: () => close() }))), 'sheet'); }
+function leaveMessage(link) { return modal((box, close) => box.append(composeBox(link), h('div', { class: 'row' }, h('button', { class: 'btn btn-ghost', text: t('back'), onclick: () => close() }))), 'sheet'); }
+// ══════════ the growth loop: "নিজের লিংক বানাও" after a message is sent, after a link chat, or when the owner can't answer ══════════
+function ownCard(from, done = false) {
+  const S2 = L();
+  return h('div', { class: 'own-card' }, h('p', { class: 'oc-done', text: done ? S2.sentDone : S2.ownTitle2 }), h('p', { text: S2.ownHint }),
+    h('button', { type: 'button', class: 'btn btn-own', text: S2.ownBtn, onclick: () => makeOwnLink(from) }));
+}
+/** one tap: the visitor's own link at once (no sign-up) → Me → link, the notification sheet, then Share to story / Copy for bio */
+async function makeOwnLink(from = 'link') {
+  document.querySelectorAll('.modal-bg').forEach((x) => x.remove()); clearNav();
+  if (current) { try { current.end(); } catch (_) {} current = null; }
+  ga('stranger_own_link', { from }); amsgApi('/api/link/own', { from });   // counted: own links made from someone else's link
+  if (!MASK || !MASK.code) await ensureMask();
+  settings.set('anonLink', true);
+  const fs = ensureFriendSocket(); if (fs) fs.send({ t: 'settings', link: true });
+  else ensureHuman().then((ok) => { if (ok) ensureFriendSocket(); });   // (its first frame carries the setting)
+  await go('settings', { force: true });
+  const card = document.querySelector('.my-link'); if (card) { card.scrollIntoView({ block: 'start' }); card.classList.add('flash'); }
+  await notifFirst(true);
+  const S2 = L();
+  await modal((box, close) => box.append(h('h3', { class: 'own-ready-t', text: S2.ownReady }), h('p', { class: 'own-url', text: myLinkShown() }),
+    h('div', { class: 'list share-list' },
+      h('button', { type: 'button', class: 'item own-story', onclick: () => { close(); storySheet(); } }, '📸 Share to story / status'),
+      h('button', { type: 'button', class: 'item own-bio', onclick: () => { ga('share_click', { via: 'bio', where: 'own_link' }); copyText(bioText()); close(); } }, '📝 Copy for bio')),
+    h('div', { class: 'row' }, h('button', { class: 'btn btn-ghost', text: t('back'), onclick: () => close() }))), 'sheet own-ready');
+}
 /** Me → 💌 Messages: the inbox (newest first), each a poster card with Reply / Share to story / Delete / Report / Block */
 async function openInbox() {
   const S2 = L(), list = h('div', { class: 'am-list' }, h('div', { class: 'spinner' }));
@@ -2970,13 +3035,14 @@ export async function start(opts = {}) {
   if (hash.get('add')) { history.replaceState(null, '', location.pathname); toast(t('friendLinksGone'), 5000); }
   if (location.hash === '#notifications') { history.replaceState(null, '', location.pathname); go('chat', { force: true }); return openNotices(); }
   if (opts.view === 'rooms' && ROOMS.includes(opts.room)) return openRoom({ room: opts.room });
+  if (opts.view === 'own' || new URLSearchParams(location.search).get('own')) { try { history.replaceState(null, '', location.pathname); } catch (_) {} go('chat', { force: true }); return makeOwnLink('link'); }   // ✨ "নিজের লিংক বানাও" on someone's link page
   if (opts.view === 'leave' && opts.link) { go('chat', { force: true }); return leaveMessage(opts.link); }   // 💌 straight to the message box (the app behind it)
   if (opts.view === 'knock' && !opts.mask && opts.code) {   // /m/<code>: the short link → the Mask behind it
     const r = await fetch((config.api || '') + '/api/mask/peek', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device: DEVICE, age: 18, code: opts.code }) }).then((x) => x.json()).catch(() => null);
     if (!r || !r.ok || !r.card) { toast(t('linkGone')); return go('chat', { force: true }); }
-    return knockOn(r.card.id.replace('#', '-'));
+    return knockOn(r.card.id.replace('#', '-'), '', '', opts.handle || r.card.handle || '');
   }
-  if (opts.view === 'knock') return knockOn(opts.mask);
+  if (opts.view === 'knock') return knockOn(opts.mask, '', '', opts.handle || '');
   refreshConfess();
   setInterval(async () => { if (document.visibilityState === 'visible' && !root.classList.contains('in-convo')) { await loadConfig(); refreshLiveCounts(); refreshConfess(); } }, 30000);   // the live count in the header + the confession numbers
   if (opts.autostart && !cfStart) return startMatching();

@@ -442,8 +442,26 @@ describe('Mask IDs', () => {
     const r = (await (await api('/api/mask/update', { device: dev('mask-bio'), bio: '  tea, rain and   old songs ' })).json()) as any;
     expect(r.mask.bio).toBe('tea, rain and old songs');
     const peek = (await (await api('/api/mask/peek', { device: dev('mask-peek'), mask: m.id.toLowerCase() })).json()) as any;
-    expect(peek.card).toEqual({ id: m.id, avatar: m.avatar, color: m.color, bio: 'tea, rain and old songs', code: m.code });
+    expect(peek.card).toEqual({ id: m.id, avatar: m.avatar, color: m.color, bio: 'tea, rain and old songs', code: m.code, handle: m.code });
     expect(((await (await api('/api/mask/peek', { device: dev('mask-peek'), mask: 'Nobody#0000' })).json()) as any).error).toBe('mask_not_found');
+  });
+  it('a personal link name (chatwithme-anonymously.parafree.app/<handle>): check, save, unique vs handles + codes, once a week; /mask-info?h by name or code; own-link count', async () => {
+    const m = ((await (await api('/api/mask', { device: dev('hd-a') })).json()) as any).mask, b = ((await (await api('/api/mask', { device: dev('hd-b') })).json()) as any).mask;
+    expect(m.handle).toBe(m.code);
+    const chk = (await (await api('/api/mask/handle', { device: dev('hd-a'), handle: 'Rain.Tea', check: true })).json()) as any;
+    expect(chk).toMatchObject({ ok: true, available: true, handle: 'rain.tea' });
+    const s = (await (await api('/api/mask/handle', { device: dev('hd-a'), handle: 'rain.tea' })).json()) as any;
+    expect(s.ok).toBe(true); expect(s.mask.handle).toBe('rain.tea'); expect(s.mask.handleNext).toBeGreaterThan(Date.now());
+    expect(((await (await api('/api/mask/handle', { device: dev('hd-b'), handle: 'rain.tea', check: true })).json()) as any).error).toBe('handle_taken');
+    expect(((await (await api('/api/mask/handle', { device: dev('hd-b'), handle: m.code, check: true })).json()) as any).error).toBe('handle_taken');
+    expect(((await (await api('/api/mask/handle', { device: dev('hd-a'), handle: 'rain.tea2' })).json()) as any).error).toBe('handle_week');
+    expect(((await (await api('/api/mask/handle', { device: dev('hd-b'), handle: 'sex_chat' })).json()) as any).error).toBe('handle_language');
+    const byName = (await (await SELF.fetch('https://stranger.test/mask-info?h=rain.tea')).json()) as any, byCode = (await (await SELF.fetch('https://stranger.test/mask-info?h=' + m.code)).json()) as any;
+    expect(byName.card).toEqual({ id: m.id, avatar: m.avatar, color: m.color, code: m.code, handle: 'rain.tea' });
+    expect(byCode.card.handle).toBe('rain.tea');
+    expect((await SELF.fetch('https://stranger.test/mask-info?h=' + b.code)).status).toBe(200);
+    expect((await SELF.fetch('https://stranger.test/mask-info?h=nobody.here')).status).toBe(404);
+    expect(((await (await api('/api/link/own', { device: dev('hd-b'), from: 'sent' })).json()) as any).ok).toBe(true);
   });
   it('a short English link code (/m/<code>): made once, unique, kept on rename; /mask-info by code or old name; peek by code', async () => {
     const m = ((await (await api('/api/mask', { device: dev('mask-code') })).json()) as any).mask;
@@ -453,7 +471,7 @@ describe('Mask IDs', () => {
     const r = (await (await api('/api/mask/update', { device: dev('mask-code'), name: 'Newname' })).json()) as any;
     expect(r.ok).toBe(true); expect(r.mask.code).toBe(m.code); expect(r.mask.id).toMatch(/^Newname#\d{4}$/);
     const info = (await (await SELF.fetch('https://stranger.test/mask-info?code=' + m.code)).json()) as any;
-    expect(info.card).toEqual({ id: r.mask.id, avatar: m.avatar, color: m.color, code: m.code });   // never the bio or anything else
+    expect(info.card).toEqual({ id: r.mask.id, avatar: m.avatar, color: m.color, code: m.code, handle: m.code });   // never the bio or anything else
     const old = (await (await SELF.fetch('https://stranger.test/mask-info?id=' + encodeURIComponent(r.mask.id.replace('#', '-')))).json()) as any;
     expect(old.card.code).toBe(m.code);
     expect((await SELF.fetch('https://stranger.test/mask-info?code=zzzzzz')).status).toBe(404);

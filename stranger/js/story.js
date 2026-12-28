@@ -1,6 +1,7 @@
 // Stranger — the 9:16 picture for "My anonymous link" (Instagram story / Facebook story / WhatsApp status). Drawn on this
-// device with a canvas: the Mask's cartoon avatar, one line in Bangla + English and the link. Nothing is uploaded.
-const FONT = '"Noto Sans Bengali", "Hind Siliguri", "Nirmala UI", "Bangla Sangam MN", "Segoe UI", system-ui, sans-serif';
+// device with a canvas: the green card, the Mask's cartoon avatar in a gold circle, the two lines of the link preview, three
+// small pills and the link in a red pill. Nothing is uploaded; nothing on it says 18+ (the age gate is inside the app).
+const FONT = '"Hind Siliguri", "Noto Sans Bengali", "Nirmala UI", "Bangla Sangam MN", "Segoe UI", system-ui, sans-serif';
 export const LOGO = '<svg width="120" height="120" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Stranger"><title>Stranger</title><defs><mask id="stm" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64"><rect width="64" height="64" fill="#fff"/><path d="M35 21H48A13 13 0 0 1 61 34V37A13 13 0 0 1 48 50H39L26.2 59.4Q24.4 60.6 24.9 58.6L27.6 48.8A13 13 0 0 1 22 37V34A13 13 0 0 1 35 21Z" fill="#000" stroke="#000" stroke-width="4.8" stroke-linejoin="round"/></mask></defs><path d="M16 5H28A13 13 0 0 1 41 18V21A13 13 0 0 1 28 34H20L7.2 43.4Q5.4 44.6 5.9 42.6L8.6 32.8A13 13 0 0 1 3 21V18A13 13 0 0 1 16 5Z" fill="#4ADE9E" mask="url(#stm)"/><path d="M35 21H48A13 13 0 0 1 61 34V37A13 13 0 0 1 48 50H39L26.2 59.4Q24.4 60.6 24.9 58.6L27.6 48.8A13 13 0 0 1 22 37V34A13 13 0 0 1 35 21Z" fill="#FF6B6F"/></svg>';
 
 const svgImage = (svg) => new Promise((resolve) => {
@@ -27,23 +28,40 @@ export async function storyImage(link, avatar = '') {
   for (const [x, y, r] of [[120, 330, 230], [1000, 620, 300], [90, 1560, 280], [980, 1700, 180]]) { c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill(); }
   c.textAlign = 'center'; c.textBaseline = 'middle';
   // the top and bottom 250 px stay free: story apps put their own buttons there
+  try { await Promise.race([Promise.all([document.fonts.load(`700 60px "Hind Siliguri"`), document.fonts.load(`600 40px "Hind Siliguri"`)]), new Promise((r) => setTimeout(r, 1500))]); } catch (_) { /* the fallbacks draw it */ }   // never wait long for a font
   const [logo, face] = await Promise.all([svgImage(LOGO), svgImage(avatar)]);
   if (logo) c.drawImage(logo, W / 2 - 185, 292, 84, 84);
-  c.fillStyle = '#fff'; c.textAlign = 'left'; c.font = `800 64px ${FONT}`; c.fillText('Stranger', W / 2 - 86, 336); c.textAlign = 'center';
-  c.fillStyle = '#fff'; c.beginPath(); c.arc(W / 2, 600, 158, 0, Math.PI * 2); c.fill();
-  if (face) { c.save(); c.beginPath(); c.arc(W / 2, 600, 146, 0, Math.PI * 2); c.clip(); c.drawImage(face, W / 2 - 146, 454, 292, 292); c.restore(); }
-  else { c.font = `150px ${FONT}`; c.fillText('🎭', W / 2, 606); }
-  // the message, in a chat bubble
-  c.fillStyle = '#fff'; pill(c, 80, 830, W - 160, 430, 56); c.fill();
+  c.fillStyle = '#fff'; c.textAlign = 'left'; c.font = `700 64px ${FONT}`; c.fillText('Stranger', W / 2 - 86, 336); c.textAlign = 'center';
+  c.fillStyle = '#FFCF6E'; c.beginPath(); c.arc(W / 2, 590, 172, 0, Math.PI * 2); c.fill();   // the gold circle
+  c.fillStyle = '#fff'; c.beginPath(); c.arc(W / 2, 590, 158, 0, Math.PI * 2); c.fill();
+  if (face) { c.save(); c.beginPath(); c.arc(W / 2, 590, 146, 0, Math.PI * 2); c.clip(); c.drawImage(face, W / 2 - 146, 444, 292, 292); c.restore(); }
+  else { c.font = `150px ${FONT}`; c.fillText('🎭', W / 2, 596); }
+  // the two lines, in a chat bubble
+  c.fillStyle = '#fff'; pill(c, 80, 830, W - 160, 340, 56); c.fill();
   c.beginPath(); c.moveTo(W / 2 - 40, 832); c.lineTo(W / 2, 786); c.lineTo(W / 2 + 40, 832); c.fill();
-  c.fillStyle = '#0c2a20'; fit(c, 'আমার সাথে বেনামে চ্যাট করো 👀', 800, 76, W - 250); c.fillText('আমার সাথে বেনামে চ্যাট করো 👀', W / 2, 970);
-  c.fillStyle = '#0A6B4A'; fit(c, 'Chat with me anonymously', 700, 62, W - 250); c.fillText('Chat with me anonymously', W / 2, 1110);
+  c.fillStyle = '#0c2a20'; fit(c, 'আমার সাথে বেনামে চ্যাট করো', 700, 78, W - 240); c.fillText('আমার সাথে বেনামে চ্যাট করো', W / 2, 950);
+  c.fillStyle = '#0A6B4A'; fit(c, 'তুমি কে, আমি গেস করবো 👀', 600, 60, W - 260); c.fillText('তুমি কে, আমি গেস করবো 👀', W / 2, 1066);
+  // three small pills (two rows when they don't fit one)
+  const PILLS = ['লাইভ চ্যাট', 'অফলাইনে থাকলে মেসেজ রেখে যাও', 'নাম লাগবে না'], PS = 36, PH = 74, GAP = 16, MAXW = W - 160;
+  c.font = `600 ${PS}px ${FONT}`;
+  const pw = PILLS.map((t) => c.measureText(t).width + 56), rows = [[]];
+  let used = 0;
+  PILLS.forEach((t, i) => { if (rows[rows.length - 1].length && used + GAP + pw[i] > MAXW) { rows.push([]); used = 0; } used += (rows[rows.length - 1].length ? GAP : 0) + pw[i]; rows[rows.length - 1].push(i); });
+  let py = 1220;
+  for (const r of rows) {
+    let x = (W - (r.reduce((a, i) => a + pw[i], 0) + GAP * (r.length - 1))) / 2;
+    for (const i of r) {
+      c.fillStyle = 'rgba(255,255,255,.14)'; pill(c, x, py, pw[i], PH, PH / 2); c.fill();
+      c.strokeStyle = 'rgba(255,255,255,.3)'; c.lineWidth = 2; c.stroke();
+      c.fillStyle = '#F2FBF6'; c.fillText(PILLS[i], x + pw[i] / 2, py + PH / 2 + 2);
+      x += pw[i] + GAP;
+    }
+    py += PH + GAP;
+  }
   // the link
-  c.fillStyle = '#F2545B'; pill(c, 80, 1340, W - 160, 130, 65); c.fill();
-  c.fillStyle = '#fff'; fit(c, link, 700, 50, W - 250); c.fillText(link, W / 2, 1407);
-  c.fillStyle = 'rgba(255,255,255,.85)'; c.font = `500 38px ${FONT}`;
-  c.fillText('নাম লাগবে না · সাইন-আপ লাগবে না · ১৮+', W / 2, 1550);
-  c.fillText('No name · No sign-up · 18+', W / 2, 1606);
+  const ly = Math.max(1420, py + 34);
+  c.fillStyle = '#F2545B'; pill(c, 80, ly, W - 160, 130, 65); c.fill();
+  c.fillStyle = '#fff'; fit(c, link, 700, 50, W - 240); c.fillText(link, W / 2, ly + 67);
   const blob = await new Promise((r) => cv.toBlob(r, 'image/jpeg', 0.92));
   return blob ? new File([blob], 'stranger-link.jpg', { type: 'image/jpeg' }) : null;
 }

@@ -4,7 +4,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { shouldSuspend, banActive, shouldFlagRatings, REPORT_KEEP_MS, AUTO_SUSPEND_MS, AUTO_SUSPEND_WINDOW_MS, BAN_DURATIONS, RATING_WINDOW_MS } from '../../stranger-core/moderation.js';
 import { friendKey } from '../../stranger-core/identity.js';
-import { randomMask, randomMaskNumber, maskKey, maskId, cleanMaskName, cleanBio, renamesLeft, validAvatar, validColor, newLinkCode } from '../../stranger-core/masks.js';
+import { randomMask, randomMaskNumber, maskKey, maskId, cleanMaskName, cleanBio, renamesLeft, validAvatar, validColor, newLinkCode, cleanHandle, handleShape, handleNextAt } from '../../stranger-core/masks.js';
 import type { Env } from './env';
 
 export interface ReportIn {
@@ -34,24 +34,52 @@ export class ModerationDO extends DurableObject<Env> {
     try { this.sql.exec("ALTER TABLE masks ADD COLUMN bio TEXT NOT NULL DEFAULT ''"); } catch (_) { /* already there */ }
     try { this.sql.exec('ALTER TABLE masks ADD COLUMN code TEXT'); } catch (_) { /* already there */ }
     this.sql.exec('CREATE UNIQUE INDEX IF NOT EXISTS masks_code ON masks (code)');
+    try { this.sql.exec('ALTER TABLE masks ADD COLUMN handle TEXT'); } catch (_) { /* already there */ }
+    try { this.sql.exec('ALTER TABLE masks ADD COLUMN handle_at INTEGER'); } catch (_) { /* already there */ }
+    this.sql.exec('CREATE UNIQUE INDEX IF NOT EXISTS masks_handle ON masks (handle)');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS counters (k TEXT NOT NULL, day TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (k, day))');
   }
+  /** a simple daily count (e.g. "own link made from someone else's link") — numbers only, nothing about anyone */
+  count(k: string) { const day = new Date().toISOString().slice(0, 10); this.sql.exec('INSERT INTO counters (k, day, n) VALUES (?, ?, 1) ON CONFLICT (k, day) DO UPDATE SET n = n + 1', k.slice(0, 40), day); }
+  counters(days = 30) { return this.sql.exec('SELECT k, day, n FROM counters WHERE day >= ? ORDER BY day DESC, k', new Date(Date.now() - days * 86400000).toISOString().slice(0, 10)).toArray(); }
 
   // ── Mask IDs: a name + a server-assigned 4-digit number, unique together; avatar + colour. Nothing personal. ──
   maskRow(device: string) {
-    const r = this.sql.exec('SELECT name, num, avatar, color, renames, bio, created, code FROM masks WHERE device = ?', device).toArray()[0] as any;
+    const r = this.sql.exec('SELECT name, num, avatar, color, renames, bio, created, code, handle, handle_at FROM masks WHERE device = ?', device).toArray()[0] as any;
     if (r && !r.code) r.code = this.giveCode(device);   // older Masks get their short link code the first time they're read
     return r;
   }
   /** a free short link code for this device's Mask (made once; it stays when the name changes) */
   giveCode(device: string) {
-    for (let i = 0; i < 20; i++) { const c = newLinkCode(); try { this.sql.exec('UPDATE masks SET code = ? WHERE device = ? AND code IS NULL', c, device); return c; } catch (_) { /* taken: another */ } }
+    for (let i = 0; i < 20; i++) { const c = newLinkCode(); if (this.sql.exec('SELECT 1 FROM masks WHERE handle = ?', c).toArray().length) continue; try { this.sql.exec('UPDATE masks SET code = ? WHERE device = ? AND code IS NULL', c, device); return c; } catch (_) { /* taken: another */ } }
     return null;
   }
   /** /m/<code>: the public card of the Mask behind a short link code (or null) */
-  maskByCode(code: string) { const r = this.sql.exec('SELECT name, num, avatar, color, bio, code FROM masks WHERE code = ?', code).toArray()[0] as any; return r ? { id: maskId(r.name, r.num), name: r.name, num: r.num, avatar: r.avatar, color: r.color, bio: r.bio || '', code: r.code } : null; }
-  maskOut(r: any) { return { name: r.name, num: r.num, id: maskId(r.name, r.num), code: r.code || null, avatar: r.avatar, color: r.color, bio: r.bio || '', since: r.created, renamesLeft: renamesLeft(JSON.parse(r.renames || '[]')) }; }
+  maskByCode(code: string) { const r = this.sql.exec('SELECT name, num, avatar, color, bio, code, handle FROM masks WHERE code = ?', code).toArray()[0] as any; return r ? { id: maskId(r.name, r.num), name: r.name, num: r.num, avatar: r.avatar, color: r.color, bio: r.bio || '', code: r.code, handle: r.handle || r.code } : null; }
+  /** chatwithme-anonymously.parafree.app/<handle>: a chosen handle first, else a short code (everyone's default handle) */
+  maskByHandle(h: string) {
+    if (!handleShape(h)) return null;
+    const r = (this.sql.exec('SELECT name, num, avatar, color, bio, code, handle FROM masks WHERE handle = ?', h).toArray()[0] || this.sql.exec('SELECT name, num, avatar, color, bio, code, handle FROM masks WHERE code = ?', h).toArray()[0]) as any;
+    return r ? { id: maskId(r.name, r.num), name: r.name, num: r.num, avatar: r.avatar, color: r.color, bio: r.bio || '', code: r.code, handle: r.handle || r.code } : null;
+  }
+  /** choose / check a link name: unique (against handles and codes), filtered, once a week. check = only say if it's free */
+  setHandle(device: string, raw: string, extraTerms: string[] = [], check = false) {
+    this.mask(device);
+    const r = this.maskRow(device), now = Date.now();
+    const c = cleanHandle(raw, extraTerms);
+    if (!c.ok) return { ok: false, error: c.code };
+    const mine = c.handle === (r.handle || r.code);
+    if (!mine && this.sql.exec('SELECT 1 FROM masks WHERE (handle = ? OR code = ?) AND device != ?', c.handle, c.handle, device).toArray().length) return { ok: false, error: 'handle_taken' };
+    const next = handleNextAt(r.handle_at, now);
+    if (check) return { ok: true, available: true, handle: c.handle, mine, next };
+    if (mine) return { ok: true, mask: this.maskOut(r) };
+    if (next) return { ok: false, error: 'handle_week', next };
+    try { this.sql.exec('UPDATE masks SET handle = ?, handle_at = ? WHERE device = ?', c.handle, now, device); } catch (_) { return { ok: false, error: 'handle_taken' }; }
+    return { ok: true, mask: this.maskOut(this.maskRow(device)) };
+  }
+  maskOut(r: any) { return { name: r.name, num: r.num, id: maskId(r.name, r.num), code: r.code || null, handle: r.handle || r.code || null, handleNext: handleNextAt(r.handle_at), avatar: r.avatar, color: r.color, bio: r.bio || '', since: r.created, renamesLeft: renamesLeft(JSON.parse(r.renames || '[]')) }; }
   /** What others see when they tap a Mask: the Mask ID, avatar, colour and bio — nothing else. */
-  maskPublic(name: string, num: number) { const r = this.sql.exec('SELECT name, num, avatar, color, bio, code, device FROM masks WHERE name_key = ? AND num = ?', maskKey(name), num).toArray()[0] as any; return r ? { id: maskId(r.name, r.num), avatar: r.avatar, color: r.color, bio: r.bio || '', code: r.code || this.giveCode(r.device) } : null; }
+  maskPublic(name: string, num: number) { const r = this.sql.exec('SELECT name, num, avatar, color, bio, code, handle, device FROM masks WHERE name_key = ? AND num = ?', maskKey(name), num).toArray()[0] as any; if (!r) return null; const code = r.code || this.giveCode(r.device); return { id: maskId(r.name, r.num), avatar: r.avatar, color: r.color, bio: r.bio || '', code, handle: r.handle || code }; }
   maskOutOrNull(device: string) { const m = this.maskRow(device); return m ? maskId(m.name, m.num) : null; }
   /** This device's Mask — made now (random name, a free number, random avatar) if it has none yet. */
   mask(device: string, lang = 'en') {

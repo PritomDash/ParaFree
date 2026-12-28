@@ -12,6 +12,7 @@ export const KNOCK = {
   declinedMs: 24 * 3600 * 1000,    // … or after this long when the owner said no
   pushEveryMs: 60 * 1000,          // at most one push a minute to the owner
   perDevice10Min: 20,              // knock sockets one device may open in 10 minutes (reconnects included)
+  perHour: 5,                      // new chat requests one visitor may send in an hour (any links; a reconnect isn't new)
 };
 
 export const okKnockId = (id) => typeof id === 'string' && /^[a-z0-9]{10,24}$/.test(id);
@@ -32,6 +33,13 @@ export function knockGate(book, pub, id, now) {
   if (b && (b.no || b.id !== id)) return b.until - now;
   if (!b) book[pub] = { id, until: now + KNOCK.againMs };
   return 0;
+}
+/** 5 new chat requests an hour per visitor. `log` = [{ kid, at }] (kept by the caller). A known kid (reconnect) is fine. → true = allowed */
+export function knockHourOk(log, kid, now = Date.now()) {
+  const keep = log.filter((x) => now - x.at < 3600000); log.length = 0; log.push(...keep);
+  if (keep.some((x) => x.kid === kid)) return true;
+  if (keep.length >= KNOCK.perHour) return false;
+  log.push({ kid, at: now }); return true;
 }
 /** The owner said no: this visitor can't ask again for a day. */
 export function knockDeclined(book, pub, now) { book[pub] = { id: '', until: now + KNOCK.declinedMs, no: true }; }

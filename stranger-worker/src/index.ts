@@ -10,7 +10,9 @@
 //   POST /api/group {device,title,icon,pub,vibe,template} → a group (public or private) + owner token (5 per device a day)
 //   GET  /groups                                       → open public groups (Group tab: Trending, New, search) — real numbers only
 //   GET  /group-info?slug|code                         → one group's public card for its /g/ or /j/ page (+ similar open groups)
-//   GET  /mask-info?code|id                           → a Mask's public card for its /m/<code> page + share picture (old /m/<Name-1234> → its code)
+//   GET  /mask-info?h|code|id                         → a Mask's public card for its link page + share picture (h = chatwithme-anonymously.parafree.app/<handle>)
+//   POST /api/mask/handle {device,handle,check?}       → choose (or only check) the personal link name: unique, filtered, once a week
+//   POST /api/link/own {device,from}                   → count "own link made from someone else's link" (a number only)
 //   GET  /groups-sitemap                               → public groups that aren't resting (sitemap-groups.xml)
 //   GET  /ws/group/<id>?device&owner&nick              → ChatRoomDO "g:<id>"
 //   GET  /ws/friend?device&nick                        → FriendDO (your friend address)
@@ -31,9 +33,9 @@ import { cleanSub } from '../../stranger-core/push.js';
 import { abuseReason } from '../../stranger-core/filters.js';
 import { Window } from '../../stranger-core/limits.js';
 import { usageStage, RATE_AFTER_MS } from '../../stranger-core/moderation.js';
-import { parseMaskId, validLinkCode } from '../../stranger-core/masks.js';
+import { parseMaskId, validLinkCode, handleShape } from '../../stranger-core/masks.js';
 import { checkAmsg, okMsgId } from '../../stranger-core/amsg.js';
-import { KNOCK, okKnockId, parseLinkMask } from '../../stranger-core/knock.js';
+import { KNOCK, okKnockId, parseLinkMask, knockHourOk } from '../../stranger-core/knock.js';
 import { HUMAN, TURNSTILE_TEST, issueTicket, verifyTicket, verifyTurnstile, automationReason } from '../../stranger-core/human.js';
 import { CONTACT_RULES } from '../../stranger-core/contact-filter.js';
 import { GROUP, cleanTitle, cleanEmoji, checkGroupText, inferTags, TEMPLATES } from '../../stranger-core/groups.js';
@@ -53,6 +55,7 @@ const ipApi = new Window(600, 60000);              // 600 API calls per IP per m
 const deviceMatches = new Window(HUMAN.matchesPer10Min, 600000);
 const deviceJoins = new Window(30, 600000);   // group chat joins (public + private) per device in 10 minutes   // > 20 matches from one device in 10 minutes → refused (a bot)
 const deviceKnocks = new Window(KNOCK.perDevice10Min, 600000);   // anonymous links: knocks per device in 10 minutes
+const knockHour = new Map<string, { kid: string; at: number }[]>();   // anonymous links: 5 new chat requests an hour per visitor (approximate per isolate)
 let turnstileForce: boolean | null = null, turnstileVerify: null | ((token: string) => boolean | null) = null;   // tests only
 const turnstileOn = (env: Env) => (turnstileForce ?? env.TURNSTILE_ENABLED === '1');
 const modCache = new Map<string, { at: number; v: any }>();
@@ -184,10 +187,10 @@ export default {
     }
     if (path === '/mask-info' && req.method === 'GET') {
       if (!ipApi.hit(ip)) return json({ ok: false, error: 'slow_down' }, 429, h);
-      const code = (url.searchParams.get('code') || '').toLowerCase(), idp = parseMaskId(String(url.searchParams.get('id') || '').replace(/-(\d{4})$/, '#$1'));
+      const hh = (url.searchParams.get('h') || '').toLowerCase(), code = (url.searchParams.get('code') || '').toLowerCase(), idp = parseMaskId(String(url.searchParams.get('id') || '').replace(/-(\d{4})$/, '#$1'));
       const m: any = moderation(env);
-      const card = validLinkCode(code) ? await m.maskByCode(code) : idp ? await m.maskPublic(idp.name, idp.num) : null;
-      const out = card ? { id: card.id, avatar: card.avatar, color: card.color, code: card.code } : null;   // the bio stays in the app
+      const card = handleShape(hh) ? await m.maskByHandle(hh) : validLinkCode(code) ? await m.maskByCode(code) : idp ? await m.maskPublic(idp.name, idp.num) : null;
+      const out = card ? { id: card.id, avatar: card.avatar, color: card.color, code: card.code, handle: card.handle || card.code } : null;   // the bio stays in the app
       return json(out ? { ok: true, card: out } : { ok: false, error: 'mask_not_found' }, out ? 200 : 404, { ...h, 'cache-control': 'public, max-age=60' });
     }
     if (path === '/group-info' && req.method === 'GET') {
@@ -258,6 +261,9 @@ export default {
         const owner = device ? await friendKey(env.HMAC_SECRET, device) : '';
         if (owner && owner === who!.friend) return wsSay('error', { code: 'mask_is_you' });
         if (!owner || !(await (env.FRIEND.get(env.FRIEND.idFromName(owner)) as any).linkOn())) return wsSay('knock_off');   // off or no such Mask: the same answer
+        const hl = knockHour.get(who!.device) || [];
+        if (!knockHourOk(hl, kid)) return wsSay('knock_wait', { ms: 3600000 });   // 5 new chat requests an hour: "try again later" + leave a message
+        knockHour.set(who!.device, hl); if (knockHour.size > 20000) knockHour.clear();
         ctx.waitUntil(guard(env).count('knock'));
         return fwd(env.MATCHMAKER.get(env.MATCHMAKER.idFromName('knock:' + owner)), { shard: 'knock', knock: 'ask', kid, owner, pk: matchPk(url) });
       }
@@ -350,7 +356,7 @@ export default {
       if (path === '/api/amsg/send') {   // 💌 a visitor leaves a message at someone's anonymous link
         const link = String(body.link || ''), code = link.toLowerCase();
         const m: any = moderation(env);
-        const card = validLinkCode(code) ? await m.maskByCode(code) : null, idp = card ? card : parseLinkMask(link);
+        const card = handleShape(code) ? await m.maskByHandle(code) : null, idp = card ? card : parseLinkMask(link);
         const dev: string | null = idp ? await m.resolveMask(idp.name, idp.num) : null;
         const owner = dev ? await friendKey(env.HMAC_SECRET, dev) : '';
         if (owner && owner === who!.friend) return json({ ok: false, error: 'mask_is_you' }, 400, h);
@@ -378,6 +384,16 @@ export default {
         const p = parseMaskId(String(body.mask || '')), code = String(body.code || '').toLowerCase();
         const card = validLinkCode(code) ? await (moderation(env) as any).maskByCode(code) : p ? await (moderation(env) as any).maskPublic(p.name, p.num) : null;
         return json(card ? { ok: true, card } : { ok: false, error: 'mask_not_found' }, card ? 200 : 404, h);
+      }
+      if (path === '/api/mask/handle') {
+        const r: any = await (moderation(env) as any).setHandle(who!.device, String(body.handle || '').slice(0, 40), extraTerms(env), body.check === true);
+        if (r.ok && !body.check) forgetDevice(who!.device);
+        return json(r, r.ok ? 200 : 400, h);
+      }
+      if (path === '/api/link/own') {   // the growth loop: someone made their own link from a link page / after a link chat
+        const from = ['link', 'sent', 'chat_end', 'declined', 'timeout'].includes(body.from) ? body.from : 'link';
+        ctx.waitUntil((moderation(env) as any).count('own_link_' + from));
+        return json({ ok: true }, 200, h);
       }
       if (path === '/api/mask/update') {
         const ch: any = {};

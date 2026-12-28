@@ -2,29 +2,26 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<!-- stranger.parafree.app/m/SilentTiger-4821 — someone's "My anonymous link" (Me tab). Personal, so never indexed.
-     The page itself knows nothing about the person: the Mask name comes from the address, and whether the link is on is
-     only asked after the 18+ rules. -->
+<!-- chatwithme-anonymously.parafree.app/<handle> — someone's personal anonymous link (Me → 🔗). Personal, so never indexed.
+     The server puts the person's public card in the page (window.__STRANGER_LINK). Nothing here shows the age rule: the age gate is
+     the rules box after a tap (on the main site, inside the app), exactly as everywhere else. -->
 <script>/* relative paths start at the site root, not at /m/ */document.write('<base href="' + (/^\/stranger\//.test(location.pathname) ? '/stranger/' : '/') + '">');</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
-<title>Chat with me anonymously 👀 — Stranger</title>
-<meta name="description" content="আমার সাথে বেনামে চ্যাট করো 👀 Free, no sign-up, text only, 18+. I won’t see who you are.">
+<title>বেনামে চ্যাট করো — Stranger Chat BD</title>
+<meta name="description" content="লাইভ বেনামি চ্যাট। অফলাইনে থাকলে মেসেজ রেখে যাও। নাম বা সাইন-আপ লাগবে না। Stranger Chat BD">
 <meta name="theme-color" content="#0A6B4A">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="favicon.ico" sizes="32x32"><link rel="icon" href="favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="Stranger by ParaFree">
-<meta property="og:locale" content="bn_BD"><meta property="og:locale:alternate" content="en_US">
-<meta property="og:title" content="আমার সাথে বেনামে চ্যাট করো 👀 Chat with me anonymously">
-<meta property="og:description" content="Free, no sign-up, text only, 18+. I won’t see who you are. · stranger.parafree.app">
-<meta property="og:image" content="https://stranger.parafree.app/og-link.jpg">
+<meta property="og:site_name" content="Stranger Chat BD">
+<meta property="og:title" content="বেনামে চ্যাট করো — Stranger Chat BD">
+<meta property="og:description" content="লাইভ বেনামি চ্যাট। অফলাইনে থাকলে মেসেজ রেখে যাও। নাম বা সাইন-আপ লাগবে না। Stranger Chat BD">
+<meta property="og:image" content="https://chatwithme-anonymously.parafree.app/og/none.png">
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Chat with me anonymously — Stranger by ParaFree">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="আমার সাথে বেনামে চ্যাট করো 👀 Chat with me anonymously">
-<meta name="twitter:image" content="https://stranger.parafree.app/og-link.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;600;700&display=swap">
 <link rel="stylesheet" href="assets/stranger.css">
 <script>(function(){try{var s=JSON.parse(localStorage.getItem('stranger_settings')||'{}');var th=s.theme||((matchMedia('(pointer: coarse)').matches||/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent))?'dark':'light');if(th!=='system')document.documentElement.setAttribute('data-theme',th);if(/Android/i.test(navigator.userAgent))document.documentElement.classList.add('is-android');}catch(e){}})();</script>
 </head>
@@ -34,24 +31,26 @@
   <button type="button" class="btn btn-ghost btn-sm" id="langBtn" aria-label="বাংলা / English" style="margin-left:auto">বাংলা</button>
 </div></header>
 <main>
-<section class="hero"><div class="wrap" id="ok">
-  <p style="font-size:52px;margin:0" aria-hidden="true">👀</p>
-  <h1 class="link-h1" data-bn="আমার সাথে বেনামে চ্যাট করুন">Chat with me anonymously</h1>
-  <p class="lead"><b id="who" class="link-who"></b></p>
-  <p class="lead" data-bn="আপনি কে, তা দেখানো হবে না। আপনি অপেক্ষা করবেন, আর এই মানুষটি রাজি হলে চ্যাট শুরু হবে।">They won’t see who you are. You wait a moment, and the chat opens if they accept.</p>
-  <div class="cta"><button type="button" class="btn btn-primary btn-big" id="askBtn" data-bn="চ্যাট করতে চাই">Ask to chat</button><button type="button" class="btn btn-ghost btn-big" id="leaveBtn" data-bn="💌 মেসেজ রেখে যাও">💌 Leave a message</button></div>
-  <ul class="ticks"><li data-bn="ফ্রি, সাইন-আপ ছাড়া">Free, no sign-up</li><li data-bn="শুধু টেক্সট">Text only</li><li data-bn="এন্ড-টু-এন্ড এনক্রিপ্টেড">End-to-end encrypted</li><li>18+</li></ul>
-  <p class="small muted" data-bn="নম্বর বা লিংক পাঠানো যায় না। যেকোনো সময় রিপোর্ট বা ব্লক করতে পারবেন।">Numbers and links can’t be sent. You can report or block at any time.</p>
+<section class="hero link-page"><div class="wrap" id="ok">
+  <div class="lp-av" id="lpAv" aria-hidden="true"></div>
+  <h1 class="link-h1" id="lpTitle"></h1>
+  <p class="lead lp-sub" data-en="They won’t know who you are — unless they guess 👀">ও জানবে না তুমি কে — যদি না গেস করে ফেলে 👀</p>
+  <div class="cta lp-cta"><button type="button" class="btn btn-primary btn-big" id="askBtn" data-en="Start a live chat">লাইভ চ্যাট শুরু করো</button><button type="button" class="btn btn-ghost btn-big" id="leaveBtn" data-en="Leave a message">মেসেজ রেখে যাও</button></div>
+  <p class="small muted lp-free">Free · No sign-up · Text only</p>
+  <button type="button" class="btn lp-own" id="ownBtn" data-en="✨ Make your own link — friends can message you anonymously too">✨ নিজের লিংক বানাও — বন্ধুরা তোমাকেও বেনামে মেসেজ করবে</button>
 </div>
 <div class="wrap" id="bad" hidden>
-  <h1 class="link-h1" data-bn="লিংকটা ঠিক নেই">This link isn’t valid</h1>
-  <p class="lead" data-bn="হয়তো পুরোটা কপি হয়নি। যিনি দিয়েছেন তাঁকে আবার পাঠাতে বলুন, অথবা একজন অচেনা মানুষের সাথে কথা বলুন।">Part of it may be missing. Ask the person to send it again, or meet someone new instead.</p>
-  <div class="cta"><a class="btn btn-primary btn-big" href="./?start=1" data-bn="চ্যাট শুরু করুন">Start chatting</a></div>
-</div></section>
+  <p style="font-size:52px;margin:0" aria-hidden="true">🔗</p>
+  <h1 class="link-h1" data-en="This link isn’t active.">এই লিংকটা চালু নেই।</h1>
+  <p class="lead" data-en="Maybe part of it is missing, or it was switched off.">হয়তো পুরোটা কপি হয়নি, অথবা লিংকটা বন্ধ করা হয়েছে।</p>
+  <div class="cta"><a class="btn btn-primary btn-big" id="homeBtn" href="https://stranger.parafree.app/" data-en="Go to the home page">হোম পেজে যাও</a></div>
+  <button type="button" class="btn lp-own" id="ownBtn2" data-en="✨ Make your own link — friends can message you anonymously too">✨ নিজের লিংক বানাও — বন্ধুরা তোমাকেও বেনামে মেসেজ করবে</button>
+</div>
+<div class="wrap lp-going" id="going" hidden><div class="spinner" role="progressbar" aria-label="…"></div></div></section>
 </main>
 <footer class="foot"><div class="wrap">
-  <div class="links"><a href="./?ref=mylink" data-bn="নিজের লিংক বানান">Make your own link</a><a href="safety" data-bn="নিরাপত্তা">Safety</a><a href="terms" data-bn="শর্তাবলি">Terms</a><a href="privacy" data-bn="গোপনীয়তা">Privacy</a></div>
-  <p>© 2026 ParaFree · Stranger is free, text only and for adults (18+).</p>
+  <div class="links"><a class="ext" href="https://stranger.parafree.app/safety" data-en="Safety">নিরাপত্তা</a><a class="ext" href="https://stranger.parafree.app/terms" data-en="Terms">শর্তাবলি</a><a class="ext" href="https://stranger.parafree.app/privacy" data-en="Privacy">গোপনীয়তা</a></div>
+  <p>© 2026 ParaFree · Stranger Chat BD</p>
 </div></footer>
 
 <div class="modal-bg" id="rules" hidden>
@@ -74,47 +73,61 @@
 (function () {
   var LS = { get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
   var $ = function (id) { return document.getElementById(id); };
-  var base = /^\/stranger\//.test(location.pathname) ? '/stranger/' : '/', ref = new URLSearchParams(location.search).get('ref');
-  // the Mask in the address (Name-1234); the same shape the server accepts (stranger-core/masks.js parseMaskId)
-  var mask = ''; try { mask = decodeURIComponent(location.pathname.replace(/^(\/stranger)?\/m\/?/, '').replace(/\/$/, '')).normalize('NFKC'); } catch (e) {}
-  // a short link (/m/k7x2p9): the server put the Mask in the page (window.__STRANGER_MASK); without it, ask the server
-  var code = /^[a-hjkmnp-z2-9]{6}$/.test(mask) ? mask : '';
-  if (code) mask = window.__STRANGER_MASK || '';
-  if (!/^[\p{L}\p{M}\p{N}_]{3,20}-\d{4}$/u.test(mask)) mask = '';
-  var viaCode = !!code && !mask && !window.__STRANGER_GONE;   // the app looks the code up (the page came without the server's help)
-  $('ok').hidden = !mask && !viaCode; $('bad').hidden = !!mask || viaCode;
-  if (mask) $('who').textContent = '🎭 ' + mask.replace(/-(\d{4})$/, '#$1');
+  var base = /^\/stranger\//.test(location.pathname) ? '/stranger/' : '/', qs = new URLSearchParams(location.search), ref = qs.get('ref');
+  // the person's public card (from the server): { mask: 'Name-1234', code, handle, avatar, color }
+  var D = window.__STRANGER_LINK || null, GO = window.__STRANGER_GO || '';   // GO set = this is the personal-link subdomain: taps continue on the main site
+  if (!D && !window.__STRANGER_GONE) {   // (served without the server's help: an /m/<code> address → the app looks the code up)
+    var raw = ''; try { raw = decodeURIComponent(location.pathname.replace(/^(\/stranger)?\/m\/?/, '').replace(/\/$/, '')); } catch (e) {}
+    if (/^[a-hjkmnp-z2-9]{6}$/.test(raw)) D = { mask: '', code: raw, handle: raw };
+  }
+  var mask = D && /^[\p{L}\p{M}\p{N}_]{3,20}-\d{4}$/u.test(D.mask || '') ? D.mask : '';
+  var shown = D ? D.handle || D.code : '';
+  $('ok').hidden = !D; $('bad').hidden = !!D;
+  var bd = (function () { try { return (navigator.languages || []).some(function (x) { return /^bn|-bd$/i.test(x); }) || Intl.DateTimeFormat().resolvedOptions().timeZone === 'Asia/Dhaka'; } catch (e) { return false; } })();
+  var lang = LS.get('stranger_lang') || (bd ? 'bn' : 'en');   // Bangla in Bangladesh (Bangla phones or Dhaka time), else English
+  function title() { $('lpTitle').textContent = lang === 'bn' ? shown + '-এর সাথে বেনামে চ্যাট করো' : 'Chat anonymously with ' + shown; }
   function applyLang(l) {
     document.documentElement.lang = l;
-    document.querySelectorAll('[data-bn]').forEach(function (el) { if (!el.dataset.en) el.dataset.en = el.textContent; el.textContent = l === 'bn' ? el.dataset.bn : el.dataset.en; });
+    document.querySelectorAll('[data-en]').forEach(function (el) { if (!el.dataset.bn) el.dataset.bn = el.textContent; el.textContent = l === 'bn' ? el.dataset.bn : el.dataset.en; });
+    document.querySelectorAll('#rules [data-bn]').forEach(function (el) { if (!el.dataset.en0) el.dataset.en0 = el.textContent; el.textContent = l === 'bn' ? el.dataset.bn : el.dataset.en0; });   // the rules box (English text + data-bn)
     $('langBtn').textContent = l === 'bn' ? 'English' : 'বাংলা';
+    if (D) title();
   }
-  var bd = (function () { try { return (navigator.languages || []).some(function (x) { return /^bn|-bd$/i.test(x); }) || Intl.DateTimeFormat().resolvedOptions().timeZone === 'Asia/Dhaka'; } catch (e) { return false; } })();
-  var lang = LS.get('stranger_lang') || (bd ? 'bn' : 'en');
-  if (lang === 'bn') applyLang('bn');
+  applyLang(lang);
   $('langBtn').addEventListener('click', function () { lang = lang === 'bn' ? 'en' : 'bn'; LS.set('stranger_lang', lang); applyLang(lang); });
-  // the same 18+ rules as everywhere; nothing is sent before the tap
-  function open() {
+  if (D && D.avatar) import('./js/avatars.js').then(function (m) { $('lpAv').innerHTML = m.avatarSvg(D.avatar, Number(D.color) || 0, 112); }).catch(function () {});
+  // a tap: on the subdomain → the same page on the main site (one app, one device), which goes straight on
+  function open(want) {
+    if (!LS.get('stranger_lang')) LS.set('stranger_lang', lang);   // the app speaks the language this page was read in
     try { var st = JSON.parse(LS.get('stranger_settings') || '{}'); if (!st.region) { st.region = 'bd'; LS.set('stranger_settings', JSON.stringify(st)); } } catch (e) {}
-    history.replaceState(null, '', base + 'app');   // the app takes over: a reload opens the chat list, and links it makes start from the site root
-    import('./js/app.js').then(function (m) { m.start({ view: want === 'leave' ? 'leave' : 'knock', mask: mask, code: viaCode ? code : '', link: code || mask }); });
+    history.replaceState(null, '', base + 'app');   // the app takes over: a reload opens the chat list
+    import('./js/app.js').then(function (m) { m.start({ view: want === 'leave' ? 'leave' : want === 'own' ? 'own' : 'knock', mask: mask, code: mask ? '' : D.code, link: D.code || mask, handle: shown }); });
+  }
+  function go(w) {
+    if (GO) { location.href = GO + 'm/' + encodeURIComponent(D ? D.code : '') + '?go=' + w + '&ref=' + (ref === 'story' ? 'story' : 'mylink'); return; }
+    if (LS.get('stranger_rules_v1') === 'yes') return open(w);
+    want = w; $('rules').hidden = false; $('agree').focus();
   }
   var want = 'ask';
-  function go(w) { want = w; if (LS.get('stranger_rules_v1') === 'yes') return open(); $('rules').hidden = false; $('agree').focus(); }
   $('askBtn').addEventListener('click', function () { go('ask'); });
   $('leaveBtn').addEventListener('click', function () { go('leave'); });
+  $('ownBtn').addEventListener('click', function () { go('own'); });
+  $('ownBtn2').addEventListener('click', function () { if (GO) location.href = GO + 'app?own=link'; else { want = 'own'; if (LS.get('stranger_rules_v1') === 'yes') { history.replaceState(null, '', base + 'app'); import('./js/app.js').then(function (m) { m.start({ view: 'own' }); }); } else { $('rules').hidden = false; } } });
   $('agree').addEventListener('change', function () { $('agreeBtn').disabled = !$('agree').checked; });
-  $('agreeBtn').addEventListener('click', function () { if (!$('agree').checked) return; LS.set('stranger_rules_v1', 'yes'); $('rules').hidden = true; open(); });
-  $('noBtn').addEventListener('click', function () { $('rules').hidden = true; });
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') $('rules').hidden = true; });
-  // PWA + analytics after load. The Mask never goes to Analytics: the address is reported as /m/
+  $('agreeBtn').addEventListener('click', function () { if (!$('agree').checked) return; LS.set('stranger_rules_v1', 'yes'); $('rules').hidden = true; if (!D && want === 'own') { history.replaceState(null, '', base + 'app'); import('./js/app.js').then(function (m) { m.start({ view: 'own' }); }); } else open(want); });
+  $('noBtn').addEventListener('click', function () { $('rules').hidden = true; $('going').hidden = true; $('ok').hidden = !D; });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { $('rules').hidden = true; $('going').hidden = true; $('ok').hidden = !D; } });
+  // arrived from the subdomain with a tap (?go=ask|leave|own): straight on — the rules box first if not accepted yet
+  var g = qs.get('go');
+  if (D && !GO && ['ask', 'leave', 'own'].indexOf(g) >= 0) { $('ok').hidden = true; $('going').hidden = false; go(g); }
+  // PWA (main site only) + analytics after load. The handle never goes to Analytics: the address is reported without it
   var idle = window.requestIdleCallback || function (f) { return setTimeout(f, 1200); };
   window.addEventListener('load', function () { idle(function () {
-    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
+    if (!GO && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
     var s = document.createElement('script'); s.async = true; s.src = 'https://www.googletagmanager.com/gtag/js?id=G-0QEEGS0DZQ'; document.head.appendChild(s);
     window.dataLayer = window.dataLayer || []; window.gtag = function () { dataLayer.push(arguments); };
-    gtag('js', new Date()); gtag('config', 'G-0QEEGS0DZQ', { page_location: 'https://stranger.parafree.app/m/', page_title: 'Anonymous link' });
-    gtag('event', 'ref_visit', { ref: ref === 'story' ? 'story' : 'mylink' });
+    gtag('js', new Date()); gtag('config', 'G-0QEEGS0DZQ', { page_location: GO ? 'https://chatwithme-anonymously.parafree.app/' : 'https://stranger.parafree.app/m/', page_title: 'Anonymous link' });
+    if (GO || !g) gtag('event', 'ref_visit', { ref: ref === 'story' ? 'story' : 'mylink' });
   }, { timeout: 4000 }); });
 })();
 </script>
