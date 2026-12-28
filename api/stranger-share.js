@@ -1,7 +1,11 @@
 // ═══════════════════════════════════════════════════
 // Stranger — the pages behind shared links, with their link previews written into the HTML (crawlers don't run JS):
-//   /m/<code>        someone's anonymous link (a 6-letter code) → m.html + their own preview picture /og/m/<code>.png
-//   /m/<Name-1234>   an old link with the Mask name in it → 301 to /m/<code> (the name may be Bangla: long %E0… URLs)
+//   chatwithme-anonymously.parafree.app/<handle>   someone's personal anonymous link (kind=h) → m.html + their own preview
+//                    picture /og/<handle>.png. The handle is chosen in Me (else it is the 6-letter code). Not indexed.
+//   chatwithme-anonymously.parafree.app/           → 302 stranger.parafree.app (done in vercel.json)
+//   stranger.parafree.app/m/<code|Name-1234>, /chat-with-me/<x>, /anon-chat/<x>, /chat-with-me-anonymously/<x>
+//                    → 301 to the personal link (kind=m / kind=old). /m/<code>?go=ask|leave|own is the same page on the main
+//                    site, where the visitor's tap continues (18+ rules, then the app) so everything stays one app / one device.
 //   /c/<id>          one shared Midnight Confession poster → the app (opens the confession feed) + /og/c/<id>.png
 // Everyone gets the same HTML at once — Facebook / Messenger / WhatsApp / Telegram included: no redirect (except the
 // old-name 301), no JS gate, no human check. Titles have no emoji (they'd show as boxes in some previews).
@@ -9,6 +13,10 @@
 const fs = require('fs');
 const path = require('path');
 const SITE = 'https://stranger.parafree.app';
+const LINK_HOST = 'chatwithme-anonymously.parafree.app';
+const linkBase = () => process.env.STRANGER_LINK_BASE || `https://${LINK_HOST}/`;   // (tests point these at the local server)
+const goBase = () => process.env.STRANGER_GO_BASE || SITE + '/';
+const HANDLE = /^[a-z0-9._]{3,20}$/;
 const httpBase = (u) => String(u || '').trim().replace(/^wss:/, 'https:').replace(/^ws:/, 'http:').replace(/\/+$/, '');
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const CODE = /^[a-hjkmnp-z2-9]{6}$/;
@@ -16,7 +24,10 @@ const files = {};
 const file = (n) => files[n] || (files[n] = fs.readFileSync(path.join(__dirname, '..', 'stranger', n), 'utf8'));
 
 async function getJson(url, ms = 3000) {
-  try { const r = await fetch(url, { signal: AbortSignal.timeout(ms), headers: { accept: 'application/json' } }); return await r.json(); } catch (_) { return null; }
+  for (let i = 0; i < 2; i++) {   // one quick retry: a dropped keep-alive connection shouldn't make a live link look dead
+    try { const r = await fetch(url, { signal: AbortSignal.timeout(ms), headers: { accept: 'application/json' } }); return await r.json(); } catch (_) { /* again */ }
+  }
+  return null;
 }
 /** the page's own title / description / og / twitter tags are replaced by `m`; `base` makes relative paths work at /c/<id> */
 function withMeta(html, m, base) {
@@ -39,6 +50,18 @@ ${base ? `<base href="${base}">` : ''}${m.script ? `<script>${m.script}</script>
   return out.replace(/(<meta charset="utf-8">)/i, `$1\n${tags}`);
 }
 const nameOf = (id) => String(id || '').replace(/#\d{4}$/, '').replace(/_/g, ' ');
+const linkData = (c) => JSON.stringify({ mask: c.id.replace('#', '-'), code: c.code, handle: c.handle || c.code, avatar: c.avatar, color: c.color }).replace(/</g, '\\u003c');
+/** the personal link page's meta: the title / description the spec asks for, og:url = the subdomain link */
+function linkMeta(c, handle) {
+  const h = c ? c.handle || c.code : handle;
+  return {
+    title: c ? `${h}-এর সাথে বেনামে চ্যাট করো — গেস করো তো কে?` : 'বেনামে চ্যাট করো — Stranger Chat BD',
+    desc: 'লাইভ বেনামি চ্যাট। অফলাইনে থাকলে মেসেজ রেখে যাও। নাম বা সাইন-আপ লাগবে না। Stranger Chat BD',
+    url: `https://${LINK_HOST}/${h}`, image: `https://${LINK_HOST}/og/${c ? h : 'none'}.png?v=${c ? encodeURIComponent(String(c.avatar) + '.' + c.color + '.' + h).slice(0, 80) : '0'}`,
+    alt: c ? `${h}-এর সাথে বেনামে চ্যাট করো — Stranger` : 'Stranger Chat BD',
+  };
+}
+const redirect = (res, to, code = 301) => { res.setHeader('Cache-Control', code === 301 ? 'public, s-maxage=3600' : 'no-store'); res.setHeader('Location', to); return res.status(code).end(); };
 
 module.exports = async function handler(req, res) {
   const q = req.query || {}, api = httpBase(process.env.STRANGER_CF_URL);
@@ -47,31 +70,32 @@ module.exports = async function handler(req, res) {
   res.setHeader('X-Robots-Tag', 'noindex');
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
-  if (q.kind === 'm') {
+  if (q.kind === 'h') {   // chatwithme-anonymously.parafree.app/<handle>
+    const raw = String(q.id || ''), handle = raw.toLowerCase();
+    if (!HANDLE.test(handle)) return redirect(res, SITE + '/', 302);
+    const j = await getJson(api + '/mask-info?h=' + encodeURIComponent(handle)), c = j && j.ok ? j.card : null;
+    if (c && (c.handle || c.code) !== raw) return redirect(res, linkBase() + (c.handle || c.code));   // /Pritom, or a code whose owner chose a name → the one link
+    const meta = { ...linkMeta(c, handle), script: (c ? `window.__STRANGER_LINK=${linkData(c)};` : 'window.__STRANGER_GONE=1;') + `window.__STRANGER_GO=${JSON.stringify(goBase())};` };
+    res.setHeader('Cache-Control', c ? 'public, s-maxage=300, stale-while-revalidate=3600' : 'public, s-maxage=60');
+    return res.status(c ? 200 : 404).send(withMeta(file('m.html'), meta, '/'));
+  }
+  if (q.kind === 'm' || q.kind === 'old') {   // the older link formats → 301 to the personal link (crawlers included)
     const raw = String(q.id || '');
-    let code = raw.toLowerCase();
-    if (!CODE.test(code)) {   // an old /m/<Name-1234> link → its short code
-      let id = ''; try { id = decodeURIComponent(raw).normalize('NFKC'); } catch (_) {}
-      const j = id && /^[\p{L}\p{M}\p{N}_]{3,20}-\d{4}$/u.test(id) ? await getJson(api + '/mask-info?id=' + encodeURIComponent(id)) : null;
-      if (j && j.ok && j.card && CODE.test(j.card.code)) {
-        res.setHeader('Cache-Control', 'public, s-maxage=3600');
-        res.setHeader('Location', pre + 'm/' + j.card.code + (q.ref ? '?ref=' + encodeURIComponent(String(q.ref).slice(0, 20)) : ''));
-        return res.status(301).end();
-      }
-      res.setHeader('Cache-Control', 'public, s-maxage=60');
-      return res.status(200).send(file('m.html'));   // the page says the link doesn't work
+    let id = ''; try { id = decodeURIComponent(raw).normalize('NFKC'); } catch (_) {}
+    const low = id.toLowerCase();
+    const j = HANDLE.test(low) ? await getJson(api + '/mask-info?h=' + encodeURIComponent(low))
+      : /^[\p{L}\p{M}\p{N}_]{3,20}-\d{4}$/u.test(id) ? await getJson(api + '/mask-info?id=' + encodeURIComponent(id)) : null;
+    const c = j && j.ok ? j.card : null;
+    const go = String(q.go || '');
+    if (q.kind === 'm' && c && ['ask', 'leave', 'own'].includes(go)) {   // a tap on the personal link page: continue here, on the main site
+      const meta = { ...linkMeta(c), script: `window.__STRANGER_LINK=${linkData(c)};` };
+      res.setHeader('Cache-Control', 'no-store');
+      return res.status(200).send(withMeta(file('m.html'), meta, pre));
     }
-    const j = await getJson(api + '/mask-info?code=' + code), c = j && j.ok ? j.card : null;
-    const name = c ? nameOf(c.id) : '';
-    const v = c ? encodeURIComponent(String(c.avatar) + '.' + c.color + '.' + c.id).slice(0, 80) : '0';
-    const meta = {
-      title: 'আমার সাথে বেনামে চ্যাট করো | Chat with me anonymously',
-      desc: c ? `${name}-এর সাথে বেনামে চ্যাট করো — নাম বা সাইন-আপ লাগবে না। Stranger Chat BD` : 'বেনামে চ্যাট করো — নাম বা সাইন-আপ লাগবে না। Stranger Chat BD',
-      url: `${SITE}/m/${code}`, image: `${SITE}/og/m/${code}.png?v=${v}`, alt: 'Chat with me anonymously — Stranger',
-      script: c ? `window.__STRANGER_MASK=${JSON.stringify(c.id.replace('#', '-')).replace(/</g, '\\u003c')};` : 'window.__STRANGER_GONE=1;',   // no such code: the page says so at once
-    };
-    res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=3600');
-    return res.status(200).send(withMeta(file('m.html'), meta, ''));
+    if (c) return redirect(res, linkBase() + (c.handle || c.code));
+    if (HANDLE.test(low)) return redirect(res, linkBase() + low);   // (the link page itself says "This link isn't active")
+    res.setHeader('Cache-Control', 'public, s-maxage=60');
+    return res.status(404).send(withMeta(file('m.html'), { ...linkMeta(null, ''), script: 'window.__STRANGER_GONE=1;' }, pre));
   }
   if (q.kind === 'c') {
     const id = String(q.id || '').toLowerCase().slice(0, 20);

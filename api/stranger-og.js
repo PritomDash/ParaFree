@@ -18,7 +18,7 @@ async function engine() {
     await m.initWasm(fs.readFileSync(path.join(path.dirname(require.resolve('@resvg/resvg-wasm')), 'index_bg.wasm')));
     const hb = await require('harfbuzzjs');
     const mk = (n) => { const face = hb.createFace(hb.createBlob(fs.readFileSync(path.join(__dirname, '_fonts', n))), 0); return { hb, face, font: hb.createFont(face), upem: face.upem }; };
-    hbFonts = { 700: mk('NotoSansBengali_700Bold.ttf'), 400: mk('NotoSansBengali_400Regular.ttf') };
+    hbFonts = { 700: mk('NotoSansBengali_700Bold.ttf'), 400: mk('NotoSansBengali_400Regular.ttf'), h700: mk('HindSiliguri-Bold.ttf'), h500: mk('HindSiliguri-Medium.ttf') };   // Hind Siliguri (SIL OFL 1.1) for the personal-link card
     resvg = m;
   }
   return resvg;
@@ -110,14 +110,47 @@ ${inner}
 ${shape(foot, fs, 400).svg(BX + BW / 2, 562, '#F2FBF6', 0.86, 'middle')}
 </svg>`;
 }
-const FOOT = 'নাম লাগবে না · সাইন-আপ লাগবে না · ১৮+';
+const FOOT = 'নাম লাগবে না · সাইন-আপ লাগবে না';   // nothing people share says 18+ (the age gate is inside the app)
+const LINK_HOST = 'chatwithme-anonymously.parafree.app';
 const POSTER_BG = { rain: ['#1c2f5a', '#0f1730', '#e6ecff'], love: ['#ff7aa2', '#b8336a', '#ffffff'], regret: ['#2b2b30', '#121214', '#efe9dd'], dream: ['#5b3bd1', '#1f1a5e', '#f2edff'], funny: ['#ffd36e', '#ff9f43', '#3b2400'], friend: ['#1fb98a', '#0b6b52', '#effff8'] };
-/** a Mask's link: /og/m/<code>.png */
+/** two cartoon eyes (drawn, not an emoji character) */
+const eyes = (x, y, s = 1) => { const e = (cx) => `<ellipse cx="${cx}" cy="${y}" rx="${13 * s}" ry="${17 * s}" fill="#ffffff" stroke="#0c2a20" stroke-width="${3.2 * s}"/><circle cx="${cx + 4 * s}" cy="${y + 3 * s}" r="${6.5 * s}" fill="#0c2a20"/><circle cx="${cx + 6 * s}" cy="${y}" r="${2 * s}" fill="#ffffff"/>`;
+  return e(x + 13 * s) + e(x + 43 * s); };
+/** a Mask's personal link: chatwithme-anonymously.parafree.app/og/<handle>.png (old /og/m/<code>.png too) — the story card
+ *  laid sideways: green with soft circles, logo top-left, the avatar in a gold circle, a white speech bubble with the two
+ *  lines (+ eyes), three small pills and the short link in a red pill. Hind Siliguri; no emoji characters anywhere. */
 async function maskSvg(card) {
   await engine();
   const A = await avatars();
-  const face = card ? nested(A.avatarSvg(card.avatar, Number(card.color) || 0, 268), 116, 196, 268, 268) : LOGO.markSvg({ theme: 'light', gradient: false, id: 'og3' }).replace('<svg ', '<svg x="160" y="240" width="180" height="180" ');
-  return cardSvg({ circle: face, big: 'আমার সাথে বেনামে চ্যাট করো', small: 'Chat with me anonymously', link: card ? `${SITE_HOST}/m/${card.code}` : SITE_HOST, foot: FOOT });
+  const face = card ? nested(A.avatarSvg(card.avatar, Number(card.color) || 0, 268), 116, 206, 268, 268) : LOGO.markSvg({ theme: 'light', gradient: false, id: 'og3' }).replace('<svg ', '<svg x="160" y="250" width="180" height="180" ');
+  const link = card ? `${LINK_HOST}/${card.handle || card.code}` : LINK_HOST;
+  const mark = LOGO.markSvg({ theme: 'dark', gradient: false, id: 'og' }).replace('<svg ', '<svg x="60" y="40" width="60" height="60" ');
+  const BX = 470, BW = 670, BY = 124, BH = 236, H7 = 'h700', H5 = 'h500';
+  const big = 'আমার সাথে বেনামে চ্যাট করো', guess = 'তুমি কে, আমি গেস করবো';
+  const bs = lineFit(big, BW - 70, 58, H7, 34), gs = lineFit(guess, BW - 150, 38, H5, 26);
+  const gw = shape(guess, gs, H5).width, ew = 56 * (gs / 38) + 12, gx = BX + (BW - gw - ew) / 2;
+  const bubble = `<rect x="${BX}" y="${BY}" width="${BW}" height="${BH}" rx="44" fill="#ffffff"/><path d="M${BX + 2} ${BY + BH / 2 - 28} L${BX - 38} ${BY + BH / 2 + 4} L${BX + 2} ${BY + BH / 2 + 30} Z" fill="#ffffff"/>`
+    + shape(big, bs, H7).svg(BX + BW / 2, BY + 98, '#0c2a20', 1, 'middle')
+    + shape(guess, gs, H5).svg(gx, BY + 176, '#0A6B4A') + eyes(gx + gw + 12, BY + 176 - gs * 0.32, gs / 38);
+  // three pills on one line (the font shrinks until they fit the column)
+  const PILLS = ['লাইভ চ্যাট', 'অফলাইনে থাকলে মেসেজ রেখে যাও', 'নাম লাগবে না'];
+  let ps = 24, pw;
+  const widths = (s) => PILLS.map((t) => shape(t, s, H5).width + s * 1.3);
+  for (; ps > 15; ps -= 1) { pw = widths(ps); if (pw.reduce((a, b) => a + b, 0) + 10 * (PILLS.length - 1) <= BW) break; }
+  pw = widths(ps);
+  let px = BX + (BW - (pw.reduce((a, b) => a + b, 0) + 10 * (PILLS.length - 1))) / 2; const PY = 386, PH = ps * 2;
+  const pills = PILLS.map((t, i) => { const x = px; px += pw[i] + 10; return `<rect x="${x.toFixed(1)}" y="${PY}" width="${pw[i].toFixed(1)}" height="${PH}" rx="${PH / 2}" fill="#ffffff" fill-opacity=".14" stroke="#ffffff" stroke-opacity=".28" stroke-width="1.5"/>` + shape(t, ps, H5).svg(x + pw[i] / 2, PY + PH / 2 + ps * 0.36, '#F2FBF6', 1, 'middle'); }).join('');
+  const ls = lineFit(link, BW - 56, 32, 700, 17), RY = PY + PH + 28;
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="630" viewBox="0 0 1200 630">
+<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#04291F"/><stop offset=".55" stop-color="#063D2E"/><stop offset="1" stop-color="#0A6B4A"/></linearGradient>
+<clipPath id="cc"><circle cx="250" cy="340" r="134"/></clipPath></defs>
+<rect width="1200" height="630" fill="url(#bg)"/>
+<g fill="#ffffff" fill-opacity=".06"><circle cx="90" cy="570" r="170"/><circle cx="1130" cy="60" r="200"/><circle cx="700" cy="650" r="120"/></g>
+${mark}${shape('Stranger', 38).svg(134, 84, '#F2FBF6')}
+<circle cx="250" cy="340" r="152" fill="#FFCF6E"/><circle cx="250" cy="340" r="140" fill="#ffffff"/><g clip-path="url(#cc)">${face}</g>
+${bubble}${pills}
+<rect x="${BX}" y="${RY}" width="${BW}" height="72" rx="36" fill="#F2545B"/>${shape(link, ls).svg(BX + BW / 2, RY + 36 + ls * 0.36, '#FFFFFF', 1, 'middle')}
+</svg>`;
 }
 /** a group's link: /og/g/<slug>.png, /og/j/<code>.png */
 async function svgFor(g) {
@@ -133,7 +166,7 @@ async function confessSvg(p) {
   await engine();
   const moon = '<rect x="110" y="190" width="280" height="280" fill="#1c1a48"/><circle cx="250" cy="330" r="80" fill="#f6e7b4"/><circle cx="286" cy="304" r="74" fill="#1c1a48"/>';
   const link = p ? `${SITE_HOST}/c/${p.id}` : `${SITE_HOST}/confess`;
-  if (!p) return cardSvg({ circle: moon, big: 'মাঝরাতের কনফেশন', small: 'প্রতি রাত ১২টা · বেনামে মনের কথা', link, foot: 'প্রতি রাত ১২:০০–১২:৩০ · নাম লাগবে না · ১৮+', night: true });
+  if (!p) return cardSvg({ circle: moon, big: 'মাঝরাতের কনফেশন', small: 'প্রতি রাত ১২টা · বেনামে মনের কথা', link, foot: 'প্রতি রাত ১২:০০–১২:৩০ · নাম লাগবে না', night: true });
   const [c1, c2, ink] = POSTER_BG[p.tpl] || POSTER_BG.rain;
   const text = noEmoji(p.text);
   const bubble = (BX, BY, BW, BH) => {
@@ -149,7 +182,7 @@ async function confessSvg(p) {
       + L.map((l, i) => shape(l, size).svg(BX + 40, top + i * lh + size * 0.4, ink)).join('')
       + shape('— ' + noEmoji(p.alias || ''), 26, 400).svg(BX + 40, BY + BH - 22, ink, 0.8);
   };
-  return cardSvg({ circle: moon, bubble, link, foot: 'মাঝরাতের কনফেশন · প্রতি রাত ১২টা · ১৮+', night: true });
+  return cardSvg({ circle: moon, bubble, link, foot: 'মাঝরাতের কনফেশন · প্রতি রাত ১২টা', night: true });
 }
 async function png(g, kind = 'g') {
   const m = await engine();
@@ -167,9 +200,10 @@ async function getGroup(q) {
 
 async function getInfo(q) {
   const base = httpBase(process.env.STRANGER_CF_URL);
-  const mask = String(q.mask || '').toLowerCase(), cid = String(q.c || '').toLowerCase();
+  const mask = String(q.mask || '').toLowerCase(), cid = String(q.c || '').toLowerCase(), hh = String(q.h || '').toLowerCase();
   if (!base) return null;
   try {
+    if (hh) { if (!/^[a-z0-9._]{3,20}$/.test(hh)) return null; const j = await (await fetch(base + '/mask-info?h=' + encodeURIComponent(hh), { signal: AbortSignal.timeout(3000) })).json(); return j && j.ok ? j.card : null; }
     if (mask) { if (!/^[a-hjkmnp-z2-9]{6}$/.test(mask)) return null; const j = await (await fetch(base + '/mask-info?code=' + mask, { signal: AbortSignal.timeout(3000) })).json(); return j && j.ok ? j.card : null; }
     if (cid) { if (!/^[0-9a-z]{6,20}$/.test(cid)) return null; const j = await (await fetch(base + '/confess-info?id=' + cid, { signal: AbortSignal.timeout(3000) })).json(); return j && j.ok ? j.post : null; }
   } catch (_) { return null; }
@@ -178,7 +212,7 @@ async function getInfo(q) {
 
 module.exports = async function handler(req, res) {
   try {
-    const q = req.query || {}, kind = q.mask ? 'm' : q.c ? 'c' : 'g';
+    const q = req.query || {}, kind = q.mask || q.h ? 'm' : q.c ? 'c' : 'g';
     const g = kind === 'g' ? await getGroup(q) : await getInfo(q);
     const buf = await png(g, kind);
     res.setHeader('Content-Type', 'image/png');

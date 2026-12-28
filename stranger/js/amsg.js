@@ -34,6 +34,11 @@ export const S = {
     contact: 'No numbers, links or @handles — that keeps everyone safe.', abuse: 'Please keep it kind.', storyReply: 'Your reply (optional, shown on the picture)',
     storyFoot: 'Send me anonymous messages 👉', selfharm: 'This message might be from someone who is struggling. If you or they need to talk, কান পেতে রই offers free emotional support; in an emergency call 999.',
     ago: (s) => (s < 60 ? 'just now' : s < 3600 ? Math.round(s / 60) + ' min ago' : s < 86400 ? Math.round(s / 3600) + ' h ago' : Math.round(s / 86400) + ' d ago'),
+    handleTitle: 'Choose your link name', handleHint: '3–20 English letters, numbers, dot or underscore. You can change it once a week.', checking: 'Checking…', available: 'Available',
+    handleSave: 'Save', handleSaved: 'Your new link is ready ✅', handleLocked: (d) => 'You can change it again on ' + d,
+    'h.handle_taken': 'Taken — try another', 'h.handle_length': '3–20 characters', 'h.handle_chars': 'Only English letters, numbers, dot or underscore (not at the start or end)',
+    'h.handle_reserved': 'This name can’t be used', 'h.handle_language': 'Please choose a kinder name', 'h.handle_contact': 'No phone numbers or contact details', 'h.handle_week': 'You can change your link once a week',
+    sentDone: 'Message sent ✅', ownTitle2: '✨ Make your own link', ownHint: 'Friends can message you anonymously too — no sign-up.', ownBtn: 'Now make your own link 👀', ownReady: 'Your link is ready 🎉',
   },
   bn: {
     open: 'খোলো', replied: 'তোমার মেসেজের উত্তর দিয়েছে 💬', keep: 'ও দেখবে না তুমি কে। মেসেজ ৩০ দিন পর মুছে যায়। নম্বর, লিংক বা @আইডি দেওয়া যাবে না।', notifTitle: '🔔 নোটিফিকেশন চালু করো — না হলে কেউ মেসেজ দিলে তুমি জানতেই পারবে না', notifOn: 'নোটিফিকেশন চালু করো', later: 'পরে',
@@ -51,6 +56,11 @@ export const S = {
     contact: 'নম্বর, লিংক বা @আইডি দেওয়া যাবে না — এতে সবাই নিরাপদ থাকে।', abuse: 'দয়া করে ভদ্রভাবে লেখো।', storyReply: 'তোমার উত্তর (ইচ্ছা হলে — ছবিতে দেখাবে)',
     storyFoot: 'আমাকে বেনামে মেসেজ পাঠাও 👉', selfharm: 'যে লিখেছে সে হয়তো কষ্টে আছে। কথা বলতে চাইলে কান পেতে রই (বিনামূল্যে মানসিক সহায়তা) আছে, আর জরুরি বিপদে ৯৯৯-এ কল করো।',
     ago: (s) => { const b = (n) => String(n).replace(/[0-9]/g, (c) => '০১২৩৪৫৬৭৮৯'[c]); return s < 60 ? 'এইমাত্র' : s < 3600 ? b(Math.round(s / 60)) + ' মিনিট আগে' : s < 86400 ? b(Math.round(s / 3600)) + ' ঘণ্টা আগে' : b(Math.round(s / 86400)) + ' দিন আগে'; },
+    handleTitle: 'লিংকের নাম বেছে নাও', handleHint: '৩–২০ অক্ষর: ইংরেজি অক্ষর, সংখ্যা, ডট বা আন্ডারস্কোর। সপ্তাহে একবার বদলানো যায়।', checking: 'দেখছি…', available: 'পাওয়া যাচ্ছে',
+    handleSave: 'সেভ করো', handleSaved: 'তোমার নতুন লিংক তৈরি ✅', handleLocked: (d) => d + ' থেকে আবার বদলাতে পারবে',
+    'h.handle_taken': 'নামটা নেওয়া হয়ে গেছে — অন্যটা দেখো', 'h.handle_length': '৩–২০ অক্ষর', 'h.handle_chars': 'শুধু ইংরেজি অক্ষর, সংখ্যা, ডট বা আন্ডারস্কোর (শুরুতে বা শেষে নয়)',
+    'h.handle_reserved': 'এই নামটা নেওয়া যাবে না', 'h.handle_language': 'একটু ভদ্র নাম বেছে নাও', 'h.handle_contact': 'ফোন নম্বর বা যোগাযোগের তথ্য দেওয়া যাবে না', 'h.handle_week': 'লিংক সপ্তাহে একবার বদলানো যায়',
+    sentDone: 'মেসেজ পাঠানো হয়েছে ✅', ownTitle2: '✨ নিজের লিংক বানাও', ownHint: 'বন্ধুরা তোমাকেও বেনামে মেসেজ করবে — সাইন-আপ লাগবে না।', ownBtn: 'এবার নিজের লিংক বানাও 👀', ownReady: 'তোমার লিংক তৈরি 🎉',
   },
 };
 export const str = (lang) => S[lang === 'bn' ? 'bn' : 'en'];

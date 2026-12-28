@@ -92,6 +92,33 @@ export const LINK_CODE_ABC = 'abcdefghjkmnpqrstuvwxyz23456789';
 export function newLinkCode() { const b = new Uint8Array(6); crypto.getRandomValues(b); return [...b].map((x) => LINK_CODE_ABC[x % LINK_CODE_ABC.length]).join(''); }
 export const validLinkCode = (s) => typeof s === 'string' && /^[a-hjkmnp-z2-9]{6}$/.test(s);
 
+// ── the personal link name (chatwithme-anonymously.parafree.app/<handle>) ──
+// 3–20 English letters, digits, dot or underscore; unique (also against every short code, which is the default handle);
+// changeable once a week; the same word filters as names. Lower-case only, so a link typed from a bio always works.
+export const HANDLE_MIN = 3, HANDLE_MAX = 20, HANDLE_EVERY_MS = 7 * 86400000;
+export const LINK_HOST = 'chatwithme-anonymously.parafree.app';
+const HANDLE_RESERVED = new Set(['admin', 'administrator', 'support', 'help', 'api', 'app', 'www', 'og', 'assets', 'js', 'icons', 'press',
+  'brand', 'safety', 'terms', 'privacy', 'about', 'contact', 'login', 'signup', 'settings', 'null', 'undefined', 'moderator', 'mod', 'staff',
+  'team', 'root', 'system', 'robots', 'sitemap', 'favicon', 'manifest', 'anonymous', 'chatwithme', 'confess', 'group', 'groups', 'chat']);
+// a link sits in public bios: sexual / rude words are refused even inside a longer name ("sex_chat", "hotboobs")
+const HANDLE_RUDE = /sex|porn|nude|xxx|horny|fuck|pussy|boob|bitch|slut|whore|chod|khanki|randi|gandu|nangta|hotgirl|callgirl/;
+export const handleShape = (s) => typeof s === 'string' && /^[a-z0-9._]{3,20}$/.test(s);
+/** → { ok: true, handle } or { ok: false, code: handle_length | handle_chars | handle_reserved | handle_language | handle_contact } */
+export function cleanHandle(raw, extraTerms) {
+  if (typeof raw !== 'string') return { ok: false, code: 'handle_chars' };
+  const h = raw.normalize('NFKC').trim().replace(/^@+/, '').toLowerCase();
+  if (h.length < HANDLE_MIN || h.length > HANDLE_MAX) return { ok: false, code: 'handle_length' };
+  if (!/^[a-z0-9._]+$/.test(h) || /^[._]|[._]$|[._]{2}/.test(h)) return { ok: false, code: 'handle_chars' };
+  if (HANDLE_RESERVED.has(h) || /parafree|stranger|official|admin/.test(h)) return { ok: false, code: 'handle_reserved' };
+  if ((h.match(/\d/g) || []).length > 6) return { ok: false, code: 'handle_contact' };   // no phone numbers in a link
+  const spaced = h.replace(/[._]+/g, ' ');
+  if (contactReason(spaced)) return { ok: false, code: 'handle_contact' };
+  if (abuseReason(h, extraTerms) || abuseReason(spaced, extraTerms) || HANDLE_RUDE.test(h)) return { ok: false, code: 'handle_language' };
+  return { ok: true, handle: h };
+}
+/** when the handle may change again (0 = now) */
+export const handleNextAt = (at, now = Date.now()) => (at && now - at < HANDLE_EVERY_MS ? at + HANDLE_EVERY_MS : 0);
+
 /** How many renames are left today, from the timestamps of past renames. */
 export function renamesLeft(times, now = Date.now()) {
   const today = (times || []).filter((t) => now - t < 24 * 3600 * 1000).length;

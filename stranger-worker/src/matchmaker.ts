@@ -86,7 +86,9 @@ export class MatchmakerDO extends DurableObject<Env> {
     ws.send(frame('knock_waiting', { ms: Math.max(1000, a.since + KNOCK.waitMs - now) }));
     await this.scheduleSweep(a.since + KNOCK.waitMs);
     const about = a.src === 'confess' ? String(u.searchParams.get('about') || '').slice(0, 40) : '';   // the confession's name ("…about your confession '<name>'")
-    if ((await this.ownerOf(owner).knock({ id: kid, pub: who.pub, emoji: who.emoji, hue: who.hue, at: a.since, ...(a.src ? { src: a.src } : {}), ...(about ? { about } : {}) })) === 'off') this.endKnock(ws, 'knock_off');
+    const res = await this.ownerOf(owner).knock({ id: kid, pub: who.pub, emoji: who.emoji, hue: who.hue, at: a.since, ...(a.src ? { src: a.src } : {}), ...(about ? { about } : {}) });
+    if (res === 'off') this.endKnock(ws, 'knock_off');
+    else if (res === 'waiting' && !a.src) { try { ws.send(frame('knock_offline', {})); } catch (_) { /* gone */ } }   // the owner isn't in the app: they get a push; the visitor can leave a message now
     return done();
   }
   /** RPC from the owner's FriendDO: "not now" (one visitor) / the link was turned off (all of them) */

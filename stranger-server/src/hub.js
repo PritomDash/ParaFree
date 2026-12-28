@@ -8,9 +8,9 @@ import { contactMatch, CONTACT_REASONS, CONTACT_RULES } from '../../stranger-cor
 import { allowMessage, messageBucket, Bucket, Window, NEW_DEVICE_MS } from '../../stranger-core/limits.js';
 import { pickPartner, sweep, matchShard } from '../../stranger-core/matching.js';
 import { publicKey, friendKey, ipHash, chatToken, validDevice, randomId, refKey, isRefKey } from '../../stranger-core/identity.js';
-import { parseMaskId, validLinkCode } from '../../stranger-core/masks.js';
+import { parseMaskId, validLinkCode, handleShape } from '../../stranger-core/masks.js';
 import { checkAmsg, okMsgId } from '../../stranger-core/amsg.js';
-import { KNOCK, okKnockId, parseLinkMask, knockGate, knockDeclined } from '../../stranger-core/knock.js';
+import { KNOCK, okKnockId, parseLinkMask, knockGate, knockDeclined, knockHourOk } from '../../stranger-core/knock.js';
 import { pushEmpty, pushKind, pushData, cleanSub } from '../../stranger-core/push.js';
 import { AGAIN_WINDOW_MS, RATE_AFTER_MS } from '../../stranger-core/moderation.js';
 import { HUMAN, TURNSTILE_TEST, issueTicket, verifyTicket, verifyTurnstile, automationReason, machineRhythm, noteSend } from '../../stranger-core/human.js';
@@ -167,6 +167,10 @@ export class Hub {
       owner = device ? await friendKey(this.o.secret, device) : '';
       if (owner && owner === who.friend) return this.say(sock, 'error', { code: 'mask_is_you' });
       if (!owner || !this.linkOn(owner)) return this.say(sock, 'knock_off');   // off or no such Mask: the same answer
+      if (!this.knockHour) this.knockHour = new Map();
+      const hl = this.knockHour.get(who.device) || [];
+      if (!knockHourOk(hl, kid)) return this.say(sock, 'knock_wait', { ms: 3600000 }, 1000);   // 5 new chat requests an hour (same as the worker)
+      this.knockHour.set(who.device, hl);
     }
     if (!this.doors.has(owner)) this.doors.set(owner, { socks: new Set(), book: {} });
     const door = this.doors.get(owner), now = this.now();
@@ -186,6 +190,7 @@ export class Hub {
     sock.meta.timer = setTimeout(() => { if (door.socks.has(sock)) { this.endKnock(sock, 'knock_timeout'); this.knockGone(owner, kid, true); } }, left);
     sock.meta.timer.unref?.();
     if (this.toFriend(owner, 'knock', { id: kid, pub: who.pub, emoji: who.emoji, hue: who.hue, at: since, ...(src ? { src } : {}), ...(about ? { about } : {}) })) return;
+    if (!src) sock.send(frame('knock_offline', {}));   // the owner isn't in the app (same as the worker): a push, and the visitor can leave a message now
     if (this.store.kv(owner, 'knock_push_id') === kid || now - Number(this.store.kv(owner, 'knock_push_at') || 0) < KNOCK.pushEveryMs) return;
     this.store.setKv(owner, 'knock_push_id', kid); this.store.setKv(owner, 'knock_push_at', String(now));
     await this.pushTo(owner, { k: src === 'reply' ? 'reply' : 'knock' }, KNOCK.waitMs / 1000, 'high');
@@ -956,9 +961,9 @@ export class Hub {
       return p ? { status: 200, body: { ok: true, post: p } } : { status: 404, body: { ok: false, error: 'gone' } };
     }
     if (path === '/mask-info' && method === 'GET') {   // same as the worker
-      const code = String(q.get('code') || '').toLowerCase(), idp = parseMaskId(String(q.get('id') || '').replace(/-(\d{4})$/, '#$1'));
-      const card = validLinkCode(code) ? this.store.maskByCode(code) : idp ? this.store.maskPublic(idp.name, idp.num) : null;
-      const out = card ? { id: card.id, avatar: card.avatar, color: card.color, code: card.code } : null;
+      const hh = String(q.get('h') || '').toLowerCase(), code = String(q.get('code') || '').toLowerCase(), idp = parseMaskId(String(q.get('id') || '').replace(/-(\d{4})$/, '#$1'));
+      const card = handleShape(hh) ? this.store.maskByHandle(hh) : validLinkCode(code) ? this.store.maskByCode(code) : idp ? this.store.maskPublic(idp.name, idp.num) : null;
+      const out = card ? { id: card.id, avatar: card.avatar, color: card.color, code: card.code, handle: card.handle || card.code } : null;
       return out ? { status: 200, body: { ok: true, card: out } } : { status: 404, body: { ok: false, error: 'mask_not_found' } };
     }
     if (path === '/group-info' && method === 'GET') {
@@ -1008,7 +1013,7 @@ export class Hub {
       if (path === '/api/mask') return { status: 200, body: { ok: true, mask } };
       if (path === '/api/amsg/send') {   // same as the worker
         const link = String(body.link || ''), code = link.toLowerCase();
-        const card = validLinkCode(code) ? this.store.maskByCode(code) : null, idp = card || parseLinkMask(link);
+        const card = handleShape(code) ? this.store.maskByHandle(code) : null, idp = card || parseLinkMask(link);
         const dev = idp ? this.store.resolveMask(idp.name, idp.num) : null, owner = dev ? await friendKey(this.o.secret, dev) : '';
         if (owner && owner === who.friend) return { status: 400, body: { ok: false, error: 'mask_is_you' } };
         if (!owner || !this.linkOn(owner)) return { status: 404, body: { ok: false, error: 'off' } };
@@ -1031,6 +1036,12 @@ export class Hub {
         const card = validLinkCode(code) ? this.store.maskByCode(code) : p ? this.store.maskPublic(p.name, p.num) : null;
         return card ? { status: 200, body: { ok: true, card } } : { status: 404, body: { ok: false, error: 'mask_not_found' } };
       }
+      if (path === '/api/mask/handle') {   // same as the worker
+        const r = this.store.setHandle(who.device, String(body.handle || '').slice(0, 40), this.o.extraTerms, body.check === true);
+        if (r.ok && !body.check) this.forget?.(who.device);
+        return { status: r.ok ? 200 : 400, body: r };
+      }
+      if (path === '/api/link/own') { this.store.count('own_link_' + (['link', 'sent', 'chat_end', 'declined', 'timeout'].includes(body.from) ? body.from : 'link')); return { status: 200, body: { ok: true } }; }
       if (path === '/api/mask/update') {
         const ch = {};
         if (typeof body.name === 'string') ch.name = body.name;
