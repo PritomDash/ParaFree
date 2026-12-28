@@ -3135,6 +3135,9 @@ test('ME LINK final (375×812, Bangla, owner + 2 visitors): choose the link name
   await O.locator('.my-link .ml-bio').click();
   await expect.poll(() => O.evaluate(() => navigator.clipboard.readText())).toBe('👀 আমার সাথে বেনামে চ্যাট করো 👇 https://chatwithme-anonymously.parafree.app/' + handle);
   await O.locator('.my-link').scrollIntoViewIfNeeded(); await O.screenshot({ path: path.join(SH, 'me-page-375.png') });
+  const fit = await O.locator('.my-link .ml-btns .link-chip').evaluate((c) => { const b = c.getBoundingClientRect(), u = c.querySelector('.ml-url')!.getBoundingClientRect(); return u.left >= b.left - 1 && u.right <= b.right + 1; });
+  expect(fit).toBe(true);   // the link stays inside the Copy link box
+  await expect(O.locator('.my-link')).not.toContainText('মাস্কের নাম বদলালে');
   // the story card: 1080×1920
   await O.locator('.my-link .share-link-btn').click();
   const img = O.locator('.story-prev'); await expect.poll(() => img.evaluate((i: HTMLImageElement) => i.naturalWidth + 'x' + i.naturalHeight), { timeout: 15000 }).toBe('1080x1920');
@@ -3189,6 +3192,7 @@ test('ME LINK final (375×812, Bangla, owner + 2 visitors): choose the link name
   await V3.waitForTimeout(800);
   await V3.goto(ORIGIN + PATH); await V3.click('#askBtn');
   await expect(V3.locator('.am-compose h3')).toHaveText('ও এখন অনলাইনে নেই। একটা বেনামি মেসেজ রেখে যাও 💌', { timeout: 15000 });
+  await expect(V3.locator('.knock-wait .spinner')).toBeHidden(); await expect(V3.locator('.knock-title')).toBeHidden();   // offline: no "waiting…" over it
   await V3.screenshot({ path: path.join(SH, 'offline-375.png') });
   await V3.fill('.am-ta', 'তোমার হাসিটা খুব সুন্দর'); await V3.click('.am-send');
   await expect(V3.locator('.own-card .oc-done')).toHaveText('মেসেজ পাঠানো হয়েছে ✅', { timeout: 10000 });

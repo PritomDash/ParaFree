@@ -48,6 +48,8 @@ function h(tag, attrs = {}, ...kids) {
 const $ = (s, r = document) => r.querySelector(s);
 function toast(msg, ms = 2600) {
   const el = h('div', { class: 'toast', role: 'status', text: msg });
+  const up = [...document.querySelectorAll('body > .toast')].reduce((y, x) => Math.max(y, window.innerHeight - x.getBoundingClientRect().top), 0);
+  if (up) el.style.bottom = (up + 8) + 'px';   // stack above one that is still showing — never two on top of each other
   document.body.append(el);
   setTimeout(() => el.remove(), ms);
 }
@@ -2192,7 +2194,7 @@ async function knockOn(link, cpost = '', rmsg = '', handle = '') {
   if (canLeave) acts.append(h('button', { type: 'button', class: 'btn btn-ghost knock-leave', text: L().leave, onclick: () => leaveMessage(link) }));
   v.append(box);
   // not answered in 2 minutes (offline / busy): the message box comes up right here — the request keeps waiting too
-  const offlineBox = () => { if (!over && box.isConnected && !box.querySelector('.am-compose')) { box.querySelector('.knock-leave')?.remove(); box.append(composeBox(link, { offline: true })); } };
+  const offlineBox = () => { if (!over && box.isConnected && !box.querySelector('.am-compose')) { box.querySelector('.knock-leave')?.remove(); [...box.children].forEach((c) => { if (c !== acts) c.hidden = true; }); box.classList.add('knock-offline'); box.prepend(composeBox(link, { offline: true })); } };   // offline: no spinner or "waiting…" — just the message box (the request stays open quietly)
   if (canLeave) setTimeout(offlineBox, 120000);
   const sock = connect(wsUrl(config.ws, '/ws/match', rmsg ? { rknock: rmsg, kid, pk: keys.pub } : cpost ? { cknock: cpost, kid, pk: keys.pub } : { knock: link, kid, pk: keys.pub }), { reconnect: true });
   current = { active: () => false, end: () => { over = true; clearInterval(tick); sock.close(); } };
