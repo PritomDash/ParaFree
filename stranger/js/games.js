@@ -6,10 +6,10 @@ import { LOGO } from './story.js';
 
 export const GAME_LIST = [
   { id: 'draw', sec: 'new', icon: '🎨', where: ['g', 'p'] },
-  { id: 'chor', sec: 'new', icon: '🚨', where: ['g'], soon: true },
-  { id: 'spy', sec: 'more', icon: '🕵️', where: ['g'], soon: true },
-  { id: 'ludo', sec: 'classic', icon: '🎲', where: ['g', 'p'], soon: true },
-  { id: 'callbreak', sec: 'classic', icon: '🃏', where: ['g'], soon: true },
+  { id: 'chor', sec: 'new', icon: '🚨', where: ['g'] },
+  { id: 'spy', sec: 'more', icon: '🕵️', where: ['g'] },
+  { id: 'ludo', sec: 'classic', icon: '🎲', where: ['g', 'p'] },
+  { id: 'callbreak', sec: 'classic', icon: '🃏', where: ['g'] },
 ];
 const S = {
   bn: {
@@ -22,14 +22,30 @@ const S = {
     notEnough: 'যথেষ্ট খেলোয়াড় হয়নি', running: (n) => `খেলা চলছে · ${n} জন`, over: 'খেলা শেষ', watch: 'দেখো',
     sys: { started: (p) => `🎮 ${p.nick} ${p.g} শুরু করেছে`, joined: (p) => `${p.nick} খেলায় যোগ দিয়েছে`, begin: (p) => `🎮 খেলা শুরু! ${p.n} জন খেলছে`, left: (p) => `${p.nick} খেলা ছেড়ে দিয়েছে`,
       cancelled: () => 'যথেষ্ট খেলোয়াড় হয়নি — খেলা বন্ধ', won: (p) => `🏆 ${p.nick} জিতেছে ${p.g}-এ!`,
-      draw_turn: (p) => `✏️ ${p.nick} আঁকছে · রাউন্ড ${p.round}/${p.of}`, draw_guessed: (p) => `🎉 ${p.nick} ঠিক ধরেছে!`, draw_word: (p) => `শব্দটা ছিল: ${p.word}` },
+      draw_turn: (p) => `✏️ ${p.nick} আঁকছে · রাউন্ড ${p.round}/${p.of}`, draw_guessed: (p) => `🎉 ${p.nick} ঠিক ধরেছে!`, draw_word: (p) => `শব্দটা ছিল: ${p.word}`,
+      chor_round: (p) => `🚨 চোর পুলিশ · রাউন্ড ${p.round}/${p.of} — চিরকুট তোলা হলো`, chor_police: (p) => `👮 ${p.nick} পুলিশ — চোর খুঁজছে!`,
+      chor_caught: (p) => `🎉 ${p.police} চোর ধরেছে — চোর ছিল ${p.thief}`, chor_escaped: (p) => `🦹 চোর পালিয়েছে! চোর ছিল ${p.thief}`,
+      spy_round: (p) => `🕵️ কে স্পাই? · রাউন্ড ${p.round}/${p.of}`, spy_vote: () => '🗳️ ভোট দাও — কে স্পাই?',
+      spy_caught: (p) => `🎉 স্পাই ধরা পড়েছে: ${p.nick} (শব্দ: ${p.word} · স্পাইয়ের: ${p.spyWord})`, spy_escaped: (p) => `🕵️ স্পাই পালিয়েছে: ${p.nick} (শব্দ: ${p.word} · স্পাইয়ের: ${p.spyWord})`,
+      ludo_three6: (p) => `🎲 ${p.nick} পরপর তিনটা ছক্কা — পালা শেষ`, ludo_cut: (p) => `✂️ ${p.nick} কেটে দিয়েছে ${p.them}-এর গুটি!`, ludo_home: (p) => `🏠 ${p.nick} সব গুটি ঘরে তুলেছে (${p.place} নম্বর)`,
+      cb_round: (p) => `🃏 কল ব্রিজ · রাউন্ড ${p.round}/${p.of} — কার্ড বাটা হলো` },
     pickTitle: 'একটা শব্দ বেছে নাও', diff: { e: 'সহজ', m: 'মাঝারি', h: 'কঠিন' }, picking: (n) => `${n} শব্দ বাছছে…`, drawing: (n) => `${n} আঁকছে`, youDraw: 'তুমি আঁকছো',
     letters: (n) => `${n} অক্ষর`, round: (a, b) => `রাউন্ড ${a}/${b}`, wasWord: 'শব্দটা ছিল', guessHere: 'নিচের চ্যাটে অনুমান লেখো 👇', team: (a, b) => `টিম স্কোর ${a} / ${b}`,
     gotIt: (w, p) => `🎉 ঠিক! “${w}” · +${p}`, close: (x) => `প্রায় হয়েছে! 🔥 “${x}”`, noWord: 'শব্দটা চ্যাটে লেখা যাবে না 🙊',
     watching: 'দেখছো 👀', joinNext: 'পরের রাউন্ডে যোগ দাও', minimise: 'ছোট করো', expand: 'বড় করো', leave: 'খেলা ছাড়ো', leaveQ: 'খেলা ছেড়ে দেবে? তোমার পয়েন্ট বাদ যাবে।',
     podium: 'ফলাফল', yourPts: (p) => `তুমি পেয়েছো ${p} পয়েন্ট`, again: '🔁 আবার খেলো', share: '📤 ফল শেয়ার করো', close2: 'বন্ধ', pts: 'পয়েন্ট',
     howto: 'কীভাবে খেলবে', skip: 'বাদ দাও', go: 'খেলি!',
-    steps: { draw: [['✏️', 'পালা করে একজন আঁকবে — ৩টা শব্দ থেকে একটা বেছে নিয়ে ৬০ সেকেন্ডে'], ['💬', 'বাকিরা নিচের চ্যাটে অনুমান লেখো — ঠিক উত্তর কেউ দেখবে না, শুধু “ঠিক ধরেছে!”'], ['⚡', 'যত তাড়াতাড়ি ধরবে তত বেশি পয়েন্ট। ছবিতে শব্দ লিখে দেওয়া চলবে না — রিপোর্ট করা যাবে']] },
+    steps: { chor: [['📜', 'সবাই একটা করে চিরকুট পাবে: রাজা ১০০, মন্ত্রী ৮০, পুলিশ ৫০, চোর ০'], ['👮', 'পুলিশ ৩০ সেকেন্ডে চোর ধরবে — ঠিক ধরলে পুলিশ ৫০, ভুল হলে চোর ৫০'], ['🏆', '৫ রাউন্ড — সবচেয়ে বেশি পয়েন্ট যার, সে জিতবে']],
+      spy: [['🔤', 'সবাই একই শব্দ পাবে — শুধু স্পাইয়ের শব্দটা একটু আলাদা'], ['💬', 'পালা করে শব্দটা না বলে একটা ক্লু দাও'], ['🗳️', 'ভোট দিয়ে স্পাই ধরো — স্পাই পালালে স্পাই পয়েন্ট পাবে']],
+      ludo: [['🎲', 'ছক্কা পড়লে গুটি বের হবে, ছক্কায় আবার চাল'], ['✂️', 'অন্যের গুটির ঘরে পড়লে কেটে দাও — ⭐ ঘরগুলো নিরাপদ'], ['🏠', 'চারটা গুটি আগে ঘরে তুললে জিত']],
+      callbreak: [['🃏', '৪ জন, সবাই ১৩টা কার্ড — ইস্কাপন (♠) হলো রং'], ['📣', 'কয়টা হাত জিতবে ডাক দাও; একই রঙের কার্ড থাকলে দিতেই হবে'], ['🏆', 'ডাক পূরণ হলে +ডাক, না হলে −ডাক — ৩ রাউন্ড']],
+      draw: [['✏️', 'পালা করে একজন আঁকবে — ৩টা শব্দ থেকে একটা বেছে নিয়ে ৬০ সেকেন্ডে'], ['💬', 'বাকিরা নিচের চ্যাটে অনুমান লেখো — ঠিক উত্তর কেউ দেখবে না, শুধু “ঠিক ধরেছে!”'], ['⚡', 'যত তাড়াতাড়ি ধরবে তত বেশি পয়েন্ট। ছবিতে শব্দ লিখে দেওয়া চলবে না — রিপোর্ট করা যাবে']] },
+    role: { king: '👑 রাজা', minister: '🎩 মন্ত্রী', police: '👮 পুলিশ', thief: '🦹 চোর', praja: '🧑‍🌾 প্রজা' }, chitVal: { king: 100, minister: 80, police: 50, thief: 0, praja: 30 },
+    yourChit: 'তোমার চিরকুট', chitsOpen: 'চিরকুট দেখো… কাউকে বলবে না!', catchThief: 'চোর কে? একজনকে ধরো 👇', policeLooking: (n) => `👮 ${n} চোর খুঁজছে…`, caught: '🎉 চোর ধরা পড়েছে!', escaped: '🦹 চোর পালিয়েছে!',
+    yourWord: 'তোমার শব্দ', spyNote: 'একজনের শব্দটা একটু আলাদা — সে-ই স্পাই। তুমিও হতে পারো!', clueTurn: 'তোমার পালা: শব্দটা না বলে একটা ক্লু লেখো — নিচের চ্যাট বক্সে 👇', cluing: (n) => `${n} ক্লু দিচ্ছে…`,
+    clues: 'ক্লু', voteTitle: 'কে স্পাই? ভোট দাও', voted: (a, b) => `${a}/${b} জন ভোট দিয়েছে`, spyWas: (n) => `স্পাই ছিল ${n}`, words: (w, s) => `শব্দ: ${w} · স্পাইয়ের: ${s}`, noOut: 'কেউ বাদ পড়েনি',
+    roll: '🎲 চালো', yourTurn: 'তোমার পালা', theirTurn: (n) => `${n}-এর পালা`, tapToken: 'একটা গুটি বেছে নাও', noMove: 'চাল নেই — পালা যাচ্ছে',
+    bidTitle: 'কয়টা হাত জিতবে? ডাক দাও', bidding: (n) => `${n} ডাকছে…`, bidWon: (b, w) => `ডাক ${b} · জিত ${w}`, playCard: 'তোমার পালা — একটা কার্ড দাও', playing: (n) => `${n}-এর পালা`, trickTo: (n) => `${n} হাতটা জিতেছে`, roundScores: 'এই রাউন্ডের ফল',
     err: { busy: 'এই চ্যাটে একটা খেলা আগে থেকেই চলছে', full: 'খেলায় আর জায়গা নেই', running: 'খেলা চলছে — পরেরটায় যোগ দাও', unavailable: 'এই খেলাটা এখানে নেই' },
     tools: { color: 'রং', small: 'চিকন', big: 'মোটা', eraser: 'রাবার', undo: 'আগের অবস্থা', clear: 'সব মুছো' }, report: 'ছবি রিপোর্ট করো', reported: 'রিপোর্ট পাঠানো হয়েছে',
     shareText: (g, p) => `Stranger-এ ${g} খেললাম — ${p} পয়েন্ট! 🎮 তুমিও খেলো, নাম বা সাইন-আপ লাগে না: stranger.parafree.app`, resultLine: (n, g) => `🏆 ${n} জিতেছে ${g}-এ!`,
@@ -44,14 +60,30 @@ const S = {
     notEnough: 'Not enough players', running: (n) => `Game on · ${n} playing`, over: 'Game over', watch: 'Watch',
     sys: { started: (p) => `🎮 ${p.nick} started ${p.g}`, joined: (p) => `${p.nick} joined the game`, begin: (p) => `🎮 Game on! ${p.n} playing`, left: (p) => `${p.nick} left the game`,
       cancelled: () => 'Not enough players — game closed', won: (p) => `🏆 ${p.nick} won ${p.g}!`,
-      draw_turn: (p) => `✏️ ${p.nick} is drawing · round ${p.round}/${p.of}`, draw_guessed: (p) => `🎉 ${p.nick} guessed it!`, draw_word: (p) => `The word was: ${p.word}` },
+      draw_turn: (p) => `✏️ ${p.nick} is drawing · round ${p.round}/${p.of}`, draw_guessed: (p) => `🎉 ${p.nick} guessed it!`, draw_word: (p) => `The word was: ${p.word}`,
+      chor_round: (p) => `🚨 Chor Police · round ${p.round}/${p.of} — chits drawn`, chor_police: (p) => `👮 ${p.nick} is the police — finding the thief!`,
+      chor_caught: (p) => `🎉 ${p.police} caught the thief — it was ${p.thief}`, chor_escaped: (p) => `🦹 The thief got away! It was ${p.thief}`,
+      spy_round: (p) => `🕵️ Who is the spy? · round ${p.round}/${p.of}`, spy_vote: () => '🗳️ Vote — who is the spy?',
+      spy_caught: (p) => `🎉 Spy caught: ${p.nick} (word: ${p.word} · spy's: ${p.spyWord})`, spy_escaped: (p) => `🕵️ The spy got away: ${p.nick} (word: ${p.word} · spy's: ${p.spyWord})`,
+      ludo_three6: (p) => `🎲 ${p.nick} rolled three sixes — turn over`, ludo_cut: (p) => `✂️ ${p.nick} cut ${p.them}'s token!`, ludo_home: (p) => `🏠 ${p.nick} got every token home (#${p.place})`,
+      cb_round: (p) => `🃏 Call Break · round ${p.round}/${p.of} — cards dealt` },
     pickTitle: 'Pick a word', diff: { e: 'Easy', m: 'Medium', h: 'Hard' }, picking: (n) => `${n} is picking a word…`, drawing: (n) => `${n} is drawing`, youDraw: "You're drawing",
     letters: (n) => `${n} letters`, round: (a, b) => `Round ${a}/${b}`, wasWord: 'The word was', guessHere: 'Type your guess in the chat below 👇', team: (a, b) => `Team score ${a} / ${b}`,
     gotIt: (w, p) => `🎉 Correct! “${w}” · +${p}`, close: (x) => `So close! 🔥 “${x}”`, noWord: "You can't type the word in the chat 🙊",
     watching: 'Watching 👀', joinNext: 'Join next round', minimise: 'Minimise', expand: 'Expand', leave: 'Leave game', leaveQ: 'Leave the game? Your points are dropped.',
     podium: 'Results', yourPts: (p) => `You got ${p} points`, again: '🔁 Play again', share: '📤 Share result', close2: 'Close', pts: 'pts',
     howto: 'How to play', skip: 'Skip', go: "Let's play!",
-    steps: { draw: [['✏️', 'Take turns drawing — pick 1 of 3 words, 60 seconds to draw'], ['💬', 'Everyone else guesses in the chat below — right answers stay hidden, others only see “guessed it!”'], ['⚡', 'Faster guesses score more. Writing the word on the canvas is not allowed — it can be reported']] },
+    steps: { chor: [['📜', 'Everyone gets a chit: King 100, Minister 80, Police 50, Thief 0'], ['👮', 'The police has 30 seconds to catch the thief — right: police 50, wrong: thief 50'], ['🏆', '5 rounds — most points wins']],
+      spy: [['🔤', 'Everyone gets the same word — the spy gets a slightly different one'], ['💬', 'Take turns giving one clue without saying the word'], ['🗳️', 'Vote out the spy — if the spy gets away, the spy scores']],
+      ludo: [['🎲', 'Roll a six to bring a token out; a six rolls again'], ['✂️', "Land on someone's token to cut it — ⭐ squares are safe"], ['🏠', 'First to get all four tokens home wins']],
+      callbreak: [['🃏', '4 players, 13 cards each — spades (♠) are trump'], ['📣', 'Bid how many tricks you will win; follow the suit led if you can'], ['🏆', 'Make your bid: +bid, miss it: −bid — 3 rounds']],
+      draw: [['✏️', 'Take turns drawing — pick 1 of 3 words, 60 seconds to draw'], ['💬', 'Everyone else guesses in the chat below — right answers stay hidden, others only see “guessed it!”'], ['⚡', 'Faster guesses score more. Writing the word on the canvas is not allowed — it can be reported']] },
+    role: { king: '👑 King', minister: '🎩 Minister', police: '👮 Police', thief: '🦹 Thief', praja: '🧑‍🌾 Citizen' }, chitVal: { king: 100, minister: 80, police: 50, thief: 0, praja: 30 },
+    yourChit: 'Your chit', chitsOpen: "Look at your chit… don't tell anyone!", catchThief: 'Who is the thief? Catch one 👇', policeLooking: (n) => `👮 ${n} is finding the thief…`, caught: '🎉 Thief caught!', escaped: '🦹 The thief got away!',
+    yourWord: 'Your word', spyNote: "One person's word is a bit different — that's the spy. It could be you!", clueTurn: 'Your turn: type a clue without saying the word — in the chat box 👇', cluing: (n) => `${n} is giving a clue…`,
+    clues: 'Clues', voteTitle: 'Who is the spy? Vote', voted: (a, b) => `${a}/${b} voted`, spyWas: (n) => `The spy was ${n}`, words: (w, s) => `Word: ${w} · spy's: ${s}`, noOut: 'Nobody was voted out',
+    roll: '🎲 Roll', yourTurn: 'Your turn', theirTurn: (n) => `${n}'s turn`, tapToken: 'Pick a token', noMove: 'No move — turn passes',
+    bidTitle: 'How many tricks will you win? Bid', bidding: (n) => `${n} is bidding…`, bidWon: (b, w) => `bid ${b} · won ${w}`, playCard: 'Your turn — play a card', playing: (n) => `${n}'s turn`, trickTo: (n) => `${n} won the trick`, roundScores: 'This round',
     err: { busy: 'A game is already running in this chat', full: 'The game is full', running: 'The game is on — join the next one', unavailable: "This game isn't available here" },
     tools: { color: 'Colour', small: 'Thin', big: 'Thick', eraser: 'Eraser', undo: 'Undo', clear: 'Clear all' }, report: 'Report drawing', reported: 'Report sent',
     shareText: (g, p) => `I played ${g} on Stranger — ${p} points! 🎮 Play too, no name or sign-up: stranger.parafree.app`, resultLine: (n, g) => `🏆 ${n} won ${g}!`,
@@ -154,7 +186,7 @@ export function createGameUI({ h, lang, kind, send, list, me, toast, ga = () => 
     const hint = stage.querySelector('.gp-hint'), room = r.height - (hint ? hint.offsetHeight + 6 : 0) - 2;   // the word line sits above the canvas
     const w = Math.max(120, Math.min(r.width - 4, room * 4 / 3)); wrap.style.width = Math.floor(w) + 'px'; wrap.style.height = Math.floor(w * 0.75) + 'px';
   }
-  window.addEventListener('resize', () => requestAnimationFrame(fit));
+  window.addEventListener('resize', () => requestAnimationFrame(() => { fit(); fitBoard(); }));
   if (window.visualViewport) window.visualViewport.addEventListener('resize', () => requestAnimationFrame(fit));
   // ── who am I in this game ──
   const myPub = () => (g && g.self) || (me() || {}).pub;
@@ -217,16 +249,109 @@ export function createGameUI({ h, lang, kind, send, list, me, toast, ga = () => 
     watch.innerHTML = '';
     if (!watch.hidden) watch.append(h('span', { text: L().watching }), g.mode !== 'group' || g.players.length >= g.max ? '' : h('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: L().joinNext, onclick: () => send({ t: 'game', a: 'join' }) }));
     // stage
-    if (g.kind === 'draw') renderDraw(lg);
+    if (g.kind === 'draw') renderDraw(lg); else renderOther(lg);
     tools.hidden = !iDraw() || minimised;
     if (iDraw() && !tools.childNodes.length) drawTools();
     fit();
     if (!howtoShown && mine() && g.phase !== 'end') howto(g.kind);
-    requestAnimationFrame(fit);
+    requestAnimationFrame(() => { fit(); fitBoard(); });
+  }
+  // ── G4–G6: চোর পুলিশ, কে স্পাই?, লুডু, কল ব্রিজ ──
+  const board = h('div', { class: 'gp-board' });
+  const mount = () => { if (board.parentNode !== stage) { stage.innerHTML = ''; stage.append(board); } board.innerHTML = ''; board.dataset.kind = g.kind; overlay.hidden = true; overlay.className = 'gp-over'; overlay.innerHTML = ''; };
+  const pill = (pub, extra = '') => h('span', { class: 'gb-pl ' + extra }, avatar ? avatar(g.players.find((p) => p.pub === pub) || { nick: nick(pub) }, 18) : '', h('span', { class: 'gp-pn', text: nick(pub) || '—' }));
+  const msg = (t, cls = '') => h('p', { class: 'gb-msg ' + cls, text: t });
+  function renderOther(lg) {
+    mount();
+    if (g.phase === 'end') { board.append(overlay); renderEnd(lg); return; }
+    if (g.kind === 'chor') renderChor(lg); else if (g.kind === 'spy') renderSpy(lg); else if (g.kind === 'ludo') renderLudo(lg); else if (g.kind === 'callbreak') renderCB(lg);
+  }
+  function renderChor(lg) {
+    const R = L().role, V = L().chitVal;
+    const chit = (role, open, who) => h('div', { class: 'ch-chit' + (open ? ' open r-' + role : '') }, h('b', { text: open ? R[role] : '📜' }), open ? h('span', { class: 'small', text: bnNum(V[role], lg) }) : '', who ? h('span', { class: 'ch-who', text: who }) : '');
+    if (g.my && g.phase !== 'reveal') board.append(h('div', { class: 'ch-mine' }, h('span', { class: 'small muted', text: L().yourChit }), chit(g.my, true)));
+    if (g.phase === 'chits') board.append(msg(L().chitsOpen));
+    if (g.phase === 'guess') {
+      if (g.suspects) {
+        board.append(msg(L().catchThief, 'strong'), h('div', { class: 'ch-sus' }, ...g.suspects.map((pub) => h('button', { type: 'button', class: 'btn btn-sm ch-accuse', onclick: () => send({ t: 'game', a: 'accuse', v: pub }) }, pill(pub)))));
+      } else board.append(msg(L().policeLooking(nick(g.police))));
+      board.append(h('div', { class: 'ch-row' }, ...g.players.map((p) => chit(p.pub === g.king ? 'king' : p.pub === g.police ? 'police' : 'x', p.pub === g.king || p.pub === g.police, p.nick))));
+    }
+    if (g.phase === 'reveal' && g.roles) {
+      board.append(msg(g.caught ? L().caught : L().escaped, 'strong'),
+        h('div', { class: 'ch-row' }, ...g.players.map((p) => { const c = chit(g.roles[p.pub], true, p.nick); c.append(h('span', { class: 'ch-gain', text: '+' + bnNum(Math.round((g.gain || {})[p.pub] / 10 || 0), lg) })); if (p.pub === g.accused) c.classList.add('accused'); return c; })));
+    }
+  }
+  function renderSpy(lg) {
+    if (g.myWord && g.phase !== 'reveal') board.append(h('div', { class: 'sp-word' }, h('span', { class: 'small muted', text: L().yourWord }), h('b', { class: 'sp-w', text: g.myWord })));
+    if (g.phase === 'word') board.append(msg(L().spyNote));
+    if (g.phase === 'clue') board.append(msg(g.cluer === myPub() ? L().clueTurn : L().cluing(nick(g.cluer)), g.cluer === myPub() ? 'strong' : ''));
+    if (g.phase === 'vote') {
+      board.append(msg(L().voteTitle + ' · ' + L().voted(bnNum(g.voted.length, lg), bnNum(g.players.length, lg)), 'strong'));
+      if (mine()) board.append(h('div', { class: 'ch-sus' }, ...g.players.filter((p) => p.pub !== myPub()).map((p) => h('button', { type: 'button', class: 'btn btn-sm sp-vote' + (g.myVote === p.pub ? ' on' : ''), onclick: () => send({ t: 'game', a: 'vote', v: p.pub }) }, pill(p.pub)))));
+    }
+    if (g.phase === 'reveal') board.append(msg((g.caught ? '🎉 ' : '🕵️ ') + L().spyWas(nick(g.spy)), 'strong'), msg(L().words(g.word, g.spyWord)), g.out ? '' : msg(L().noOut, 'muted'));
+    if (g.clues && g.clues.length) board.append(h('div', { class: 'sp-clues' }, h('span', { class: 'small muted', text: L().clues }), ...g.clues.map((c) => h('div', { class: 'sp-clue' + (g.phase === 'reveal' && c.pub === g.spy ? ' spy' : '') }, h('b', { text: nick(c.pub) + ': ' }), h('span', { text: c.text })))));
+  }
+  // লুডু board: a 15×15 grid. Track cell i (0–51) starts at seat 0's start square; seat s starts at 13·s.
+  const TRACK = (() => { const t = []; const run = (x, y, dx, dy, n) => { for (let i = 0; i < n; i++) t.push([x + dx * i, y + dy * i]); };
+    run(1, 6, 1, 0, 5); run(6, 5, 0, -1, 6); run(7, 0, 1, 0, 2); run(8, 1, 0, 1, 5); run(9, 6, 1, 0, 6); run(14, 7, 0, 1, 2);
+    run(13, 8, -1, 0, 5); run(8, 9, 0, 1, 6); run(7, 14, -1, 0, 2); run(6, 13, 0, -1, 5); run(5, 8, -1, 0, 6); run(0, 7, 0, -1, 2); return t; })();
+  const HOMECOL = [[1, 7, 1, 0], [7, 1, 0, 1], [13, 7, -1, 0], [7, 13, 0, -1]];
+  const YARD = [[0, 0], [9, 0], [9, 9], [0, 9]], SEATC = ['#16a34a', '#eab308', '#2563eb', '#dc2626'], SAFE = [0, 8, 13, 21, 26, 34, 39, 47];
+  const ldPos = (seat, pos, i) => {
+    if (pos < 0) { const [bx, by] = YARD[seat]; return [bx + 1.5 + (i % 2) * 2, by + 1.5 + Math.floor(i / 2) * 2]; }
+    if (pos <= 50) { const c = TRACK[(seat * 13 + pos) % 52]; return [c[0] + 0.5, c[1] + 0.5]; }
+    if (pos < 56) { const [x, y, dx, dy] = HOMECOL[seat], k = pos - 51; return [x + dx * k + 0.5, y + dy * k + 0.5]; }
+    return [7.5 + (seat % 2 ? 0.25 : -0.25) * (seat > 1 ? -1 : 1), 7.5 + (i - 1.5) * 0.18];
+  };
+  const DICE = ['', '⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
+  function renderLudo(lg) {
+    const u = 100 / 15, sq = (x, y, w, hh, cls, style = '') => h('div', { class: 'ld-c ' + cls, style: `left:${x * u}%;top:${y * u}%;width:${w * u}%;height:${hh * u}%;${style}` });
+    const el = h('div', { class: 'ld-board' });
+    YARD.forEach(([x, y], s) => el.append(sq(x, y, 6, 6, 'ld-yard', 'background:' + SEATC[s])));
+    TRACK.forEach(([x, y], i) => { const startOf = [0, 13, 26, 39].indexOf(i); el.append(sq(x, y, 1, 1, 'ld-cell' + (SAFE.includes(i) && startOf < 0 ? ' safe' : ''), startOf >= 0 ? 'background:' + SEATC[startOf] : '')); });
+    HOMECOL.forEach(([x, y, dx, dy], s) => { for (let k = 0; k < 5; k++) el.append(sq(x + dx * k, y + dy * k, 1, 1, 'ld-cell', 'background:' + SEATC[s] + ';opacity:.75')); });
+    el.append(sq(6, 6, 3, 3, 'ld-home'));
+    const myTurn = g.cur === myPub(), can = myTurn && g.phase === 'move' ? g.moves : [];
+    const seen = {};
+    for (const p of g.players) {
+      const seat = (g.seat || {})[p.pub]; const tk = (g.tok || {})[p.pub]; if (seat === undefined || !tk) continue;
+      tk.forEach((pos, i) => {
+        let [x, y] = ldPos(seat, pos, i); const key = pos >= 0 && pos < 56 ? x + ',' + y : ''; if (key) { seen[key] = (seen[key] || 0) + 1; if (seen[key] > 1) { x += 0.18 * (seen[key] - 1); y -= 0.12 * (seen[key] - 1); } }
+        const mineT = p.pub === myPub() && can.includes(i);
+        el.append(h('button', { type: 'button', class: 'ld-tok' + (mineT ? ' can' : '') + (g.last && g.last.pub === p.pub && g.last.i === i ? ' last' : ''), disabled: !mineT, 'aria-label': p.nick + ' ' + (i + 1), 'data-seat': seat, 'data-i': i, style: `left:${x * u}%;top:${y * u}%;background:${SEATC[seat]}`, onclick: () => send({ t: 'game', a: 'move', i }) }));
+      });
+    }
+    const side = h('div', { class: 'ld-side' },
+      h('div', { class: 'ld-turn', style: 'border-color:' + SEATC[(g.seat || {})[g.cur] || 0] }, myTurn ? L().yourTurn : L().theirTurn(nick(g.cur))),
+      h('button', { type: 'button', class: 'ld-dice' + (myTurn && g.phase === 'roll' ? ' can' : ''), disabled: !(myTurn && g.phase === 'roll'), 'aria-label': L().roll, onclick: () => send({ t: 'game', a: 'roll' }) }, h('span', { class: 'ld-face', text: g.dice ? DICE[g.dice] : '🎲' }), h('span', { class: 'small', text: myTurn && g.phase === 'roll' ? L().roll : g.dice ? bnNum(g.dice, lg) : '' })),
+      myTurn && g.phase === 'move' ? h('span', { class: 'small ld-tip', text: L().tapToken }) : g.phase === 'pass' ? h('span', { class: 'small muted', text: L().noMove }) : '');
+    board.append(h('div', { class: 'ld-wrap' }, el, side));
+    fitBoard();
+  }
+  function fitBoard() {
+    const el = board.querySelector('.ld-board'); if (!el || !stage.isConnected) return;
+    const r = stage.getBoundingClientRect(); if (!r.width || !r.height) return;
+    const s = Math.floor(Math.max(150, Math.min(r.width - 96, r.height - 6))); el.style.width = s + 'px'; el.style.height = s + 'px';
+  }
+  const SUIT = { S: '♠', H: '♥', D: '♦', C: '♣' };
+  const cardEl = (c, attrs = {}) => h(attrs.btn ? 'button' : 'span', { type: attrs.btn ? 'button' : undefined, class: 'cb-card' + (/[HD]/.test(c[1]) ? ' red' : '') + (attrs.cls ? ' ' + attrs.cls : ''), disabled: attrs.disabled, onclick: attrs.onclick, 'data-card': c, 'aria-label': c }, h('b', { text: c[0] === 'T' ? '10' : c[0] }), h('span', { text: SUIT[c[1]] }));
+  function renderCB(lg) {
+    const myTurn = g.cur === myPub();
+    const seats = h('div', { class: 'cb-seats' }, ...(g.order || []).map((pub) => h('div', { class: 'cb-seat' + (pub === g.cur && ['bid', 'play'].includes(g.phase) ? ' cur' : '') }, pill(pub), h('span', { class: 'small', text: g.bids[pub] !== undefined ? L().bidWon(bnNum(g.bids[pub], lg), bnNum(g.won[pub] || 0, lg)) : '…' }))));
+    board.append(seats);
+    const shown = g.phase === 'trick' && g.lastTrick ? g.lastTrick.cards : g.trick;
+    const table = h('div', { class: 'cb-table' }, ...(shown || []).map((t) => h('div', { class: 'cb-played' + (g.phase === 'trick' && g.lastTrick && g.lastTrick.win === t.pub ? ' win' : '') }, cardEl(t.c), h('span', { class: 'small gp-pn', text: nick(t.pub) }))));
+    if (g.phase === 'bid') board.append(myTurn && g.bids[myPub()] === undefined ? h('div', { class: 'cb-bids' }, msg(L().bidTitle, 'strong'), h('div', { class: 'cb-bidrow' }, ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => h('button', { type: 'button', class: 'btn btn-sm cb-bid', text: bnNum(n, lg), onclick: () => send({ t: 'game', a: 'bid', v: n }) })))) : msg(L().bidding(nick(g.cur))));
+    else if (g.phase === 'reveal') board.append(msg(L().roundScores, 'strong'), h('div', { class: 'cb-scores' }, ...(g.order || []).map((pub) => h('div', { class: 'cb-sc' }, h('span', { class: 'gp-pn', text: nick(pub) }), h('b', { class: (g.roundScore || {})[pub] < 0 ? 'neg' : '', text: bnNum((g.roundScore || {})[pub], lg) }), h('span', { class: 'small muted', text: '∑ ' + bnNum((g.total || {})[pub], lg) })))));
+    else board.append(table, msg(g.phase === 'trick' && g.lastTrick ? L().trickTo(nick(g.lastTrick.win)) : myTurn ? L().playCard : L().playing(nick(g.cur)), myTurn && g.phase === 'play' ? 'strong' : ''));
+    if (g.hand) board.append(h('div', { class: 'cb-hand' }, ...g.hand.map((c) => { const ok = (g.legal || []).includes(c); return cardEl(c, myTurn && g.phase === 'play' ? { btn: true, onclick: ok ? () => send({ t: 'game', a: 'play', v: c }) : undefined, disabled: !ok, cls: ok ? 'can' : 'no' } : {}); })));
   }
   function renderDraw(lg) {
     if (g.turn !== lastTurn) { lastTurn = g.turn; strokes = []; redraw(); tools.innerHTML = ''; }
     if (!wrap.isConnected) { stage.innerHTML = ''; stage.append(h('div', { class: 'gp-hint' }), wrap); }
+    if (overlay.parentNode !== wrap) wrap.append(overlay);
     const hint = stage.querySelector('.gp-hint');
     hint.innerHTML = '';
     overlay.hidden = true; overlay.innerHTML = '';
@@ -318,6 +443,7 @@ export function createGameUI({ h, lang, kind, send, list, me, toast, ga = () => 
       if (f.k === 'joined' && g && g.phase === 'lobby') return;   // the card shows the count
       list.sys(fn({ ...f, g: name(f.game) }), '', 'sys-game' + (f.k === 'won' ? ' sys-won' : ''));
     } else if (f.t === 'gguess') {
+      if (f.r === 'word' || f.r === 'bad') { pending.delete(f.id); toast(f.r === 'word' ? L().noWord : L().err.unavailable); return; }
       const body = pending.get(f.id); pending.delete(f.id);
       if (f.r === 'yes') list.sys(L().gotIt(f.word, bnNum(f.pts, lang())), '', 'sys-game sys-got');
       else if (f.r === 'close') list.sys(L().close(f.text || ''), '', 'sys-game sys-close');
@@ -330,6 +456,9 @@ export function createGameUI({ h, lang, kind, send, list, me, toast, ga = () => 
     sync() { send({ t: 'game', a: 'state' }); },
     /** the chat box: a guess goes to the game first; the drawer can't type the word */
     intercept(body) {
+      if (g && g.kind === 'spy' && g.phase === 'clue' && g.cluer === myPub() && body && typeof body.text === 'string' && body.text.trim()) {
+        send({ t: 'game', a: 'clue', text: body.text.slice(0, 30), id: Math.random().toString(36).slice(2, 10) }); return true;
+      }
       if (!g || !body || typeof body.text !== 'string' || g.kind !== 'draw' || g.phase !== 'draw') return false;
       const p = mine(); if (!p) return false;
       if (g.word && (g.drawer === myPub() || p.guessed)) { const w = g.word.toLowerCase().replace(/\s+/g, ''); if (body.text.toLowerCase().replace(/\s+/g, '').includes(w)) { toast(L().noWord); return true; } return false; }
