@@ -2294,7 +2294,7 @@ function handleRow() {
     }
     save.disabled = true;
     const r = await amsgApi('/api/mask/handle', { handle: v, seed });
-    if (r && r.ok && r.mask) { MASK = r.mask; LS.set('stranger_mask', MASK); ga('stranger_handle_set'); await go(view === 'link' ? 'link' : 'settings', { force: true }); return linkReadySheet(); }
+    if (r && r.ok && r.mask) { MASK = r.mask; LS.set('stranger_mask', MASK); ga('stranger_handle_set'); await go('settings', { force: true }); return linkReadySheet(); }
     say('bad', '✗ ' + (S2['h.' + (r && r.error)] || t('connError'))); showSug(r && r.suggestions);
   }
   inp.addEventListener('input', () => { const c = inp.value.toLowerCase().replace(/[^a-z0-9._]/g, '').slice(0, 20); if (c !== inp.value) inp.value = c; prevName.textContent = c || myHandle(); clearTimeout(timer); timer = setTimeout(check, 350); });
@@ -2494,13 +2494,13 @@ function linkView(opts = {}) {
   draw();
 }
 /** the লিংক tab, once the link exists: the link + Share to story / Copy link / Copy for bio (the name and on/off live in Me) */
+// the লিংক tab: a compact card so the inbox stays in view; the name is chosen / changed in Me (✏️ নাম বদলাও)
 function linkMiniCard() {
   const X = LCX();
   return h('section', { class: 'card my-link lm-card' },
     h('div', { class: 'lm-top' }, h('b', { class: 'lm-t', text: '🔗 ' + (getLang() === 'bn' ? 'আমার বেনামি লিংক' : 'My anonymous link') }),
       h('button', { type: 'button', class: 'linkish lm-edit', text: getLang() === 'bn' ? '✏️ নাম বদলাও' : '✏️ Change name', onclick: () => go('settings').then(() => document.querySelector('.my-link')?.scrollIntoView({ block: 'start' })) })),
     h('div', { class: 'link-on' },
-      hasOwnName() ? null : handleRow(),   // no name chosen yet: the name box (a cute free name pre-filled) until one is saved
       h('button', { type: 'button', class: 'btn btn-primary share-link-btn', text: '📸 Share to story / status', onclick: async () => { await notifFirst(); storySheet(); } }),
       h('div', { class: 'ml-btns' },
         h('button', { type: 'button', class: 'btn btn-ghost link-chip', 'aria-label': t('copyLink'), onclick: async () => { await notifFirst(); ga('share_click', { via: 'copy', where: 'link_tab' }); copyText(myLink()); } },
