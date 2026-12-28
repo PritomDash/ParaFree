@@ -3414,3 +3414,146 @@ test('GAMES in friend chats (375×812): 🎮 → the 2-player games; A starts �
   expect(ea.filter((e) => !/ResizeObserver/.test(e))).toEqual([]); expect(eb.filter((e) => !/ResizeObserver/.test(e))).toEqual([]);
   await ca.close(); await cb.close();
 });
+
+// ── G4–G6: four people in a group (375×812) ──
+const GM4 = ['deviceplaywrightgm4aaaaaaaaaaaaa', 'deviceplaywrightgm4bbbbbbbbbbbbb', 'deviceplaywrightgm4ccccccccccccc', 'deviceplaywrightgm4ddddddddddddd'];
+async function groupOf(browser: any, room: string, n: number) {
+  const ctxs: any[] = [], pages: Page[] = [], errs: string[][] = [];
+  for (let i = 0; i < n; i++) {
+    const c = await browser.newContext({ viewport: { width: 375, height: 812 } }); await setup(c, GM4[i], { rulesAccepted: true });
+    const p = await c.newPage(); errs.push(errorsOf(p)); ctxs.push(c); pages.push(p);
+    await p.goto(ORIGIN + '/group-chat'); await p.click(`.list .item:has-text("${room}")`); await expect(p.locator('.chat-bar b')).toHaveText(room);
+  }
+  return { ctxs, pages, errs, close: async () => { for (const c of ctxs) await c.close(); } };
+}
+async function startGame(P: Page[], id: string, dir: string, shot: string) {
+  const [A, ...rest] = P;
+  await A.click('.composer .games-btn');
+  await expect(A.locator(`.games-sheet .gm-row[data-game="${id}"] .gm-soon`)).toHaveCount(0);
+  await A.locator(`.games-sheet .gm-row[data-game="${id}"] .gm-start`).click();
+  for (const p of rest) { await expect(p.locator('.game-card').last()).toContainText('started', { timeout: 8000 }); await p.locator('.game-card .gc-join').last().click(); }
+  await expect(A.locator('.game-card').last()).toContainText(`${P.length}/`);
+  await A.screenshot({ path: path.join(dir, shot) });
+  await A.locator('.game-card .gc-start').last().click();
+  for (const p of P) { await expect(p.locator('.gp')).toBeVisible({ timeout: 8000 }); const sk = p.locator('.gp-howto .ht-skip'); if (await sk.isVisible({ timeout: 1500 }).catch(() => false)) await sk.click(); }
+}
+const gmDir = () => { const d = path.join(__dirname, 'screenshots', 'games-more'); fs.mkdirSync(d, { recursive: true }); return d; };
+const noErr = (errs: string[][]) => { for (const e of errs) expect(e.filter((x) => !/ResizeObserver/.test(x))).toEqual([]); };
+const fits375 = async (p: Page) => { expect(await p.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375); const b = await p.locator('.gp-top .gp-leave').boundingBox(); if (b) expect(b.x + b.width).toBeLessThanOrEqual(375); };
+
+test('GAMES G4 চোর পুলিশ (4 people, 375×812): own chit only; the police catches the thief from the suspects; reveal with points; 5 rounds → podium', async ({ browser }) => {
+  test.setTimeout(300000);
+  const dir = gmDir(); const G = await groupOf(browser, 'Cricket group', 4); const P = G.pages;
+  await startGame(P, 'chor', dir, 'chor-lobby-375.png');
+  for (let r = 1; r <= 5; r++) {
+    for (const p of P) await expect(p.locator('.ch-mine .ch-chit')).toBeVisible({ timeout: 10000 });
+    if (r === 1) { await P[1].screenshot({ path: path.join(dir, 'chor-chit-375.png') }); await fits375(P[1]); }
+    // the police (only one person) sees the "catch" buttons
+    await expect.poll(async () => { let n = 0; for (const p of P) n += await p.locator('.ch-accuse').count(); return n; }, { timeout: 10000 }).toBe(2);
+    const police = (await Promise.all(P.map((p) => p.locator('.ch-accuse').count()))).findIndex((c) => c > 0);
+    const others = P.filter((_, i) => i !== police);
+    for (const p of others) await expect(p.locator('.gb-msg', { hasText: 'finding the thief' })).toBeVisible();
+    if (r === 1) await P[police].screenshot({ path: path.join(dir, 'chor-police-375.png') });
+    await P[police].locator('.ch-accuse').first().click();
+    for (const p of P) await expect(p.locator('.gb-msg', { hasText: /Thief caught|got away/ })).toBeVisible({ timeout: 8000 });
+    expect(await P[0].locator('.ch-row .ch-chit.open').count()).toBe(4);
+    if (r === 1) await P[0].screenshot({ path: path.join(dir, 'chor-reveal-375.png') });
+  }
+  for (const p of P) await expect(p.locator('.gp-podium')).toBeVisible({ timeout: 15000 });
+  await P[0].screenshot({ path: path.join(dir, 'chor-end-375.png') });
+  await expect(P[0].locator('.sys-won')).toContainText('won Chor Police');
+  noErr(G.errs); await G.close();
+});
+
+test('GAMES G5 কে স্পাই? (4 people, 375×812): your word only; clues from the chat box in turn (the word is refused); vote; reveal; leaving ends it', async ({ browser }) => {
+  test.setTimeout(240000);
+  const dir = gmDir(); const G = await groupOf(browser, 'Music group', 4); const P = G.pages;
+  await startGame(P, 'spy', dir, 'spy-lobby-375.png');
+  const words: string[] = [];
+  for (const p of P) { await expect(p.locator('.sp-w')).toBeVisible({ timeout: 8000 }); words.push((await p.locator('.sp-w').textContent())!.trim()); }
+  expect(new Set(words).size).toBe(2);
+  await P[0].screenshot({ path: path.join(dir, 'spy-word-375.png') }); await fits375(P[0]);
+  for (let k = 0; k < 4; k++) {
+    const turn = await expect.poll(async () => (await Promise.all(P.map((p) => p.locator('.gb-msg', { hasText: 'Your turn: type a clue' }).count()))).findIndex((c) => c > 0), { timeout: 12000 }).not.toBe(-1).then(async () => (await Promise.all(P.map((p) => p.locator('.gb-msg', { hasText: 'Your turn: type a clue' }).count()))).findIndex((c) => c > 0));
+    const me = P[turn], w = words[turn];
+    if (k === 0) {
+      await me.fill('.composer textarea', 'it is ' + w); await me.keyboard.press('Enter');
+      await expect(me.locator('.toast').last()).toContainText("can't type the word");
+      await me.screenshot({ path: path.join(dir, 'spy-clue-turn-375.png') });
+    }
+    await me.fill('.composer textarea', 'clue number ' + (k + 1)); await me.keyboard.press('Enter');
+    await expect(P[0].locator('.sp-clue')).toHaveCount(k + 1, { timeout: 8000 });
+  }
+  for (const p of P) await expect(p.locator('.sp-vote').first()).toBeVisible({ timeout: 8000 });
+  await P[2].screenshot({ path: path.join(dir, 'spy-vote-375.png') });
+  // everyone votes for the one whose word is the odd one out
+  const spyIdx = words.findIndex((w) => words.filter((x) => x === w).length === 1);
+  const spyName = (await P[spyIdx].evaluate(() => (window as any).__strangerMe?.nick).catch(() => null));
+  for (let i = 0; i < 4; i++) {
+    const btns = P[i].locator('.sp-vote');
+    if (i === spyIdx) { await btns.first().click(); continue; }
+    const names = await btns.allTextContents();
+    const spyN = (await P[spyIdx].locator('.gp-pl.me .gp-pn').textContent())!.trim();
+    const k = names.findIndex((t) => t.includes(spyN)); expect(k).toBeGreaterThanOrEqual(0); await btns.nth(k).click();
+  }
+  void spyName;
+  for (const p of P) await expect(p.locator('.gb-msg', { hasText: 'The spy was' })).toBeVisible({ timeout: 8000 });
+  await P[0].screenshot({ path: path.join(dir, 'spy-reveal-375.png') });
+  // leaving: 4 → 3 keeps going; 3 → 2 ends it
+  for (const i of [3, 2]) { await P[i].locator('.gp-top .gp-leave').click(); await P[i].getByRole('dialog').locator('.btn-primary, .btn-danger').first().click(); }
+  for (const p of P.slice(0, 2)) await expect(p.locator('.gp-podium')).toBeVisible({ timeout: 10000 });
+  noErr(G.errs); await G.close();
+});
+
+test('GAMES G6 লুডু (2 people, 375×812): the board fits; roll on your turn only; a six brings a token out (tap it); leaving ends it', async ({ browser }) => {
+  test.setTimeout(240000);
+  const dir = gmDir(); const G = await groupOf(browser, 'Movies group', 2); const P = G.pages;
+  await startGame(P, 'ludo', dir, 'ludo-lobby-375.png');
+  for (const p of P) await expect(p.locator('.ld-board')).toBeVisible({ timeout: 8000 });
+  expect(await P[0].locator('.ld-tok').count()).toBe(8);
+  const bb = (await P[0].locator('.ld-board').boundingBox())!; expect(bb.x + bb.width).toBeLessThanOrEqual(375); expect(bb.width).toBeGreaterThan(150);
+  await fits375(P[0]);
+  await P[0].screenshot({ path: path.join(dir, 'ludo-board-375.png') });
+  let moved = false;
+  for (let k = 0; k < 120 && !moved; k++) {
+    const who = (await P[0].locator('.ld-dice.can').count()) ? 0 : (await P[1].locator('.ld-dice.can').count()) ? 1 : -1;
+    if (who >= 0) { await expect(P[1 - who].locator('.ld-dice.can')).toHaveCount(0); await P[who].locator('.ld-dice.can').click({ force: true, timeout: 3000 }).catch(() => {}); }
+    for (const i of [0, 1]) if (await P[i].locator('.ld-tok.can').count()) { await P[i].screenshot({ path: path.join(dir, 'ludo-six-pick-375.png') }); await P[i].locator('.ld-tok.can').first().click({ force: true }); moved = true; break; }
+    await P[0].waitForTimeout(250);
+  }
+  expect(moved).toBe(true);
+  await P[0].waitForTimeout(600);
+  await P[0].screenshot({ path: path.join(dir, 'ludo-moved-375.png') });
+  await P[1].locator('.gp-top .gp-leave').click(); await P[1].getByRole('dialog').locator('.btn-primary, .btn-danger').first().click();
+  await expect(P[0].locator('.gp-podium')).toBeVisible({ timeout: 10000 });
+  noErr(G.errs); await G.close();
+});
+
+test('GAMES G6 কল ব্রিজ (4 people, 375×812): 13 cards each; bids 1–8 in turn; only legal cards can be played; a trick is won; leaving ends it', async ({ browser }) => {
+  test.setTimeout(240000);
+  const dir = gmDir(); const G = await groupOf(browser, 'Tech group', 4); const P = G.pages;
+  await startGame(P, 'callbreak', dir, 'cb-lobby-375.png');
+  for (const p of P) await expect(p.locator('.cb-hand .cb-card')).toHaveCount(13, { timeout: 8000 });
+  const all = new Set<string>(); for (const p of P) for (const c of await p.locator('.cb-hand .cb-card').evaluateAll((e) => e.map((x) => (x as HTMLElement).dataset.card!))) all.add(c);
+  expect(all.size).toBe(52);
+  await fits375(P[0]);
+  for (let k = 0; k < 4; k++) {
+    const i = await expect.poll(async () => (await Promise.all(P.map((p) => p.locator('.cb-bid').count()))).findIndex((c) => c > 0), { timeout: 8000 }).not.toBe(-1).then(async () => (await Promise.all(P.map((p) => p.locator('.cb-bid').count()))).findIndex((c) => c > 0));
+    if (k === 0) await P[i].screenshot({ path: path.join(dir, 'cb-bid-375.png') });
+    await P[i].locator('.cb-bid').nth(1).click();
+    await expect(P[i].locator('.cb-bid')).toHaveCount(0);
+  }
+  for (let k = 0; k < 4; k++) {
+    const i = await expect.poll(async () => (await Promise.all(P.map((p) => p.locator('.cb-hand .cb-card.can').count()))).findIndex((c) => c > 0), { timeout: 8000 }).not.toBe(-1).then(async () => (await Promise.all(P.map((p) => p.locator('.cb-hand .cb-card.can').count()))).findIndex((c) => c > 0));
+    if (k === 1) { await P[i].screenshot({ path: path.join(dir, 'cb-play-375.png') }); const no = P[i].locator('.cb-hand .cb-card.no'); if (await no.count()) await expect(no.first()).toBeDisabled(); }
+    await P[i].locator('.cb-hand .cb-card.can').first().click();
+    await expect(P[i].locator('.cb-hand .cb-card')).toHaveCount(12, { timeout: 5000 });
+  }
+  await expect(P[0].locator('.gb-msg', { hasText: 'won the trick' })).toBeVisible({ timeout: 5000 });
+  await P[0].screenshot({ path: path.join(dir, 'cb-trick-375.png') });
+  await expect(P[0].locator('.cb-seat .small', { hasText: 'won 1' })).toHaveCount(1);
+  await P[3].locator('.gp-top .gp-leave').click(); await P[3].getByRole('dialog').locator('.btn-primary, .btn-danger').first().click();
+  for (const p of P.slice(0, 3)) await expect(p.locator('.gp-podium')).toBeVisible({ timeout: 10000 });
+  await P[0].screenshot({ path: path.join(dir, 'cb-end-375.png') });
+  noErr(G.errs); await G.close();
+});

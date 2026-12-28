@@ -3,13 +3,14 @@
 // what they may see (viewFor). Pure JS (no I/O): the worker's ChatRoomDO and the Oracle hub both host it through
 // GameHost with their own send / timer adapters. Real people only (no bots), points only (no money, no trading).
 import { DRAW_WORDS } from './games-words.js';
+import { chor, spy, ludo, callbreak } from './games-more.js';
 
 export const GAMES = {
   draw: { icon: '🎨', min: 2, max: 10, duoMax: 2, where: ['g', 'p'] },
-  chor: { icon: '🚨', min: 4, max: 8, where: ['g'], soon: true },
-  spy: { icon: '🕵️', min: 4, max: 8, where: ['g'], soon: true },
-  ludo: { icon: '🎲', min: 2, max: 4, duoMax: 2, where: ['g', 'p'], soon: true },
-  callbreak: { icon: '🃏', min: 4, max: 4, where: ['g'], soon: true },
+  chor: { icon: '🚨', min: 4, max: 8, where: ['g'] },
+  spy: { icon: '🕵️', min: 4, max: 8, where: ['g'] },
+  ludo: { icon: '🎲', min: 2, max: 4, duoMax: 2, where: ['g', 'p'] },
+  callbreak: { icon: '🃏', min: 4, max: 4, where: ['g'] },
 };
 export const GAME = { lobbyMs: 60000, graceMs: 30000, pickMs: 12000, drawMs: 60000, hardDrawMs: 80000, revealMs: 4500, duoTurnsEach: 3, duoTarget: 600, maxStrokePts: 8000, segMax: 160 };
 
@@ -155,7 +156,7 @@ const draw = {
   },
 };
 const nickOf = (g, pub) => (g.players.find((p) => p.pub === pub) || {}).nick || '';
-export const ENGINES = { draw };
+export const ENGINES = { draw, chor, spy, ludo, callbreak };
 
 // ══════════ GameHost: one per chat (group "g" or 1-to-1 "p") ══════════
 // io = { kind: 'g'|'p', now(), rnd(), send(pub, frameObj), sendAll(frameObj, exceptPub?), online(): Set<pub>,
@@ -171,8 +172,9 @@ export class GameHost {
       words: () => (io.words && io.words()) || DRAW_WORDS,
       sys: (k, p = {}) => io.sendAll({ t: 'gsys', k, game: self.g && self.g.kind, ...p }),
       to: (pub, r) => io.send(pub, { t: 'gguess', ...r }),
+      reveals: (text, word) => revealsWord(text, { w: word }),
       changed: () => self.push(),
-      finish: (g, now) => self.finish(now),
+      finish: (g, now, why) => self.finish(now, why),
       stroke: (g, s) => self.stroke(s),
       drawReset: (g, send) => { if (send) io.sendAll({ t: 'gdraw', reset: true, strokes: g.strokes }); },
     };
@@ -292,7 +294,12 @@ export class GameHost {
   persist() { const g = this.g; this.io.save(g ? { ...g, strokes: undefined } : null); }
   /** a chat line from this person while a game runs: blocked if it gives the secret word away */
   blocksChat(pub, text) {
-    const g = this.g; if (!g || g.kind !== 'draw' || g.phase !== 'play' && !['pick', 'draw'].includes(g.phase)) return false;
+    const g = this.g; if (!g) return false;
+    if (g.kind === 'spy' && !['end', 'cancelled', 'lobby', 'reveal'].includes(g.phase) && g.word) {   // nobody can type their own word in the chat
+      const me = g.players.find((p) => p.pub === pub); if (!me) return false;
+      return revealsWord(text, { w: pub === g.spy ? g.spyWord : g.word });
+    }
+    if (g.kind !== 'draw' || g.phase !== 'play' && !['pick', 'draw'].includes(g.phase)) return false;
     if (!g.word) return false;
     const me = g.players.find((p) => p.pub === pub);
     return (pub === g.drawer || (me && me.guessed)) && revealsWord(text, g.word);

@@ -53,7 +53,7 @@ ok('lobby: one game per chat, Start now only for the starter once the minimum jo
   assert.equal(u.host.g.phase, 'cancelled');
   assert.ok(u.all.some((f) => f.t === 'gsys' && f.k === 'cancelled'));
 });
-ok('games not built yet / not for this chat are refused (no secret engines for "soon" games)', () => {
+ok('games not for this chat are refused (চোর পুলিশ needs a group)', () => {
   const t = mk('p', ['a', 'b']);
   t.host.handle(t.who('a'), { a: 'new', g: 'chor' });
   assert.equal(t.last('a', 'game_err').code, 'unavailable');
