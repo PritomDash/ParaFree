@@ -1037,7 +1037,7 @@ export class Hub {
         return card ? { status: 200, body: { ok: true, card } } : { status: 404, body: { ok: false, error: 'mask_not_found' } };
       }
       if (path === '/api/mask/handle') {   // same as the worker
-        const r = this.store.setHandle(who.device, String(body.handle || '').slice(0, 40), this.o.extraTerms, body.check === true);
+        const r = this.store.setHandle(who.device, String(body.handle || '').slice(0, 40), this.o.extraTerms, body.check === true, Number(body.seed) || 0);
         if (r.ok && !body.check) this.forget?.(who.device);
         return { status: r.ok ? 200 : 400, body: r };
       }

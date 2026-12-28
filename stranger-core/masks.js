@@ -93,22 +93,24 @@ export function newLinkCode() { const b = new Uint8Array(6); crypto.getRandomVal
 export const validLinkCode = (s) => typeof s === 'string' && /^[a-hjkmnp-z2-9]{6}$/.test(s);
 
 // ── the personal link name (chatwithme-anonymously.parafree.app/<handle>) ──
-// 3–20 English letters, digits, dot or underscore; unique (also against every short code, which is the default handle);
-// changeable once a week; the same word filters as names. Lower-case only, so a link typed from a bio always works.
-export const HANDLE_MIN = 3, HANDLE_MAX = 20, HANDLE_EVERY_MS = 7 * 86400000;
+// 1–20 English letters, digits, dot or underscore; unique (also against every short code, which is the default handle);
+// change it any time, as often as you like (the old name stops working at once and is free for anyone);
+// the same word filters as names. Lower-case only, so a link typed from a bio always works.
+export const HANDLE_MIN = 1, HANDLE_MAX = 20;
 export const LINK_HOST = 'chatwithme-anonymously.parafree.app';
 const HANDLE_RESERVED = new Set(['admin', 'administrator', 'support', 'help', 'api', 'app', 'www', 'og', 'assets', 'js', 'icons', 'press',
   'brand', 'safety', 'terms', 'privacy', 'about', 'contact', 'login', 'signup', 'settings', 'null', 'undefined', 'moderator', 'mod', 'staff',
-  'team', 'root', 'system', 'robots', 'sitemap', 'favicon', 'manifest', 'anonymous', 'chatwithme', 'confess', 'group', 'groups', 'chat']);
+  'team', 'root', 'system', 'robots', 'sitemap', 'favicon', 'manifest', 'anonymous', 'chatwithme', 'confess', 'group', 'groups', 'chat',
+  'robots.txt', 'favicon.ico', 'favicon.svg', 'manifest.webmanifest', 'sitemap.xml', 'sw.js', 'index.html', 'm', 'c', 'g', 'j', 'u']);   // paths the subdomain serves itself
 // a link sits in public bios: sexual / rude words are refused even inside a longer name ("sex_chat", "hotboobs")
 const HANDLE_RUDE = /sex|porn|nude|xxx|horny|fuck|pussy|boob|bitch|slut|whore|chod|khanki|randi|gandu|nangta|hotgirl|callgirl/;
-export const handleShape = (s) => typeof s === 'string' && /^[a-z0-9._]{3,20}$/.test(s);
+export const handleShape = (s) => typeof s === 'string' && /^[a-z0-9._]{1,20}$/.test(s);
 /** → { ok: true, handle } or { ok: false, code: handle_length | handle_chars | handle_reserved | handle_language | handle_contact } */
 export function cleanHandle(raw, extraTerms) {
   if (typeof raw !== 'string') return { ok: false, code: 'handle_chars' };
   const h = raw.normalize('NFKC').trim().replace(/^@+/, '').toLowerCase();
   if (h.length < HANDLE_MIN || h.length > HANDLE_MAX) return { ok: false, code: 'handle_length' };
-  if (!/^[a-z0-9._]+$/.test(h) || /^[._]|[._]$|[._]{2}/.test(h)) return { ok: false, code: 'handle_chars' };
+  if (!/^[a-z0-9._]+$/.test(h) || /^\.|\.$|\.\./.test(h)) return { ok: false, code: 'handle_chars' };   // (a dot at the end would fall off when an app turns it into a link)
   if (HANDLE_RESERVED.has(h) || /parafree|stranger|official|admin/.test(h)) return { ok: false, code: 'handle_reserved' };
   if ((h.match(/\d/g) || []).length > 6) return { ok: false, code: 'handle_contact' };   // no phone numbers in a link
   const spaced = h.replace(/[._]+/g, ' ');
@@ -116,8 +118,26 @@ export function cleanHandle(raw, extraTerms) {
   if (abuseReason(h, extraTerms) || abuseReason(spaced, extraTerms) || HANDLE_RUDE.test(h)) return { ok: false, code: 'handle_language' };
   return { ok: true, handle: h };
 }
-/** when the handle may change again (0 = now) */
-export const handleNextAt = (at, now = Date.now()) => (at && now - at < HANDLE_EVERY_MS ? at + HANDLE_EVERY_MS : 0);
+/** no waiting: a link name can change any time (kept so older callers still get "0 = now") */
+export const handleNextAt = () => 0;
+// suggestions: ONE plain word (a-z 0-9, ≤ 12) — versions of their name + cute names; the server keeps only the free ones
+const HANDLE_CUTE = ['sleepypanda', 'tinymango', 'chailover', 'mooncookie', 'lazykoala', 'fuchkaqueen', 'nightowl', 'softpotato', 'jhalmuri',
+  'rainyday', 'shyoctopus', 'tinytiger', 'mangomood', 'cloudnine', 'sugarcube', 'happyhippo', 'bookworm', 'starfish', 'cozycat', 'lemontea',
+  'dreamybear', 'pinkpanda', 'goldfish', 'chotobird', 'mishtidoi', 'busybee', 'sunflower', 'bluewhale', 'teacup', 'misty', 'pocketmoon', 'shyduck'];
+export function handleBase(raw) { return String(raw || '').normalize('NFKD').toLowerCase().replace(/[^a-z0-9]/g, '').replace(/^\d+/, '').slice(0, 8); }
+/** candidate names (not checked yet): versions of `raw` mixed with cute names; `seed` gives a new set ("🔄 আরো দেখাও") */
+export function handleIdeas(raw, seed = 0) {
+  const b = handleBase(raw), n = Math.abs(Number(seed) | 0), mine = [];
+  if (b.length >= 2) {
+    const d = String((n % 9) + 1), d2 = String(((n * 7) % 90) + 10);
+    mine.push('its' + b, 'hey' + b, b + 'bd', b + b.slice(-1), 'not' + b, b + d, 'the' + b, b + 'x', b + d2, 'iam' + b, b + 'here', 'real' + b);
+  }
+  const cute = HANDLE_CUTE.slice(), rot = (a, k) => a.slice(k % a.length).concat(a.slice(0, k % a.length));
+  const m = rot(mine, n * 2).filter((x) => x.length <= 12), c = rot(cute, n * 3);
+  const out = [];
+  for (let i = 0; out.length < 24 && (i < m.length || i < c.length); i++) { if (m[i]) out.push(m[i]); if (c[i]) out.push(c[i]); }
+  return [...new Set(out)];
+}
 
 /** How many renames are left today, from the timestamps of past renames. */
 export function renamesLeft(times, now = Date.now()) {

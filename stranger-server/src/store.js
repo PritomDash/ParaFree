@@ -2,7 +2,7 @@
 // Stores: reports (with that transcript, 30 days), bans, device first-seen, friend lists / requests / invites / push
 // subscription / online setting. Never chat messages.
 import { DatabaseSync } from 'node:sqlite';
-import { randomMask, randomMaskNumber, maskKey, maskId, cleanMaskName, cleanBio, renamesLeft, validAvatar, validColor, newLinkCode, cleanHandle, handleShape, handleNextAt } from '../../stranger-core/masks.js';
+import { randomMask, randomMaskNumber, maskKey, maskId, cleanMaskName, cleanBio, renamesLeft, validAvatar, validColor, newLinkCode, cleanHandle, handleShape, handleNextAt, handleIdeas } from '../../stranger-core/masks.js';
 import { AMSG, okMsgId } from '../../stranger-core/amsg.js';
 import { shouldSuspend, banActive, shouldFlagRatings, REPORT_KEEP_MS, AUTO_SUSPEND_MS, AUTO_SUSPEND_WINDOW_MS, BAN_DURATIONS, RATING_WINDOW_MS } from '../../stranger-core/moderation.js';
 
@@ -86,18 +86,28 @@ export function openStore(file = ':memory:') {
     maskByCode(code) { return card(q('SELECT name, num, avatar, color, bio, code, handle FROM masks WHERE code = ?').get(code)); },
     maskByHandle(h) { if (!handleShape(h)) return null; return card(q('SELECT name, num, avatar, color, bio, code, handle FROM masks WHERE handle = ?').get(h) || q('SELECT name, num, avatar, color, bio, code, handle FROM masks WHERE code = ?').get(h)); },
     /** same as the worker's ModerationDO.setHandle */
-    setHandle(device, raw, extraTerms = [], check = false) {
+    handleSuggest(device, raw, extraTerms = [], seed = 0) {
+      const r = maskRow(device), out = [];
+      for (const x of handleIdeas(raw || (r && r.name) || '', seed)) {
+        if (out.length >= 4) break;
+        if (!cleanHandle(x, extraTerms).ok) continue;
+        if (q('SELECT 1 FROM masks WHERE handle = ? OR code = ?').get(x, x)) continue;
+        out.push(x);
+      }
+      return out;
+    },
+    setHandle(device, raw, extraTerms = [], check = false, seed = 0) {
       S.mask(device);
-      const r = maskRow(device), now = Date.now(), c = cleanHandle(raw, extraTerms);
-      if (!c.ok) return { ok: false, error: c.code };
+      const r = maskRow(device), now = Date.now(), sug = () => S.handleSuggest(device, raw, extraTerms, seed);
+      if (!String(raw || '').trim()) return { ok: false, error: 'handle_empty', suggestions: sug() };
+      const c = cleanHandle(raw, extraTerms);
+      if (!c.ok) return { ok: false, error: c.code, suggestions: check ? sug() : [] };
       const mine = c.handle === (r.handle || r.code);
-      if (!mine && q('SELECT 1 FROM masks WHERE (handle = ? OR code = ?) AND device != ?').get(c.handle, c.handle, device)) return { ok: false, error: 'handle_taken' };
-      const next = handleNextAt(r.handle_at, now);
-      if (check) return { ok: true, available: true, handle: c.handle, mine, next };
+      if (!mine && q('SELECT 1 FROM masks WHERE (handle = ? OR code = ?) AND device != ?').get(c.handle, c.handle, device)) return { ok: false, error: 'handle_taken', suggestions: sug() };
+      if (check) return { ok: true, available: true, handle: c.handle, mine, next: 0 };
       if (mine) return { ok: true, mask: maskOut(r) };
-      if (next) return { ok: false, error: 'handle_week', next };
-      try { q('UPDATE masks SET handle = ?, handle_at = ? WHERE device = ?').run(c.handle, now, device); } catch (_) { return { ok: false, error: 'handle_taken' }; }
-      return { ok: true, mask: maskOut(maskRow(device)) };
+      try { q('UPDATE masks SET handle = ?, handle_at = ? WHERE device = ?').run(c.handle, now, device); } catch (_) { return { ok: false, error: 'handle_taken', suggestions: sug() }; }
+      return { ok: true, mask: maskOut(maskRow(device)), old: r.handle || r.code || null };
     },
     count(k) { const day = new Date().toISOString().slice(0, 10); q('INSERT INTO counters (k, day, n) VALUES (?, ?, 1) ON CONFLICT (k, day) DO UPDATE SET n = n + 1').run(String(k).slice(0, 40), day); },
     counters() { return q('SELECT k, day, n FROM counters ORDER BY day DESC, k').all(); },

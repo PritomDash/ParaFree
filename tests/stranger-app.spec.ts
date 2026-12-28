@@ -3055,7 +3055,7 @@ test('Notifications first (375 px): the first "Copy link" shows "🔔 নোট�
   fs.mkdirSync(path.join(__dirname, 'screenshots', 'phase2'), { recursive: true });
   await p.screenshot({ path: path.join(__dirname, 'screenshots', 'phase2', 'notif-sheet-375.png') });
   await sheet.getByRole('button', { name: 'Later' }).click();
-  await expect.poll(() => p.evaluate(() => navigator.clipboard.readText())).toContain('https://chatwithme-anonymously.parafree.app/');   // still copied
+  await expect.poll(() => p.evaluate(() => navigator.clipboard.readText())).toMatch(/^👀 আমার সাথে বেনামে চ্যাট করো 👇 chatwithme-anonymously\.parafree\.app\/|^chatwithme-anonymously\.parafree\.app\//);   // still copied (no https://)
   await card.locator('.link-chip').click(); await expect(p.locator('.modal.notif-first')).toHaveCount(0);   // never twice
   await card.locator('.notif-off button').click();
   await expect.poll(() => p.evaluate(() => (window as any).__asked)).toBe(1);
@@ -3125,15 +3125,16 @@ test('ME LINK final (375×812, Bangla, owner + 2 visitors): choose the link name
   await expect(card.locator('.hd-prev')).toHaveText('chatwithme-anonymously.parafree.app/' + handle);
   await expect(card.locator('.hd-st')).toHaveText('✓ পাওয়া যাচ্ছে', { timeout: 8000 });
   await card.locator('.hd-in').scrollIntoViewIfNeeded(); await O.screenshot({ path: path.join(SH, 'me-choose-name-375.png') });
-  await card.locator('.hd-save').click();
+  await card.locator('.hd-save').click();   // no name before → no warning; the new link with Share to story / Copy for bio
+  await expect(O.locator('.modal.own-ready .own-url')).toHaveText('chatwithme-anonymously.parafree.app/' + handle, { timeout: 8000 });
+  await O.locator('.modal.own-ready').getByRole('button', { name: /Back|পেছনে/ }).click();
   await expect(O.locator('.my-link .ml-url')).toHaveText('chatwithme-anonymously.parafree.app/' + handle, { timeout: 8000 });
-  await O.locator('.my-link .hd-in').fill(handle + 'x');
-  await expect(O.locator('.my-link .hd-st')).toContainText('থেকে আবার বদলাতে পারবে', { timeout: 8000 });   // once a week
-  await expect(O.locator('.my-link .hd-save')).toBeDisabled();
-  await O.locator('.my-link .hd-in').fill(handle);
+  await expect(O.locator('.my-link')).not.toContainText(/থেকে আবার বদলাতে পারবে|once a week|সপ্তাহে একবার/);
   // Copy for bio
   await O.locator('.my-link .ml-bio').click();
-  await expect.poll(() => O.evaluate(() => navigator.clipboard.readText())).toBe('👀 আমার সাথে বেনামে চ্যাট করো 👇 https://chatwithme-anonymously.parafree.app/' + handle);
+  await expect.poll(() => O.evaluate(() => navigator.clipboard.readText())).toBe('👀 আমার সাথে বেনামে চ্যাট করো 👇 chatwithme-anonymously.parafree.app/' + handle);   // no https://
+  await O.locator('.my-link .ml-btns .link-chip').click();
+  await expect.poll(() => O.evaluate(() => navigator.clipboard.readText())).toBe('chatwithme-anonymously.parafree.app/' + handle);
   await O.locator('.my-link').scrollIntoViewIfNeeded(); await O.screenshot({ path: path.join(SH, 'me-page-375.png') });
   const fit = await O.locator('.my-link .ml-btns .link-chip').evaluate((c) => { const b = c.getBoundingClientRect(), u = c.querySelector('.ml-url')!.getBoundingClientRect(); return u.left >= b.left - 1 && u.right <= b.right + 1; });
   expect(fit).toBe(true);   // the link stays inside the Copy link box
@@ -3200,13 +3201,51 @@ test('ME LINK final (375×812, Bangla, owner + 2 visitors): choose the link name
   await V3.screenshot({ path: path.join(SH, 'message-sent-375.png') });
   // tap → their own link at once: Me → link (on), then Share to story / Copy for bio
   await V3.locator('.own-card .btn-own').click();
-  await expect(V3.locator('.modal.own-ready .own-url')).toHaveText(/^chatwithme-anonymously\.parafree\.app\/[a-z0-9._]{3,20}$/, { timeout: 15000 });
+  await expect(V3.locator('.modal.own-ready .own-url')).toHaveText(/^chatwithme-anonymously\.parafree\.app\/[a-z0-9._]{1,20}$/, { timeout: 15000 });
   await expect(V3.locator('.modal.own-ready .own-story')).toBeVisible(); await expect(V3.locator('.modal.own-ready .own-bio')).toBeVisible();
   expect(await V3.evaluate(() => JSON.parse(localStorage.getItem('stranger_settings') || '{}').anonLink)).toBe(true);
   await V3.screenshot({ path: path.join(SH, 'own-link-ready-375.png') });
   await V3.locator('.modal.own-ready .own-bio').click();
-  await expect.poll(() => V3.evaluate(() => navigator.clipboard.readText())).toMatch(/^👀 আমার সাথে বেনামে চ্যাট করো 👇 https:\/\/chatwithme-anonymously\.parafree\.app\//);
+  await expect.poll(() => V3.evaluate(() => navigator.clipboard.readText())).toMatch(/^👀 আমার সাথে বেনামে চ্যাট করো 👇 chatwithme-anonymously\.parafree\.app\/[a-z0-9._]+$/);
   await expect(V3.locator('.my-link .link-on')).toBeVisible();
+  // a taken name → "এই নামটা নেওয়া হয়ে গেছে" + 4 one-word suggestions; 🔄 → a new set; tap = fill + save
+  const hin = V3.locator('.my-link .hd-in');
+  await hin.fill(handle);
+  await expect(V3.locator('.my-link .hd-st')).toHaveText('✗ এই নামটা নেওয়া হয়ে গেছে', { timeout: 8000 });
+  const chips = V3.locator('.my-link .hd-chip:not(.hd-more)');
+  await expect(chips).toHaveCount(4);
+  const set1 = await chips.allTextContents(); for (const x of set1) expect(x).toMatch(/^[a-z0-9]{1,12}$/);
+  await expect(V3.locator('.my-link .hd-more')).toHaveText('🔄 আরো দেখাও');
+  await V3.locator('.my-link .hd-chip').first().scrollIntoViewIfNeeded(); await V3.screenshot({ path: path.join(SH, 'name-taken-suggestions-375.png') });
+  await V3.locator('.my-link .hd-more').click();
+  await expect.poll(async () => (await chips.allTextContents()).join()).not.toBe(set1.join());
+  const pick = (await chips.first().textContent())!;
+  await chips.first().click();
+  await expect(V3.locator('.modal.own-ready .own-url')).toHaveText('chatwithme-anonymously.parafree.app/' + pick, { timeout: 8000 });
+  await V3.locator('.modal.own-ready').getByRole('button', { name: /Back|পেছনে/ }).click();
+  // rename 3 times in a row: no limit; each time the warning first
+  let old = pick;
+  for (const n of [1, 2, 3]) {
+    const nm = 'mango' + String(Date.now()).slice(-5) + n;
+    await V3.locator('.my-link .hd-in').fill(nm);
+    await expect(V3.locator('.my-link .hd-st')).toHaveText('✓ পাওয়া যাচ্ছে', { timeout: 8000 });
+    await V3.locator('.my-link .hd-save').click();
+    const warn = V3.locator('.modal.hd-confirm');
+    await expect(warn.locator('.hd-warn')).toHaveText('নাম বদলালে তোমার আগের লিংকটা (chatwithme-anonymously.parafree.app/' + old + ') আর কাজ করবে না। যাদের সাথে আগের লিংক শেয়ার করেছো, তারা আর তোমাকে মেসেজ পাঠাতে পারবে না। নতুন লিংকটা আবার শেয়ার করতে হবে।');
+    await expect(warn.locator('.hd-yes')).toHaveText('হ্যাঁ, বদলাও'); await expect(warn.locator('.hd-no')).toHaveText('বাতিল');
+    if (n === 1) await V3.screenshot({ path: path.join(SH, 'rename-warning-375.png') });
+    await warn.locator('.hd-yes').click();
+    await expect(V3.locator('.modal.own-ready .own-url')).toHaveText('chatwithme-anonymously.parafree.app/' + nm, { timeout: 8000 });
+    if (n === 3) await V3.screenshot({ path: path.join(SH, 'renamed-link-ready-375.png') });
+    await V3.locator('.modal.own-ready').getByRole('button', { name: /Back|পেছনে/ }).click();
+    old = nm;
+  }
+  // an old name no one owns: "এই লিংকটা আর চালু নেই।" + "নিজের লিংক বানাও"
+  await V1.goto(ORIGIN + '/u/' + pick);
+  await expect(V1.locator('#bad h1')).toHaveText('এই লিংকটা আর চালু নেই।'); await expect(V1.locator('#ownBtn2')).toHaveText('✨ নিজের লিংক বানাও');
+  await expect(V1.locator('#ok')).toBeHidden(); await V1.screenshot({ path: path.join(SH, 'old-link-gone-375.png') });
+  // the current name works
+  await V1.goto(ORIGIN + '/u/' + old); await expect(V1.locator('#lpTitle')).toHaveText(old + '-এর সাথে বেনামে চ্যাট করো');
   void v2first;
   expect(errors).toEqual([]);
   for (const c of [co, c1, c2, c3]) await c.close();

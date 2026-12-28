@@ -1273,3 +1273,10 @@ button:active:not(:disabled), .btn:active:not(:disabled) { transform: scale(.97)
 /* offline: the message box first, Cancel under it */
 .knock-wait.knock-offline { justify-content: flex-start; padding-top: 24px; }
 .knock-wait.knock-offline .am-compose { width: 100%; text-align: left; }
+/* link name suggestions */
+.hd-sug { margin-top: 8px; }
+.hd-sug-t { margin: 0 0 6px; }
+.hd-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.hd-chip { border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; min-height: 36px; }
+.hd-chip.hd-more { font-weight: 500; color: var(--text2, #555); border-style: dashed; }
+.hd-warn { line-height: 1.6; }
