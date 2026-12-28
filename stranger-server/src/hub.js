@@ -7,7 +7,7 @@ import { checkMessage, remember, abuseReason } from '../../stranger-core/filters
 import { contactMatch, CONTACT_REASONS, CONTACT_RULES } from '../../stranger-core/contact-filter.js';
 import { allowMessage, messageBucket, Bucket, Window, NEW_DEVICE_MS } from '../../stranger-core/limits.js';
 import { pickPartner, sweep, matchShard } from '../../stranger-core/matching.js';
-import { publicKey, friendKey, ipHash, chatToken, validDevice, randomId, refKey, isRefKey } from '../../stranger-core/identity.js';
+import { publicKey, friendKey, ipHash, chatToken, validDevice, randomId, refKey, isRefKey, pairGameId } from '../../stranger-core/identity.js';
 import { parseMaskId, validLinkCode, handleShape } from '../../stranger-core/masks.js';
 import { checkAmsg, okMsgId } from '../../stranger-core/amsg.js';
 import { KNOCK, okKnockId, parseLinkMask, knockGate, knockDeclined, knockHourOk } from '../../stranger-core/knock.js';
@@ -17,7 +17,7 @@ import { HUMAN, TURNSTILE_TEST, issueTicket, verifyTicket, verifyTurnstile, auto
 import { CALL, callPerm, setMine, setTheirs, dropPerm, bothAllow, inQuiet, attemptOk, askOk, okCallId, cleanSignal, cleanQuiet, callState, END_REASONS } from '../../stranger-core/calls.js';
 import { ConfessEngine, bdMsOfDay } from '../../stranger-core/confess.js';
 import { GROUP, bdDayStart, inQuietHours, mentionsIn, TEMPLATES, cleanTitle, cleanEmoji, checkGroupText, inferTags, uniqueSlug, nameKey, pickMerges } from '../../stranger-core/groups.js';
-import { GameHost } from '../../stranger-core/games.js';
+import { GameHost, GAMES } from '../../stranger-core/games.js';
 import { createHash, timingSafeEqual } from 'node:crypto';
 
 const sha256 = (s) => createHash('sha256').update(s).digest('hex');
@@ -104,6 +104,7 @@ export class Hub {
     if ((m = path.match(/^\/ws\/group\/([a-z0-9]{8,32})$/)) && this.dirMerged()[m[1]]) return this.say(sock, 'group_merged', this.dirMerged()[m[1]]);
     if ((m = path.match(/^\/ws\/group\/([a-z0-9]{8,32})$/))) return this.openGroup(sock, who, m[1], q.get('owner'), q.get('code') || '', (q.get('ref') || '').slice(0, 40));
     if (path === '/ws/friend') return this.openFriend(sock, who);
+    if ((m = path.match(/^\/ws\/fgame\/([a-f0-9]{24})$/))) return this.openFriendGame(sock, who, m[1], q.get('token') || '');
     return this.say(sock, 'error', { code: 'not_found' });
   }
 
@@ -235,6 +236,18 @@ export class Hub {
     }
   }
 
+  // ── a game between two friends (like the worker's ChatRoomDO "f:<id>"): game frames only ──
+  async openFriendGame(sock, who, id, token) {
+    if (!safeEqual(await chatToken(this.o.secret, 'f' + id, who.device), token)) return this.say(sock, 'error', { code: 'bad_token' });
+    if (!this.fgames) this.fgames = new Map();
+    let r = this.fgames.get(id); if (!r) this.fgames.set(id, (r = { socks: new Map() }));
+    const old = r.socks.get(who.device); if (old) { r.socks.delete(who.device); old.close(4001, 'replaced'); }
+    if (r.socks.size >= 2) return this.say(sock, 'error', { code: 'not_member' });
+    Object.assign(sock.meta, { kind: 'fgame', key: id });
+    r.socks.set(who.device, sock);
+    sock.send(frame('fgame_ready', { you: { pub: who.pub, nick: who.nick } }));
+    if (r.games) r.games.tick();
+  }
   // ── 1-to-1 chat ──
   async openChat(sock, who, id, token) {
     const expect = await chatToken(this.o.secret, id, who.device);
@@ -588,6 +601,7 @@ export class Hub {
     if (meta.kind === 'chat') return this.chatMessage(sock, m);
     if (meta.kind === 'room' || meta.kind === 'group') return this.roomMessage(sock, m);
     if (meta.kind === 'friend') return this.friendMessage(sock, m);
+    if (meta.kind === 'fgame' && m.t === 'game') { const r = this.fgames && this.fgames.get(meta.key); if (r) this.gameFrame(sock, m, r, 'p', () => r.socks.values()); }
   }
 
   /** games inside a chat (G2): one host per 1-to-1 chat / group, same as the worker's ChatRoomDO */
@@ -790,6 +804,14 @@ export class Hub {
   async friendMessage(sock, m) {
     const me = sock.meta.who, s = this.limits(sock);
     this.store.setKv(me.friend, 'seen', String(Math.floor(Date.now() / 60000) * 60000));
+    if (m.t === 'fgame') {   // 🎮 a game with a friend (like the worker's FriendDO)
+      if (!m.to || !this.store.isFriend(me.friend, m.to) || !s.bucket.take(0.5)) return;
+      const id = await pairGameId(me.friend, m.to);
+      sock.send(frame('fgame_room', { to: m.to, id, token: await chatToken(this.o.secret, 'f' + id, me.device) }));
+      const g = typeof m.g === 'string' ? m.g : '';
+      if (g && GAMES[g] && !GAMES[g].soon && GAMES[g].where.includes('p')) await this.notice(m.to, { kind: 'fgame', from: me.friend, game: g });
+      return;
+    }
     if (m.t === 'friend_msg') {
       if (!this.store.isFriend(me.friend, m.to)) return sock.send(frame('blocked', { id: m.id, reason: 'not_friend' }));
       if (!s.bucket.take()) return sock.send(frame('blocked', { id: m.id, reason: 'slow_down' }));
@@ -945,6 +967,7 @@ export class Hub {
       const r = this.rooms.get(meta.key);
       if (r) { r.socks.delete(sock); if (r.games) r.games.tick(); r.typing.delete(meta.who.pub); r.dirty = true; const mm = r.meta && r.meta.members && r.meta.members.get(meta.who.device); if (mm && ![...r.socks].some((o) => o.meta.who.device === meta.who.device)) mm.seen = this.now(); }
     } else if (meta.kind === 'friend') this.friendSocks.get(meta.key)?.delete(sock);
+    else if (meta.kind === 'fgame') { const r = this.fgames && this.fgames.get(meta.key); if (r && r.socks.get(meta.who.device) === sock) { r.socks.delete(meta.who.device); if (r.games) r.games.tick(); } }
     meta.kind = '';
   }
 

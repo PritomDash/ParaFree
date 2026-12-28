@@ -5,7 +5,8 @@ import { DurableObject } from 'cloudflare:workers';
 import { frame, PING, PONG, parseClient } from '../../stranger-core/protocol.js';
 import { checkMessage, remember } from '../../stranger-core/filters.js';
 import { Bucket, NEW_DEVICE_MS } from '../../stranger-core/limits.js';
-import { randomId, friendKey } from '../../stranger-core/identity.js';
+import { randomId, friendKey, chatToken, pairGameId } from '../../stranger-core/identity.js';
+import { GAMES } from '../../stranger-core/games.js';
 import { parseMaskId } from '../../stranger-core/masks.js';
 import { pushEmpty, pushKind, pushData } from './push';
 import { CALL, callPerm, setMine, setTheirs, dropPerm, bothAllow, inQuiet, attemptOk, askOk, okCallId, cleanSignal, cleanQuiet, callState, END_REASONS } from '../../stranger-core/calls.js';
@@ -107,6 +108,14 @@ export class FriendDO extends DurableObject<Env> {
       const status = await this.other(m.to).deliver({ from: me.friend, ...body, id: m.id, at: Date.now() });
       for (const o of this.sockets()) if (o !== ws) o.send(frame('friend_echo', { to: m.to, id: m.id, ...body, at: Date.now() }));   // your other tabs
       return ws.send(frame('friend_sent', { id: m.id, to: m.to, status }));
+    }
+    if (m.t === 'fgame') {   // 🎮 a game with a friend: the pass to our shared game room; starting one tells the friend
+      if (!m.to || !this.isFriend(m.to) || !lim.msg.take(0.5)) return;
+      const id = await pairGameId(me.friend, m.to);
+      ws.send(frame('fgame_room', { to: m.to, id, token: await chatToken(this.env.HMAC_SECRET, 'f' + id, me.device) }));
+      const g = typeof m.g === 'string' ? m.g : '';
+      if (g && GAMES[g] && !GAMES[g].soon && GAMES[g].where.includes('p')) this.ctx.waitUntil(this.other(m.to).notice({ kind: 'fgame', from: me.friend, game: g }).catch(() => {}));
+      return;
     }
     if (m.t === 'react') {
       if (!m.to || !this.isFriend(m.to) || !lim.msg.take(0.5)) return;

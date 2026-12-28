@@ -16,6 +16,7 @@
 //   GET  /groups-sitemap                               → public groups that aren't resting (sitemap-groups.xml)
 //   GET  /ws/group/<id>?device&owner&nick              → ChatRoomDO "g:<id>"
 //   GET  /ws/friend?device&nick                        → FriendDO (your friend address)
+//   GET  /ws/fgame/<id>?device&token                   → ChatRoomDO "f:<id>" (a game between two friends)
 //   POST /api/friend/redeem {device,to,code,nick}      → friend invite link
 //   POST /api/push/subscribe {device,subscription}     → web push ("New message" only)
 //   POST /api/mask {device,lang}                       → this device's Mask ID (made on first visit)
@@ -304,6 +305,11 @@ export default {
         const expect = await chatToken(env.HMAC_SECRET, m[1], who!.device);
         if (!safeEqual(expect, url.searchParams.get('token') || '')) return wsSay('error', { code: 'bad_token' });
         return fwd(env.CHATROOM.get(env.CHATROOM.idFromName('p:' + m[1])), { name: 'p:' + m[1] });
+      }
+      m = path.match(/^\/ws\/fgame\/([a-f0-9]{24})$/);   // a game between two friends: the pass comes from the friend relay (friends only)
+      if (m) {
+        if (!safeEqual(await chatToken(env.HMAC_SECRET, 'f' + m[1], who!.device), url.searchParams.get('token') || '')) return wsSay('error', { code: 'bad_token' });
+        return fwd(env.CHATROOM.get(env.CHATROOM.idFromName('f:' + m[1])), { name: 'f:' + m[1] });
       }
       // (a reconnect of a socket that was already in — resume=1 — is not a new join; the per-IP limit above still applies)
       if ((path.startsWith('/ws/room/') || path.startsWith('/ws/group/')) && url.searchParams.get('resume') !== '1' && !deviceJoins.hit(who!.device)) return wsSay('error', { code: 'slow_down' });

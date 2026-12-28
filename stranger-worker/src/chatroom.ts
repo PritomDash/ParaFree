@@ -20,7 +20,7 @@ import { GROUP, bdDayStart, mentionsIn, cleanTitle, cleanEmoji, checkGroupText, 
 import { whoFrom, extraTerms, type Env, type Who } from './env';
 import { GameHost } from '../../stranger-core/games.js';
 
-type Kind = 'p' | 'r' | 'g';
+type Kind = 'p' | 'r' | 'g' | 'f';   // f = a game between two friends (games only: their chat stays end-to-end encrypted on the friend relay)
 interface Line { from: string; nick?: string; emoji?: string; hue?: number; text?: string; sticker?: string; at: number; id?: string; re?: string }
 interface SockState { bucket: any; recent: any[]; mutedUntil?: number; firstSeen?: number; strikes?: number; lastSent: number; lastTyping: number }
 
@@ -244,7 +244,7 @@ export class ChatRoomDO extends DurableObject<Env> {
     if (this.games) return this.games;
     const send = (pub: string, f: any) => { const { t, ...rest } = f; const out = frame(t, rest); for (const o of this.sockets()) if (this.att(o).pub === pub) try { o.send(out); } catch (_) {} };
     const host = new GameHost({
-      kind: this.kind === 'p' ? 'p' : 'g', now: () => Date.now(),
+      kind: this.kind === 'p' || this.kind === 'f' ? 'p' : 'g', now: () => Date.now(),
       send,
       sendAll: (f: any, except?: string) => { const { t, ...rest } = f; const out = frame(t, rest); for (const o of this.sockets()) if (this.att(o).pub !== except) try { o.send(out); } catch (_) {} },
       online: () => new Set(this.sockets().map((o) => this.att(o).pub)),
@@ -299,7 +299,10 @@ export class ChatRoomDO extends DurableObject<Env> {
     const refuse = (code: string, extra = {}) => { console.log(JSON.stringify({ ev: 'refuse', kind: this.kind, code })); this.ctx.acceptWebSocket(ws); ws.send(frame('error', { code, ...extra })); ws.close(4000, code); return new Response(null, { status: 101, webSocket: pair[0] }); };
     const others = this.sockets();
 
-    if (this.kind === 'p') {
+    if (this.kind === 'f') {   // (the token proved this device is one of the two friends)
+      for (const o of others) if (this.att(o).device === who.device) o.close(4001, 'replaced');
+      if (others.filter((o) => this.att(o).device !== who.device).length >= 2) return refuse('not_member');
+    } else if (this.kind === 'p') {
       const members = ((await this.ctx.storage.get<any[]>('members')) || []);
       if (!members.some((m) => m.device === who.device)) return refuse('not_member');
       if (await this.ctx.storage.get('ended')) return refuse('chat_ended');
@@ -325,7 +328,10 @@ export class ChatRoomDO extends DurableObject<Env> {
     this.ctx.acceptWebSocket(ws);
     ws.serializeAttachment({ ...who, owner, joined: Date.now() });
 
-    if (this.kind === 'p') {
+    if (this.kind === 'f') {
+      ws.send(frame('fgame_ready', { you: { pub: who.pub, nick: who.nick } }));
+      if (this.games) try { this.games.tick(); } catch (_) {}
+    } else if (this.kind === 'p') {
       const members = (await this.ctx.storage.get<any[]>('members')) || [];
       const peer = members.find((m) => m.device !== who.device);
       const peerHere = others.some((o) => this.att(o).device === peer?.device);
@@ -374,6 +380,7 @@ export class ChatRoomDO extends DurableObject<Env> {
     const m = p.msg, me = this.att(ws);
     this.lastHeard.set(ws, Date.now());
     this.countMsg();
+    if (this.kind === 'f' && m.t !== 'game' && m.t !== 'ping') return;   // a friends' game room carries game frames only
     switch (m.t) {
       case 'msg': return this.onMsg(ws, me, m);
       case 'game': return this.onGame(ws, me, m);
@@ -766,7 +773,7 @@ export class ChatRoomDO extends DurableObject<Env> {
       }
     }
     if (this.kind === 'g') { this.statsDirty = true; if (a && a.device && !this.sockets().some((o) => o !== ws && this.att(o).device === a.device)) try { this.sql.exec('UPDATE gmem SET seen = ? WHERE device = ?', Date.now(), a.device); } catch (_) {} }   // "new messages" count from when I left
-    if (this.kind !== 'p') this.markDirty();
+    if (this.kind !== 'p' && this.kind !== 'f') this.markDirty();
     if (this.games) try { this.games.tick(); } catch (_) {}   // a player gone: their 30 s grace starts
     if (!this.sockets().filter((o) => o !== ws).length) { this.history = []; this.flushUsage(); }
     this.reportCount(true);
@@ -782,6 +789,7 @@ export class ChatRoomDO extends DurableObject<Env> {
     const now = Date.now();
     if (!force && now - this.lastReport < 10000) return;
     this.lastReport = now;
+    if (this.kind === 'f') return;   // (both are already counted in the app)
     const n = this.onlineCount();   // people, not sockets (the "online" numbers on the home + topic lists)
     if (this.name) this.ctx.waitUntil(this.env.GUARD.get(this.env.GUARD.idFromName('global')).report(this.name, n).catch(() => {}));
   }

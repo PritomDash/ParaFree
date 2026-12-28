@@ -25,6 +25,12 @@ export const refKey = async (secret, device) => 'r' + (await hmac(secret, 'ref:'
 export const isRefKey = (r) => typeof r === 'string' && /^r[0-9a-f]{12}$/.test(r);
 /** A short signed token: proves a matchmaker sent this device to this chat. */
 export const chatToken = (secret, chat, device) => hmac(secret, 'chat:' + chat + ':' + device, 12);
+/** the game room two friends share: the same id from either side (24 hex) */
+export async function pairGameId(a, b) {
+  const s = [String(a), String(b)].sort().join('|');
+  const d = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('fgame:' + s)));
+  return Array.from(d.slice(0, 12), (x) => x.toString(16).padStart(2, '0')).join('');
+}
 
 /** A valid device id: 16–64 chars of [A-Za-z0-9_-] (crypto.randomUUID() in the browser fits). */
 export const validDevice = (d) => typeof d === 'string' && /^[A-Za-z0-9_-]{16,64}$/.test(d);

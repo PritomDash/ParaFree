@@ -3358,3 +3358,59 @@ test('GAMES G1–G3 (375 px, 2 sessions in a group): 🎮 replaces 💡, Games s
   expect(ea.filter((e) => !/ResizeObserver/.test(e))).toEqual([]); expect(eb.filter((e) => !/ResizeObserver/.test(e))).toEqual([]);
   await ca.close(); await cb.close();
 });
+
+test('GAMES in friend chats (375×812): 🎮 → the 2-player games; A starts কী আঁকলাম → B (chat open) gets the Game Card and joins; draw + a hidden correct guess; the friend chat stays end-to-end encrypted; B with the chat closed gets "🎮 … started a game with you · Play"', async ({ browser }) => {
+  test.setTimeout(240000);
+  const dir = path.join(__dirname, 'screenshots', 'games-friends'); fs.mkdirSync(dir, { recursive: true });
+  const opt = { viewport: { width: 375, height: 812 } };
+  const ca = await browser.newContext(opt), cb = await browser.newContext(opt);
+  await setup(ca, 'deviceplaywrightfgameaaaaaaaaaaa', { rulesAccepted: true }); await setup(cb, 'deviceplaywrightfgamebbbbbbbbbbb', { rulesAccepted: true });
+  const A = await ca.newPage(), B = await cb.newPage(); const ea = errorsOf(A), eb = errorsOf(B);
+  const sent: string[] = []; A.on('websocket', (w) => w.on('framesent', (f) => sent.push(String(f.payload))));
+  await startBoth(A, B);
+  await A.locator('.chat-bar .add-friend-ic').click(); await B.locator('.chat-bar .add-friend-ic').click();
+  await expect(B.locator('.sys', { hasText: 'You are now friends' })).toHaveCount(1, { timeout: 10000 });
+  for (const P of [A, B]) { await toTab(P, '.tabs button:has-text("Friends")'); await P.locator('.friend-row').first().click(); await expect(P.locator('.composer textarea')).toBeVisible(); }
+  await A.click('.composer .games-btn');
+  const sheet = A.locator('.games-sheet');
+  expect(await sheet.locator('.gm-row').evaluateAll((r) => r.map((x) => (x as HTMLElement).dataset.game))).toEqual(['draw', 'ludo']);
+  await expect(sheet).not.toContainText('coming soon');
+  await A.screenshot({ path: path.join(dir, 'friend-games-sheet-375.png') });
+  await sheet.locator('.gm-row[data-game="draw"] .gm-start').click();
+  await expect(B.locator('.game-card')).toContainText('started Ki Aklam', { timeout: 10000 });
+  await expect(A.locator('.game-card')).toContainText('1/2 joined');
+  await B.screenshot({ path: path.join(dir, 'friend-game-card-375.png') });
+  await B.locator('.game-card .gc-join').click();
+  await A.locator('.game-card .gc-start').click();
+  for (const P of [A, B]) { await expect(P.locator('.gp-howto')).toBeVisible({ timeout: 8000 }); await P.locator('.gp-howto .ht-skip').click(); }
+  await expect(A.locator('.gp-pick')).toHaveCount(3); await A.locator('.gp-pick').first().click();
+  const word = (await A.locator('.gp-blanks.known').textContent())!.trim();
+  const cv = (await A.locator('.gp-canvas').boundingBox())!;
+  await A.mouse.move(cv.x + cv.width * 0.3, cv.y + cv.height * 0.3); await A.mouse.down();
+  for (let i = 0; i <= 12; i++) await A.mouse.move(cv.x + cv.width * (0.3 + i * 0.03), cv.y + cv.height * 0.5, { steps: 2 });
+  await A.mouse.up();
+  await B.fill('.composer textarea', 'zebra?'); await B.keyboard.press('Enter');
+  await expect(A.locator('.msg:not(.mine) .bubble', { hasText: 'zebra?' })).toBeVisible({ timeout: 8000 });   // a wrong guess = an ordinary (encrypted) friend message
+  await B.screenshot({ path: path.join(dir, 'friend-draw-guesser-375.png') });
+  await B.fill('.composer textarea', word); await B.keyboard.press('Enter');
+  await expect(B.locator('.sys-got')).toContainText('Correct!', { timeout: 8000 });
+  await expect(A.locator('.msg .bubble', { hasText: word })).toHaveCount(0);
+  await A.screenshot({ path: path.join(dir, 'friend-draw-drawer-375.png') });
+  expect(sent.filter((d) => d.includes('"friend_msg"')).every((d) => !d.includes('"text"'))).toBe(true);   // chat lines go as ciphertext only
+  // leave the game → it ends for both (2 players)
+  await A.locator('.gp-top .gp-leave, .gp-top [aria-label="Leave the game"]').first().click();
+  const yes = A.getByRole('dialog').locator('.btn-primary, .btn-danger').first(); if (await yes.isVisible({ timeout: 1500 }).catch(() => false)) await yes.click();
+  await expect(B.locator('.gp-podium')).toBeVisible({ timeout: 15000 });
+  // B elsewhere: a new game from A comes as a toast with "Play"
+  await B.locator('.gp button:has-text("Close")').first().click({ timeout: 5000 });
+  await toTab(B, '.tabs button:has-text("Chat")');
+  await A.locator('.gp button:has-text("Close")').first().click({ timeout: 5000 }).catch(() => {});
+  await A.click('.composer .games-btn'); await A.locator('.games-sheet .gm-row[data-game="draw"] .gm-start').click();
+  const toastB = B.locator('.toast.act', { hasText: 'started a game with you' });
+  await expect(toastB).toBeVisible({ timeout: 10000 });
+  await B.screenshot({ path: path.join(dir, 'friend-game-toast-375.png') });
+  await toastB.locator('.toast-btn').click();
+  await expect(B.locator('.game-card').last()).toContainText('started Ki Aklam', { timeout: 10000 });
+  expect(ea.filter((e) => !/ResizeObserver/.test(e))).toEqual([]); expect(eb.filter((e) => !/ResizeObserver/.test(e))).toEqual([]);
+  await ca.close(); await cb.close();
+});

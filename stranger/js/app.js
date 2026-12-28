@@ -514,6 +514,7 @@ async function go(v, opts = {}) {
     try { current.end(); } catch (_) {}
   }
   if (rc) rc.unmount();
+  if (state.closeFriendGame) { try { state.closeFriendGame(); } catch (_) {} state.closeFriendGame = null; }
   state.openFriend = null;
   view = v; current = null;
   shell();
@@ -614,6 +615,7 @@ function noticeText(n) {
   if (n.kind === 'friends_now') return t('nFriendsNow', d.nick || t('stranger'));
   if (n.kind === 'report_action') return t('nReportAction');
   if (n.kind === 'call_missed') return '📞 ' + t('nCallMissed', (state.friends.find((x) => x.friend === d.from) || {}).nick || t('friends'));
+  if (n.kind === 'fgame') return '🎮 ' + t('fgameAsk', (state.friends.find((x) => x.friend === d.from) || {}).nick || t('friends'));
   if (n.kind === 'call_ask') return '📞 ' + t('callAskIn', (state.friends.find((x) => x.friend === d.from) || {}).nick || t('friends'));
   if (n.kind === 'group_invite') return t('nGroupInvite', { nick: (d.from && d.from.nick) || t('stranger'), title: d.title || t('privateGroup') });
   if (n.kind === 'knock') return n.data && n.data.src === 'confess' ? '🌙 ' + t('nKnockConfess') : n.data && n.data.src === 'reply' ? L().replied : t('nKnock');
@@ -655,6 +657,7 @@ function openNotice(n) {
   const d = n.data || {};
   if (n.kind === 'friend_msg') { const f = state.friends.find((x) => x.friend === d.friend); if (f) return openFriendChat(f); }
   const fr = state.friends.find((x) => x.friend === (d.friend || d.from));
+  if (n.kind === 'fgame' && fr) { LS.set('stranger_fgame_' + fr.friend, Date.now()); return openFriendChat(fr); }
   if ((n.kind === 'friends_now' || n.kind === 'call_missed' || n.kind === 'call_ask') && fr) return openFriendChat(fr);
   if (n.kind === 'friend_request' || n.kind === 'friends_now') return go('friends');
   if (n.kind === 'report_action') return toast(t('nReportAction'), 4000);
@@ -2507,6 +2510,13 @@ function ensureFriendSocket() {
     if (view === 'chat' && !current && !(rc && rc.mounted) && !state.openFriend) go('chat', { force: true });
   });
   s.on('notice_item', (n) => { if (n.kind === 'call_missed') { const m = { id: newId(), sys: true, text: '📞 ' + t('callMissed'), at: n.at || Date.now() }; friendChats.add(n.from, m); if (state.openFriend === n.from && state.onFriendSys) state.onFriendSys(m.text); }
+    if (n.kind === 'fgame') {   // 🎮 a friend started a game with me
+      LS.set('stranger_fgame_' + n.from, Date.now());
+      if (state.openFriend === n.from && state.onFriendGame) { state.onFriendGame(n); return; }
+      const fr = state.friends.find((x) => x.friend === n.from);
+      if (fr) toastAct('🎮 ' + t('fgameAsk', fr.nick), t('fgameJoin'), () => openFriendChat(fr), 8000);
+      return;
+    }
     if (n.kind === 'call_ask') { LS.set('stranger_callask_' + n.from, Date.now()); if (state.openFriend === n.from && state.onCallAsk) state.onCallAsk(); else toast('📞 ' + t('callAskCard', (state.friends.find((x) => x.friend === n.from) || {}).nick || t('friends')), 4000); }
     notices.add(n.kind, n, 'nt:' + n.id); if (n.kind === 'group_invite') toast('👥 ' + noticeText({ kind: n.kind, data: n }), 4000); if (n.kind === 'report_action') toast('🛡️ ' + t('nReportAction'), 4000); });
   s.on('amsg', (f) => {   // 💌 a new anonymous message at my link (the text comes only when I open Messages)
@@ -2648,6 +2658,7 @@ function openFriendChat(f) {
   if (!secureOk()) return;   // friend chats are end-to-end encrypted: no WebCrypto, no chat
   if (current) { try { current.end(); } catch (_) {} current = null; }
   if (rc) rc.unmount();
+  if (state.closeFriendGame) { try { state.closeFriendGame(); } catch (_) {} state.closeFriendGame = null; }
   const from = view === 'friends' ? 'friends' : 'chat';   // ← goes back where you came from
   view = 'chat'; shell(); root.classList.add('in-convo');
   pushNav({ onBack: () => go(from, { force: true }) });
@@ -2655,9 +2666,27 @@ function openFriendChat(f) {
   const s = ensureFriendSocket();
   unread.clear(f.friend); notices.remove('fm:' + f.friend); refreshBadges();
   const list = messageList({ onReact: (m, e, off) => s && s.send({ t: 'react', id: m.id, emoji: e, to: f.friend, ...(off ? { off: true } : {}) }), onReply: (m) => comp.setReply(m, m.mine ? t('you') : f.nick), nameOf: () => f.nick });
+  // 🎮 games with this friend: a small game room for the two of you (game frames only — the chat itself stays end-to-end encrypted)
+  let fg = null, fgWant = '';
+  const gameUI = createGameUI({ h, lang: getLang, avatar: (p, n) => avatar(p, n), kind: 'p', send: (o) => fg && fg.send(o), list, me: () => null, toast, ga, confirm: (a, b) => confirmBox(a, b, a, t('cancel')), sendChat: (body) => comp.sendBody(body), view: () => v });
+  const fgOpen = (start) => {
+    if (fg) { if (start) { gameUI.start(start); if (s) s.send({ t: 'fgame', to: f.friend, g: start }); } else fg.send({ t: 'game', a: 'state' }); return; }   // (a new game: the friend is told again)
+    fgWant = start || '';
+    if (s) s.send({ t: 'fgame', to: f.friend, ...(start ? { g: start } : {}) }); else toast(t('connError'));
+  };
+  s && s.on('fgame_room', (x) => {
+    if (x.to !== f.friend || state.openFriend !== f.friend || fg) return;
+    fg = connect(wsUrl(config.ws, '/ws/fgame/' + x.id, { token: x.token }), { reconnect: true, where: 'fgame' });
+    for (const k of ['game', 'gdraw', 'gsys', 'gguess', 'game_err']) fg.on(k, (fr) => gameUI.onFrame({ ...fr, t: k }));
+    fg.on('fgame_ready', () => { if (fgWant) { gameUI.start(fgWant); fgWant = ''; } else fg.send({ t: 'game', a: 'state' }); });
+  });
+  state.closeFriendGame = () => { if (fg) fg.close(); fg = null; };
+  state.onFriendGame = (n) => { if (n.from === f.friend && state.openFriend === f.friend) fgOpen(''); };
+  if (Date.now() - Number(LS.get('stranger_fgame_' + f.friend) || 0) < 120000) setTimeout(() => fgOpen(''), 0);   // they started one a moment ago: show it
   const comp = composer({
     abuseGuard: true,
-    onGames: () => openGamesSheet({ h, modal, lang: getLang, kind: 'f', ga, onStart: () => {}, onTopic: () => comp.topic() }),
+    onGames: () => openGamesSheet({ h, modal, lang: getLang, kind: 'f', ga, onStart: (id) => fgOpen(id), onTopic: () => comp.topic() }),
+    intercept: (b) => gameUI.intercept(b),
     onSend: async (body) => {
       const id = newId(), at = Date.now();
       list.add({ id, mine: true, ...body, at, status: '…' });
@@ -2685,7 +2714,7 @@ function openFriendChat(f) {
       { icon: '←', label: t('backToChats'), onclick: () => go('chat', { force: true }) },
     ],
   });
-  v.append(header.el, list.el, comp.el);
+  v.append(header.el, gameUI.pane, list.el, comp.el);
   list.note('🔒 ' + t('e2eNote'));
   v.style.display = 'flex'; v.style.flexDirection = 'column';
   activeComposer = comp;

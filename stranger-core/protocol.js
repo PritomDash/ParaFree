@@ -67,7 +67,9 @@ const CLIENT = {
   invite_link: [], reset_link: [],
   set_confess: ['on'],                           // owner: Midnight Confession card / pop-up in this group (on = shown)
   set_invites: ['on'],                           // owner: "Members can invite"
-  game: ['a', 'g', 'i', 'text', 'id', 's'],         // games inside a chat (G1–G3): a = new | join | start | leave | pick | guess | stroke | undo | clear | again | state
+  game: ['a', 'g', 'i', 'text', 'id', 's', 'v'],   // v = a game's own value (a vote, a bid, a card, a token)
+  fgame: ['to', 'g'],                            // friend socket: a pass to the game room for me + this friend (g = the game I start: the friend is told)
+         // games inside a chat (G1–G3): a = new | join | start | leave | pick | guess | stroke | undo | clear | again | state
   transfer: ['target'],                          // owner: make another member the owner
   leave_group: [],                               // leave a private group for good (switching tabs never does)
   knock_decline: ['id'],                         // friend socket: "not now" to someone waiting at my anonymous link
