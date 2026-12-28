@@ -3215,6 +3215,8 @@ test('ME LINK final (375×812, Bangla, owner + 2 visitors): choose the link name
   await V3.locator('.modal.own-ready .own-bio').click();
   await expect.poll(() => V3.evaluate(() => navigator.clipboard.readText())).toMatch(/^👀 আমার সাথে বেনামে চ্যাট করো 👇 chatwithme-anonymously\.parafree\.app\/[a-z0-9._]+$/);
   await expect(V3.locator('.my-link .link-on')).toBeVisible();
+  // the name is chosen in Me (the লিংক tab's compact card has ✏️ নাম বদলাও → Me)
+  await V3.locator('.lm-edit').click(); await expect(V3.locator('.tabs button[data-tab="settings"]')).toHaveAttribute('aria-current', 'page');
   // a taken name → "এই নামটা নেওয়া হয়ে গেছে" + 4 one-word suggestions; 🔄 → a new set; tap = fill + save
   const hin = V3.locator('.my-link .hd-in');
   await hin.fill(handle);
@@ -3230,8 +3232,7 @@ test('ME LINK final (375×812, Bangla, owner + 2 visitors): choose the link name
   await chips.first().click();
   await expect(V3.locator('.modal.own-ready .own-url')).toHaveText('chatwithme-anonymously.parafree.app/' + pick, { timeout: 8000 });
   await V3.locator('.modal.own-ready').getByRole('button', { name: /Back|পেছনে/ }).click();
-  // rename 3 times in a row: no limit; each time the warning first (a chosen name is changed in Me; the লিংক tab has ✏️)
-  await V3.locator('.lm-edit').click(); await expect(V3.locator('.tabs button[data-tab="settings"]')).toHaveAttribute('aria-current', 'page');
+  // rename 3 times in a row: no limit; each time the warning first
   let old = pick;
   for (const n of [1, 2, 3]) {
     const nm = 'mango' + String(Date.now()).slice(-5) + n;
