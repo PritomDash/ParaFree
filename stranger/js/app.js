@@ -177,6 +177,10 @@ const escHtml = (x) => String(x).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<'
 
 // ── my Mask (made by the server on the first visit; kept in this browser — no login, no PIN, no recovery) ──
 let MASK = LS.get('stranger_mask');
+/** G7: the game leaderboards (weekly + all time) and my points / rank */
+async function gameBoard() {
+  try { return await (await fetch((config.api || '') + '/api/games/board', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device: DEVICE, age: 18, lang: getLang() }), signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined })).json(); } catch (_) { return { ok: false }; }
+}
 async function ensureMask() {
   try {
     const r = await (await fetch((config.api || '') + '/api/mask', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device: DEVICE, age: 18, lang: getLang() }), signal: AbortSignal.timeout ? AbortSignal.timeout(6000) : undefined })).json();
@@ -1330,7 +1334,7 @@ function createRandomChat(m) {
   for (const k of ['game', 'gdraw', 'gsys', 'gguess', 'game_err']) sock.on(k, (f) => gameUI.onFrame({ ...f, t: k }));
   const comp = composer({
     contactGuard: true, abuseGuard: true,
-    onGames: () => openGamesSheet({ h, modal, lang: getLang, kind: 'p', ga, onStart: (id) => { if (!ended) gameUI.start(id); }, onTopic: () => comp.topic() }),
+    onGames: () => openGamesSheet({ h, modal, lang: getLang, kind: 'p', ga, board: gameBoard, avatar: (p, n) => avatar(p, n), onStart: (id) => { if (!ended) gameUI.start(id); }, onTopic: () => comp.topic() }),
     intercept: (b) => !ended && gameUI.intercept(b),
     onSend: (body) => {
       if (ended) return;
@@ -1931,7 +1935,7 @@ async function openRoom({ room, group, source }) {
   if (gameUI) for (const k of ['game', 'gdraw', 'gsys', 'gguess', 'game_err']) sock.on(k, (f) => gameUI.onFrame({ ...f, t: k }));
   const comp = composer({
     contactGuard: !group || isPub,   // public group chats are filtered; private groups are not
-    onGames: gameUI ? () => openGamesSheet({ h, modal, lang: getLang, kind: 'g', ga, onStart: (id) => gameUI.start(id), onTopic: () => comp.topic() }) : null,
+    onGames: gameUI ? () => openGamesSheet({ h, modal, lang: getLang, kind: 'g', ga, board: gameBoard, avatar: (p, n) => avatar(p, n), onStart: (id) => gameUI.start(id), onTopic: () => comp.topic() }) : null,
     intercept: gameUI ? (b) => gameUI.intercept(b) : null,
     onSend: (body) => {
       if (Date.now() < slowUntil) return toast(t('blockedReason.slow_mode'));
@@ -2905,7 +2909,7 @@ function openFriendChat(f) {
   if (Date.now() - Number(LS.get('stranger_fgame_' + f.friend) || 0) < 120000) setTimeout(() => fgOpen(''), 0);   // they started one a moment ago: show it
   const comp = composer({
     abuseGuard: true,
-    onGames: () => openGamesSheet({ h, modal, lang: getLang, kind: 'f', ga, onStart: (id) => fgOpen(id), onTopic: () => comp.topic() }),
+    onGames: () => openGamesSheet({ h, modal, lang: getLang, kind: 'f', ga, board: gameBoard, avatar: (p, n) => avatar(p, n), onStart: (id) => fgOpen(id), onTopic: () => comp.topic() }),
     intercept: (b) => gameUI.intercept(b),
     onSend: async (body) => {
       const id = newId(), at = Date.now();

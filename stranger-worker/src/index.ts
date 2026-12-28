@@ -362,6 +362,7 @@ export default {
         return give();
       }
       if (path === '/api/mask') return json({ ok: true, mask }, 200, h);
+      if (path === '/api/games/board') return json({ ok: true, ...(await (moderation(env) as any).gameBoard(who!.device)) }, 200, h);   // G7: weekly + all-time boards, my points / rank
       if (path === '/api/amsg/send') {   // 💌 a visitor leaves a message at someone's anonymous link
         const link = String(body.link || ''), code = link.toLowerCase();
         const m: any = moderation(env);

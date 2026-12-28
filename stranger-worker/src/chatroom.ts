@@ -19,6 +19,7 @@ import { friendKey, randomId, refKey, isRefKey } from '../../stranger-core/ident
 import { GROUP, bdDayStart, mentionsIn, cleanTitle, cleanEmoji, checkGroupText, inferTags } from '../../stranger-core/groups.js';
 import { whoFrom, extraTerms, type Env, type Who } from './env';
 import { GameHost } from '../../stranger-core/games.js';
+import { awardsFor } from '../../stranger-core/gamepoints.js';
 
 type Kind = 'p' | 'r' | 'g' | 'f';   // f = a game between two friends (games only: their chat stays end-to-end encrypted on the friend relay)
 interface Line { from: string; nick?: string; emoji?: string; hue?: number; text?: string; sticker?: string; at: number; id?: string; re?: string }
@@ -250,6 +251,11 @@ export class ChatRoomDO extends DurableObject<Env> {
       online: () => new Set(this.sockets().map((o) => this.att(o).pub)),
       save: (st: any) => { this.ctx.waitUntil(st ? this.ctx.storage.put('game', st) : this.ctx.storage.delete('game')); },
       timer: (ms: number | null, fn: () => void) => { clearTimeout(this.gameTimer); this.gameTimer = ms ? setTimeout(fn, ms) : null; },
+      onResult: (g: any) => {   // G7: points for a real, finished game (anti-farming rules in gamepoints.js)
+        const res: any = awardsFor(g, Date.now()); if (!res.awards.length) return;
+        const mod: any = this.env.MODERATION.get(this.env.MODERATION.idFromName('global'));
+        this.ctx.waitUntil(mod.gamePoints(res).then((out: any[]) => { for (const a of out) send(a.pub, { t: 'gsys', k: 'pts', game: g.kind, pts: a.pts, total: a.total, night: res.night ? 1 : 0, capped: a.capped || '' }); }).catch(() => {}));
+      },
     });
     host.load((await this.ctx.storage.get('game')) || null);
     this.games = host;

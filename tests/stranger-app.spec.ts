@@ -3670,3 +3670,47 @@ test('LINK CHATS (375 px, Bangla): saved for both — leave / reload / come back
   expect(errors).toEqual([]);
   await co.close(); await cv.close();
 });
+
+test('GAMES G7 points + leaderboard (375×812): a finished game adds points (winner +30, "🏆 … on the leaderboard"); 🎮 → 🏆 Leaderboard: my rank, this week / all time, Masks only; Game Night line', async ({ browser }) => {
+  test.setTimeout(240000);
+  const dir = gmDir(); const ctxs: any[] = [], P: Page[] = [], errs: string[][] = [];
+  for (const d of ['deviceplaywrightg7aaaaaaaaaaaaaa', 'deviceplaywrightg7bbbbbbbbbbbbbb']) {
+    const c = await browser.newContext({ viewport: { width: 375, height: 812 } }); await setup(c, d, { rulesAccepted: true });
+    const p = await c.newPage(); errs.push(errorsOf(p)); ctxs.push(c); P.push(p);
+    await p.goto(ORIGIN + '/group-chat'); await p.click('.list .item:has-text("Random group")'); await expect(p.locator('.chat-bar b')).toHaveText('Random group');
+  }
+  const [A, B] = P;
+  await A.click('.composer .games-btn');
+  await expect(A.locator('.games-sheet .gm-night')).toContainText('Game Night');
+  await expect(A.locator('.games-sheet .gm-board')).toContainText('Leaderboard');
+  await A.locator('.games-sheet .gm-row[data-game="draw"] .gm-start').click();
+  await expect(B.locator('.game-card').last()).toContainText('started', { timeout: 8000 }); await B.locator('.game-card .gc-join').last().click();
+  await A.locator('.game-card .gc-start').last().click();
+  for (const p of P) { const sk = p.locator('.gp-howto .ht-skip'); await sk.waitFor({ timeout: 8000 }).catch(() => {}); if (await sk.isVisible().catch(() => false)) await sk.click(); }
+  for (const [drawer, guesser] of [[A, B], [B, A]]) {
+    await expect(drawer.locator('.gp-pick')).toHaveCount(3, { timeout: 15000 }); await drawer.locator('.gp-pick').first().click();
+    const w = (await drawer.locator('.gp-blanks.known').textContent())!.trim();
+    await guesser.fill('.composer textarea', w); await guesser.keyboard.press('Enter');
+    await expect(guesser.locator('.sys-got').last()).toContainText('Correct!', { timeout: 8000 });
+  }
+  for (const p of P) await expect(p.locator('.gp-podium')).toBeVisible({ timeout: 15000 });
+  for (const p of P) await expect(p.locator('.sys-pts')).toContainText(/\+\d+ points on the leaderboard/, { timeout: 8000 });
+  const lines = await Promise.all(P.map((p) => p.locator('.sys-pts').textContent()));
+  expect(lines.some((l) => /\+(30|60) points/.test(l!))).toBe(true);   // the winner (60 during Game Night)
+  await A.screenshot({ path: path.join(dir, 'g7-points-line-375.png') });
+  await A.locator('.gp button:has-text("Close")').first().click();
+  await A.click('.composer .games-btn'); await A.locator('.games-sheet .gm-board').click();
+  const sheet = A.locator('.board-sheet');
+  await expect.poll(() => sheet.locator('.lb-row').count(), { timeout: 8000 }).toBeGreaterThanOrEqual(2);   // (earlier game tests in the same run add players too)
+  await expect(sheet.locator('.lb-row.me')).toHaveCount(1);
+  await expect(sheet.locator('.lb-me .lb-rank')).toContainText(/New player|Player/);
+  await expect(sheet.locator('.lb-me')).toContainText('this week');
+  await expect(sheet.locator('.lb-rules')).toContainText('no money');
+  expect(await sheet.textContent()).not.toMatch(/deviceplaywright/);
+  await A.screenshot({ path: path.join(dir, 'g7-leaderboard-375.png') });
+  await sheet.locator('.lb-tab[data-t="all"]').click();
+  await expect(sheet.locator('.lb-tab[data-t="all"]')).toHaveAttribute('aria-selected', 'true');
+  expect(await sheet.locator('.lb-row').count()).toBeGreaterThanOrEqual(2); await expect(sheet.locator('.lb-row.me')).toHaveCount(1);
+  expect(await A.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  noErr(errs); for (const c of ctxs) await c.close();
+});

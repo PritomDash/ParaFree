@@ -5,6 +5,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { shouldSuspend, banActive, shouldFlagRatings, REPORT_KEEP_MS, AUTO_SUSPEND_MS, AUTO_SUSPEND_WINDOW_MS, BAN_DURATIONS, RATING_WINDOW_MS } from '../../stranger-core/moderation.js';
 import { friendKey } from '../../stranger-core/identity.js';
 import { randomMask, randomMaskNumber, maskKey, maskId, cleanMaskName, cleanBio, renamesLeft, validAvatar, validColor, newLinkCode, cleanHandle, handleShape, handleNextAt, handleIdeas } from '../../stranger-core/masks.js';
+import { applyAwards, rankOf, nextRank, bdWeek, isGameNight, gameNightLeft, GP } from '../../stranger-core/gamepoints.js';
 import type { Env } from './env';
 
 export interface ReportIn {
@@ -41,6 +42,37 @@ export class ModerationDO extends DurableObject<Env> {
   }
   /** a simple daily count (e.g. "own link made from someone else's link") — numbers only, nothing about anyone */
   count(k: string) { const day = new Date().toISOString().slice(0, 10); this.sql.exec('INSERT INTO counters (k, day, n) VALUES (?, ?, 1) ON CONFLICT (k, day) DO UPDATE SET n = n + 1', k.slice(0, 40), day); }
+  // ── G7 game points: totals per device; the board shows only the Mask (name, number, avatar, colour) ──
+  gpInit() {
+    this.sql.exec('CREATE TABLE IF NOT EXISTS gpts (dev TEXT PRIMARY KEY, nick TEXT NOT NULL, total INTEGER NOT NULL, week TEXT NOT NULL, wpts INTEGER NOT NULL, games INTEGER NOT NULL, wins INTEGER NOT NULL)');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS gday (k TEXT NOT NULL, day TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (k, day))');
+  }
+  gamePoints(res: any) {
+    this.gpInit();
+    const day = String(res.day || '');
+    return applyAwards(res, {
+      get: (dev: string) => this.sql.exec('SELECT * FROM gpts WHERE dev = ?', dev).toArray()[0] as any,
+      put: (r: any) => this.sql.exec('INSERT INTO gpts (dev, nick, total, week, wpts, games, wins) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (dev) DO UPDATE SET nick = excluded.nick, total = excluded.total, week = excluded.week, wpts = excluded.wpts, games = excluded.games, wins = excluded.wins', r.dev, String(r.nick).slice(0, 40), r.total, r.week, r.wpts, r.games, r.wins),
+      dayGet: (k: string) => Number((this.sql.exec('SELECT n FROM gday WHERE k = ? AND day = ?', k, day).toArray()[0] as any)?.n || 0),
+      dayAdd: (k: string, n: number) => this.sql.exec('INSERT INTO gday (k, day, n) VALUES (?, ?, ?) ON CONFLICT (k, day) DO UPDATE SET n = n + excluded.n', k, day, n),
+    });
+  }
+  gameBoard(device: string, now = Date.now()) {
+    this.gpInit();
+    const week = bdWeek(now);
+    const row = (r: any, i: number, pts: number) => ({ place: i + 1, name: r.name || String(r.nick || '').replace(/#\d+$/, ''), num: r.num ?? null, avatar: r.avatar || null, color: r.color ?? null, pts, rank: rankOf(r.total).id, me: r.dev === device });
+    const q = (where: string, order: string, ...args: any[]) => this.sql.exec(`SELECT g.*, m.name, m.num, m.avatar, m.color FROM gpts g LEFT JOIN masks m ON m.device = g.dev ${where} ORDER BY ${order} LIMIT ?`, ...args, GP.boardSize).toArray() as any[];
+    const weekly = q('WHERE g.week = ? AND g.wpts > 0', 'g.wpts DESC, g.total DESC', week).map((r, i) => row(r, i, r.wpts));
+    const all = q('WHERE g.total > 0', 'g.total DESC', ).map((r, i) => row(r, i, r.total));
+    const mine = this.sql.exec('SELECT * FROM gpts WHERE dev = ?', device).toArray()[0] as any;
+    let me: any = { total: 0, wpts: 0, games: 0, wins: 0, rank: rankOf(0).id, next: nextRank(0) };
+    if (mine) {
+      const wpts = mine.week === week ? mine.wpts : 0;
+      const wplace = wpts > 0 ? 1 + Number((this.sql.exec('SELECT COUNT(*) AS n FROM gpts WHERE week = ? AND wpts > ?', week, wpts).toArray()[0] as any).n) : null;
+      me = { total: mine.total, wpts, games: mine.games, wins: mine.wins, rank: rankOf(mine.total).id, next: nextRank(mine.total), wplace };
+    }
+    return { week: weekly, all, me, night: isGameNight(now), nightLeft: gameNightLeft(now) };
+  }
   counters(days = 30) { return this.sql.exec('SELECT k, day, n FROM counters WHERE day >= ? ORDER BY day DESC, k', new Date(Date.now() - days * 86400000).toISOString().slice(0, 10)).toArray(); }
 
   // ── Mask IDs: a name + a server-assigned 4-digit number, unique together; avatar + colour. Nothing personal. ──
@@ -291,7 +323,8 @@ export class ModerationDO extends DurableObject<Env> {
     this.sql.exec('DELETE FROM bans WHERE until IS NOT NULL AND until < ?', now);
     this.sql.exec('DELETE FROM devices WHERE first_seen < ?', now - 60 * 86400000);
     this.sql.exec('DELETE FROM ratings WHERE at < ?', now - 7 * 86400000);
-    this.sql.exec('DELETE FROM masks WHERE seen < ?', now - 365 * 86400000);   // a Mask unused for a year frees its name
+    this.sql.exec('DELETE FROM masks WHERE seen < ?', now - 365 * 86400000);
+    try { this.sql.exec('DELETE FROM gday WHERE day < ?', new Date(now - 3 * 86400000).toISOString().slice(0, 10)); } catch (_) { /* no games yet */ }   // a Mask unused for a year frees its name
     await this.ctx.storage.setAlarm(now + 6 * 3600 * 1000);
   }
 }
