@@ -19,6 +19,7 @@ import { ConfessEngine, bdMsOfDay } from '../../stranger-core/confess.js';
 import { GROUP, bdDayStart, inQuietHours, mentionsIn, TEMPLATES, cleanTitle, cleanEmoji, checkGroupText, inferTags, uniqueSlug, nameKey, pickMerges } from '../../stranger-core/groups.js';
 import { GameHost, GAMES } from '../../stranger-core/games.js';
 import { LC, cleanLcMsg, lcAlias, lcAliasIndex } from '../../stranger-core/linkchat.js';
+import { awardsFor } from '../../stranger-core/gamepoints.js';
 import { createHash, timingSafeEqual } from 'node:crypto';
 
 const sha256 = (s) => createHash('sha256').update(s).digest('hex');
@@ -715,7 +716,12 @@ export class Hub {
       send: (pub, f) => { const s = out(f); for (const o of list()) if (o.meta.who.pub === pub) try { o.send(s); } catch (_) {} },
       sendAll: (f, except) => { const s = out(f); for (const o of list()) if (o.meta.who.pub !== except) try { o.send(s); } catch (_) {} },
       online: () => new Set(list().map((o) => o.meta.who.pub)),
-      save: () => {}, timer: (ms, fn) => { clearTimeout(timer); timer = ms ? setTimeout(fn, ms) : null; timer?.unref?.(); } });
+      save: () => {}, timer: (ms, fn) => { clearTimeout(timer); timer = ms ? setTimeout(fn, ms) : null; timer?.unref?.(); },
+      onResult: (g) => {   // G7 points (same rules as the worker; the test hub lets one network + short games count)
+        const res = awardsFor(g, this.cnow(), this.o.testClock ? { minMs: 0, oneNet: true } : {}); if (!res.awards.length) return;
+        const outp = this.store.gamePoints(res);
+        for (const a of outp) for (const o of list()) if (o.meta.who.pub === a.pub) try { o.send(out({ t: 'gsys', k: 'pts', game: g.kind, pts: a.pts, total: a.total, night: res.night ? 1 : 0, capped: a.capped || '' })); } catch (_) {}
+      } });
     return holder.games;
   }
   gameFrame(sock, m, holder, kind, socks) {
@@ -1136,6 +1142,7 @@ export class Hub {
         return give();
       }
       if (path === '/api/mask') return { status: 200, body: { ok: true, mask } };
+      if (path === '/api/games/board') return { status: 200, body: { ok: true, ...this.store.gameBoard(who.device, this.cnow()) } };
       if (path === '/api/amsg/send') {   // same as the worker
         const link = String(body.link || ''), code = link.toLowerCase();
         const card = handleShape(code) ? this.store.maskByHandle(code) : null, idp = card || parseLinkMask(link);

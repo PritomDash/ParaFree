@@ -14,6 +14,11 @@ export const GAME_LIST = [
 const S = {
   bn: {
     games: 'গেম', newSec: '⭐ নতুন', moreSec: '🧩 আরও মজা', classicSec: '🎲 চেনা খেলা', NEW: 'NEW', start: 'শুরু', soon: 'শীঘ্রই', topic: '💬 Random topic', topicSub: 'কথা শুরুর একটা প্রশ্ন',
+    board: '🏆 লিডারবোর্ড', boardSub: 'এই সপ্তাহের সেরা খেলোয়াড় · তোমার র‍্যাংক', week: 'এই সপ্তাহ', allTime: 'সব সময়', you: 'তুমি',
+    myPts: (w, t) => `এই সপ্তাহে ${w} পয়েন্ট · মোট ${t}`, myPlace: (p) => `এই সপ্তাহে #${p}`, toNext: (n, r) => `আর ${n} পয়েন্ট হলে ${r}`, boardEmpty: 'এখনো কেউ পয়েন্ট পায়নি — প্রথম হও!', boardErr: 'লিডারবোর্ড লোড হয়নি — আবার চেষ্টা করো',
+    boardRules: 'পয়েন্ট শুধু আসল খেলায়: ১ মিনিটের বেশি, অন্তত ২ জন আলাদা মানুষ। প্রথম ৩০ · দ্বিতীয় ২০ · তৃতীয় ১০ · খেলা শেষ করলে ৫। দিনে সর্বোচ্চ ৩০০। শুধু পয়েন্ট — কোনো টাকা বা পুরস্কার না।',
+    nightOn: (m) => `🌙 Game Night চলছে — দ্বিগুণ পয়েন্ট! আর ${m} মিনিট`, nightOff: '🌙 Game Night প্রতি রাত ১০–১১টা — দ্বিগুণ পয়েন্ট',
+    ranks: { new: '🌱 নতুন খেলোয়াড়', player: '🎯 খেলোয়াড়', pro: '⚡ ওস্তাদ', champ: '🏆 চ্যাম্পিয়ন', legend: '👑 কিংবদন্তি' },
     friendSoon: 'ফ্রেন্ড চ্যাটে গেম শীঘ্রই আসছে। এখন গ্রুপ বা র‍্যান্ডম চ্যাটে খেলো।',
     name: { draw: 'কী আঁকলাম?', chor: 'চোর পুলিশ', spy: 'কে স্পাই?', ludo: 'লুডু', callbreak: 'কল ব্রিজ' },
     desc: { draw: 'একজন আঁকে, বাকিরা অনুমান করে', chor: 'চিরকুট তোলো, চোর ধরো', spy: 'কার শব্দটা আলাদা?', ludo: 'ছক্কা দিয়ে ঘর থেকে বের হও', callbreak: 'ডাক দাও, পিঠ জেতো' },
@@ -28,7 +33,8 @@ const S = {
       spy_round: (p) => `🕵️ কে স্পাই? · রাউন্ড ${p.round}/${p.of}`, spy_vote: () => '🗳️ ভোট দাও — কে স্পাই?',
       spy_caught: (p) => `🎉 স্পাই ধরা পড়েছে: ${p.nick} (শব্দ: ${p.word} · স্পাইয়ের: ${p.spyWord})`, spy_escaped: (p) => `🕵️ স্পাই পালিয়েছে: ${p.nick} (শব্দ: ${p.word} · স্পাইয়ের: ${p.spyWord})`,
       ludo_three6: (p) => `🎲 ${p.nick} পরপর তিনটা ছক্কা — পালা শেষ`, ludo_cut: (p) => `✂️ ${p.nick} কেটে দিয়েছে ${p.them}-এর গুটি!`, ludo_home: (p) => `🏠 ${p.nick} সব গুটি ঘরে তুলেছে (${p.place} নম্বর)`,
-      cb_round: (p) => `🃏 কল ব্রিজ · রাউন্ড ${p.round}/${p.of} — কার্ড বাটা হলো` },
+      cb_round: (p) => `🃏 কল ব্রিজ · রাউন্ড ${p.round}/${p.of} — কার্ড বাটা হলো`,
+      pts: (p) => p.capped === 'group' ? '🏆 একই দলের সাথে আজ অনেক খেলা হয়েছে — এই খেলার পয়েন্ট যোগ হয়নি' : `🏆 +${p.pts} পয়েন্ট লিডারবোর্ডে${p.night ? ' (🌙 Game Night ×২)' : ''} · মোট ${p.total}${p.capped === 'day' ? ' · আজকের সীমা পূর্ণ' : ''}` },
     pickTitle: 'একটা শব্দ বেছে নাও', diff: { e: 'সহজ', m: 'মাঝারি', h: 'কঠিন' }, picking: (n) => `${n} শব্দ বাছছে…`, drawing: (n) => `${n} আঁকছে`, youDraw: 'তুমি আঁকছো',
     letters: (n) => `${n} অক্ষর`, round: (a, b) => `রাউন্ড ${a}/${b}`, wasWord: 'শব্দটা ছিল', guessHere: 'নিচের চ্যাটে অনুমান লেখো 👇', team: (a, b) => `টিম স্কোর ${a} / ${b}`,
     gotIt: (w, p) => `🎉 ঠিক! “${w}” · +${p}`, close: (x) => `প্রায় হয়েছে! 🔥 “${x}”`, noWord: 'শব্দটা চ্যাটে লেখা যাবে না 🙊',
@@ -52,6 +58,11 @@ const S = {
   },
   en: {
     games: 'Games', newSec: '⭐ New', moreSec: '🧩 More fun', classicSec: '🎲 Classics', NEW: 'NEW', start: 'Start', soon: 'Soon', topic: '💬 Random topic', topicSub: 'A question to start talking',
+    board: '🏆 Leaderboard', boardSub: "This week's top players · your rank", week: 'This week', allTime: 'All time', you: 'You',
+    myPts: (w, t) => `${w} points this week · ${t} total`, myPlace: (p) => `#${p} this week`, toNext: (n, r) => `${n} more points to ${r}`, boardEmpty: 'Nobody has points yet — be the first!', boardErr: "The leaderboard didn't load — try again",
+    boardRules: 'Points only count in real games: over 1 minute, at least 2 different people. 1st 30 · 2nd 20 · 3rd 10 · finishing 5. Up to 300 a day. Points only — no money, no prizes.',
+    nightOn: (m) => `🌙 Game Night is on — double points! ${m} min left`, nightOff: '🌙 Game Night every night 10–11 PM — double points',
+    ranks: { new: '🌱 New player', player: '🎯 Player', pro: '⚡ Pro', champ: '🏆 Champion', legend: '👑 Legend' },
     friendSoon: 'Games in friend chats are coming soon. Play in a group or a random chat for now.',
     name: { draw: 'Ki Aklam? (Draw & guess)', chor: 'Chor Police', spy: 'Who is the spy?', ludo: 'Ludo', callbreak: 'Call Break' },
     desc: { draw: 'One draws, everyone guesses', chor: 'Pick a chit, catch the thief', spy: 'Whose word is different?', ludo: 'Roll a six to get out', callbreak: 'Bid and win tricks' },
@@ -66,7 +77,8 @@ const S = {
       spy_round: (p) => `🕵️ Who is the spy? · round ${p.round}/${p.of}`, spy_vote: () => '🗳️ Vote — who is the spy?',
       spy_caught: (p) => `🎉 Spy caught: ${p.nick} (word: ${p.word} · spy's: ${p.spyWord})`, spy_escaped: (p) => `🕵️ The spy got away: ${p.nick} (word: ${p.word} · spy's: ${p.spyWord})`,
       ludo_three6: (p) => `🎲 ${p.nick} rolled three sixes — turn over`, ludo_cut: (p) => `✂️ ${p.nick} cut ${p.them}'s token!`, ludo_home: (p) => `🏠 ${p.nick} got every token home (#${p.place})`,
-      cb_round: (p) => `🃏 Call Break · round ${p.round}/${p.of} — cards dealt` },
+      cb_round: (p) => `🃏 Call Break · round ${p.round}/${p.of} — cards dealt`,
+      pts: (p) => p.capped === 'group' ? '🏆 Lots of games with the same people today — no points for this one' : `🏆 +${p.pts} points on the leaderboard${p.night ? ' (🌙 Game Night ×2)' : ''} · ${p.total} total${p.capped === 'day' ? " · today's limit reached" : ''}` },
     pickTitle: 'Pick a word', diff: { e: 'Easy', m: 'Medium', h: 'Hard' }, picking: (n) => `${n} is picking a word…`, drawing: (n) => `${n} is drawing`, youDraw: "You're drawing",
     letters: (n) => `${n} letters`, round: (a, b) => `Round ${a}/${b}`, wasWord: 'The word was', guessHere: 'Type your guess in the chat below 👇', team: (a, b) => `Team score ${a} / ${b}`,
     gotIt: (w, p) => `🎉 Correct! “${w}” · +${p}`, close: (x) => `So close! 🔥 “${x}”`, noWord: "You can't type the word in the chat 🙊",
@@ -96,7 +108,49 @@ const bnNum = (x, lang) => (lang === 'bn' ? String(x).replace(/\d/g, (d) => '০
 const clock = (ms, lang) => { const s = Math.max(0, Math.ceil(ms / 1000)); return bnNum(Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'), lang); };
 
 /** 🎮 → the Games sheet. kind: 'g' group · 'p' random 1-to-1 · 'f' friend 1-to-1 */
-export function openGamesSheet({ h, modal, lang, kind, onStart, onTopic, ga = () => {} }) {
+const BD = 6 * 3600 * 1000;
+const nightMin = (now = Date.now()) => { const d = new Date(now + BD); return d.getUTCHours() === 22 ? 60 - d.getUTCMinutes() : 0; };
+const RANK_AT = { new: 0, player: 100, pro: 500, champ: 1500, legend: 5000 };
+/** G7: 🏆 the leaderboards — this week / all time, my points, rank and place */
+export async function openBoard({ h, modal, lang, board, avatar = null, ga = () => {} }) {
+  const L = S[lang()] || S.bn, lg = lang();
+  ga('leaderboard_opened', {});
+  return modal((box, close) => {
+    const body = h('div', { class: 'lb-body' }, h('div', { class: 'lb-skel' }), h('div', { class: 'lb-skel' }), h('div', { class: 'lb-skel' }));
+    box.append(h('div', { class: 'gm-head' }, h('h3', { text: L.board }), h('button', { type: 'button', class: 'icon-btn ghost', 'aria-label': L.close2, text: '✕', onclick: () => close() })), body);
+    (async () => {
+      const d = await board();
+      body.innerHTML = '';
+      if (!d || !d.ok) { body.append(h('p', { class: 'muted', text: L.boardErr })); return; }
+      const me = d.me || {}, nx = me.next ? me.next.id || Object.keys(RANK_AT).find((k) => RANK_AT[k] === me.next.min) : null;
+      const pct = nx ? Math.max(4, Math.min(100, Math.round(((me.total || 0) - RANK_AT[me.rank || 'new']) / (RANK_AT[nx] - RANK_AT[me.rank || 'new']) * 100))) : 100;
+      body.append(h('div', { class: 'lb-me' },
+        h('b', { class: 'lb-rank', text: L.ranks[me.rank || 'new'] }),
+        h('span', { class: 'small', text: L.myPts(bnNum(me.wpts || 0, lg), bnNum(me.total || 0, lg)) + (me.wplace ? ' · ' + L.myPlace(bnNum(me.wplace, lg)) : '') }),
+        nx ? h('div', { class: 'lb-prog', title: L.toNext(bnNum(RANK_AT[nx] - (me.total || 0), lg), L.ranks[nx]) }, h('span', { style: 'width:' + pct + '%' })) : '',
+        nx ? h('span', { class: 'small muted', text: L.toNext(bnNum(RANK_AT[nx] - (me.total || 0), lg), L.ranks[nx]) }) : ''));
+      if (d.night) body.append(h('div', { class: 'gm-night on', text: L.nightOn(bnNum(Math.ceil((d.nightLeft || 0) / 60000), lg)) }));
+      const list = h('div', { class: 'lb-list', role: 'list' });
+      const tabs = h('div', { class: 'lb-tabs', role: 'tablist' });
+      const show = (which) => {
+        [...tabs.children].forEach((b) => b.setAttribute('aria-selected', String(b.dataset.t === which)));
+        list.innerHTML = ''; const rows = d[which] || [];
+        if (!rows.length) { list.append(h('p', { class: 'muted lb-empty', text: L.boardEmpty })); return; }
+        const medal = ['🥇', '🥈', '🥉'];
+        for (const r of rows) list.append(h('div', { class: 'lb-row' + (r.me ? ' me' : ''), role: 'listitem' },
+          h('span', { class: 'lb-place', text: medal[r.place - 1] || bnNum(r.place, lg) }),
+          avatar ? avatar({ emoji: r.avatar, hue: r.color, nick: r.name }, 30) : '',
+          h('span', { class: 'lb-name' }, h('b', { text: r.name + (r.me ? ' (' + L.you + ')' : '') }), h('span', { class: 'small muted', text: (r.num != null ? '#' + r.num + ' · ' : '') + L.ranks[r.rank] })),
+          h('b', { class: 'lb-pts', text: bnNum(r.pts, lg) })));
+      };
+      tabs.append(...[['week', L.week], ['all', L.allTime]].map(([t, label]) => h('button', { type: 'button', role: 'tab', class: 'lb-tab', 'data-t': t, text: label, onclick: () => show(t) })));
+      body.append(tabs, list, h('p', { class: 'small muted lb-rules', text: L.boardRules }));
+      show('week');
+    })();
+  }, 'sheet board-sheet');
+}
+
+export function openGamesSheet({ h, modal, lang, kind, onStart, onTopic, ga = () => {}, board = null, avatar = null }) {
   const L = S[lang()] || S.bn;
   ga('game_menu_opened', { chat_type: kind === 'g' ? 'group' : kind === 'p' ? 'random' : 'friend' });
   const here = GAME_LIST.filter((g) => g.where.includes(kind === 'f' ? 'p' : kind));   // games not available in this chat are hidden (not greyed); friends = the 2-player games
@@ -108,7 +162,9 @@ export function openGamesSheet({ h, modal, lang, kind, onStart, onTopic, ga = ()
   const sec = (id, title, close) => { const list = here.filter((g) => g.sec === id); return list.length ? [h('div', { class: 'gm-sec', text: title }), ...list.map((g) => row(g, close))] : []; };
   return modal((box, close) => box.append(
     h('div', { class: 'gm-head' }, h('h3', { text: '🎮 ' + L.games }), h('button', { type: 'button', class: 'icon-btn ghost', 'aria-label': L.close2, text: '✕', onclick: () => close() })),
+    (() => { const m = nightMin(); return h('div', { class: 'gm-night' + (m ? ' on' : ''), text: m ? L.nightOn(bnNum(m, lang())) : L.nightOff }); })(),
     ...sec('new', L.newSec, close), ...sec('more', L.moreSec, close), ...sec('classic', L.classicSec, close),
+    board ? h('button', { type: 'button', class: 'gm-board', onclick: () => { close(); openBoard({ h, modal, lang, board, avatar, ga }); } }, h('span', { text: L.board }), h('span', { class: 'gm-desc', text: L.boardSub })) : '',
     h('button', { type: 'button', class: 'gm-topic', onclick: () => { close(); onTopic(); } }, h('span', { text: L.topic }), h('span', { class: 'gm-desc', text: L.topicSub }))), 'sheet games-sheet');
 }
 
@@ -441,7 +497,8 @@ export function createGameUI({ h, lang, kind, send, list, me, toast, ga = () => 
     } else if (f.t === 'gsys') {
       const fn = L().sys[f.k]; if (!fn) return;
       if (f.k === 'joined' && g && g.phase === 'lobby') return;   // the card shows the count
-      list.sys(fn({ ...f, g: name(f.game) }), '', 'sys-game' + (f.k === 'won' ? ' sys-won' : ''));
+      const nums = f.k === 'pts' ? { pts: bnNum(f.pts, lang()), total: bnNum(f.total, lang()) } : {};
+      list.sys(fn({ ...f, ...nums, g: name(f.game) }), '', 'sys-game' + (f.k === 'won' ? ' sys-won' : f.k === 'pts' ? ' sys-pts' : ''));
     } else if (f.t === 'gguess') {
       if (f.r === 'word' || f.r === 'bad') { pending.delete(f.id); toast(f.r === 'word' ? L().noWord : L().err.unavailable); return; }
       const body = pending.get(f.id); pending.delete(f.id);

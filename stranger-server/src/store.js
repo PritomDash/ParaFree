@@ -4,6 +4,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { randomMask, randomMaskNumber, maskKey, maskId, cleanMaskName, cleanBio, renamesLeft, validAvatar, validColor, newLinkCode, cleanHandle, handleShape, handleNextAt, handleIdeas } from '../../stranger-core/masks.js';
 import { AMSG, okMsgId } from '../../stranger-core/amsg.js';
+import { applyAwards, rankOf, nextRank, bdWeek, isGameNight, gameNightLeft, GP } from '../../stranger-core/gamepoints.js';
 import { shouldSuspend, banActive, shouldFlagRatings, REPORT_KEEP_MS, AUTO_SUSPEND_MS, AUTO_SUSPEND_WINDOW_MS, BAN_DURATIONS, RATING_WINDOW_MS } from '../../stranger-core/moderation.js';
 
 export function openStore(file = ':memory:') {
@@ -88,6 +89,33 @@ export function openStore(file = ':memory:') {
       return { ok: true, mask: maskOut(maskRow(device)) };
     },
     maskPublic(name, num) { const r = q('SELECT name, num, avatar, color, bio, code, handle, device FROM masks WHERE name_key = ? AND num = ?').get(maskKey(name), num); if (!r) return null; const code = r.code || giveCode(r.device); return { id: maskId(r.name, r.num), avatar: r.avatar, color: r.color, bio: r.bio || '', code, handle: r.handle || code }; },
+    // ── G7 game points (same rules as the worker's ModerationDO) ──
+    gamePoints(res) {
+      db.exec('CREATE TABLE IF NOT EXISTS gpts (dev TEXT PRIMARY KEY, nick TEXT NOT NULL, total INTEGER NOT NULL, week TEXT NOT NULL, wpts INTEGER NOT NULL, games INTEGER NOT NULL, wins INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS gday (k TEXT NOT NULL, day TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (k, day));');
+      const day = String(res.day || '');
+      return applyAwards(res, {
+        get: (dev) => q('SELECT * FROM gpts WHERE dev = ?').get(dev),
+        put: (r) => q('INSERT INTO gpts (dev, nick, total, week, wpts, games, wins) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (dev) DO UPDATE SET nick = excluded.nick, total = excluded.total, week = excluded.week, wpts = excluded.wpts, games = excluded.games, wins = excluded.wins').run(r.dev, String(r.nick).slice(0, 40), r.total, r.week, r.wpts, r.games, r.wins),
+        dayGet: (k) => Number((q('SELECT n FROM gday WHERE k = ? AND day = ?').get(k, day) || {}).n || 0),
+        dayAdd: (k, n) => q('INSERT INTO gday (k, day, n) VALUES (?, ?, ?) ON CONFLICT (k, day) DO UPDATE SET n = n + excluded.n').run(k, day, n),
+      });
+    },
+    gameBoard(device, now = Date.now()) {
+      db.exec('CREATE TABLE IF NOT EXISTS gpts (dev TEXT PRIMARY KEY, nick TEXT NOT NULL, total INTEGER NOT NULL, week TEXT NOT NULL, wpts INTEGER NOT NULL, games INTEGER NOT NULL, wins INTEGER NOT NULL)');
+      const week = bdWeek(now);
+      const row = (r, i, pts) => ({ place: i + 1, name: r.name || String(r.nick || '').replace(/#\d+$/, ''), num: r.num ?? null, avatar: r.avatar || null, color: r.color ?? null, pts, rank: rankOf(r.total).id, me: r.dev === device });
+      const sel = 'SELECT g.*, m.name, m.num, m.avatar, m.color FROM gpts g LEFT JOIN masks m ON m.device = g.dev ';
+      const weekly = q(sel + 'WHERE g.week = ? AND g.wpts > 0 ORDER BY g.wpts DESC, g.total DESC LIMIT ?').all(week, GP.boardSize).map((r, i) => row(r, i, r.wpts));
+      const all = q(sel + 'WHERE g.total > 0 ORDER BY g.total DESC LIMIT ?').all(GP.boardSize).map((r, i) => row(r, i, r.total));
+      const mine = q('SELECT * FROM gpts WHERE dev = ?').get(device);
+      let me = { total: 0, wpts: 0, games: 0, wins: 0, rank: rankOf(0).id, next: nextRank(0) };
+      if (mine) {
+        const wpts = mine.week === week ? mine.wpts : 0;
+        const wplace = wpts > 0 ? 1 + Number(q('SELECT COUNT(*) AS n FROM gpts WHERE week = ? AND wpts > ?').get(week, wpts).n) : null;
+        me = { total: mine.total, wpts, games: mine.games, wins: mine.wins, rank: rankOf(mine.total).id, next: nextRank(mine.total), wplace };
+      }
+      return { week: weekly, all, me, night: isGameNight(now), nightLeft: gameNightLeft(now) };
+    },
     maskByCode(code) { return card(q('SELECT name, num, avatar, color, bio, code, handle FROM masks WHERE code = ?').get(code)); },
     maskByHandle(h) { if (!handleShape(h)) return null; return card(q('SELECT name, num, avatar, color, bio, code, handle FROM masks WHERE handle = ?').get(h) || q('SELECT name, num, avatar, color, bio, code, handle FROM masks WHERE code = ?').get(h)); },
     /** same as the worker's ModerationDO.setHandle */
