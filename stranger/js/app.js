@@ -2525,11 +2525,13 @@ function linkView(opts = {}) {
   };
   state.onLinkChange = () => { if (view === 'link' && body.isConnected) { if (tab !== 'msg') draw(); else refreshBadges(); } };
   const has = !!settings.get('anonLink');
-  v.append(topBar('👀 ' + GM.name), h('div', { class: 'view-pad link-view gm-view' },
-    gmCard({ lang: getLang(), variant: 'hero', has, link: myLinkShown(), badge: inboxBadge(), also: SITE_MODE !== 'gm', on: gmOn('link_tab') }),
-    has ? notifOffLine() : null,
-    howItWorks(getLang(), { open: !has }),
-    h('section', { class: 'lci', 'aria-label': X.inbox }, h('h2', { class: 'home-h lci-h' }, X.inbox, ' ', h('span', { class: 'inbox-badge tab-badge', hidden: true })), tabs, body)));
+  const hero = gmCard({ lang: getLang(), variant: 'hero', has, link: myLinkShown(), badge: inboxBadge(), also: SITE_MODE !== 'gm', on: gmOn('link_tab') });
+  const inboxSec = h('section', { class: 'lci', 'aria-label': X.inbox }, h('h2', { class: 'home-h lci-h' }, X.inbox, ' ', h('span', { class: 'inbox-badge tab-badge', hidden: true })), tabs, body);
+  // the installed Guess Me app opens on the inbox once there is a link (inbox first, the link card under it);
+  // new users — and every browser tab — keep ✨ Make my link / the link card at the top
+  const pwaInbox = SITE_MODE === 'gm' && has && standalone();
+  v.append(topBar('👀 ' + GM.name), h('div', { class: 'view-pad link-view gm-view' + (pwaInbox ? ' pwa-inbox' : '') },
+    ...(pwaInbox ? [inboxSec, hero, notifOffLine()] : [hero, has ? notifOffLine() : null, howItWorks(getLang(), { open: !has }), inboxSec])));
   draw();
 }
 /** Me → 💾 where Guess Me chats live (Part 5D): on this phone; Export / Import a backup; the 7-day name note */

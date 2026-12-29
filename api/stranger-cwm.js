@@ -75,7 +75,7 @@ function page() {
 <meta property="og:image:alt" content="${GM_NAME} — আমার সাথে বেনামে চ্যাট করো">
 <meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${esc(TITLE)}"><meta name="twitter:description" content="${esc(DESC)}"><meta name="twitter:image" content="${OG}">
 <link rel="icon" href="/icons/gm.svg" type="image/svg+xml">
-<script>try{var s=JSON.parse(localStorage.getItem('stranger_settings')||'{}');if(s&&s.anonLink&&!/[?&]home=1/.test(location.search))location.replace('/app')}catch(e){}</script>
+<script>/* the installed app (standalone) never shows this marketing page: straight to the app (Make my link, or the inbox) */try{var mm=function(q){return window.matchMedia&&matchMedia(q).matches};if(mm('(display-mode: standalone)')||mm('(display-mode: fullscreen)')||mm('(display-mode: minimal-ui)')||navigator.standalone===true){location.replace('/app?source=pwa')}else{var s=JSON.parse(localStorage.getItem('stranger_settings')||'{}');if(s&&s.anonLink&&!/[?&]home=1/.test(location.search))location.replace('/app')}}catch(e){}</script>
 <script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>
 <style>
 :root{--bg:#0c1222;--ink:#f3f0ff;--mut:#bdb9d8;--line:rgba(255,255,255,.1);--glass:rgba(255,255,255,.06);--warm:linear-gradient(100deg,#ffb36b 0%,#f4845f 55%,#ef6f6c 100%);--grn:#5fd39a}
