@@ -3841,3 +3841,35 @@ test('One account in another app (iPhone Home Screen / another phone): "Move my 
   expect(errors).toEqual([]);
   await ca.close(); await cb.close(); await cc.close();
 });
+
+test('Guess Me app Install pill: a tap before the browser\'s install event waits for it → the REAL install dialog; "Install Guess Me" (not Stranger) in the steps; already installed → says so', async ({ browser }) => {
+  const mk = async (dev: string, extra?: () => void) => {
+    const c = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    await c.addInitScript(() => { (window as any).__STRANGER_SITE = 'gm'; try { localStorage.setItem('stranger_lang', 'en'); } catch (e) {} });
+    if (extra) await c.addInitScript(extra);
+    await setup(c, dev, { rulesAccepted: true }); return c;
+  };
+  // 1) the event comes 1.2 s after the tap
+  const c1 = await mk('deviceplaywrightgminstallaaaaaaa');
+  const P = await c1.newPage(); const errs = errorsOf(P);
+  await P.goto(ORIGIN + '/app'); const pill = P.locator('.gm-install-pill');
+  await expect(pill).toBeVisible({ timeout: 15000 });
+  await P.evaluate(() => { (window as any).__prompted = 0; setTimeout(() => { const e: any = new Event('beforeinstallprompt', { cancelable: true }); e.prompt = () => { (window as any).__prompted++; }; e.userChoice = Promise.resolve({ outcome: 'dismissed' }); dispatchEvent(e); }, 1200); });
+  await pill.click();
+  await expect.poll(() => P.evaluate(() => (window as any).__prompted), { timeout: 6000 }).toBe(1);
+  await expect(P.locator('.inst-sheet')).toHaveCount(0);
+  expect(errs).toEqual([]);
+  await c1.close();
+  // 2) no event (a browser that installs from its menu): steps, named Guess Me
+  const c2 = await mk('deviceplaywrightgminstallbbbbbbb');
+  const Q = await c2.newPage(); await Q.goto(ORIGIN + '/app');
+  await Q.locator('.gm-install-pill').click({ timeout: 15000 });
+  await expect(Q.locator('.inst-sheet h3')).toHaveText(/Install Guess Me/, { timeout: 8000 });
+  await c2.close();
+  // 3) already on the device → "Already installed", not steps
+  const c3 = await mk('deviceplaywrightgminstallccccccc', () => { (navigator as any).getInstalledRelatedApps = () => Promise.resolve([{ platform: 'webapp' }]); });
+  const R = await c3.newPage(); await R.goto(ORIGIN + '/app');
+  await R.locator('.gm-install-pill').click({ timeout: 15000 });
+  await expect(R.locator('.inst-sheet h3')).toHaveText(/Already installed/, { timeout: 8000 });
+  await c3.close();
+});

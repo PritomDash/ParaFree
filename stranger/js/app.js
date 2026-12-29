@@ -3215,7 +3215,7 @@ async function enablePush() {
 // ══════════ install the app (PWA) ══════════
 const installState = () => instState();   // 'installed' | 'inapp' | 'prompt' | 'ios' | 'manual' (js/install.js)
 /** 📲 the install tap anywhere in the app: native dialog / iPhone steps / "open in Chrome/Safari" (js/install.js) */
-export function installApp(where = 'menu') { return openInstall(where, { lang: getLang() === 'bn' ? 'bn' : 'en', ga, url: SITE_MODE === 'gm' ? location.origin + '/app' : SITE_URL + '/' }); }
+export function installApp(where = 'menu') { return openInstall(where, { lang: getLang() === 'bn' ? 'bn' : 'en', ga, url: SITE_MODE === 'gm' ? location.origin + '/app' : SITE_URL + '/', name: SITE_MODE === 'gm' ? 'Guess Me' : 'Stranger' }); }
 /** A good chat (6+ messages, or a 👍) earns the install banner; it is shown later, on the chat list after the chat
  *  has ENDED — never during a conversation, never in the installed app, and once per 7 days if dismissed. */
 function maybeInstallBanner() { LS.set('stranger_install_earned', Date.now()); }

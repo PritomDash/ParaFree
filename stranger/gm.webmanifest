@@ -10,6 +10,7 @@
   "theme_color": "#0c1222",
   "lang": "bn",
   "categories": ["social", "communication"],
+  "related_applications": [{ "platform": "webapp", "url": "https://guessme.parafree.app/gm.webmanifest" }],
   "icons": [
     { "src": "/icons/gm-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "/icons/gm-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
