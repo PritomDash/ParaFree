@@ -87,7 +87,9 @@ async function config(now = Date.now()) {
 // even ours) that only this endpoint sees: POST ?id=1 stores it (first one wins), GET ?id=1 gives it back — and only to
 // a same-origin request from one of the two sites (Sec-Fetch-Site: same-origin; no CORS headers). A brand-new visit
 // on either site asks first, so it continues as the same person (same Mask, same Guess Me link, same friends).
-const ID_COOKIE = 'gm_dev', ID_HOSTS = /^(stranger|guessme)\.parafree\.app$/, DEV = /^[A-Za-z0-9_-]{16,64}$/;
+// The cookie is the source of truth (one identity per device, stranger-core/account.js); each site's localStorage caches it.
+// Our own sites only (any other *.parafree.app name is refused).
+const ID_COOKIE = 'gm_dev', ID_HOSTS = /^(stranger|guessme|www)\.parafree\.app$|^parafree\.app$/, DEV = /^[A-Za-z0-9_-]{16,64}$/;
 const cookieOf = (req, k) => { const m = String(req.headers.cookie || '').match(new RegExp('(?:^|;\\s*)' + k + '=([^;]*)')); return m ? decodeURIComponent(m[1]) : ''; };
 async function identity(req, res) {
   res.setHeader('Cache-Control', 'private, no-store');
@@ -100,7 +102,10 @@ async function identity(req, res) {
   if (typeof body === 'string') { try { body = JSON.parse(body); } catch (_) { body = null; } }
   const dev = body && typeof body.device === 'string' ? body.device : '';
   if (!DEV.test(dev)) return res.status(400).json({ ok: false });
-  if (have) return res.status(200).json({ ok: true, device: have });
+  // replace only with proof of the current one (prev = what GET gave): after the server's merge decision, or a
+  // "Move my account" code — never a silent overwrite
+  if (have && have !== dev && body.prev !== have) return res.status(200).json({ ok: true, device: have });
+  if (have === dev) return res.status(200).json({ ok: true, device: have });
   res.setHeader('Set-Cookie', `${ID_COOKIE}=${dev}; Domain=.parafree.app; Path=/api/stranger-config; Max-Age=34560000; Secure; HttpOnly; SameSite=Lax`);
   return res.status(200).json({ ok: true, device: dev });
 }

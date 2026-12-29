@@ -40,6 +40,7 @@ import { KNOCK, okKnockId, parseLinkMask, knockHourOk } from '../../stranger-cor
 import { HUMAN, TURNSTILE_TEST, issueTicket, verifyTicket, verifyTurnstile, automationReason } from '../../stranger-core/human.js';
 import { CONTACT_RULES } from '../../stranger-core/contact-filter.js';
 import { GROUP, cleanTitle, cleanEmoji, checkGroupText, inferTags, TEMPLATES } from '../../stranger-core/groups.js';
+import { keepLocal, cleanMoveCode, okMoveCode } from '../../stranger-core/account.js';
 import { json, safeEqual, whoHeaders, extraTerms, type Env, type Who } from './env';
 
 export { MatchmakerDO } from './matchmaker';
@@ -56,7 +57,10 @@ const ipConnects = new Window(600, 60000);        // 600 new sockets per IP per 
 const ipApi = new Window(600, 60000);              // 600 API calls per IP per minute (same reason: shared mobile addresses)
 const deviceMatches = new Window(HUMAN.matchesPer10Min, 600000);
 const deviceJoins = new Window(30, 600000);   // group chat joins (public + private) per device in 10 minutes   // > 20 matches from one device in 10 minutes → refused (a bot)
-const deviceKnocks = new Window(KNOCK.perDevice10Min, 600000);   // anonymous links: knocks per device in 10 minutes
+const deviceKnocks = new Window(KNOCK.perDevice10Min, 600000);
+const idMerges = new Window(20, 3600000), idMoves = new Window(10, 3600000), idClaims = new Window(10, 3600000);   // one identity per device: merges / move codes / code tries, per IP per hour
+/** a link owner whose account was merged into another (one identity per device): visitors reach the kept account */
+async function liveOwner(env: Env, owner: string) { if (!owner) return owner; const into = await (env.FRIEND.get(env.FRIEND.idFromName(owner)) as any).mergedInto(); return into || owner; }   // anonymous links: knocks per device in 10 minutes
 const knockHour = new Map<string, { kid: string; at: number }[]>();   // anonymous links: 5 new chat requests an hour per visitor (approximate per isolate)
 let turnstileForce: boolean | null = null, turnstileVerify: null | ((token: string) => boolean | null) = null;   // tests only
 const turnstileOn = (env: Env) => (turnstileForce ?? env.TURNSTILE_ENABLED === '1');
@@ -274,7 +278,7 @@ export default {
         if (!deviceKnocks.hit(who!.device)) return wsSay('error', { code: 'slow_down' });
         const id = parseLinkMask(url.searchParams.get('knock')!);
         const device: string | null = id ? await (moderation(env) as any).resolveMask(id.name, id.num) : null;
-        const owner = device ? await friendKey(env.HMAC_SECRET, device) : '';
+        const owner = device ? await liveOwner(env, await friendKey(env.HMAC_SECRET, device)) : '';
         if (owner && owner === who!.friend) return wsSay('error', { code: 'mask_is_you' });
         if (!owner || !(await (env.FRIEND.get(env.FRIEND.idFromName(owner)) as any).linkLive())) return wsSay('knock_off');   // off or no such Mask: the same answer
         const hl = knockHour.get(who!.device) || [];
@@ -377,13 +381,45 @@ export default {
         return give();
       }
       if (path === '/api/mask') return json({ ok: true, mask }, 200, h);
+      // ── one identity per device (stranger-core/account.js) ──
+      if (path === '/api/id/merge') {   // this site's older id (device) + the shared cookie's id (other) → the account to keep
+        const other = String(body.other || '');
+        if (!validDevice(other) || other === who!.device) return json({ ok: false, error: 'bad' }, 400, h);
+        if (!idMerges.hit(ip)) return json({ ok: false, error: 'slow_down' }, 429, h);
+        const mod: any = moderation(env);
+        if (!(await mod.knownDevice(other))) return json({ ok: true, keep: who!.device }, 200, h);   // an id we never saw: keep this one
+        const ofr = await friendKey(env.HMAC_SECRET, other);
+        const A: any = env.FRIEND.get(env.FRIEND.idFromName(who!.friend)), B: any = env.FRIEND.get(env.FRIEND.idFromName(ofr));
+        const [ia, ib, na, nb] = await Promise.all([A.accountInfo(), B.accountInfo(), mod.named(who!.device), mod.named(other)]);
+        const local = keepLocal({ ...ia, named: na }, { ...ib, named: nb });   // a tie keeps the shared one
+        const [W, Lb, wf, li, keep] = local ? [A, B, who!.friend, ib, who!.device] : [B, A, ofr, ia, other];
+        if (li.amsg) await W.amsgImport(await Lb.amsgExport());   // 💌 copied in; nothing deleted
+        if (li.link && !li.off) await W.linkAdopt();             // its link keeps working: visitors are sent to the kept account
+        await Lb.mergeInto(wf);
+        ctx.waitUntil(guard(env).count('id_merge'));
+        return json({ ok: true, keep }, 200, h);
+      }
+      if (path === '/api/id/move/start') {   // "Move my account": a one-time code (10 min) for another app / phone
+        if (!idMoves.hit(ip)) return json({ ok: false, error: 'slow_down' }, 429, h);
+        const r = await (moderation(env) as any).moveStart(who!.device);
+        return r ? json({ ok: true, ...r }, 200, h) : json({ ok: false, error: 'busy' }, 503, h);
+      }
+      if (path === '/api/id/move/claim') {
+        if (!idClaims.hit(ip)) return json({ ok: false, error: 'slow_down' }, 429, h);
+        const code = cleanMoveCode(body.code);
+        if (!okMoveCode(code)) return json({ ok: false, error: 'bad_code' }, 400, h);
+        const dev = await (moderation(env) as any).moveClaim(code);
+        if (!dev) return json({ ok: false, error: 'bad_code' }, 404, h);
+        ctx.waitUntil(guard(env).count('id_move'));
+        return json({ ok: true, device: dev }, 200, h);
+      }
       if (path === '/api/games/board') return json({ ok: true, ...(await (moderation(env) as any).gameBoard(who!.device)) }, 200, h);   // G7: weekly + all-time boards, my points / rank
       if (path === '/api/amsg/send') {   // 💌 a visitor leaves a message at someone's anonymous link
         const link = String(body.link || ''), code = link.toLowerCase();
         const m: any = moderation(env);
         const card = handleShape(code) ? await m.maskByHandle(code) : null, idp = card ? card : parseLinkMask(link);
         const dev: string | null = idp ? await m.resolveMask(idp.name, idp.num) : null;
-        const owner = dev ? await friendKey(env.HMAC_SECRET, dev) : '';
+        const owner = dev ? await liveOwner(env, await friendKey(env.HMAC_SECRET, dev)) : '';
         if (owner && owner === who!.friend) return json({ ok: false, error: 'mask_is_you' }, 400, h);
         const box: any = owner ? env.FRIEND.get(env.FRIEND.idFromName(owner)) : null;
         if (!box || !(await box.linkLive())) return json({ ok: false, error: 'off' }, 404, h);

@@ -15,7 +15,9 @@ import { lcStr, lcPeerName } from './linkchat-ui.js';
 import { GM, gmStr, gmCard, howItWorks, segTabs, emptyState, gmLogo } from './guessme-ui.js';
 import { myRep, lcLoad, lcAdd, lcDrop, lcExport, lcImport } from './lcstore.js';
 import { selfHarm } from './confess-core.js';
-import { LS, deviceId, settings, blocks, met, friendChats, savedChats, deleteEverythingOnDevice, claimStorage, shareIdentity } from './store.js';
+import { LS, deviceId, settings, blocks, met, friendChats, savedChats, deleteEverythingOnDevice, claimStorage, shareIdentity, storeNewIdentity, cookieSet, cookieGet, switchIdentity } from './store.js';
+import { cleanMoveCode, okMoveCode } from './account.js';
+import { qrMatrix } from './qr.js';
 import { AVATARS, COLORS, avatarSvg, isAvatar, isDancing, avatarLabel } from './avatars.js';
 import { createCalls } from './call.js';
 import { contactMatch, feedbackPattern } from './contact-filter.js';
@@ -30,8 +32,9 @@ const PROTO = 1;
 const REACTIONS = ['❤️', '😂', '😮', '😢', '👍', '🙏'];
 const ROOMS = ['everyone', 'study', 'bangladesh', 'cricket', 'tech', 'music', 'movies', 'gaming', 'latenight', 'random'];
 const ROOM_ICON = { everyone: '🌍', study: '📚', bangladesh: '🇧🇩', cricket: '🏏', latenight: '🌙', tech: '💻', music: '🎵', movies: '🎬', gaming: '🎮', random: '🎲' };
-await shareIdentity();   // (before the id is read: a first visit on one site continues as the same person from the other)
+await shareIdentity();   // one identity per device: the shared cookie decides (store.js) — before the id is read
 const DEVICE = deviceId();
+storeNewIdentity(DEVICE);   // (a brand-new id: the cookie gets it, so every other site continues with it)
 // GA event names as shown in reports; old names still work (aliases → the new name)
 const GA_ALIAS = { stranger_room_join: 'stranger_group_chat_join' };
 const ga = (name, params = {}) => { try { if (window.gtag) window.gtag('event', GA_ALIAS[name] || name, params); } catch (_) {} };
@@ -189,7 +192,7 @@ async function gameBoard() {
 async function ensureMask() {
   try {
     const r = await (await fetch((config.api || '') + '/api/mask', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device: DEVICE, age: 18, lang: getLang() }), signal: AbortSignal.timeout ? AbortSignal.timeout(6000) : undefined })).json();
-    if (r && r.ok && r.mask) { MASK = r.mask; LS.set('stranger_mask', MASK); refreshMeTab(); }
+    if (r && r.ok && r.mask) { const had = MASK && MASK.code; MASK = r.mask; LS.set('stranger_mask', MASK); refreshMeTab(); if (!had && view === 'link' && !current && !(rc && rc.mounted)) go('link', { force: true }); }   // (the Guess Me screen drawn before the Mask arrived: its link shows now)
   } catch (_) {}
   return MASK;
 }
@@ -2563,6 +2566,45 @@ function linkView(opts = {}) {
     ...(pwaInbox ? [inboxSec, hero, notifOffLine()] : [hero, has ? notifOffLine() : null, howItWorks(getLang(), { open: !has }), inboxSec])));
   draw();
 }
+/** Me → 📲 the same account in another app or phone: a one-time code (+ QR) here, "I have a code" there. Needed for
+ *  iPhone Home Screen apps (their own storage) and another device; on one browser the shared cookie already does it. */
+function moveCard() {
+  const bn = getLang() === 'bn';
+  const out = h('div', { class: 'mv-out', hidden: true });
+  const startBtn = h('button', { type: 'button', class: 'btn btn-ghost btn-sm mv-start', text: bn ? '🔑 কোড বানাও' : '🔑 Get a code', onclick: async () => {
+    startBtn.disabled = true; const r = await amsgApi('/api/id/move/start', {}); startBtn.disabled = false;
+    if (!r || !r.ok) return toast(t('connError'));
+    const m = qrMatrix(location.origin + '/app#move=' + r.code, 'M'), n = m.length;
+    let d = ''; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (m[y][x]) d += 'M' + x + ' ' + y + 'h1v1h-1z';
+    const qr = h('span', { class: 'mv-qr', svg: '<svg viewBox="-2 -2 ' + (n + 4) + ' ' + (n + 4) + '" width="148" height="148" aria-hidden="true" shape-rendering="crispEdges"><rect x="-2" y="-2" width="' + (n + 4) + '" height="' + (n + 4) + '" fill="#fff"/><path d="' + d + '" fill="#000"/></svg>' });
+    out.hidden = false;
+    out.replaceChildren(h('div', { class: 'mv-code', text: r.code.slice(0, 4) + ' ' + r.code.slice(4) }), qr,
+      h('p', { class: 'small muted', text: bn ? '১০ মিনিট চলবে, একবারই। কাউকে দেখাবে না — এটা দিয়ে তোমার account খোলা যায়।' : 'Works once, for 10 minutes. Don’t show it to anyone — it opens your account.' }));
+  } });
+  const inp = h('input', { type: 'text', class: 'mv-in', placeholder: 'ABCD EFGH', maxlength: '12', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', 'aria-label': bn ? 'কোড' : 'Code' });
+  const useBtn = h('button', { type: 'button', class: 'btn btn-primary btn-sm mv-use', text: bn ? 'কোড দিয়ে আনো' : 'Use code', onclick: () => claimMove(inp.value) });
+  return h('div', { class: 'card mv-card' },
+    h('b', { text: '📲 ' + (bn ? 'অন্য app বা ফোনে একই account' : 'The same account in another app or phone') }),
+    h('p', { class: 'small muted', text: bn ? 'iPhone-এ Home Screen app-এর storage আলাদা। এখানে কোড বানাও, ওখানে লেখো (বা QR scan করো) — একই নাম, লিংক আর ইনবক্স।' : 'On iPhone the Home Screen app keeps its own storage. Get a code here, type it there (or scan the QR) — same name, link and inbox.' }),
+    h('div', { class: 'row' }, startBtn), out,
+    h('div', { class: 'row mv-have' }, inp, useBtn));
+}
+/** bring an account here with a move code: the server keeps the account in use (a tie → the one brought in); this app
+ *  and the shared cookie switch to it; nothing is deleted */
+async function claimMove(raw) {
+  const bn = getLang() === 'bn', code = cleanMoveCode(raw);
+  if (!okMoveCode(code)) return toast(bn ? 'কোডটা ঠিক নেই — ৮ অক্ষর' : 'That code isn’t right — 8 characters');
+  const r = await amsgApi('/api/id/move/claim', { code });
+  if (!r || !r.ok) return toast(bn ? 'কোডটা কাজ করেনি — নতুন কোড বানাও' : 'That code didn’t work — get a new one', 4000);
+  if (r.device === DEVICE) return toast(bn ? 'এটাই তোমার account ✅' : 'This is already your account ✅');
+  const m = await amsgApi('/api/id/merge', { other: r.device });
+  const keep = m && m.ok && m.keep ? m.keep : r.device;
+  let prev = null; try { prev = await cookieGet(); } catch (_) {}
+  await cookieSet(keep, prev || undefined);
+  if (keep !== DEVICE) switchIdentity(keep);
+  toast(bn ? 'Account এসে গেছে ✅' : 'Your account is here ✅');
+  setTimeout(() => location.replace(location.pathname), 700);
+}
 /** Me → 💾 where Guess Me chats live (Part 5D): on this phone; Export / Import a backup; the 7-day name note */
 function gmStorageCard() {
   const bn = getLang() === 'bn';
@@ -3294,6 +3336,7 @@ function settingsView() {
     profile,
     myLinkCard(),
     gmStorageCard(),
+    moveCard(),
     h('button', { type: 'button', class: 'me-row am-row-me', onclick: () => go('link', { tab: inboxTab() }) }, h('span', { class: 'ic', text: '💌' }), h('span', { class: 'grow', text: LCX().inbox.replace('💌 ', '') }), h('span', { class: 'inbox-badge tab-badge', hidden: !inboxBadge(), text: String(inboxBadge() || '') }), h('span', { class: 'chev', text: '›' })),
     group(t('meChat'),
       h('div', { class: 'me-row static' }, h('span', { class: 'ic', text: '🌍' }), h('span', { class: 'grow' }, t('whoToMeet'), h('small', { class: 'muted', text: (s.region === 'bd' ? t('onlyBd') : t('worldwide')) + (s.interests.length ? ' · ' + s.interests.join(', ') : '') }))),
@@ -3467,4 +3510,10 @@ export async function start(opts = {}) {
   setInterval(async () => { if (document.visibilityState === 'visible' && !root.classList.contains('in-convo')) { await loadConfig(); refreshLiveCounts(); } }, 30000);   // the live count in the header
   if (opts.autostart && !cfStart) return startMatching();
   go(view, { force: true });
+  // 📲 a scanned "Move my account" QR (…/app#move=CODE — the code never reaches a server log): ask, then bring it in
+  const mv = (location.hash.match(/^#move=([A-Za-z0-9-]{8,12})$/) || [])[1];
+  if (mv) { try { history.replaceState(history.state, '', location.pathname + location.search); } catch (_) {}
+    const bn = getLang() === 'bn';
+    confirmBox(bn ? 'এই account এখানে আনবে?' : 'Bring that account here?', bn ? 'একই নাম, Guess Me লিংক আর ইনবক্স এই app-এ চলে আসবে। কিছুই মুছবে না।' : 'The same name, Guess Me link and inbox will open in this app. Nothing is deleted.', bn ? 'হ্যাঁ, আনো' : 'Yes, bring it', t('cancel')).then((ok) => { if (ok) claimMove(mv); });
+  }
 }
