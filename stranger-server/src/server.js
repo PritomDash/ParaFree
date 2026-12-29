@@ -19,7 +19,7 @@ const hub = new Hub({ secret: env.HMAC_SECRET, adminToken: env.ADMIN_TOKEN || ''
   extraTerms: (env.BLOCKED_TERMS || '').split(',').map((s) => s.trim()).filter(Boolean),
   turnstile: { enabled: env.TURNSTILE_ENABLED === '1', siteKey: env.TURNSTILE_SITE_KEY || '', secret: env.TURNSTILE_SECRET || '', preview: env.TURNSTILE_PREVIEW === '1', testSecret: env.TEST_TICKET_SECRET || '' } });
 setInterval(() => store.housekeeping(), 6 * 3600 * 1000).unref();
-const origins = (env.ALLOWED_ORIGINS || 'https://stranger.parafree.app,https://parafree.app').split(',').map((s) => s.trim());
+const origins = (env.ALLOWED_ORIGINS || 'https://stranger.parafree.app,https://guessme.parafree.app,https://parafree.app').split(',').map((s) => s.trim());
 
 const app = env.CERT_FILE ? uWS.SSLApp({ cert_file_name: env.CERT_FILE, key_file_name: env.KEY_FILE }) : uWS.App();
 const ipOf = (res, req) => req.getHeader('cf-connecting-ip') || Buffer.from(res.getRemoteAddressAsText()).toString();

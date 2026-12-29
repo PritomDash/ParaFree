@@ -36,7 +36,7 @@ DB_FILE=/var/lib/stranger/stranger.db
 # MUST be the same value as the Cloudflare worker's HMAC_SECRET (same anonymous keys on both backends)
 HMAC_SECRET=
 ADMIN_TOKEN=
-ALLOWED_ORIGINS=https://stranger.parafree.app,https://parafree.app
+ALLOWED_ORIGINS=https://stranger.parafree.app,https://guessme.parafree.app,https://parafree.app
 VAPID_PUBLIC_KEY=
 VAPID_PRIVATE_JWK_FILE=/etc/stranger/vapid-private.jwk
 VAPID_SUBJECT=mailto:hello@parafree.app
