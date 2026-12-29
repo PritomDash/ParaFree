@@ -61,7 +61,7 @@ const dest = (host, p) => {
   // Part 5D — storage
   const lc = read('stranger-core/linkchat.js');
   ok('SERVER_RETENTION_DAYS = 4, NAME_RELEASE_DAYS = 7', /SERVER_RETENTION_DAYS = 4/.test(lc) && /NAME_RELEASE_DAYS = 7/.test(lc));
-  ok('chats saved on the phone (IndexedDB) + Export / Import + the notes in Me', /indexedDB\.open\(DB/.test(read('stranger/js/lcstore.js')) && app.includes('gmStorageCard()') && app.includes('Export chats') && app.includes('Import chats') && app.includes('clear your browser data'));
+  ok('chats saved on the phone (IndexedDB) + password Backup / Restore (keys included) + the notes in Me', /indexedDB\.open\(DB/.test(read('stranger/js/lcstore.js')) && app.includes('gmStorageCard()') && app.includes('Backup (password)') && app.includes('Restore backup') && app.includes('Clearing browser data') && app.includes('Vault.backupFile('));
   ok('guessme only gets Guess Me pushes', /pushFor/.test(read('stranger-worker/src/friend.ts')) && /pushFor/.test(read('stranger-server/src/hub.js')));
   ok('report: the last 50 messages', app.includes('.slice(-50).map(') && /slice\(-50\)/.test(read('stranger-core/protocol.js')));
   ok('privacy page: 4 days, 30 days, 7 days', /সর্বোচ্চ ৪ দিন/.test(read('stranger/privacy.html')) && /max 4 days/.test(read('stranger/privacy.html')) && /30 days/.test(read('stranger/privacy.html')) && /7 days/.test(read('stranger/privacy.html')));

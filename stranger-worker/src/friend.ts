@@ -14,6 +14,7 @@ import { KNOCK, okKnockId } from '../../stranger-core/knock.js';
 import { AMSG, okMsgId } from '../../stranger-core/amsg.js';
 import { LC, lcAlias, pushFor, GM_NUDGE, linkSetting } from '../../stranger-core/linkchat.js';
 import { GROUP, inQuietHours } from '../../stranger-core/groups.js';
+import { NICK, mergeNicks } from '../../stranger-core/account.js';
 import { whoFrom, extraTerms, type Env, type Who } from './env';
 
 export interface FriendCard { friend: string; nick: string; emoji: string; hue: number }
@@ -410,6 +411,15 @@ export class FriendDO extends DurableObject<Env> {
   }
   amsgUnread() { return Number(this.sql.exec('SELECT COUNT(*) AS n FROM amsg WHERE read = 0 AND at > ?', Date.now() - AMSG.keepMs).toArray()[0]?.n || 0); }
   /** my inbox (newest first): the text, a colour theme, when — never who; reply = a way back to them still exists */
+  /** ✏️ my private nicknames for people I chat with — only this account reads them, nobody is told */
+  nicksGet() { return { ok: true, nicks: mergeNicks(JSON.parse(this.kv('nicks') || '{}'), {}) }; }
+  nicksSet(key: string, n: string, at: number) {
+    const m = mergeNicks(JSON.parse(this.kv('nicks') || '{}'), {});
+    if (!m[key] && Object.keys(m).length >= NICK.keys) return { ok: false, error: 'full' };
+    if (!m[key] || at > m[key].at) m[key] = { n, at };
+    this.setKv('nicks', JSON.stringify(m));
+    return { ok: true, nick: m[key] };
+  }
   amsgList() {
     this.amsgTidy();
     return { ok: true, unread: this.amsgUnread(), messages: this.sql.exec('SELECT id, at, text, theme, read, selfharm FROM amsg ORDER BY at DESC').toArray().map((r: any) => ({ id: r.id, at: r.at, text: r.text, theme: r.theme, read: !!r.read, selfharm: !!r.selfharm, reply: true })) };

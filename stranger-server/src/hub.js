@@ -18,9 +18,9 @@ import { CALL, callPerm, setMine, setTheirs, dropPerm, bothAllow, inQuiet, attem
 import { ConfessEngine, bdMsOfDay } from '../../stranger-core/confess.js';
 import { GROUP, bdDayStart, inQuietHours, mentionsIn, TEMPLATES, cleanTitle, cleanEmoji, checkGroupText, inferTags, uniqueSlug, nameKey, pickMerges } from '../../stranger-core/groups.js';
 import { GameHost, GAMES } from '../../stranger-core/games.js';
-import { LC, cleanLcMsg, lcAlias, lcAliasIndex, okRep, pushFor, GM_NUDGE, linkSetting } from '../../stranger-core/linkchat.js';
+import { LC, cleanLcMsg, lcAlias, lcAliasIndex, okRep, pushFor, GM_NUDGE, linkSetting, okLcPk, LC_REKEY_PER_DAY } from '../../stranger-core/linkchat.js';
 import { awardsFor } from '../../stranger-core/gamepoints.js';
-import { keepLocal, newMoveCode, cleanMoveCode, okMoveCode, MOVE } from '../../stranger-core/account.js';
+import { keepLocal, newMoveCode, cleanMoveCode, okMoveCode, MOVE, okLookup, okClaim, okChunk, NICK, okNickKey, cleanNickname, mergeNicks } from '../../stranger-core/account.js';
 import { createHash, timingSafeEqual } from 'node:crypto';
 
 const sha256 = (s) => createHash('sha256').update(s).digest('hex');
@@ -294,6 +294,20 @@ export class Hub {
     for (const k of socks[other].values()) k.send(frame('lpresence', { here: true }));
     this.lcMarkRead(id, side);
   }
+  /** same as the worker (LinkChatDO.rekey): a side's new PUBLIC key; every open app of both sides is told */
+  lcRekey(id, side, pk, from) {
+    const m = this.store.lcMeta(id); if (!m || !okLcPk(pk)) return { ok: false, error: 'bad' };
+    if (m[side].pk === pk) return { ok: true, same: true };
+    if (!this.lcRk) this.lcRk = new Map();
+    const day = Math.floor(this.now() / 86400000), k = id + side, c = this.lcRk.get(k) || {}, n = c.d === day ? c.n : 0;
+    if (n >= LC_REKEY_PER_DAY) return { ok: false, error: 'slow_down' };
+    this.lcRk.set(k, { d: day, n: n + 1 });
+    this.store.lcSetPk(id, side, pk);
+    const socks = this.lcSocks(id), other = side === 'o' ? 'v' : 'o';
+    for (const k2 of socks[side].values()) if (k2 !== from) k2.send(frame('lrekey', { myPk: pk }));
+    for (const k2 of socks[other].values()) k2.send(frame('lrekey', { peerPk: pk }));
+    return { ok: true };
+  }
   lcMarkRead(id, side) {
     const m = this.store.lcMeta(id); if (!m) return;
     const top = this.store.lcTop(id);
@@ -331,6 +345,7 @@ export class Hub {
       return;
     }
     if (msg.t === 'lgot') return this.store.lcAcked(id, side, sock.meta.rep, msg.upto, this.now());   // stored on that device
+    if (msg.t === 'lrekey') { const r = this.lcRekey(id, side, String(msg.pk || ''), sock); sock.send(frame('lrekeyed', r)); return; }
     if (msg.t === 'lread') return this.lcMarkRead(id, side);
     if (msg.t === 'ltyping') { for (const k of this.lcAll(id, other)) k.send(frame('ltyping', {})); return; }
     if (msg.t === 'ldelete') return this.lcRemove(id, side, !!msg.block);
@@ -1192,6 +1207,38 @@ export class Hub {
         const code = newMoveCode(); this.moves.set(code, { device: who.device, exp: now + MOVE.ttlMs });
         return { status: 200, body: { ok: true, code, exp: now + MOVE.ttlMs } };
       }
+      if (path === '/api/id/move/put' || path === '/api/id/move/status' || path === '/api/id/move/get' || path === '/api/id/move/done') {   // same as the worker
+        const lookup = String(body.lookup || ''); this.mv = this.mv || new Map();
+        if (!okLookup(lookup)) return { status: 400, body: { ok: false, error: 'bad' } };
+        const now = this.now(); for (const [k, v] of this.mv) if (v.exp < now) this.mv.delete(k);
+        let b = this.mv.get(lookup);
+        if (path === '/api/id/move/put') {
+          const idx = Number(body.idx), total = Number(body.total), data = String(body.data || '');
+          if (!Number.isInteger(total) || total < 1 || total > MOVE.chunksMax || !Number.isInteger(idx) || idx < 0 || idx >= total || !okChunk(data)) return { status: 400, body: { ok: false, error: 'bad' } };
+          if (!b) { b = { device: who.device, total, exp: now + MOVE.ttlMs, claim: null, chunks: new Map() }; this.mv.set(lookup, b); }
+          else if (b.device !== who.device || b.total !== total || b.claim) return { status: 409, body: { ok: false, error: 'taken' } };
+          b.chunks.set(idx, data);
+          return { status: 200, body: { ok: true, have: [...b.chunks.keys()].sort((x, y) => x - y) } };
+        }
+        if (path === '/api/id/move/status') return b && b.device === who.device ? { status: 200, body: { ok: true, total: b.total, have: [...b.chunks.keys()].sort((x, y) => x - y), exp: b.exp, claimed: !!b.claim } } : { status: 404, body: { ok: false, error: 'gone' } };
+        const claim = String(body.claim || '');
+        if (claim && !okClaim(claim)) return { status: 400, body: { ok: false, error: 'bad' } };
+        if (path === '/api/id/move/get') {
+          if (!b || (b.claim && b.claim !== claim)) return { status: 404, body: { ok: false, error: 'bad_code' } };
+          if (b.chunks.size < b.total) return { status: 202, body: { ok: false, error: 'not_ready', have: b.chunks.size, total: b.total } };
+          if (!b.claim) b.claim = createHash('sha256').update(lookup + Math.random() + now).digest('hex').slice(0, 32);
+          const d = b.chunks.get(Number(body.idx));
+          return d ? { status: 200, body: { ok: true, total: b.total, claim: b.claim, data: d } } : { status: 404, body: { ok: false, error: 'bad' } };
+        }
+        if (b && ((b.claim && b.claim === claim) || b.device === who.device)) { this.mv.delete(lookup); return { status: 200, body: { ok: true } }; }
+        return { status: 200, body: { ok: false } };
+      }
+      if (path === '/api/lchat/rekey') {   // same as the worker
+        const id = String(body.id || ''), m = /^[a-z0-9]{24}$/.test(id) ? this.store.lcMeta(id) : null;
+        const side = m && (m.o.device === who.device ? 'o' : m.v.device === who.device ? 'v' : null);
+        if (!side) return { status: 400, body: { ok: false, error: 'gone' } };
+        const r = this.lcRekey(id, side, String(body.pk || ''), null); return { status: r.ok ? 200 : 400, body: r };
+      }
       if (path === '/api/id/move/claim') {
         const code = cleanMoveCode(body.code); this.moves = this.moves || new Map();
         if (!okMoveCode(code)) return { status: 400, body: { ok: false, error: 'bad_code' } };
@@ -1223,6 +1270,18 @@ export class Hub {
         this.store.lcRegister(id, side, rep, this.now());
         const other = side === 'o' ? 'v' : 'o';
         return { status: 200, body: { ok: true, id, role: side, myPk: m[side].pk, peerPk: m[other].pk, hist: this.store.lcPending(id, side, rep, LC.histSend).map((r) => ({ seq: r.seq, id: r.id, mine: r.side === side, e: r.e, n: r.n, s: r.s, at: r.at })) } };
+      }
+      if (path === '/api/nicks') {   // ✏️ private nicknames — same rules as the worker
+        const m = mergeNicks(JSON.parse(this.store.kv(who.friend, 'nicks') || '{}'), {});
+        if (body.op !== 'set') return { status: 200, body: { ok: true, nicks: m } };
+        const key = String(body.key || ''), n = cleanNickname(body.name);
+        if (!okNickKey(key) || n === null) return { status: 400, body: { ok: false, error: 'bad' } };
+        if (n && abuseReason(n, this.o.extraTerms)) return { status: 400, body: { ok: false, error: 'abuse' } };
+        if (!m[key] && Object.keys(m).length >= NICK.keys) return { status: 200, body: { ok: false, error: 'full' } };
+        const at = Math.min(Number(body.at) || this.now(), this.now());
+        if (!m[key] || at > m[key].at) m[key] = { n, at };
+        this.store.setKv(who.friend, 'nicks', JSON.stringify(m));
+        return { status: 200, body: { ok: true, nick: m[key] } };
       }
       if (path === '/api/amsg/list') return { status: 200, body: this.store.amsgList(who.friend) };
       if (path === '/api/amsg/act') {

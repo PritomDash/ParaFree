@@ -39,6 +39,14 @@ async function addNow(id, list) {
 }
 export function lcDrop(id) { const run = (queue.get(id) || Promise.resolve()).then(() => tx('readwrite', (s) => s.delete(id))).catch(() => {}); queue.set(id, run); return run; }
 async function all() { const d = await db(); return new Promise((res) => { const out = {}; const c = d.transaction(STORE).objectStore(STORE).openCursor(); c.onsuccess = () => { const k = c.result; if (!k) return res(out); out[k.key] = k.value; k.continue(); }; c.onerror = () => res(out); }); }
+/** every saved Guess Me chat on this phone, as stored ("Move my account" / the password backup) */
+export async function lcAll() { return all().catch(() => ({})); }
+/** chats from a bundle → merged into this phone's (by message id; nothing here is lost) */
+export async function lcMerge(chats) {
+  let n = 0;
+  for (const [id, rec] of Object.entries(chats || {})) { if (!/^[a-z0-9]{24}$/.test(id) || !rec || !Array.isArray(rec.msgs)) continue; await lcAdd(id, rec.msgs.filter((m) => m && typeof m.id === 'string')); n++; }
+  return n;
+}
 /** Export chats: a file with every saved Guess Me chat on this phone (+ the keys to keep chatting after an import) */
 export async function lcExport(extra = {}) {
   const chats = await all().catch(() => ({}));

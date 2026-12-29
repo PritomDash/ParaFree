@@ -303,6 +303,7 @@ export function openStore(file = ':memory:') {
       q('DELETE FROM ldlv WHERE chat = ? AND seq NOT IN (SELECT seq FROM lmsg WHERE chat = ?)').run(id, id);
     },
     lcStored(id) { return Number(q('SELECT COUNT(*) AS n FROM lmsg WHERE chat = ?').get(id).n || 0); },
+    lcSetPk(id, side, pk) { const r = q('SELECT meta FROM lchat WHERE id = ?').get(id); if (!r) return; const m = JSON.parse(r.meta); m[side].pk = pk; q('UPDATE lchat SET meta = ? WHERE id = ?').run(JSON.stringify(m), id); },
     lcSetRead(id, side, seq) { q(`UPDATE lchat SET read_${side === 'o' ? 'o' : 'v'} = ? WHERE id = ?`).run(seq, id); },
     lcDrop(id) { q('DELETE FROM lmsg WHERE chat = ?').run(id); q('DELETE FROM ldlv WHERE chat = ?').run(id); q('DELETE FROM lrep WHERE chat = ?').run(id); q('DELETE FROM lchat WHERE id = ?').run(id); },
     lcOld(before) { return q('SELECT id FROM lchat WHERE last < ?').all(before).map((r) => r.id); },

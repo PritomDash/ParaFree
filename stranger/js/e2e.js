@@ -5,7 +5,8 @@
 //   HKDF-SHA256 → one AES-256-GCM key per direction. Every message: a random 96-bit IV and a strictly increasing
 //   counter bound into the additional data — a replayed or reordered message fails to open. Keys live only in memory
 //   and are dropped when the chat ends.
-// Friend chats: each device has a long-term ECDH identity key (private key non-extractable, kept in IndexedDB); the
+// Friend chats: each device has a long-term ECDH identity key (kept in IndexedDB; since Dec 2026 made exportable so
+//   "Move my account" / a password backup can carry it — only ever inside a bundle encrypted on the phone); the
 //   public key is published through the friend server. Every message gets its own key: HKDF over the friends' shared
 //   secret with a fresh random salt (sent with the message), plus the same counter rule. A 12-digit safety code lets
 //   two friends check that nobody is in the middle.
@@ -92,7 +93,7 @@ export function identity() {
   if (!identityP) identityP = (async () => {
     let id = await idbGet('identity').catch(() => null);
     if (!id || !id.privateKey || !okPub(id.pub)) {
-      const kp = await subtle().generateKey(ECDH, false, ['deriveBits']);
+      const kp = await subtle().generateKey(ECDH, true, ['deriveBits']);
       id = { privateKey: kp.privateKey, pub: b64(await subtle().exportKey('raw', kp.publicKey)) };
       await idbPut('identity', id);
     }
@@ -127,7 +128,7 @@ export async function friendDecrypt(theirPub, m, lastSeen = 0, mine = false) {  
 const idbDel = async (k) => { const db = await idb(); return new Promise((res) => { const t = db.transaction(STORE, 'readwrite').objectStore(STORE).delete(k); t.onsuccess = () => res(); t.onerror = () => res(); }); };
 /** a key pair for one link-chat request → { pub, adopt(lcId) (keep it for that conversation), finish() (the old unsaved chat) } */
 export async function linkKeys() {
-  const kp = await subtle().generateKey(ECDH, false, ['deriveBits']);
+  const kp = await subtle().generateKey(ECDH, true, ['deriveBits']);
   const pub = b64(await subtle().exportKey('raw', kp.publicKey));
   return {
     pub,
@@ -165,6 +166,48 @@ export async function linkDecrypt(lc, peerPub, m, mine = false) {
     const key = await hkdfKey(k.secret, unb64(m.s), 'l1|' + lc + '|' + (mine ? k.pub + '>' + peerPub : peerPub + '>' + k.pub));
     return await open(key, 'l|' + lc + '|' + m.n, m.e);
   } catch (_) { return null; }
+}
+/** this device has no key (cleared data / new install) — or not the one the server knows — for a saved link chat: a
+ *  new key pair, kept here; the caller publishes the PUBLIC key (the chat goes on; older messages can't be read here) */
+export async function linkRekey(lc) {
+  const kp = await subtle().generateKey(ECDH, true, ['deriveBits']);
+  const pub = b64(await subtle().exportKey('raw', kp.publicKey));
+  await idbPut('lc:' + lc, { privateKey: kp.privateKey, pub }); lcBase.delete(lc);
+  return pub;
+}
+// ── keys that travel: "Move my account" and the password backup (always inside a bundle encrypted on the phone) ──
+const idbEntries = async () => { const db = await idb(); return new Promise((res) => { const out = []; const c = db.transaction(STORE).objectStore(STORE).openCursor(); c.onsuccess = () => { const k = c.result; if (!k) return res(out); out.push([k.key, k.value]); k.continue(); }; c.onerror = () => res(out); }); };
+/** keys made before Dec 2026 can't leave WebCrypto: new ones replace them (link chats: publish(lc, pub); the identity:
+ *  its new public key reaches friends on the next settings frame) → { lc: replaced, identity: replaced? } */
+export async function upgradeKeys(publish) {
+  let lc = 0, ident = false;
+  for (const [k, v] of await idbEntries().catch(() => [])) {
+    if (!v || !v.privateKey || v.privateKey.extractable) continue;
+    if (k === 'identity') { const kp = await subtle().generateKey(ECDH, true, ['deriveBits']); await idbPut('identity', { privateKey: kp.privateKey, pub: b64(await subtle().exportKey('raw', kp.publicKey)) }); identityP = null; friendBase.clear(); ident = true; }
+    else if (String(k).startsWith('lc:')) { const id = String(k).slice(3), pub = await linkRekey(id); if (publish) await publish(id, pub).catch(() => {}); lc++; }
+  }
+  return { lc, identity: ident };
+}
+/** → { identity: { pub, jwk } | null, lc: { id: { pub, jwk } } } (only exportable keys — run upgradeKeys first) */
+export async function exportKeys() {
+  const out = { identity: null, lc: {} };
+  for (const [k, v] of await idbEntries().catch(() => [])) {
+    if (!v || !v.privateKey || !v.privateKey.extractable) continue;
+    const jwk = await subtle().exportKey('jwk', v.privateKey);
+    if (k === 'identity') out.identity = { pub: v.pub, jwk }; else if (String(k).startsWith('lc:')) out.lc[String(k).slice(3)] = { pub: v.pub, jwk };
+  }
+  return out;
+}
+/** keys from a bundle → this device (withIdentity: the friend-chat identity too — only when the account itself moves) */
+export async function importKeys(keys, withIdentity = true) {
+  const imp = (jwk) => subtle().importKey('jwk', jwk, ECDH, true, ['deriveBits']);
+  let n = 0;
+  if (withIdentity && keys && keys.identity && okPub(keys.identity.pub)) { await idbPut('identity', { privateKey: await imp(keys.identity.jwk), pub: keys.identity.pub }); identityP = null; friendBase.clear(); n++; }
+  for (const [id, v] of Object.entries((keys && keys.lc) || {})) {
+    if (!/^[a-z0-9]{24}$/.test(id) || !v || !okPub(v.pub)) continue;
+    try { await idbPut('lc:' + id, { privateKey: await imp(v.jwk), pub: v.pub }); lcBase.delete(id); n++; } catch (_) {}
+  }
+  return n;
 }
 export async function linkForget(lc) { lcBase.delete(lc); await idbDel('lc:' + lc).catch(() => {}); }
 /** The 12-digit safety code two friends compare (the same on both phones): SHA-256 over both public keys, in order. */

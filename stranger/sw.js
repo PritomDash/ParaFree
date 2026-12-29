@@ -2,13 +2,13 @@
 // "New message" — the push carries no content at all, so the notification can't say who or what.
 // The app shell only — never API answers or WebSockets (sockets don't go through fetch at all).
 const VERSION = 'stranger-v6';   // replaced per deploy with the commit (api/stranger-sw.js)
-const SHELL = ['./', 'app', 'assets/stranger.css', 'js/app.js', 'js/call.js', 'js/story.js', 'js/amsg.js', 'js/contact-filter.js', 'js/tips.js', 'js/e2e.js', 'js/filters.js', 'js/i18n.js', 'js/account.js', 'js/store.js', 'js/stickers.js', 'js/icebreakers.js', 'js/games.js', 'js/install.js', 'js/linkchat-ui.js', 'js/guessme-ui.js', 'js/lcstore.js', 'js/confess-core.js', 'icons/icon.svg', 'icons/icon-192.png', 'manifest.webmanifest'];
+const SHELL = ['./', 'app', 'assets/stranger.css', 'js/app.js', 'js/call.js', 'js/story.js', 'js/amsg.js', 'js/contact-filter.js', 'js/tips.js', 'js/e2e.js', 'js/filters.js', 'js/i18n.js', 'js/account.js', 'js/vault.js', 'js/nicks.js', 'js/store.js', 'js/stickers.js', 'js/icebreakers.js', 'js/games.js', 'js/install.js', 'js/linkchat-ui.js', 'js/guessme-ui.js', 'js/lcstore.js', 'js/confess-core.js', 'icons/icon.svg', 'icons/icon-192.png', 'manifest.webmanifest'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL.map((p) => new URL(p, self.registration.scope).toString()))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION && k !== 'pf-nicks').map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', (e) => {
   const u = new URL(e.request.url);
@@ -48,15 +48,24 @@ const NOTE = {
   call: (d) => ({ title: '📞 ' + (d.n || 'A friend') + ' is calling…', body: 'Tap to answer · ধরতে ট্যাপ করুন', tag: 'call-' + (d.c || ''), open: 'app#call=' + (d.c || '') + '&from=' + (d.f || ''),
     requireInteraction: true, vibrate: [500, 300, 500, 300, 500], actions: [{ action: 'answer', title: 'Answer' }, { action: 'decline', title: 'Decline' }] }),
 };
+// ✏️ my private nickname for the sender (pages keep a copy in Cache Storage 'pf-nicks'): "Rafi 😄 · বেনামি ময়ূর"
+const NICK_KEY = { msg: 'p', req: 'p', call: 'p', call_ask: 'p', missed: 'p', lmsg: 'lc' };
+async function withNick(d) {
+  try {
+    const pre = NICK_KEY[d.k]; if (!pre || !d.f) return d;
+    const r = await (await caches.open('pf-nicks')).match('/__nicks'); if (!r) return d;
+    const nick = (await r.json())[pre + ':' + d.f];
+    return nick ? { ...d, n: d.n ? nick + ' · ' + d.n : nick } : d;
+  } catch (_) { return d; }
+}
 self.addEventListener('push', (e) => {
   let d = null;
   try { d = e.data ? e.data.json() : null; } catch (_) {}
   const icon = new URL((self.location && /^guessme\./.test(self.location.hostname)) ? 'icons/gm-192.png' : 'icons/icon-192.png', self.registration.scope).toString();
   const make = d && NOTE[d.k];
   if (!make) return e.waitUntil(self.registration.showNotification('Stranger', { body: 'Something new for you · আপনার জন্য নতুন কিছু', icon, tag: 'stranger-new', renotify: true, data: { open: 'app#notifications' } }));
-  const n = make(d);
-  e.waitUntil(self.registration.showNotification(n.title, { body: n.body, icon, badge: icon, tag: n.tag, renotify: true, requireInteraction: !!n.requireInteraction,
-    silent: d.s === '1', vibrate: d.s === '1' ? undefined : (n.vibrate || [200]), actions: n.actions || [], data: { open: n.open, kind: d.k, at: Date.now() } }));
+  e.waitUntil(withNick(d).then((d) => { const n = make(d); return self.registration.showNotification(n.title, { body: n.body, icon, badge: icon, tag: n.tag, renotify: true, requireInteraction: !!n.requireInteraction,
+    silent: d.s === '1', vibrate: d.s === '1' ? undefined : (n.vibrate || [200]), actions: n.actions || [], data: { open: n.open, kind: d.k, at: Date.now() } }); }));
 });
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();

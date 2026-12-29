@@ -7,7 +7,7 @@
 // blocks, or after 90 days with no message.
 import { DurableObject } from 'cloudflare:workers';
 import { frame, PING, PONG, parseClient } from '../../stranger-core/protocol.js';
-import { LC, cleanLcMsg, lcAliasIndex, okRep } from '../../stranger-core/linkchat.js';
+import { LC, cleanLcMsg, lcAliasIndex, okRep, okLcPk, LC_REKEY_PER_DAY } from '../../stranger-core/linkchat.js';
 import { allowMessage, messageBucket, NEW_DEVICE_MS } from '../../stranger-core/limits.js';
 import { machineRhythm, noteSend } from '../../stranger-core/human.js';
 import { whoFrom, type Env } from './env';
@@ -69,6 +69,19 @@ export class LinkChatDO extends DurableObject<Env> {
     const other: Side = side === 'o' ? 'v' : 'o';
     return { ok: true, id: m.id, role: side, myPk: m[side].pk, peerPk: m[other].pk, hist: this.pending(side, rep).map((r) => ({ seq: r.seq, id: r.id, mine: r.side === side, e: r.e, n: r.n, s: r.s, at: r.at })) };
   }
+  /** a side's device lost its key (cleared data / new install / another app) or moved to an exportable one: its new
+   *  PUBLIC key replaces the old one, and every open app of both sides is told (chatting is never blocked) */
+  rekey(side: Side, pk: string, from?: WebSocket) {
+    const m = this.meta(); if (!m || !okLcPk(pk)) return { ok: false, error: 'bad' };
+    if (m[side].pk === pk) return { ok: true, same: true };
+    const day = Math.floor(Date.now() / 86400000), c = JSON.parse(this.kv('rk_' + side) || '{}'), n = c.d === day ? Number(c.n) || 0 : 0;
+    if (n >= LC_REKEY_PER_DAY) return { ok: false, error: 'slow_down' };
+    this.setKv('rk_' + side, JSON.stringify({ d: day, n: n + 1 }));
+    m[side].pk = pk; this.setKv('meta', JSON.stringify(m));
+    for (const o of this.sockets()) if (o !== from) try { o.send(frame('lrekey', this.sideOf(o) === side ? { myPk: pk } : { peerPk: pk })); } catch (_) {}
+    return { ok: true };
+  }
+  async rekeyDevice(device: string, pk: string) { const side = this.member(device); return side ? this.rekey(side, pk) : { ok: false, error: 'gone' }; }
   async ack(device: string, rep: string, upto: number) { const side = this.member(device); if (!side || !okRep(rep)) return { ok: false }; this.acked(side, rep, upto); return { ok: true, left: this.stored() }; }
   kv(k: string) { return (this.sql.exec('SELECT v FROM kv WHERE k = ?', k).toArray()[0]?.v as string) ?? null; }
   setKv(k: string, v: string) { this.sql.exec('INSERT INTO kv (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v', k, v); }
@@ -161,6 +174,7 @@ export class LinkChatDO extends DurableObject<Env> {
       return;
     }
     if (msg.t === 'lgot') { this.acked(side, (ws.deserializeAttachment() as any).rep, msg.upto); return; }   // stored on that device
+    if (msg.t === 'lrekey') { const r = this.rekey(side, String(msg.pk || ''), ws); try { ws.send(frame('lrekeyed', r)); } catch (_) {} return; }
     if (msg.t === 'lread') return this.markRead(side);
     if (msg.t === 'ltyping') { for (const o of this.sockets()) if (this.sideOf(o) === other) try { o.send(frame('ltyping', {})); } catch (_) {} return; }
     if (msg.t === 'ldelete') return this.remove(side, !!msg.block);

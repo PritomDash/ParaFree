@@ -70,7 +70,8 @@ const CLIENT = {
   game: ['a', 'g', 'i', 'text', 'id', 's', 'v'],   // v = a game's own value (a vote, a bid, a card, a token)
   lmsg: ['id', 'e', 'n', 's', 'hp'],                  // a saved link chat (LinkChatDO): end-to-end encrypted only
   lread: ['seq'], ltyping: [], ldelete: ['block'],
-  lgot: ['upto'],                                  // a saved link chat: "stored on this device up to seq" (the server then drops its copy)
+  lgot: ['upto'],
+  lrekey: ['pk'],                                  // a saved link chat: this device lost its key (cleared data / new install) → its new PUBLIC key (never blocks chatting)                                  // a saved link chat: "stored on this device up to seq" (the server then drops its copy)
   fgame: ['to', 'g'],                            // friend socket: a pass to the game room for me + this friend (g = the game I start: the friend is told)
          // games inside a chat (G1–G3): a = new | join | start | leave | pick | guess | stroke | undo | clear | again | state
   transfer: ['target'],                          // owner: make another member the owner
