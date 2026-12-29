@@ -273,6 +273,19 @@
       "status": 302
     },
     {
+      "src": "/(.*)",
+      "has": [
+        {
+          "type": "host",
+          "value": "stranger.parafree.app"
+        }
+      ],
+      "headers": {
+        "Location": "https://twostrangerbd.parafree.app/$1"
+      },
+      "status": 308
+    },
+    {
       "src": "/sw\\.js",
       "has": [
         {
