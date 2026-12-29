@@ -68,6 +68,7 @@ function page() {
 <link rel="canonical" href="${URL_}">
 <meta name="theme-color" content="#0c1222">
 <link rel="manifest" href="/gm.webmanifest">
+<script>addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__gmInstall=e})</script>
 <link rel="apple-touch-icon" href="/icons/gm-192.png">
 <meta property="og:type" content="website"><meta property="og:site_name" content="${esc(GM_NAME)}"><meta property="og:locale" content="bn_BD">
 <meta property="og:title" content="${esc(TITLE)}"><meta property="og:description" content="${esc(DESC)}"><meta property="og:url" content="${URL_}">
@@ -306,17 +307,22 @@ ${FAQ.map(([q, a]) => `  <details><summary>${esc(q)}</summary><p>${esc(a)}</p></
   var ws=document.querySelectorAll('.ws');
   if('IntersectionObserver' in window){var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}})},{threshold:.15});ws.forEach(function(w){io.observe(w)})}else ws.forEach(function(w){w.classList.add('in')});
   // 📲 Install: Android = the browser's own prompt; iPhone = 3 steps; inside the FB / Insta browser = open in Chrome / Safari first
-  var dp=null,b=document.getElementById('install');
+  var dp=window.__gmInstall||null,b=document.getElementById('install');
   addEventListener('beforeinstallprompt',function(e){e.preventDefault();dp=e});
+  // the browser's install event can come a few seconds after load: a tap before it waits for it (up to 3.5 s, still inside the tap)
+  function waitDp(ms){return dp?Promise.resolve(dp):new Promise(function(r){var t=setTimeout(function(){r(dp)},ms);addEventListener('beforeinstallprompt',function(e){clearTimeout(t);dp=e;r(e)},{once:true})})}
   if(matchMedia('(display-mode: standalone)').matches)b.hidden=true;
   function sheet(t,items){var bg=document.createElement('div');bg.className='sheet-bg';bg.innerHTML='<div class="sheet" role="dialog" aria-modal="true"><b></b><ol></ol><button type="button">ঠিক আছে</button></div>';bg.querySelector('b').textContent=t;var ol=bg.querySelector('ol');items.forEach(function(x){var li=document.createElement('li');li.textContent=x;ol.appendChild(li)});bg.onclick=function(e){if(e.target===bg||e.target.tagName==='BUTTON')bg.remove()};document.body.appendChild(bg);bg.querySelector('button').focus()}
   b.onclick=function(){
     if(navigator.vibrate)navigator.vibrate(10);
     var ua=navigator.userAgent;
     if(/FBAN|FBAV|Instagram|Line\\/|; wv\\)/.test(ua))return sheet('আগে Chrome / Safari-তে খোলো',['ওপরের ⋮ বা ⋯ মেনুতে ট্যাপ করো','"Open in browser" বেছে নাও','তারপর আবার 📲 Install চাপো']);
-    if(dp){dp.prompt();dp.userChoice.then(function(){dp=null});return}
     if(/iPhone|iPad|iPod/.test(ua))return sheet('iPhone-এ হোম স্ক্রিনে রাখো',['নিচের Share বাটনে (⬆️) ট্যাপ করো','"Add to Home Screen" বেছে নাও','ওপরে "Add" চাপো — ব্যস 👀']);
-    sheet('হোম স্ক্রিনে রাখো',['ব্রাউজারের ⋮ মেনু খোলো','"Install app" / "Add to Home screen" বেছে নাও']);
+    b.disabled=true;waitDp(3500).then(function(e){b.disabled=false;
+      if(e){dp=null;window.__gmInstall=null;e.prompt();return}
+      (navigator.getInstalledRelatedApps?navigator.getInstalledRelatedApps().catch(function(){return[]}):Promise.resolve([])).then(function(a){
+        if(a&&a.length)return sheet('অ্যাপ আগেই ইনস্টল করা আছে ✅',['হোম স্ক্রিন বা অ্যাপ লিস্ট থেকে অ্যাপটা খোলো']);
+        sheet('হোম স্ক্রিনে রাখো',['ব্রাউজারের ⋮ মেনু খোলো','"Install app" / "Add to Home screen" বেছে নাও']);});});
   };
   if('serviceWorker' in navigator)addEventListener('load',function(){navigator.serviceWorker.register('/sw.js').catch(function(){})});
 })();

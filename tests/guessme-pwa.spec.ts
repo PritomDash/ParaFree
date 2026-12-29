@@ -76,3 +76,37 @@ test('browser tab with a link already: still goes to /app as before (unchanged)'
   await p.goto(BASE + '/?home=1'); await expect(p.locator('h1')).toContainText('Guess Me');   // ?home=1 still shows the landing in a browser
   await c.close();
 });
+
+// A fake install event (what Chrome sends when the app can be installed); prompt() records that the real dialog opened.
+const FAKE_BIP = (delay: number) => {
+  (window as any).__prompted = 0;
+  const fire = () => { const e: any = new Event('beforeinstallprompt', { cancelable: true }); e.prompt = () => { (window as any).__prompted++; return Promise.resolve(); }; e.userChoice = Promise.resolve({ outcome: 'accepted' }); window.dispatchEvent(e); };
+  (window as any).__fireBip = () => setTimeout(fire, delay);
+};
+
+test('Landing Install: a tap before the browser\'s install event waits for it and opens the REAL install dialog (no steps sheet)', async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36' });
+  await ctx.addInitScript(FAKE_BIP, 1200);
+  const p = await ctx.newPage(); await p.goto(BASE + '/');
+  await p.evaluate(() => (window as any).__fireBip());   // the event comes 1.2 s later…
+  await p.locator('#install').click();                    // …but the tap is now
+  await expect.poll(() => p.evaluate(() => (window as any).__prompted), { timeout: 6000 }).toBe(1);
+  await expect(p.locator('.sheet-bg')).toHaveCount(0);
+  await ctx.close();
+});
+
+test('Landing Install: when the event is already there, the real dialog opens at once; already installed → says so instead of steps', async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36' });
+  await ctx.addInitScript(FAKE_BIP, 0);
+  const p = await ctx.newPage(); await p.goto(BASE + '/');
+  await p.evaluate(() => (window as any).__fireBip()); await p.waitForTimeout(200);
+  const t0 = Date.now(); await p.locator('#install').click();
+  await expect.poll(() => p.evaluate(() => (window as any).__prompted), { timeout: 3000 }).toBe(1);
+  expect(Date.now() - t0).toBeLessThan(1500);
+  // no event at all and the app is on the device → "already installed", not install steps
+  const q = await ctx.newPage();
+  await q.addInitScript(() => { (navigator as any).getInstalledRelatedApps = () => Promise.resolve([{ platform: 'webapp' }]); });
+  await q.goto(BASE + '/'); await q.locator('#install').click();
+  await expect(q.locator('.sheet-bg')).toContainText('ইনস্টল করা আছে', { timeout: 6000 });
+  await ctx.close();
+});
