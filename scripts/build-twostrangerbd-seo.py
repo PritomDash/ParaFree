@@ -2,6 +2,7 @@
 from pathlib import Path
 from html import escape
 import json
+from twostrangerbd_home import render_home
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / 'stranger' / 'twostrangerbd'
@@ -133,7 +134,7 @@ def render(page):
 </body></html>'''
 
 for page in PAGES:
-    (OUT / ((page['slug'] or 'index') + '.html')).write_text(render(page), encoding='utf8')
+    (OUT / ((page['slug'] or 'index') + '.html')).write_text(render_home(page, PAGES) if not page['slug'] else render(page), encoding='utf8')
 entries = ''.join('  <url><loc>' + url(p['slug']) + '</loc></url>\n' for p in PAGES)
 (OUT/'sitemap.xml').write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + entries + '</urlset>\n', encoding='utf8')
 (OUT/'sitemap-index.xml').write_text('<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><sitemap><loc>' + SITE + '/sitemap.xml</loc></sitemap></sitemapindex>\n', encoding='utf8')

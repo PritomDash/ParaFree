@@ -30,7 +30,7 @@ for (const slug of slugs) {
   assert.equal(resolve(host, pathname), '/stranger/twostrangerbd/' + file);
   assert.ok(html.includes('<link rel="canonical" href="' + canonical + '">'), file);
   assert.ok(sitemap.includes('<loc>' + canonical + '</loc>'), file);
-  assert.equal((html.match(/<h1>/g) || []).length, 1, file);
+  assert.equal((html.match(/<h1(?:\s|>)/g) || []).length, 1, file);
   const title = (html.match(/<title>(.*?)<\/title>/) || [])[1];
   assert.ok(title && !titles.has(title), file);
   titles.add(title);
@@ -41,4 +41,11 @@ for (const file of ['sitemap.xml', 'sitemap-index.xml', 'robots.txt']) {
 assert.ok(!sitemap.includes('https://stranger.parafree.app/'));
 assert.equal(resolve(host, '/app'), '/stranger/index.html');
 assert.equal(resolve('stranger.parafree.app', '/'), '/stranger/index.html');
+const home = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
+for (const marker of ['id="startBtn" data-open="chat"', 'id="installHero"',
+  'id="installBtn"', 'id="langBtn"', 'id="rules"', 'id="agreeBtn"', 'id="app"',
+  'src="/js/twostrangerbd-hero.js"', 'class="two-map"']) {
+  assert.ok(home.includes(marker), 'missing original landing feature: ' + marker);
+}
+assert.ok(home.includes("gate(b.dataset.open)"), 'chat actions must use the original in-page gate');
 console.log('TwoStrangerBD routes, canonicals and sitemap passed.');
