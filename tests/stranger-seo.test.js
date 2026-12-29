@@ -138,7 +138,10 @@ const walk = (dir) => { for (const f of fs.readdirSync(dir)) { const p = path.jo
 // the two honest comparison pages may name other services; everywhere else only a LINK to the comparison page is allowed
 const EXEMPT = new Set(['stranger/alternatives.html', 'scripts/stranger-pages-alternatives.js', 'stranger/two-strangers-alternative.html', 'scripts/stranger-pages-vs.js'].map((f) => path.join(ROOT, f)));
 const linkOnly = (t) => t.replace(/<!-- compare:[\s\S]*?<!-- \/compare -->/g, '').replace(/two-strangers-alternative/g, '').replace(/Two Strangers alternative — an honest comparison/g, '');
-const bannedHits = scan.filter((f) => !EXEMPT.has(f) && BANNED.test(linkOnly(read(f)))).map((f) => path.relative(ROOT, f));
+// TwoStrangerBD is the separately branded site. Keep its name scoped to its
+// own pages and build/test files while preserving the check for Stranger.
+const twoStrangerFiles = new Set(['scripts/build-twostrangerbd-seo.py', 'tests/twostrangerbd-seo.test.js'].map((f) => path.join(ROOT, f)));
+const bannedHits = scan.filter((f) => !EXEMPT.has(f) && !twoStrangerFiles.has(f) && !f.startsWith(path.join(S, 'twostrangerbd') + path.sep) && BANNED.test(linkOnly(read(f)))).map((f) => path.relative(ROOT, f));
 assert(`no banned brand name or near variant in ${scan.length} Stranger files (code, copy, meta, schema)`, bannedHits.length === 0, bannedHits.join(', '));
 
 

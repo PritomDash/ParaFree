@@ -297,6 +297,26 @@
       "dest": "/stranger/index.html"
     },
     {
+      "src": "/(sitemap\\.xml|sitemap-index\\.xml|robots\\.txt)",
+      "has": [
+        {
+          "type": "host",
+          "value": "twostrangerbd.parafree.app"
+        }
+      ],
+      "dest": "/stranger/twostrangerbd/$1"
+    },
+    {
+      "src": "/(bangla-stranger-chat|ochena-manush-chat|aguntok-chat|anonymous-chat-bangladesh|bangla-group-chat|two-stranger-bd)/?",
+      "has": [
+        {
+          "type": "host",
+          "value": "twostrangerbd.parafree.app"
+        }
+      ],
+      "dest": "/stranger/twostrangerbd/$1.html"
+    },
+    {
       "src": "/",
       "has": [
         {
@@ -304,7 +324,7 @@
           "value": "twostrangerbd.parafree.app"
         }
       ],
-      "dest": "/stranger/index.html"
+      "dest": "/stranger/twostrangerbd/index.html"
     },
     {
       "src": "/logo\\.svg",

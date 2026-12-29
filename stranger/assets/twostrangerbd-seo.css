@@ -1,0 +1,27 @@
+:root{color-scheme:light;--ink:#142820;--green:#086748;--red:#ef535b;--muted:#4e6258;--line:#d9e7df;--paper:#f5f9f6}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:system-ui,"Nirmala UI",sans-serif;line-height:1.65}
+a{color:var(--green);text-underline-offset:.2em}
+a:focus-visible{outline:3px solid var(--red);outline-offset:4px}
+header,main,footer{width:min(100% - 2rem,960px);margin-inline:auto}
+header{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:1.25rem 0;border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:.7rem;text-decoration:none;font-weight:750}
+.brand img{width:112px;height:auto}
+.brand span{border-left:1px solid var(--line);padding-left:.7rem;font-size:.9rem}
+main{padding:clamp(2rem,6vw,5rem) 0}
+.eyebrow{color:var(--green);font-size:.8rem;font-weight:750;letter-spacing:.12em}
+h1,h2{line-height:1.2;letter-spacing:-.025em}
+h1{font-size:clamp(2.2rem,6vw,4rem);margin:.65rem 0 1rem;max-width:20ch}
+h2{font-size:clamp(1.25rem,3vw,1.65rem);margin:0 0 .55rem}
+p{margin:0;max-width:74ch}
+.intro{font-size:clamp(1.05rem,2vw,1.3rem);color:var(--muted);margin-bottom:1.5rem}
+.cta{display:inline-block;background:var(--green);color:white;text-decoration:none;padding:.7rem 1.15rem;border-radius:999px;font-weight:700;white-space:nowrap}
+.cta:hover{background:#064c36}
+.sections{display:grid;gap:1rem;margin:2.5rem 0}
+section,nav{background:white;border:1px solid var(--line);border-radius:1.25rem;padding:clamp(1.15rem,3vw,1.8rem)}
+section p{color:var(--muted)}
+.links{display:flex;flex-wrap:wrap;gap:.55rem;margin-top:1rem}
+.links a{background:#e7f3eb;border-radius:999px;padding:.4rem .85rem;text-decoration:none;font-weight:600}
+.links a[aria-current]{background:var(--green);color:white}
+footer{padding:1.2rem 0 2rem;border-top:1px solid var(--line);color:var(--muted)}
+@media(max-width:480px){.brand span{display:none}header{padding:.8rem 0}.brand img{width:100px}}
