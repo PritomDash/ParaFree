@@ -18,7 +18,7 @@ import { CALL, callPerm, setMine, setTheirs, dropPerm, bothAllow, inQuiet, attem
 import { ConfessEngine, bdMsOfDay } from '../../stranger-core/confess.js';
 import { GROUP, bdDayStart, inQuietHours, mentionsIn, TEMPLATES, cleanTitle, cleanEmoji, checkGroupText, inferTags, uniqueSlug, nameKey, pickMerges } from '../../stranger-core/groups.js';
 import { GameHost, GAMES } from '../../stranger-core/games.js';
-import { LC, cleanLcMsg, lcAlias, lcAliasIndex, okRep, pushFor } from '../../stranger-core/linkchat.js';
+import { LC, cleanLcMsg, lcAlias, lcAliasIndex, okRep, pushFor, GM_NUDGE } from '../../stranger-core/linkchat.js';
 import { awardsFor } from '../../stranger-core/gamepoints.js';
 import { createHash, timingSafeEqual } from 'node:crypto';
 
@@ -54,13 +54,16 @@ export class Hub {
     this.deviceJoins = new Window(30, 600000);   // group chat joins per device in 10 minutes   // Part E: > 20 matches per device in 10 min → refused
     this.turnstile = o.turnstile || { enabled: false };              // { enabled, siteKey, secret, preview, testSecret, verify? }
     this.timer = setInterval(() => this.sweepAll(), 1000);
+    // Part 5C: the one "make your own Guess Me link" reminder for link visitors (worker: FriendDO alarm)
+    this.nudgeTimer = setInterval(() => { for (const ow of this.store.gmNudgeDue(this.now())) this.gmNudgeFire(ow); }, 60000);
+    this.nudgeTimer.unref?.();
     this.lcTimer = setInterval(() => { for (const id of this.store.lcOld(this.now() - LC.keepMs)) this.lcRemove(id, ''); }, 3600000);   // 90 days quiet → gone (worker: LinkChatDO alarm)
     this.lcTimer.unref?.();
     this.timer.unref?.();
     this.typingTimer = setInterval(() => this.flushRooms(), LIMITS.typingEveryMs);
     this.typingTimer.unref?.();
   }
-  stop() { clearInterval(this.timer); clearInterval(this.typingTimer); for (const c of this.chats.values()) clearTimeout(c.timer); }
+  stop() { clearInterval(this.timer); clearInterval(this.typingTimer); clearInterval(this.nudgeTimer); clearInterval(this.lcTimer); for (const c of this.chats.values()) clearTimeout(c.timer); }
 
   online() {
     let match = 0, chat = 0, room = 0, group = 0; const rooms = {};
@@ -149,6 +152,8 @@ export class Hub {
   }
   // ── "My anonymous link": visitors wait at one person's door (same rules as the worker's MatchmakerDO "knock:") ──
   linkOn(owner) { return this.store.kv(owner, 'link') === '1'; }
+  gmNudgeArm(owner) { if (!this.store.kv(owner, 'gm_nudge') && !this.linkOn(owner)) this.store.setKv(owner, 'gm_nudge', String(this.now() + GM_NUDGE.afterMs)); }
+  gmNudgeFire(owner) { this.store.setKv(owner, 'gm_nudge', 'done'); if (!this.linkOn(owner)) this.pushTo(owner, { k: 'gmnudge' }, 86400, 'low').catch(() => {}); }
   knocks(owner) { return [...(this.doors.get(owner)?.socks || [])].map((s) => ({ id: s.meta.kid, pub: s.meta.who.pub, emoji: s.meta.who.emoji, hue: s.meta.who.hue, at: s.meta.since, ...(s.meta.src ? { src: s.meta.src } : {}), ...(s.meta.about ? { about: s.meta.about } : {}) })); }
   endKnock(sock, t, data = {}) { const o = sock.meta.key; this.doors.get(o)?.socks.delete(sock); clearTimeout(sock.meta.timer); sock.meta.kind = 'knocked'; this.say(sock, t, data, 1000); }
   knockGone(owner, id, missed = false) {
@@ -257,6 +262,7 @@ export class Hub {
     this.store.lcCreate(id, meta, now);
     this.store.lconvAdd(o.friend, { id, role: 'o', peer: { alias: lcAliasIndex(id), emoji: v.emoji, hue: v.hue }, src, at: now });
     this.store.lconvAdd(v.friend, { id, role: 'v', peer: this.lcOwnerShown(meta), src, at: now });
+    this.gmNudgeArm(v.friend);
     this.lcConv(o.friend, id); this.lcConv(v.friend, id);
   }
   // the open sockets of one link chat: side → (rep → socket). Each app on each phone (rep) is its own "device" (Part 5D).
@@ -1169,6 +1175,7 @@ export class Hub {
         if (lim) return { status: 429, body: { ok: false, error: lim } };
         if (this.store.amsgAdd(owner, { id: randomId(9).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 16).padEnd(10, '0'), text: c.text, sender: who.friend, selfharm: c.selfharm, dev: who.device, iph: who.iph })
           && !this.toFriend(owner, 'amsg', { unread: this.store.amsgUnread(owner) })) await this.pushTo(owner, { k: 'amsg' }, 86400);
+        this.gmNudgeArm(who.friend);
         return { status: 200, body: { ok: true, selfharm: c.selfharm } };
       }
       if (path === '/api/lchat/pull' || path === '/api/lchat/ack') {   // 👀 Guess Me storage: background sync (worker: LinkChatDO.pull / ack)
@@ -1196,7 +1203,7 @@ export class Hub {
         if (r.ok && !body.check) this.forget?.(who.device);
         return { status: r.ok ? 200 : 400, body: r };
       }
-      if (path === '/api/link/own') { this.store.count('own_link_' + (['link', 'sent', 'chat_end', 'declined', 'timeout'].includes(body.from) ? body.from : 'link')); return { status: 200, body: { ok: true } }; }
+      if (path === '/api/link/own') { this.store.count('own_link_' + (['link', 'sent', 'chat_end', 'declined', 'timeout', 'nudge'].includes(body.from) ? body.from : 'link')); return { status: 200, body: { ok: true } }; }
       if (path === '/api/mask/update') {
         const ch = {};
         if (typeof body.name === 'string') ch.name = body.name;

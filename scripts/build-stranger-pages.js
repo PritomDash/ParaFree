@@ -15,8 +15,10 @@ const SITE = 'https://stranger.parafree.app';
 const BD = require('./stranger-pages-bd.js');   // SEO §4: Bangladesh keyword pages (English + Bangla)
 // Google Search Console: the owner's verification token (GSC_TOKEN env or scripts/stranger-seo.json) — added to every page
 const GSC = process.env.GSC_TOKEN || (() => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'stranger-seo.json'), 'utf8')).gscToken || ''; } catch (_) { return ''; } })();
+const BING = process.env.BING_TOKEN || (() => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'stranger-seo.json'), 'utf8')).bingToken || ''; } catch (_) { return ''; } })();   // Bing Webmaster (msvalidate.01): paste the code into scripts/stranger-seo.json
 const PUSH = require('./stranger-pages-push.js');   // SEO push (Dec 2026): Bangla-first keyword pages + upgrades
-const pages = [...PUSH.pages, ...require('./stranger-pages-content.js'), ...require('./stranger-pages-content-2.js'), ...BD.en, ...require('./stranger-pages-about.js'), ...require('./stranger-pages-alternatives.js'), ...require('./stranger-pages-growth.js'), ...require('./stranger-pages-topics.js'), ...require('./stranger-pages-changelog.js')];
+const P8 = require('./stranger-pages-p8.js');   // SEO Part 8 (29 Dec 2026): city pages, বেনামে চ্যাট, guides, /guides + /chat-guide hubs
+const pages = [...PUSH.pages, ...P8.pages, ...P8.hubs, ...require('./stranger-pages-content.js'), ...require('./stranger-pages-content-2.js'), ...BD.en, ...require('./stranger-pages-about.js'), ...require('./stranger-pages-alternatives.js'), ...require('./stranger-pages-vs.js'), ...require('./stranger-pages-growth.js'), ...require('./stranger-pages-topics.js'), ...require('./stranger-pages-changelog.js')];
 const bangla = require('./stranger-pages-content-2.js').bangla;
 const bnPages = BD.bn.map((p) => ({ ...p, file: p.slug + '.html' }));
 // every BD page gets the same short "How it works (৩ ধাপে)" + safety blocks (page-specific copy stays the bulk)
@@ -64,6 +66,15 @@ const monthOf = (d) => new Date(d + 'T00:00:00Z').toLocaleDateString('en-US', { 
 const urlOf = (slug) => slug === bangla.slug ? BN_URL : /^bn\//.test(slug) ? SITE + '/' + encodeURI(slug) : `${SITE}/${slug}`;
 const titleOf = Object.fromEntries([...pages, bangla, ...bnPages].map((p) => [p.slug, p.h1]));
 
+// the two hubs: /chat-guide lists every page by intent, /guides lists the guides (incl. the Guess Me ones on guessme)
+{
+  const li = (slug) => titleOf[slug] ? `<li><a href="${slug}">${esc(titleOf[slug])}</a></li>` : '';
+  const gm = '<ul>' + P8.GM.map(([u, t]) => `<li><a href="${u}">${esc(t)}</a> <small>(Guess Me)</small></li>`).join('') + '</ul>';
+  const all = pages.find((p) => p.hub === 'all'), gd = pages.find((p) => p.hub === 'guides');
+  all.sections = [...P8.GROUPS.map(([h, slugs]) => [h, '<ul>' + slugs.map(li).join('') + '</ul>']), ['👀 Guess Me — বেনামি চ্যাট লিংক', gm], ['বাংলায় · In Bangla', '<ul>' + [bangla, ...bnPages].map((p) => li(p.slug)).join('') + '</ul>']];
+  gd.sections = [['অচেনা মানুষের সাথে নিরাপদে চ্যাট', '<ul>' + ['how-to-talk-to-strangers-online-safely', 'stay-anonymous-online-tips'].map(li).join('') + '</ul>'],
+    ['ফেসবুক / ইনস্টাগ্রামে বেনামি মেসেজ লিংক', gm], ['বাংলা গ্রুপ চ্যাট', '<ul>' + li('bangla-group-chat-rooms-guide') + '</ul>'], ['সব পাতা', '<ul>' + li('chat-guide') + '</ul>']];
+}
 // topic pages live one folder down (/chat/cricket): links in their copy are written from the site root
 const topicUp = (h) => h.replace(/href="(?!https?:|mailto:|#|\.\.\/)/g, 'href="../');
 
@@ -97,7 +108,7 @@ function page(p) {
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <script>/* installed app (whatever start URL it was installed with): straight to the app, never a landing page */(function(){try{var q=location.search,p=location.pathname,sa=(window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone===true||/[?&]source=pwa(&|$)/.test(q);if(!sa||/\\/(app|group-chat)\\/?$/.test(p))return;location.replace((/^\\/stranger(\\/|$)/.test(p)?'/stranger/app':'/app')+'?source=pwa'+location.hash);}catch(e){}})();</script>
 <title>${esc(p.title)}</title>
-<meta name="description" content="${esc(p.description)}">${GSC ? `<meta name="google-site-verification" content="${esc(GSC)}">` : ''}
+<meta name="description" content="${esc(p.description)}">${GSC ? `<meta name="google-site-verification" content="${esc(GSC)}">` : ''}${BING ? `<meta name="msvalidate.01" content="${esc(BING)}">` : ''}
 <link rel="canonical" href="${url}">
 ${hreflang(p, bn)}
 <meta name="theme-color" content="#0A6B4A"><link rel="icon" href="${up}favicon.ico" sizes="32x32"><link rel="icon" href="${up}favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="${up}icons/apple-touch-icon.png"><link rel="manifest" href="${up}manifest.webmanifest">
@@ -125,7 +136,7 @@ ${p.faq.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></
 <div class="cta-box">${p.group ? cta : `<a class="btn btn-primary btn-big" href="${up}?start=1">${L.start}</a>`}</div>
 <p class="small"><strong>${L.more}:</strong> ${related} · <a href="${up}safety">${L.safety}</a></p>
 </main>
-<footer class="foot"><div class="wrap"><div class="links"><a href="${up}./">Stranger</a><a href="${up}safety">${L.safety}</a><a href="${up}terms">${L.terms}</a><a href="${up}privacy">${L.privacy}</a><a href="${up}about">${bn ? 'কারা বানিয়েছে' : 'Who made this'}</a><a href="${up}changelog">${bn ? 'নতুন কী' : 'What’s new'}</a><a href="https://parafree.app/">ParaFree</a><a href="https://www.facebook.com/profile.php?id=61597740312551" rel="noopener" target="_blank">${bn ? 'আমাদের ফলো করুন' : 'Follow us'}</a>${bn ? `<a href="${up}talk-to-strangers" lang="en">English</a>` : `<a href="${up}bn/অচেনা-মানুষের-সাথে-চ্যাট" lang="bn">বাংলা</a>`}</div><p>© 2026 ParaFree · Stranger is free, text only and for adults (18+).</p></div></footer>
+<footer class="foot"><div class="wrap"><div class="links"><a href="${up}./">Stranger</a><a href="${up}safety">${L.safety}</a><a href="${up}terms">${L.terms}</a><a href="${up}privacy">${L.privacy}</a><a href="${up}about">${bn ? 'কারা বানিয়েছে' : 'Who made this'}</a><a href="${up}changelog">${bn ? 'নতুন কী' : 'What’s new'}</a><a href="${up}guides">${bn ? 'গাইড' : 'Guides'}</a><a href="${up}chat-guide">${bn ? 'সব পাতা' : 'All pages'}</a><a href="https://guessme.parafree.app/">👀 Guess Me</a><a href="https://parafree.app/">ParaFree</a><a href="https://www.facebook.com/profile.php?id=61597740312551" rel="noopener" target="_blank">${bn ? 'আমাদের ফলো করুন' : 'Follow us'}</a>${bn ? `<a href="${up}talk-to-strangers" lang="en">English</a>` : `<a href="${up}bn/অচেনা-মানুষের-সাথে-চ্যাট" lang="bn">বাংলা</a>`}</div><p>© 2026 ParaFree · Stranger is free, text only and for adults (18+).</p></div></footer>
 </body>
 </html>
 `;

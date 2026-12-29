@@ -12,7 +12,7 @@ import { pushEmpty, pushKind, pushData } from './push';
 import { CALL, callPerm, setMine, setTheirs, dropPerm, bothAllow, inQuiet, attemptOk, askOk, okCallId, cleanSignal, cleanQuiet, callState, END_REASONS } from '../../stranger-core/calls.js';
 import { KNOCK, okKnockId } from '../../stranger-core/knock.js';
 import { AMSG, okMsgId } from '../../stranger-core/amsg.js';
-import { LC, lcAlias, pushFor } from '../../stranger-core/linkchat.js';
+import { LC, lcAlias, pushFor, GM_NUDGE } from '../../stranger-core/linkchat.js';
 import { GROUP, inQuietHours } from '../../stranger-core/groups.js';
 import { whoFrom, extraTerms, type Env, type Who } from './env';
 
@@ -306,6 +306,23 @@ export class FriendDO extends DurableObject<Env> {
   lcAdd(c: { id: string; role: string; peer: any; src: string; at: number }) {
     this.sql.exec('INSERT INTO lconv (id, role, peer, src, created, last, unread) VALUES (?, ?, ?, ?, ?, ?, 0) ON CONFLICT (id) DO NOTHING', c.id, c.role, JSON.stringify(c.peer), c.src || '', c.at, c.at);
     this.lcSend(c.id);
+    if (c.role === 'v') this.ctx.waitUntil(this.gmNudgeArm());
+  }
+  /** Part 5C: a visitor of someone's Guess Me link → one "make your own link" reminder later (see GM_NUDGE) */
+  async gmNudgeArm() {
+    if (this.kv('gm_nudge') || this.linkOn()) return;
+    const due = Date.now() + GM_NUDGE.afterMs;
+    this.setKv('gm_nudge', String(due));
+    const cur = await this.ctx.storage.getAlarm();
+    if (!cur || cur > due) await this.ctx.storage.setAlarm(due);
+  }
+  async alarm() {
+    const v = this.kv('gm_nudge');
+    if (!v || v === 'done') return;
+    if (Number(v) > Date.now()) { await this.ctx.storage.setAlarm(Number(v)); return; }
+    this.setKv('gm_nudge', 'done');   // at most once, whatever happens next
+    if (this.linkOn()) return;        // they made their own link meanwhile
+    await this.pushTo({ k: 'gmnudge' }, 86400, 'low').catch(() => 'offline');   // no subscription (never opted in) → nothing is sent
   }
   lcTouch(id: string, at: number) { this.sql.exec('UPDATE lconv SET last = ?, unread = 0 WHERE id = ?', at, id); this.lcSend(id); }
   lcRead(id: string) { this.sql.exec('UPDATE lconv SET unread = 0 WHERE id = ?', id); this.lcSend(id); }

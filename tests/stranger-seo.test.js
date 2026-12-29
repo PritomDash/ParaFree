@@ -17,7 +17,8 @@ const GROWTH = ['omegle-alternative', 'text-chat-with-strangers', 'talk-to-stran
   'chat-with-strangers-india', 'chat-with-strangers-pakistan', 'chat-with-bangladeshi-abroad'];
 const TOPICS = { 'chat/cricket': 'cricket', 'chat/movies': 'movies', 'chat/music': 'music', 'chat/study': 'study', 'chat/gaming': 'gaming', 'chat/late-night': 'latenight' };
 const LANDING = [...GROWTH, ...Object.keys(TOPICS), 'chat-with-strangers-bangladesh', 'stranger-chat-without-login', 'keep-stranger-friend', 'random-chat-app-bangladesh', 'talk-to-strangers', 'chat-with-strangers', 'stranger-chat', 'random-chat', 'anonymous-chat', 'random-chat-bangladesh', 'bangla-chat-room',
-  'free-chat-rooms', 'group-chat-with-strangers', 'make-friends-online', 'chat-without-registration', 'alternatives'];
+  'free-chat-rooms', 'group-chat-with-strangers', 'make-friends-online', 'chat-without-registration', 'alternatives',
+  'dhaka-chat', 'chittagong-chat', 'benami-chat', 'bangla-group-chat-rooms-guide', 'stay-anonymous-online-tips'];
 const pages = [['index.html', SITE + '/'], ...LANDING.map((s) => [s + '.html', `${SITE}/${s}`]), ['bn/index.html', BN], ['changelog.html', SITE + '/changelog'],
   ['safety.html', SITE + '/safety'], ['terms.html', SITE + '/terms'], ['privacy.html', SITE + '/privacy']];
 const tag = (html, re) => (html.match(re) || [])[1];
@@ -134,8 +135,10 @@ const walk = (dir) => { for (const f of fs.readdirSync(dir)) { const p = path.jo
 ['stranger', 'stranger-core', 'stranger-worker', 'stranger-server'].forEach((d) => walk(path.join(ROOT, d)));
 ['index.html', 'llms.txt', 'admin.html', 'api/stranger-config.js'].concat(fs.readdirSync(path.join(ROOT, 'scripts')).filter((f) => /stranger/.test(f)).map((f) => 'scripts/' + f), fs.readdirSync(path.join(ROOT, 'tests')).filter((f) => /stranger|home-switch/.test(f) && f !== 'stranger-seo.test.js').map((f) => 'tests/' + f)).forEach((f) => scan.push(path.join(ROOT, f)));
 // the ONE exemption (SEO §8): the honest alternatives page and its source file — nowhere else
-const EXEMPT = new Set(['stranger/alternatives.html', 'scripts/stranger-pages-alternatives.js'].map((f) => path.join(ROOT, f)));
-const bannedHits = scan.filter((f) => !EXEMPT.has(f) && BANNED.test(read(f))).map((f) => path.relative(ROOT, f));
+// the two honest comparison pages may name other services; everywhere else only a LINK to the comparison page is allowed
+const EXEMPT = new Set(['stranger/alternatives.html', 'scripts/stranger-pages-alternatives.js', 'stranger/two-strangers-alternative.html', 'scripts/stranger-pages-vs.js'].map((f) => path.join(ROOT, f)));
+const linkOnly = (t) => t.replace(/<!-- compare:[\s\S]*?<!-- \/compare -->/g, '').replace(/two-strangers-alternative/g, '').replace(/Two Strangers alternative — an honest comparison/g, '');
+const bannedHits = scan.filter((f) => !EXEMPT.has(f) && BANNED.test(linkOnly(read(f)))).map((f) => path.relative(ROOT, f));
 assert(`no banned brand name or near variant in ${scan.length} Stranger files (code, copy, meta, schema)`, bannedHits.length === 0, bannedHits.join(', '));
 
 

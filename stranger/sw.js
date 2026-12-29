@@ -40,6 +40,8 @@ const NOTE = {
   lmsg: (d) => ({ title: '👀 ' + (d.n || 'বেনামি') + ' · নতুন মেসেজ', body: 'Guess Me · New message in your anonymous chat', tag: 'lmsg-' + (d.f || ''), open: d.f ? 'app#lchat=' + d.f : 'app#inbox' }),
   // 💌 a message left at my link / a reply to a message I left — never the text
   amsg: () => ({ title: '👀 Guess Me · You got a new anonymous message 💌', body: 'তোমার Guess Me লিংকে নতুন বেনামি মেসেজ', tag: 'amsg', open: 'app#messages' }),
+  // Part 5C: the one opt-in reminder for someone who messaged a Guess Me link
+  gmnudge: () => ({ title: '👀 Want to know what your friends think of you?', body: 'নিজের Guess Me লিংক বানাও — বন্ধুরা তোমাকে বেনামে মেসেজ করবে', tag: 'gmnudge', open: 'app#own' }),
   reply: () => ({ title: 'They replied to your message 💬', body: 'তোমার বেনামি মেসেজের উত্তর এসেছে — চ্যাট করতে ট্যাপ করো', tag: 'reply', open: 'app#notifications' }),
   call_ask: (d) => ({ title: (d.n || 'A friend') + ' wants to turn on calls 📞', body: 'কল চালু করার অনুরোধ', tag: 'ask-' + (d.f || ''), open: d.f ? 'app#friend=' + d.f : 'app' }),
   missed: (d) => ({ title: 'Missed call' + (d.n ? ' from ' + d.n : ''), body: 'মিসড কল', tag: 'call-' + (d.c || d.f || ''), open: d.f ? 'app#friend=' + d.f : 'app' }),
@@ -49,7 +51,7 @@ const NOTE = {
 self.addEventListener('push', (e) => {
   let d = null;
   try { d = e.data ? e.data.json() : null; } catch (_) {}
-  const icon = new URL(/^guessme\./.test(self.location.hostname) ? 'icons/gm-192.png' : 'icons/icon-192.png', self.registration.scope).toString();
+  const icon = new URL((self.location && /^guessme\./.test(self.location.hostname)) ? 'icons/gm-192.png' : 'icons/icon-192.png', self.registration.scope).toString();
   const make = d && NOTE[d.k];
   if (!make) return e.waitUntil(self.registration.showNotification('Stranger', { body: 'Something new for you · আপনার জন্য নতুন কিছু', icon, tag: 'stranger-new', renotify: true, data: { open: 'app#notifications' } }));
   const n = make(d);

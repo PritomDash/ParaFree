@@ -44,7 +44,7 @@ const dest = (host, p) => {
   ok('guessme OG pictures', dest(G, '/og/pritom.png').to === '/api/stranger-og?h=pritom' && dest(G, '/og/chat-with-me.png').to === '/api/stranger-og?landing=1');
   ok('old confess URLs → 301 home', ['/confess', '/confess/', '/confession', '/confessions/x'].every((p) => dest(S, p).status === 301 && dest(S, p).loc === '/'));
   ok('old confession share links → 301 home', dest(S, '/c/a1b2c3d4e5f6').status === 301);
-  ok('sitemap: guessme, no confess', read('stranger/sitemap.xml').includes('https://guessme.parafree.app/') && !/confess|chatwithme/.test(read('stranger/sitemap.xml')));
+  ok('sitemap: guessme home in its own sitemap, no confess', read('stranger/gm/sitemap.xml').includes('<loc>https://guessme.parafree.app/</loc>') && !/confess|chatwithme/.test(read('stranger/sitemap.xml')));
   ok('server: no new confession posts, no midnight timer', /\/api\/confess'\)\) return json\(\{ ok: false, error: 'retired' \}, 410/.test(read('stranger-worker/src/index.ts')) && /deleteAlarm\(\)/.test(read('stranger-worker/src/confession.ts')) && /error: 'retired'/.test(read('stranger-server/src/hub.js')));
   ok('push texts say Guess Me, no confession reminder', /Guess Me/.test(read('stranger/sw.js')) && !/confess:/.test(read('stranger/sw.js')));
   ok('no 18+ on the Guess Me box / story card', !/18\+|১৮\+/.test(read('stranger/js/guessme-ui.js')) && !/18\+|১৮\+/.test(read('stranger/js/story.js').replace(/^\/\/.*$/gm, '')));
@@ -67,6 +67,25 @@ const dest = (host, p) => {
   ok('privacy page: 4 days, 30 days, 7 days', /সর্বোচ্চ ৪ দিন/.test(read('stranger/privacy.html')) && /max 4 days/.test(read('stranger/privacy.html')) && /30 days/.test(read('stranger/privacy.html')) && /7 days/.test(read('stranger/privacy.html')));
   ok('guessme: Terms / Privacy / Safety go to the matching Stranger page', ['privacy', 'terms', 'safety'].every((x) => dest(G, '/' + x).loc === 'https://stranger.parafree.app/' + x));
   ok('the rules gate says Guess Me on guessme (18+ gate kept), no Stranger header there', read('stranger/index.html').includes('class="muted gm-only"') && /html\[data-site="gm"\] \.st-only, html\[data-site="gm"\] body > header\.top/.test(read('stranger/assets/stranger.css')) && /I'm 18\+/.test(read('stranger/index.html')));
+  // Part 8 — Guess Me guides on guessme.parafree.app
+  const GUIDES = ['anonymous-message-link', 'send-anonymous-messages', 'anonymous-story-link', 'anonymous-link-for-instagram-bio', 'anonymous-link-for-facebook'];
+  const BANNED = new RegExp(['tw' + 'o[ _-]?strangers?', 'tw' + 'ostranger', '2' + '[ _-]?strangers?', '\\bng' + 'l\\b', 'official', '#1', '\\bbest\\b', '100%', 'unhackable', 'fully encrypted'].join('|'), 'i');   // (built from pieces: the names never appear in this file)
+  const seenT = new Set();
+  for (const g of GUIDES) {
+    const html = read('stranger/gm/' + g + '.html'), main = html.split('<main>')[1].split('</main>')[0];
+    const title = (html.match(/<title>([^<]+)/) || [])[1] || '', desc = (html.match(/name="description" content="([^"]+)/) || [])[1] || '';
+    const words = main.replace(/<[^>]+>/g, ' ').replace(/&[a-z#0-9]+;/g, ' ').split(/\s+/).filter(Boolean).length;
+    const ld = JSON.parse(html.match(/application\/ld\+json">([^<]+)/)[1])['@graph'], types = ld.map((x) => x['@type']);
+    ok(`guide ${g}: served at guessme.parafree.app/${g} (not taken as a link name)`, dest(G, '/' + g).to === '/stranger/gm/' + g + '.html');
+    ok(`guide ${g}: title ≤ 75, description 110–170, unique, canonical, one H1`, title.length <= 75 && desc.replace(/&amp;/g, '&').length >= 110 && desc.length <= 170 && !seenT.has(title) && html.includes(`<link rel="canonical" href="https://guessme.parafree.app/${g}">`) && (html.match(/<h1[\s>]/g) || []).length === 1, `${title.length} / ${desc.length}`);
+    seenT.add(title);
+    ok(`guide ${g}: 600–900 words, FAQPage + HowTo + BreadcrumbList + WebApplication (free)`, words >= 600 && words <= 900 && ['FAQPage', 'HowTo', 'BreadcrumbList', 'WebApplication', 'Organization'].every((t) => types.includes(t)) && ld.find((x) => x['@type'] === 'WebApplication').offers.price === '0', words);
+    ok(`guide ${g}: honest copy, no banned names, no "18+" on a first-seen page`, !BANNED.test(main + title + desc) && !/18\+|১৮\+/.test(html));
+  }
+  ok('guessme sitemap / robots / llms are its own (not Stranger’s)', ['sitemap.xml', 'robots.txt', 'llms.txt'].every((f) => dest(G, '/' + f).to === '/stranger/gm/' + f) && read('stranger/gm/robots.txt').includes('Sitemap: https://guessme.parafree.app/sitemap.xml') && /Disallow: \/app/.test(read('stranger/gm/robots.txt')) && GUIDES.every((g) => read('stranger/gm/sitemap.xml').includes('https://guessme.parafree.app/' + g)));
+  ok('the landing links every guide; Stranger pages link Guess Me + /guides', GUIDES.every((g) => read('api/stranger-cwm.js').includes(`href="/${g}"`)) && read('stranger/dhaka-chat.html').includes('https://guessme.parafree.app/') && read('stranger/guides.html').includes('guessme.parafree.app/anonymous-link-for-facebook'));
+  // Part 5C — the one follow-up reminder for visitors
+  ok('visitor reminder: once, opt-in (push only), skipped if they made a link; opens "make my link"', /GM_NUDGE/.test(lc) && lc.includes("'gmnudge'") && /gm_nudge', 'done'/.test(read('stranger-worker/src/friend.ts')) && /gmNudgeFire/.test(read('stranger-server/src/hub.js')) && read('stranger/sw.js').includes("gmnudge: () =>") && app.includes("if (q.has('own')) return makeOwnLink('nudge')"));
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })();

@@ -3,7 +3,7 @@
 > Stranger is a free, text-only chat for adults (18+): random 1-to-1 chats with strangers, group chats and friends,
 > in Bangla and English, at https://stranger.parafree.app/. Made by ParaFree. Launched 23 December 2026.
 
-## Facts (verified 2026-12-26)
+## Facts (verified 2026-12-29)
 - What: a free, text-only chat for adults (18+): random 1-to-1 chat with strangers, topic group chats, private groups (up to 20, invited from the app) and friends (both must agree).
 - Who makes it: ParaFree (https://parafree.app/), a Bangladesh-founded project by Pritom Dash. Launched 23 December 2026. Not affiliated with any other chat app or website.
 - Where: Bangladesh ("Only Bangladesh" queue; the default for direct visitors) and worldwide. Interface in Bangla and English.
@@ -40,7 +40,7 @@
 - Me: Mask ID (3 renames a day), 44 built-in avatars, 60-character bio, wallpaper, language, theme, delete chats on this device.
 - App: works in any browser, installable (PWA), Android back button stays inside the app, desktop window layout.
 
-## Pages (50)
+## Pages (58)
 ### বাংলাদেশে অচেনা মানুষের সাথে চ্যাট — ফ্রি, লগইন ছাড়া
 URL: https://stranger.parafree.app/chat-with-strangers-bangladesh
 অচেনা মানুষের সাথে ফ্রি চ্যাট, লগইন ছাড়া। Chat with strangers in Bangladesh online, free: 1-to-1 random chat (end-to-end encrypted), group chats, Add friend. 18+.
@@ -56,6 +56,34 @@ URL: https://stranger.parafree.app/keep-stranger-friend
 ### র‍্যান্ডম চ্যাট অ্যাপ — প্লে স্টোর ছাড়াই ইনস্টল
 URL: https://stranger.parafree.app/random-chat-app-bangladesh
 র‍্যান্ডম চ্যাট অ্যাপ — প্লে স্টোর ছাড়াই ইনস্টল করুন: Android বা iPhone-এ Stranger হোম স্ক্রিনে যোগ করুন। Random chat app for Bangladesh, free, no login.
+
+### ঢাকা চ্যাট — ঢাকার মানুষের সাথে অনলাইনে কথা বলো
+URL: https://stranger.parafree.app/dhaka-chat
+ঢাকা চ্যাট: ঢাকাসহ সারা বাংলাদেশের অচেনা মানুষের সাথে ফ্রি বেনামি চ্যাট, সাইন-আপ ছাড়া। Dhaka chat online — random 1-to-1 chat, group chats, Add friend. Text only.
+
+### চট্টগ্রাম চ্যাট — চাটগাঁইয়া, বাংলা বা বাংলিশে আড্ডা
+URL: https://stranger.parafree.app/chittagong-chat
+চট্টগ্রাম চ্যাট: চাটগাঁইয়া, বাংলা বা বাংলিশে অচেনা মানুষের সাথে ফ্রি বেনামি চ্যাট, সাইন-আপ ছাড়া। Chittagong chat online — 1-to-1 and group chats. Text only.
+
+### বেনামে চ্যাট — নাম ছাড়া মন খুলে কথা বলো
+URL: https://stranger.parafree.app/benami-chat
+বেনামে চ্যাট: নাম, নম্বর, ছবি ছাড়াই আগন্তুক বা অচেনা মানুষের সাথে কথা বলো। Benami / anonymous chat — what stays private and what doesn’t, honestly. Free.
+
+### বাংলা গ্রুপ চ্যাট রুম — কীভাবে কাজ করে, একটা সহজ গাইড
+URL: https://stranger.parafree.app/bangla-group-chat-rooms-guide
+বাংলা গ্রুপ চ্যাট রুম কীভাবে কাজ করে: পাবলিক গ্রুপ, প্রাইভেট গ্রুপ, স্লো মোড, মিউট, গেম আর নিয়ম। A plain guide to Bangla group chat rooms on Stranger.
+
+### অনলাইনে বেনামি থাকার ১০টা কাজের টিপস
+URL: https://stranger.parafree.app/stay-anonymous-online-tips
+অনলাইনে অচেনা মানুষের সাথে কথা বলার সময় কীভাবে বেনামি আর নিরাপদ থাকবে: ১০টা কাজের টিপস। Stay anonymous online — practical tips for Bangladesh.
+
+### গাইড — অচেনা চ্যাট, বেনামি লিংক আর গ্রুপ চ্যাট
+URL: https://stranger.parafree.app/guides
+Stranger-এর গাইড: অচেনা মানুষের সাথে নিরাপদে চ্যাট, ফেসবুক/ইনস্টাগ্রামে বেনামি মেসেজ লিংক, বাংলা গ্রুপ চ্যাট আর অনলাইনে বেনামি থাকার টিপস।
+
+### চ্যাট গাইড — সব পাতা এক জায়গায়
+URL: https://stranger.parafree.app/chat-guide
+এক পাতায় Stranger-এর সব গাইড আর পাতা: র‍্যান্ডম চ্যাট, বেনামে চ্যাট, গ্রুপ চ্যাট, শহর, বন্ধু বানানো আর Guess Me। Every Stranger page in one place.
 
 ### Talk to Strangers Online, Free
 URL: https://stranger.parafree.app/talk-to-strangers

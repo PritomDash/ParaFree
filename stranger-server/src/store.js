@@ -337,6 +337,7 @@ export function openStore(file = ':memory:') {
       q('INSERT INTO amsg_log (sender, to_link, at) VALUES (?, ?, ?)').run(sender, to, now);
       return null;
     },
+    gmNudgeDue(now) { return q("SELECT owner, v FROM kv WHERE k = 'gm_nudge' AND v != 'done'").all().filter((r) => Number(r.v) <= now).map((r) => r.owner); },
     setKv(owner, k, v) { if (v === null) q('DELETE FROM kv WHERE owner = ? AND k = ?').run(owner, k); else q('INSERT INTO kv (owner, k, v) VALUES (?, ?, ?) ON CONFLICT(owner, k) DO UPDATE SET v = excluded.v').run(owner, k, v); },
   };
   return S;
