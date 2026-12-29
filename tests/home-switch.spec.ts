@@ -48,7 +48,17 @@ test('default: Writing Tools — the home as it was, tool first, nothing of the 
   expect(errors).toEqual([]);
 });
 
-test('Talk to Strangers: full first screen, no reload; region → Start link; remembered; GA events', async ({ page }) => {
+test('a visitor who chose Talk to Strangers before still opens on Writing Tools', async ({ page }) => {
+  const { errors } = await setup(page);
+  await page.addInitScript(() => { try { localStorage.setItem('pf_home_view', 'stranger'); } catch (e) {} });   // saved by the old version
+  await page.goto('/');
+  await expect(page.locator('#swTools')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#pfStrangerView')).toBeHidden();
+  expect(await visible(page, '#inputText')).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test('Talk to Strangers: full first screen, no reload; region → Start link; not remembered; GA events', async ({ page }) => {
   const { reqs, errors } = await setup(page);
   await page.setViewportSize({ width: 1366, height: 800 });
   await page.goto('/');
@@ -71,11 +81,13 @@ test('Talk to Strangers: full first screen, no reload; region → Start link; re
   // the whole view fits the first screen (Start chatting visible without scrolling)
   expect((await page.locator('#pfSvGo').boundingBox())!.y + 56).toBeLessThan(800);
   await page.screenshot({ path: path.join(ROOT, 'tests', 'screenshots', 'home-switch-stranger-1366.png') });
-  // remembered after a reload
+  // not remembered: a reload opens on Writing Tools again (the default for every visit)
   await page.reload();
-  await expect(page.locator('#pfStrangerView')).toBeVisible();
-  await expect(page.locator('#swStranger')).toHaveAttribute('aria-pressed', 'true');
-  // back to Writing Tools
+  await expect(page.locator('#pfStrangerView')).toBeHidden();
+  await expect(page.locator('#swTools')).toHaveAttribute('aria-pressed', 'true');
+  expect(await visible(page, '#inputText')).toBe(true);
+  // open it again, then back to Writing Tools
+  await page.click('#swStranger'); await expect(page.locator('#pfStrangerView')).toBeVisible();
   await page.click('#swTools');
   await expect(page.locator('#pfStrangerView')).toBeHidden();
   expect(await visible(page, '#inputText')).toBe(true);
