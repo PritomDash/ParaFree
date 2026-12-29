@@ -66,7 +66,7 @@ const redirect = (res, to, code = 301) => { res.setHeader('Cache-Control', code 
 module.exports = async function handler(req, res) {
   const q = req.query || {}, api = httpBase(process.env.STRANGER_CF_URL);
   const host = String((req.headers && req.headers.host) || '');
-  const pre = /(^|\.)stranger\.parafree\.app$/.test(host) || !host ? '/' : '/stranger/';   // parafree.app/stranger/… keeps working
+  const pre = /(^|\.)(stranger|guessme)\.parafree\.app$/.test(host) || !host ? '/' : '/stranger/';   // parafree.app/stranger/… keeps working
   res.setHeader('X-Robots-Tag', 'noindex');
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
@@ -77,7 +77,7 @@ module.exports = async function handler(req, res) {
     if (c && (c.handle || c.code) !== raw) return redirect(res, linkBase() + (c.handle || c.code));   // /Pritom, or a code whose owner chose a name → the one link
     const meta = { ...linkMeta(c, handle), script: (c ? `window.__STRANGER_LINK=${linkData(c)};` : 'window.__STRANGER_GONE=1;') + `window.__STRANGER_GO=${JSON.stringify(goBase())};` };
     res.setHeader('Cache-Control', c ? 'public, s-maxage=300, stale-while-revalidate=3600' : 'public, s-maxage=60');
-    return res.status(c ? 200 : 404).send(withMeta(file('m.html'), meta, '/'));
+    return res.status(c ? 200 : 404).send(withMeta(file('gm-visit.html'), meta, '/'));   // the premium Guess Me visitor page
   }
   if (q.kind === 'm' || q.kind === 'old') {   // the older link formats → 301 to the personal link (crawlers included)
     const raw = String(q.id || '');

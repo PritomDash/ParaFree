@@ -1,7 +1,7 @@
 // guessme.parafree.app/ — the 👀 Guess Me landing page (its own page, indexable; personal /<name> pages stay noindex).
 // Mobile-first, Bangla with common English words, no web fonts, no images over the wire except the OG card:
 // every picture here (phones, story, inbox, chat) is HTML/CSS so the page stays small and fast.
-// The whole Guess Me app also runs on this site (/app) — "✨ নিজের লিংক বানাও" never leaves guessme.parafree.app.
+// The whole Guess Me app also runs on this site (/app) — "✨ নিজের link বানাও" never leaves guessme.parafree.app.
 // Someone who already has a link here goes straight to their dashboard (/app → the Guess Me tab).
 //
 // Motion patterns (aurora background, star particles, blur-in text reveal, shimmer button, border beam, marquee,
@@ -17,36 +17,37 @@ const TITLE = `${GM_NAME} — Anonymous Chat Link · বেনামে চ্�
 const DESC = 'নিজের বেনামি চ্যাট লিংক বানাও, FB / Insta স্টোরি বা বায়োতে দাও। বন্ধুরা নাম না জানিয়ে লাইভ চ্যাট করবে বা মেসেজ রেখে যাবে — তুমি গেস করবে কে 👀 ফ্রি, সাইন-আপ ছাড়া।';
 const OG = `https://${HOST}/og/chat-with-me.png`;
 const FAQ = [
-  ['কেউ কি জানবে আমি কে?', 'না। তোমার লিংকে যে চ্যাট করে, তুমি তার নাম বা নম্বর দেখবে না — শুধু একটা বেনামি নাম (যেমন "বেনামি প্যাঁচা")। ওরা তোমার লিংকের নামটা দেখে।'],
-  ['অফলাইনে থাকলে কী হবে?', 'মেসেজ তোমার জন্য অপেক্ষা করে (সার্ভারে সর্বোচ্চ ৪ দিন), নোটিফিকেশন চালু থাকলে সাথে সাথে জানতে পারবে। চ্যাট সেভ থাকে তোমার ফোনে।'],
-  ['ফ্রি?', 'হ্যাঁ, পুরোপুরি ফ্রি। সাইন-আপ, ইমেইল বা ফোন নম্বর লাগবে না।'],
-  ['খারাপ মেসেজ এলে?', 'ফোন নম্বর, লিংক আর গালিগালাজ আটকে দেওয়া হয়। এক ট্যাপে ব্লক বা রিপোর্ট করতে পারো — ব্লক করলে ও আর তোমার লিংকে লিখতে পারবে না।'],
-  ['লিংকের নাম বদলানো যায়?', 'হ্যাঁ — ✏️ নাম বদলাও থেকে, সপ্তাহে একবার। ৭ দিন অ্যাপ না খুললে নামটা ছেড়ে দেওয়া হয়, তখন অন্য কেউ নিতে পারে।'],
-  ['অ্যাপ নামাতে হবে?', 'না, ব্রাউজারেই চলে। চাইলে 📲 Install দিয়ে হোম স্ক্রিনে রাখতে পারো — তখন অ্যাপের মতো খোলে আর নোটিফিকেশন আসে।'],
+  ['কেউ কি জানবে আমি কে?', 'না। তোমার link-এ যে chat করে, তুমি তার নাম বা নম্বর দেখবে না — শুধু একটা anonymous নাম (যেমন "বেনামি প্যাঁচা")। ওরা শুধু তোমার link-এর নামটা দেখে।'],
+  ['অফলাইনে থাকলে কী হবে?', 'Live chat-এর message তোমার জন্য অপেক্ষা করে (server-এ সর্বোচ্চ ৪ দিন, তোমার phone পেয়ে গেলেই মুছে যায়)। 💌 রেখে যাওয়া message তোমার inbox-এ ৩০ দিন পর্যন্ত থাকে। Notification on থাকলে সাথে সাথে জানতে পারবে।'],
+  ['Message কি কেউ পড়তে পারে?', 'Live chat end-to-end encrypted — শুধু তোমরা দুজন পড়তে পারো, আমরাও না। 💌 রেখে যাওয়া message encrypted নয়: safety-র জন্য server-এ filter হয় আর তোমার inbox-এ ৩০ দিন পর্যন্ত থাকে।'],
+  ['Free?', 'হ্যাঁ, পুরোপুরি free। Sign-up, email বা phone নম্বর লাগবে না।'],
+  ['খারাপ message এলে?', 'Phone নম্বর, link আর গালিগালাজ আটকে দেওয়া হয়। এক tap-এ block বা report করতে পারো — block করলে ও আর তোমার link-এ লিখতে পারবে না।'],
+  ['Link-এর নাম বদলানো যায়?', 'হ্যাঁ — ✏️ নাম বদলাও থেকে, সপ্তাহে একবার। ৭ দিন app না খুললে নামটা ছেড়ে দেওয়া হয়, তখন অন্য কেউ নিতে পারে।'],
+  ['App নামাতে হবে?', 'না, browser-এই চলে। চাইলে 📲 Install করে home screen-এ রাখো — তখন app-এর মতো খোলে আর WhatsApp-এর মতো সাথে সাথে message-এর notification আসে।'],
 ];
 const STEPS = [
-  ['১', 'লিংক বানাও', 'এক ট্যাপে, সাইন-আপ ছাড়া'],
-  ['২', 'স্টোরি / বায়োতে দাও', 'FB, Insta, WhatsApp — যেখানে খুশি'],
-  ['৩', 'বেনামে চ্যাট আর মেসেজ', 'বন্ধুরা নাম না জানিয়ে লিখবে, তুমি গেস করবে 👀'],
+  ['১', 'Link বানাও', 'এক tap-এ, sign-up ছাড়া'],
+  ['২', 'Story / bio-তে দাও', 'FB, Insta, WhatsApp — যেখানে খুশি'],
+  ['৩', 'Anonymous chat আর message', 'বন্ধুরা নাম না জানিয়ে লিখবে, তুমি guess করবে 👀'],
 ];
 // "উদাহরণ" — example messages (made up, labelled as examples on the page)
-const EXAMPLES = ['তোমার হাসিটা অনেক সুন্দর, কখনো বলা হয়নি 🙈', 'ক্লাসে তোমার পেছনে বসি। গেস করো তো কে? 😄', 'সেদিন নোট দেওয়ার জন্য থ্যাংকস 💚', 'তোমার প্লেলিস্টটা দাও প্লিজ 🎧', 'তুমি সবাইকে হাসাও — থ্যাংক ইউ ✨', 'একটা সত্যি কথা বলি? তোমাকে দেখে সাহস পাই', 'ঈদে নতুন জামাটায় দারুণ লাগছিল 🌙', 'চা খেতে যাবা একদিন? ☕'];
-const WHERE = [['📘', 'FB বায়ো'], ['📸', 'Insta বায়ো'], ['⭕', 'Story'], ['💬', 'WhatsApp status'], ['🎵', 'TikTok bio'], ['👥', 'গ্রুপ চ্যাট']];
+const EXAMPLES = ['তোমার হাসিটা অনেক সুন্দর, কখনো বলা হয়নি 🙈', 'ক্লাসে তোমার পেছনে বসি। Guess করো তো কে? 😄', 'সেদিন note দেওয়ার জন্য thanks 💚', 'তোমার playlist-টা দাও please 🎧', 'তুমি সবাইকে হাসাও — thank you ✨', 'একটা সত্যি কথা বলি? তোমাকে দেখে সাহস পাই', 'ঈদে নতুন জামাটায় দারুণ লাগছিল 🌙', 'চা খেতে যাবা একদিন? ☕'];
+const WHERE = [['📘', 'FB bio'], ['📸', 'Insta bio'], ['⭕', 'Story'], ['💬', 'WhatsApp status'], ['🎵', 'TikTok bio'], ['👥', 'Group chat']];
 const FEATURES = [
-  ['💬', 'লাইভ বেনামি চ্যাট', 'অনলাইনে থাকলে রিকোয়েস্ট আসে — Accept করলেই চ্যাট।'],
-  ['💌', 'অফলাইনেও মেসেজ', 'তুমি না থাকলে মেসেজ অপেক্ষা করে, নোটিফিকেশন আসে।'],
-  ['📸', 'স্টোরি কার্ড', 'এক ট্যাপে 9:16 ছবি — সোজা FB / Insta স্টোরিতে।'],
-  ['🔒', 'এনক্রিপ্টেড চ্যাট', 'চ্যাট এন্ড-টু-এন্ড এনক্রিপ্টেড, সেভ থাকে তোমার ফোনে।'],
+  ['💬', 'Live anonymous chat', 'তুমি online থাকলে request আসে — Accept করলেই chat।'],
+  ['💌', 'Offline-এও message', 'তুমি না থাকলে message অপেক্ষা করে, notification আসে।'],
+  ['📸', 'Story card', 'এক tap-এ 9:16 ছবি — সোজা FB / Insta story-তে।'],
+  ['🔒', 'Live chat encrypted', 'Live chat end-to-end encrypted, phone-এ save থাকে · server-এ সর্বোচ্চ ৪ দিন। 💌 message server-এ filter হয়।'],
 ];
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const LOGO = (s) => `<svg width="${s}" height="${s}" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="lg${s}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5fd39a"/><stop offset="1" stop-color="#2d6a4f"/></linearGradient></defs><path d="M15 9h33a11 11 0 0 1 11 11v17a11 11 0 0 1-11 11H31l-12 10v-10h-4A11 11 0 0 1 4 37V20A11 11 0 0 1 15 9z" fill="url(#lg${s})"/><ellipse cx="22.5" cy="28" rx="7" ry="8" fill="#fff"/><ellipse cx="40.5" cy="28" rx="7" ry="8" fill="#fff"/><circle class="eye" cx="25.5" cy="29.5" r="3.6" fill="#13261e"/><circle class="eye" cx="43.5" cy="29.5" r="3.6" fill="#13261e"/><circle cx="53" cy="12" r="10" fill="#f4845f" stroke="#fff" stroke-width="2.5"/><path d="M49.6 9.6a3.6 3.6 0 1 1 5.2 3.2c-1.1.6-1.6 1.2-1.6 2.3" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/><circle cx="53.2" cy="18.4" r="1.5" fill="#fff"/></svg>`;
 
 // four phone screens (the walkthrough): bio · story · inbox · live chat (an example name)
 const PHONES = [
-  ['বায়োতে লিংক', 'নিজের লিংকটা FB বা Insta বায়োতে দাও', `<div class="scr bio"><div class="pf"><i class="av">🌸</i><p><b>48</b>posts</p><p><b>1.2k</b>followers</p><p><b>612</b>following</p></div><b>Nusrat ✨</b><small>coffee ☕ · books · DU</small><span class="ln">👀 ${HOST}/nusrat</span><div class="grid"><i></i><i></i><i></i><i></i><i></i><i></i></div></div>`],
-  ['স্টোরিতে দাও', 'এক ট্যাপে স্টোরি কার্ড — বন্ধুরা ট্যাপ করে লিখবে', `<div class="scr story"><div class="bar"><i></i></div><div class="sc">${LOGO(54)}<b>আমার সাথে বেনামে চ্যাট করো 👀</b><small>গেস করো তো আমি চিনি কিনা?</small><span class="ln">${HOST}/nusrat</span></div></div>`],
-  ['ইনবক্স', 'অনলাইনে থাকলে রিকোয়েস্ট, অফলাইনে মেসেজ 💌', `<div class="scr inbox"><b class="h">💌 Messages</b><div class="req"><i class="av">🎭</i><div><small>কেউ তোমার সাথে বেনামে চ্যাট করতে চায় 👀</small><span><em>Accept</em><em class="g">Decline</em></span></div></div><p class="m p">তোমার হাসিটা অনেক সুন্দর 🙈</p><p class="m b">ক্লাসে তোমার পেছনে বসি 😄</p><p class="m t">নোটের জন্য থ্যাংকস 💚</p></div>`],
-  ['লাইভ চ্যাট', 'ও তোমার নাম জানে না — গেস করো কে 👀', `<div class="scr chat"><b class="h">👀 বেনামি প্যাঁচা <small>● অনলাইন</small></b><p class="c l">হাই! তোমার স্টোরি থেকে এলাম</p><p class="c r">হাহা, কে তুমি? 😄</p><p class="c l">গেস করো… একই ক্লাসে আছি</p><p class="c r">রাফি?? 👀</p><p class="typing"><i></i><i></i><i></i></p></div>`],
+  ['Bio-তে link', 'নিজের link-টা FB বা Insta bio-তে দাও', `<div class="scr bio"><div class="pf"><i class="av">🌸</i><p><b>48</b>posts</p><p><b>1.2k</b>followers</p><p><b>612</b>following</p></div><b>Nusrat ✨</b><small>coffee ☕ · books · DU</small><span class="ln">👀 ${HOST}/nusrat</span><div class="grid"><i></i><i></i><i></i><i></i><i></i><i></i></div></div>`],
+  ['Story-তে দাও', 'এক tap-এ story card — বন্ধুরা tap করে লিখবে', `<div class="scr story"><div class="bar"><i></i></div><div class="sc">${LOGO(54)}<b>আমার সাথে বেনামে চ্যাট করো 👀</b><small>গেস করো তো আমি চিনি কিনা?</small><span class="ln">${HOST}/nusrat</span></div></div>`],
+  ['Inbox', 'Online থাকলে request, offline থাকলে message 💌', `<div class="scr inbox"><b class="h">💌 Messages</b><div class="req"><i class="av">🎭</i><div><small>কেউ তোমার সাথে বেনামে চ্যাট করতে চায় 👀</small><span><em>Accept</em><em class="g">Decline</em></span></div></div><p class="m p">তোমার হাসিটা অনেক সুন্দর 🙈</p><p class="m b">ক্লাসে তোমার পেছনে বসি 😄</p><p class="m t">নোটের জন্য থ্যাংকস 💚</p></div>`],
+  ['Live chat', 'ও তোমার নাম জানে না — guess করো কে 👀', `<div class="scr chat"><b class="h">👀 বেনামি প্যাঁচা <small>● অনলাইন</small></b><p class="c l">হাই! তোমার স্টোরি থেকে এলাম</p><p class="c r">হাহা, কে তুমি? 😄</p><p class="c l">গেস করো… একই ক্লাসে আছি</p><p class="c r">রাফি?? 👀</p><p class="typing"><i></i><i></i><i></i></p></div>`],
 ];
 
 function page() {
@@ -187,6 +188,34 @@ footer a{font-weight:700;color:var(--ink)}
 @media (min-width:1024px){.walk{grid-template-columns:repeat(4,minmax(0,1fr));gap:24px}.bento{grid-template-columns:repeat(4,1fr)}}
 @media (max-width:359px){.phone{width:220px}.ws .phone{width:210px}.pill{padding:0 12px}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.ws{opacity:1;transform:none}.chat .c{opacity:1}}
+
+
+/* 3D phones: tilted at different angles and depths, rotate into place on scroll, tilt with the mouse (desktop) */
+.stage{perspective:1100px;position:relative;min-height:540px;align-items:center}
+.stage .phone{transform-style:preserve-3d;will-change:transform}
+.stage .phone.front{z-index:2;transform:rotateY(calc(-14deg + var(--tx,0deg))) rotateX(calc(7deg + var(--ty,0deg))) rotateZ(2deg);animation:float 7s ease-in-out infinite}
+.stage .phone.back{position:absolute;z-index:1;left:50%;top:40px;margin-left:-190px;width:220px;opacity:.75;filter:blur(.4px) saturate(.9);transform:translateZ(-160px) rotateY(24deg) rotateX(6deg) rotateZ(-7deg);box-shadow:0 0 0 2px #2a2a36,0 40px 70px rgba(0,0,0,.55)}
+@keyframes float{50%{transform:rotateY(calc(-9deg + var(--tx,0deg))) rotateX(calc(4deg + var(--ty,0deg))) rotateZ(1deg) translateY(-12px)}}
+.walk{perspective:1000px}
+.ws .phone{transform-style:preserve-3d;transition:transform .9s cubic-bezier(.2,.8,.2,1),box-shadow .9s;box-shadow:0 0 0 2px #2a2a36,0 34px 60px -10px rgba(0,0,0,.6),0 0 70px -20px rgba(255,179,107,.35)}
+.ws:nth-child(1) .phone{--r:rotateY(14deg) rotateX(6deg) rotateZ(-3deg)}.ws:nth-child(2) .phone{--r:rotateY(-12deg) rotateX(8deg) rotateZ(3deg)}
+.ws:nth-child(3) .phone{--r:rotateY(10deg) rotateX(5deg) rotateZ(-2deg)}.ws:nth-child(4) .phone{--r:rotateY(-15deg) rotateX(7deg) rotateZ(2.5deg)}
+.ws .phone{transform:var(--r) translateZ(0) rotateY(var(--tx,0deg)) rotateX(var(--ty,0deg))}
+.ws:not(.in) .phone{transform:rotateY(-38deg) rotateX(18deg) translateY(40px) scale(.9)}
+@media (max-width:759px){.stage{min-height:500px}.stage .phone.back{margin-left:-160px;width:190px;top:50px}
+  .ws:nth-child(odd) .phone{--r:rotateY(9deg) rotateX(5deg) rotateZ(-2deg)}.ws:nth-child(even) .phone{--r:rotateY(-9deg) rotateX(5deg) rotateZ(2deg)}}
+@media (max-width:359px){.stage .phone.back{display:none}}
+/* "ডেমো" on every demo screen */
+.scr::after{content:"ডেমো";position:absolute;top:34px;right:10px;z-index:3;padding:2px 8px;border-radius:999px;background:rgba(20,20,30,.72);color:#fff;font-size:10px;font-weight:700;letter-spacing:.02em}
+.story::after,.chat::after{background:rgba(255,255,255,.22)}
+/* the hero chat keeps going: header · feed (bottom-aligned) · input; a notification card slides in */
+.live{padding-bottom:10px}.live .h{flex:none}
+.feed{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:flex-end;gap:7px;overflow:hidden}
+.feed .c{opacity:1;animation:pop .45s both}.feed .typing{animation:pop .3s both}
+.inp{flex:none;padding:9px 12px;border-radius:999px;background:#fff;color:#999;font-size:11px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+.nt{position:absolute;left:10px;right:10px;top:44px;z-index:4;display:grid;gap:1px;padding:9px 11px;border-radius:14px;background:rgba(255,255,255,.96);box-shadow:0 10px 24px -8px rgba(0,0,0,.35);font-size:11px;transform:translateY(-130%);opacity:0;transition:transform .5s cubic-bezier(.2,.9,.3,1.2),opacity .4s}
+.live .feed p.c{animation-delay:0s!important}.nt.on{transform:none;opacity:1}.nt small{color:#666}
+@media (prefers-reduced-motion:reduce){.ws .phone,.ws:not(.in) .phone{transform:var(--r)}.nt{transition:none}}
 .guides{margin-bottom:12px;font-size:14px;line-height:2.6}.guides a{font-weight:400;color:inherit}</style>
 </head>
 <body>
@@ -198,14 +227,14 @@ footer a{font-weight:700;color:var(--ink)}
 <div class="hero"><div class="aurora" aria-hidden="true"></div><div class="stars" aria-hidden="true"></div>
 <div class="wrap hgrid">
   <div>
-    <p class="kick"><i></i>বেনামে চ্যাট লিংক · Anonymous chat link</p>
+    <p class="kick"><i></i>Anonymous chat link · বেনামে chat</p>
     <h1>Guess Me 👀 — আমার সাথে বেনামে চ্যাট করো</h1>
-    <p class="lead">নিজের লিংক বানাও, FB / Insta স্টোরি বা বায়োতে দাও। বন্ধুরা নাম না জানিয়ে লাইভ চ্যাট করবে বা মেসেজ রেখে যাবে — তুমি গেস করবে কে 👀</p>
-    <a class="make" id="make" href="${MAKE}">✨ নিজের লিংক বানাও</a>
-    <p class="free">ফ্রি · সাইন-আপ লাগবে না · ইমেইল / নম্বর লাগবে না</p>
+    <p class="lead">তোমার link বানাও, bio বা story-তে দাও 👀 বন্ধুরা anonymous message পাঠাবে বা live chat করবে — তুমি guess করবে কে। Free, sign-up ছাড়া।</p>
+    <a class="make" id="make" href="${MAKE}">✨ নিজের link বানাও</a>
+    <p class="free">Free · Sign-up লাগবে না · Email / নম্বর লাগবে না</p>
     <span class="urlp">${HOST}/<b>তোমার-নাম</b></span>
   </div>
-  <div class="stage" aria-hidden="true"><div class="phone">${PHONES[3][2]}</div></div>
+  <div class="stage" aria-hidden="true"><div class="phone back">${PHONES[2][2]}</div><div class="phone front"><div class="scr chat live"><b class="h">👀 বেনামি প্যাঁচা <small>● online</small></b><div class="nt" id="nt">💌 <b>নতুন anonymous message</b><small>Guess Me · এইমাত্র</small></div><div class="feed" id="feed"></div><div class="inp">Message লেখো…</div></div></div></div>
 </div></div>
 
 <section><div class="wrap">
@@ -216,19 +245,19 @@ ${STEPS.map(([n, t, s]) => `    <li class="step"><span class="n">${n}</span><div
 </div></section>
 
 <section><div class="wrap">
-  <h2>লিংকটা কোথায় দেবে?</h2><p class="sub">যেখানে তোমার বন্ধুরা আছে।</p>
+  <h2>Link-টা কোথায় দেবে?</h2><p class="sub">যেখানে তোমার বন্ধুরা আছে।</p>
   <div class="where">${WHERE.map(([i, t]) => `<span>${i} ${esc(t)}</span>`).join('')}</div>
 </div></section>
 
 <section id="how"><div class="wrap">
-  <h2>কীভাবে কাজ করে</h2><p class="sub">বায়ো থেকে লাইভ চ্যাট পর্যন্ত।</p>
+  <h2>কীভাবে কাজ করে</h2><p class="sub">Bio থেকে live chat পর্যন্ত।</p>
   <div class="walk">
 ${PHONES.map(([t, s, scr], i) => `    <div class="ws"><div class="phone" aria-hidden="true">${scr}</div><div><span class="tag">${i + 1} · ${esc(t)}</span><h3>${esc(s)}</h3></div></div>`).join('\n')}
   </div>
 </div></section>
 
 <section><div class="wrap">
-  <h2>যা যা পাবে</h2><p class="sub">সব ফ্রি।</p>
+  <h2>যা যা পাবে</h2><p class="sub">সব free।</p>
   <div class="bento">${FEATURES.map(([i, b, p]) => `<div class="feat"><i>${i}</i><b>${esc(b)}</b><p>${esc(p)}</p></div>`).join('')}</div>
 </div></section>
 
@@ -239,9 +268,9 @@ ${PHONES.map(([t, s, scr], i) => `    <div class="ws"><div class="phone" aria-hi
 <section><div class="wrap">
   <h2>নিরাপদ রাখতে</h2><p class="sub">মজা হোক, কষ্ট না।</p>
   <ul class="safe">
-    <li><i>🛡️</i><span>ফোন নম্বর, লিংক আর গালিগালাজ আটকে দেওয়া হয়।</span></li>
-    <li><i>⛔</i><span>এক ট্যাপে ব্লক — ও আর তোমার লিংকে লিখতে পারবে না।</span></li>
-    <li><i>⚑</i><span>রিপোর্ট করলে আমরা দেখি; তুমি চাইলে তবেই শেষ মেসেজগুলো সাথে যায়।</span></li>
+    <li><i>🛡️</i><span>Phone নম্বর, link আর গালিগালাজ আটকে দেওয়া হয়।</span></li>
+    <li><i>⛔</i><span>এক tap-এ block — ও আর তোমার link-এ লিখতে পারবে না।</span></li>
+    <li><i>⚑</i><span>Report করলে আমরা দেখি; তুমি চাইলে তবেই শেষ message-গুলো সাথে যায়।</span></li>
     <li><i>💚</i><span>মন খারাপ? কান পেতে রই (বিনামূল্যে মানসিক সহায়তা) · জরুরি হলে ৯৯৯।</span></li>
   </ul>
 </div></section>
@@ -252,12 +281,28 @@ ${FAQ.map(([q, a]) => `  <details><summary>${esc(q)}</summary><p>${esc(a)}</p></
 </div></section>
 
 <section><div class="wrap">
-  <div class="final">${LOGO(64)}<h2>তোমার লিংকটা বানাও</h2><p class="sub" style="margin:0">বন্ধুরা কী বলে, দেখো 👀</p><a class="make" href="${MAKE}">✨ নিজের লিংক বানাও</a></div>
+  <div class="final">${LOGO(64)}<h2>তোমার link-টা বানাও</h2><p class="sub" style="margin:0">বন্ধুরা কী বলে, দেখো 👀</p><a class="make" href="${MAKE}">✨ নিজের link বানাও</a></div>
 </div></section>
 </main>
 <footer class="wrap"><nav class="guides" aria-label="গাইড"><a href="/anonymous-message-link">বেনামি মেসেজ লিংক</a> · <a href="/send-anonymous-messages">বেনামে মেসেজ পাঠাও</a> · <a href="/anonymous-story-link">স্টোরিতে লিংক</a> · <a href="/anonymous-link-for-instagram-bio">ইনস্টা বায়োতে লিংক</a> · <a href="/anonymous-link-for-facebook">ফেসবুকে লিংক</a></nav><a href="${SITE}/">অচেনা মানুষের সাথেও চ্যাট করো → stranger.parafree.app</a><br><small>${GM_NAME} · ${esc(BRAND)} · <a href="${SITE}/privacy" style="font-weight:400;color:inherit">Privacy</a></small></footer>
 <script>
 (function(){
+  // hero chat: typing dots → a bubble → a reply, forever (a demo, labelled); a notification card slides in now and then
+  var feed=document.getElementById('feed'),nt=document.getElementById('nt');
+  var LINES=[['l','হাই! তোমার story থেকে এলাম 👀'],['r','হাহা, কে তুমি? 😄'],['l','Guess করো… একই class-এ আছি'],['r','রাফি?? 👀'],['l','উঁহু 😌 আরেকবার'],['r','তাহলে নিশ্চয়ই তানহা!'],['l','কাছাকাছি… একটা hint দিই?'],['r','দাও দাও 🙈'],['l','সেদিন তোমাকে note দিয়েছিলাম 📒'],['r','ওহ! এবার বুঝেছি 😂']];
+  var still=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches,k=0;
+  function bubble(w,t){var p=document.createElement('p');p.className='c '+w;p.textContent=t;feed.appendChild(p);while(feed.children.length>7)feed.removeChild(feed.firstChild);}
+  if(feed){
+    if(still){LINES.slice(0,6).forEach(function(x){bubble(x[0],x[1])});}
+    else{LINES.slice(0,3).forEach(function(x){bubble(x[0],x[1])});k=3;setTimeout(function next(){var x=LINES[k++%LINES.length],ty=document.createElement('p');ty.className='typing'+(x[0]==='r'?' me':'');ty.innerHTML='<i></i><i></i><i></i>';if(x[0]==='r')ty.style.alignSelf='flex-end';feed.appendChild(ty);
+      setTimeout(function(){ty.remove();bubble(x[0],x[1]);if(k%5===0&&nt){nt.classList.add('on');setTimeout(function(){nt.classList.remove('on')},2600);}setTimeout(next,900);},1100);},1200);}
+  }
+  // desktop: phones tilt a little toward the mouse
+  if(!still&&window.matchMedia&&matchMedia('(pointer: fine)').matches){
+    document.querySelectorAll('.stage,.ws').forEach(function(box){var ph=box.querySelectorAll('.phone');
+      box.addEventListener('pointermove',function(e){var r=box.getBoundingClientRect(),x=(e.clientX-r.left)/r.width-.5,y=(e.clientY-r.top)/r.height-.5;ph.forEach(function(p){p.style.setProperty('--tx',(x*14).toFixed(1)+'deg');p.style.setProperty('--ty',(-y*10).toFixed(1)+'deg')})});
+      box.addEventListener('pointerleave',function(){ph.forEach(function(p){p.style.setProperty('--tx','0deg');p.style.setProperty('--ty','0deg')})});});
+  }
   var ws=document.querySelectorAll('.ws');
   if('IntersectionObserver' in window){var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}})},{threshold:.15});ws.forEach(function(w){io.observe(w)})}else ws.forEach(function(w){w.classList.add('in')});
   // 📲 Install: Android = the browser's own prompt; iPhone = 3 steps; inside the FB / Insta browser = open in Chrome / Safari first

@@ -22,8 +22,9 @@ export class GuardDO extends DurableObject<Env> {
   limit() { return Number(this.env.DAILY_REQUEST_LIMIT) || 100000; }
 
   /** Add requests to today's total → { used, limit, stage } */
-  addUsage(n: number) {
+  addUsage(n: number, msgs = 0) {
     const d = day();
+    if (msgs > 0) this.sql.exec('INSERT INTO events (day, kind, n) VALUES (?, ?, ?) ON CONFLICT(day, kind) DO UPDATE SET n = n + excluded.n', d, 'msgs', Math.round(msgs));   // messages (counts only)
     if (n > 0) this.sql.exec('INSERT INTO usage (day, n) VALUES (?, ?) ON CONFLICT(day) DO UPDATE SET n = n + excluded.n', d, Math.round(n));
     const used = (this.sql.exec('SELECT n FROM usage WHERE day = ?', d).toArray()[0]?.n as number) || 0;
     this.sql.exec('DELETE FROM usage WHERE day < ?', day(Date.now() - 40 * 86400000));
@@ -34,6 +35,8 @@ export class GuardDO extends DurableObject<Env> {
   report(shard: string, n: number) {
     if (n <= 0) this.sql.exec('DELETE FROM counts WHERE shard = ?', shard);
     else this.sql.exec('INSERT INTO counts (shard, n, at) VALUES (?, ?, ?) ON CONFLICT(shard) DO UPDATE SET n = excluded.n, at = excluded.at', shard, n, Date.now());
+    const tot = Number((this.sql.exec('SELECT COALESCE(SUM(n), 0) AS t FROM counts WHERE at > ?', Date.now() - COUNT_FRESH_MS).toArray()[0] as any)?.t || 0);
+    if (tot > 0) this.sql.exec('INSERT INTO events (day, kind, n) VALUES (?, ?, ?) ON CONFLICT(day, kind) DO UPDATE SET n = MAX(n, excluded.n)', day(), 'peak', tot);   // today's peak online
   }
   count(kind: string) {
     this.sql.exec('INSERT INTO events (day, kind, n) VALUES (?, ?, 1) ON CONFLICT(day, kind) DO UPDATE SET n = n + 1', day(), kind);
@@ -62,6 +65,18 @@ export class GuardDO extends DurableObject<Env> {
     for (const r of rows) n[Number(r.shard.split('#')[1])] = r.n;
     for (let s = 1; s < 1000; s++) if ((n[s] || 0) < LIMITS.roomShardMax) return s;
     return 1;
+  }
+
+  /** admin stats: daily event counts for the last `days` days (oldest first) + all-time totals — counts only */
+  daily(days = 14) {
+    const from = day(Date.now() - (days - 1) * 86400000);
+    const rows = this.sql.exec('SELECT day, kind, n FROM events WHERE day >= ?', from).toArray() as { day: string; kind: string; n: number }[];
+    const tot = this.sql.exec("SELECT kind, SUM(n) AS n FROM events WHERE kind != 'peak' GROUP BY kind").toArray() as { kind: string; n: number }[];
+    const by: Record<string, Record<string, number>> = {};
+    for (const r of rows) (by[r.day] = by[r.day] || {})[r.kind] = r.n;
+    const out = [];
+    for (let i = days - 1; i >= 0; i--) { const d = day(Date.now() - i * 86400000); out.push({ day: d, ev: by[d] || {} }); }
+    return { days: out, totals: Object.fromEntries(tot.map((r) => [r.kind, r.n])), online: this.online() };
   }
 
   status() {

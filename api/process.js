@@ -248,6 +248,12 @@ function fetchWithTimeout(url, options, ms = 4000) {
 }
 
 // ── ADMIN PASSWORD ──
+const adminFails = new Map();   // (no Redis: wrong-password counts per network, this instance only)
+function safeEq(a, b) {          // constant-time compare
+  const A = Buffer.from(String(a)), B = Buffer.from(String(b));
+  if (A.length !== B.length) return false;
+  return require("crypto").timingSafeEqual(A, B);
+}
 function getAdminPassword() {
   return process.env.ADMIN_PASSWORD || null;
 }
@@ -2015,9 +2021,27 @@ async function handler(req, res) {
 
     // Daily provider usage (counts only, no text) — PIN-gated, private
     // Admin dashboard (admin.html, behind ADMIN_PASSWORD): today's counts only — never text, keys or IPs
-    if (body && body.type === "adminDashboard") {
+    if (body && (body.type === "adminDashboard" || body.type === "productStats")) {
       const adminPw = getAdminPassword();
-      if (!adminPw || body.adminPassword !== adminPw) return res.status(401).json({ error: "Unauthorized" });
+      // wrong passwords: at most 5 per network in 15 minutes (then 429 until the window ends)
+      const failKey = "adm_fail:" + ip;
+      let fails = 0;
+      try { fails = redis ? Number(await redis.get(failKey)) || 0 : (adminFails.get(ip) || 0); } catch (e) {}
+      if (fails >= 5) return res.status(429).json({ error: "Too many wrong passwords — try again in 15 minutes" });
+      if (!adminPw || typeof body.adminPassword !== "string" || !safeEq(body.adminPassword, adminPw)) {
+        try { if (redis) { const n = await redis.incr(failKey); if (n === 1) await redis.expire(failKey, 900); } else { adminFails.set(ip, fails + 1); setTimeout(() => adminFails.delete(ip), 900000).unref?.(); } } catch (e) {}
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+      // Guess Me / Stranger tabs: counts only, read from the Stranger worker with its admin token (never sent to the browser)
+      if (body.type === "productStats") {
+        const base = process.env.STRANGER_CF_URL, tok = process.env.STRANGER_ADMIN_TOKEN;
+        if (!base || !tok) return res.status(200).json({ ok: false, needsToken: true });
+        try {
+          const r = await fetchWithTimeout(base.replace(/\/$/, "") + "/admin/stats", { headers: { Authorization: "Bearer " + tok } }, 8000);
+          if (!r.ok) return res.status(502).json({ ok: false, error: "The Stranger server said " + r.status });
+          return res.status(200).json(await r.json());
+        } catch (e) { return res.status(502).json({ ok: false, error: "Could not reach the Stranger server" }); }
+      }
       try { return res.status(200).json(await adminDashboard()); }
       catch (e) { return res.status(500).json({ error: "Failed to read the dashboard" }); }
     }

@@ -10,26 +10,26 @@ export const GM = {
   host: 'guessme.parafree.app',          // the link people copy: guessme.parafree.app/<name> (no https:// in anything shown)
   tagline: {
     en: 'Anonymous chat link — friends text you, you guess who 👀',
-    bn: 'বেনামে চ্যাট লিংক — বন্ধুরা নাম ছাড়া চ্যাট করবে, তুমি গেস করবে কে 👀',
+    bn: 'Anonymous chat link — বন্ধুরা নাম ছাড়া chat করবে, তুমি guess করবে কে 👀',
   },
 };
 
 export const GMS = {
-  bn: {
-    short: 'বেনামে চ্যাট লিংক — তুমি গেস করবে কে',
-    line: 'বন্ধুরা নাম না জানিয়ে তোমার সাথে চ্যাট করবে — তুমি গেস করবে কে 👀',
-    make: '✨ নিজের লিংক বানাও', making: 'বানানো হচ্ছে…',
-    story: '📸 Share to story', bio: '📝 Copy for bio', inbox: '💌 ইনবক্স', change: '✏️ নাম বদলাও',
-    copy: 'কপি', copied: 'কপি হয়েছে ✓', tapCopy: 'ট্যাপ করে কপি করো',
-    also: 'guessme.parafree.app-এও খুলতে পারো — একই লিংক, একই ইনবক্স',
+  bn: {   // mostly Bangla, with the app words people actually use in English (link, bio, story, inbox, chat, message, share…)
+    short: 'Anonymous chat link — তুমি guess করবে কে',
+    line: 'বন্ধুরা নাম না জানিয়ে তোমার সাথে chat করবে — তুমি guess করবে কে 👀',
+    make: '✨ নিজের link বানাও', making: 'বানানো হচ্ছে…',
+    story: '📸 Share to story', bio: '📝 Copy for bio', inbox: '💌 Inbox', change: '✏️ নাম বদলাও',
+    copy: 'Copy', copied: 'Copy হয়েছে ✓', tapCopy: 'Tap করে copy করো',
+    also: 'guessme.parafree.app-এও খুলতে পারো — একই link, একই inbox',
     how: 'কীভাবে কাজ করে?',
-    steps: [['🔗', 'লিংক বানাও', 'এক ট্যাপে — নাম বা সাইন-আপ লাগবে না'], ['📸', 'স্টোরি বা বায়োতে দাও', 'Facebook, Instagram, WhatsApp'], ['👀', 'বেনামে চ্যাট পাও', 'বন্ধুরা নাম ছাড়া লিখবে — তুমি গেস করো কে']],
+    steps: [['🔗', 'Link বানাও', 'এক tap-এ — নাম বা sign-up লাগবে না'], ['📸', 'Story বা bio-তে দাও', 'Facebook, Instagram, WhatsApp'], ['👀', 'Anonymous chat পাও', 'বন্ধুরা নাম ছাড়া লিখবে — তুমি guess করো কে']],
     empty: {
-      chat: ['এখনো কোনো চ্যাট নেই', 'লিংকটা স্টোরিতে দাও — কেউ চ্যাট শুরু করলে এখানে দেখবে।'],
-      msg: ['এখনো কোনো মেসেজ নেই', 'তুমি অফলাইনে থাকলে বন্ধুরা এখানে বেনামে মেসেজ রেখে যাবে।'],
-      req: ['এখন কোনো রিকোয়েস্ট নেই', 'কেউ তোমার লিংক থেকে লাইভ চ্যাট করতে চাইলে এখানে আসবে।'],
+      chat: ['এখনো কোনো chat নেই', 'Link-টা story-তে দাও — কেউ chat শুরু করলে এখানে দেখবে।'],
+      msg: ['এখনো কোনো message নেই', 'তুমি offline থাকলে বন্ধুরা এখানে anonymous message রেখে যাবে।'],
+      req: ['এখন কোনো request নেই', 'কেউ তোমার link থেকে live chat করতে চাইলে এখানে আসবে।'],
     },
-    share: '📸 লিংক শেয়ার করো',
+    share: '📸 Link share করো',
   },
   en: {
     short: 'Anonymous chat link — you guess who',

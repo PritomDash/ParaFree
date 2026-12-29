@@ -35,13 +35,13 @@ const NOTE = {
   gmention: (d) => ({ title: (d.c || 'কেউ') + ' তোমাকে মেনশন করেছে · ' + (d.n || 'গ্রুপ'), body: (d.c || 'Someone') + ' mentioned you in ' + (d.n || 'your group'), tag: 'gm-' + (d.f || ''), open: d.f ? 'app#group=' + d.f : 'app' }),
   greply: (d) => ({ title: (d.c || 'কেউ') + ' তোমার মেসেজের রিপ্লাই দিয়েছে · ' + (d.n || 'গ্রুপ'), body: (d.c || 'Someone') + ' replied to you in ' + (d.n || 'your group'), tag: 'gm-' + (d.f || ''), open: d.f ? 'app#group=' + d.f : 'app' }),
   greengage: (d) => ({ title: 'তোমার গ্রুপে কথা চলছে 👀', body: (d.n || 'Your group') + ' is talking — come say hi', tag: 'group-' + (d.f || ''), open: d.f ? 'app#group=' + d.f : 'app' }),
-  knock: () => ({ title: '👀 Guess Me · Someone wants to chat with you anonymously', body: 'তোমার Guess Me লিংক থেকে কেউ চ্যাট করতে চায়', tag: 'knock', open: 'app#notifications' }),
+  knock: () => ({ title: '👀 Guess Me · Someone wants to chat with you anonymously', body: 'তোমার Guess Me link থেকে কেউ live chat করতে চায় — এখনই খোলো', tag: 'knock', open: 'app#notifications' }),
   // 🔗 a new message in a saved link chat: who (their Mask, or the anonymous alias) — never the text; opens that chat
-  lmsg: (d) => ({ title: '👀 ' + (d.n || 'বেনামি') + ' · নতুন মেসেজ', body: 'Guess Me · New message in your anonymous chat', tag: 'lmsg-' + (d.f || ''), open: d.f ? 'app#lchat=' + d.f : 'app#inbox' }),
+  lmsg: (d) => ({ title: '👀 ' + (d.n || 'বেনামি') + ' · নতুন message', body: 'Guess Me · New message in your anonymous chat', tag: 'lmsg-' + (d.f || ''), open: d.f ? 'app#lchat=' + d.f : 'app#inbox' }),
   // 💌 a message left at my link / a reply to a message I left — never the text
-  amsg: () => ({ title: '👀 Guess Me · You got a new anonymous message 💌', body: 'তোমার Guess Me লিংকে নতুন বেনামি মেসেজ', tag: 'amsg', open: 'app#messages' }),
+  amsg: () => ({ title: '👀 Guess Me · You got a new anonymous message 💌', body: 'তোমার Guess Me link-এ নতুন anonymous message এসেছে 💌', tag: 'amsg', open: 'app#messages' }),
   // Part 5C: the one opt-in reminder for someone who messaged a Guess Me link
-  gmnudge: () => ({ title: '👀 Want to know what your friends think of you?', body: 'নিজের Guess Me লিংক বানাও — বন্ধুরা তোমাকে বেনামে মেসেজ করবে', tag: 'gmnudge', open: 'app#own' }),
+  gmnudge: () => ({ title: '👀 Want to know what your friends think of you?', body: 'নিজের Guess Me link বানাও — বন্ধুরা তোমাকে anonymous message করবে', tag: 'gmnudge', open: 'app#own' }),
   reply: () => ({ title: 'They replied to your message 💬', body: 'তোমার বেনামি মেসেজের উত্তর এসেছে — চ্যাট করতে ট্যাপ করো', tag: 'reply', open: 'app#notifications' }),
   call_ask: (d) => ({ title: (d.n || 'A friend') + ' wants to turn on calls 📞', body: 'কল চালু করার অনুরোধ', tag: 'ask-' + (d.f || ''), open: d.f ? 'app#friend=' + d.f : 'app' }),
   missed: (d) => ({ title: 'Missed call' + (d.n ? ' from ' + d.n : ''), body: 'মিসড কল', tag: 'call-' + (d.c || d.f || ''), open: d.f ? 'app#friend=' + d.f : 'app' }),

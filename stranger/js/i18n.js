@@ -225,7 +225,7 @@ export const T = {
 };
 let lang = 'en';
 // Bangla by default for Bangla browsers and visitors in Bangladesh (an -BD locale or the Dhaka time zone); the toggle stays
-try { const ls = (navigator.languages || [navigator.language || '']).map((x) => String(x).toLowerCase()); const bd = ls.some((x) => x.startsWith('bn') || /-bd$/.test(x)) || Intl.DateTimeFormat().resolvedOptions().timeZone === 'Asia/Dhaka'; lang = localStorage.getItem('stranger_lang') || (bd ? 'bn' : 'en'); } catch (_) {}
+try { const ls = (navigator.languages || [navigator.language || '']).map((x) => String(x).toLowerCase()); const bd = ls.some((x) => x.startsWith('bn') || /-bd$/.test(x)) || Intl.DateTimeFormat().resolvedOptions().timeZone === 'Asia/Dhaka'; lang = localStorage.getItem('stranger_lang') || (bd || /^guessme\./.test(location.hostname) || document.documentElement.dataset.site === 'gm' ? 'bn' : 'en'); } catch (_) {}   // (Guess Me speaks Bangla first)
 export const getLang = () => lang;
 export function setLang(l) { lang = l === 'bn' ? 'bn' : 'en'; try { localStorage.setItem('stranger_lang', lang); } catch (_) {} document.documentElement.lang = lang; }
 /** t('key') or t('key', arg) — falls back to English */

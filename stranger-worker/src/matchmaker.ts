@@ -196,6 +196,7 @@ export class MatchmakerDO extends DurableObject<Env> {
       const mem = (a: any) => ({ device: a.device, friend: a.friend, pub: a.pub, nick: a.nick, emoji: a.emoji, hue: a.hue, pk: a.pk || '' });
       try { await (this.env.LINKCHAT.get(this.env.LINKCHAT.idFromName('l:' + chat)) as any).init(chat, mem(own), mem(vis), vis.src || own.src || ''); lc = chat; } catch (_) { lc = ''; }
     }
+    this.ctx.waitUntil((this.env.GUARD.get(this.env.GUARD.idFromName('global')) as any).count(lc ? 'lc_start' : (ka.knock || kb.knock) ? 'pair_other' : 'pair_random').catch(() => {}));   // admin stats (counts only)
     for (const [me, other] of [[x, y], [y, x]] as const) {
       const token = await chatToken(this.env.HMAC_SECRET, chat, me.a.device);
       try {

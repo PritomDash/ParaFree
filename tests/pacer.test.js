@@ -222,6 +222,24 @@ const tick = () => new Promise((r) => setImmediate(r));
     r.status === 200 && ['requestsByTool', 'chunksByProvider', 'chatByProvider', 'tokensByProvider', 'cooldownsByType', 'cooled', 'gateRejections'].every((k) => k in d) && 'gateway' in d, JSON.stringify(d).slice(0, 300));
   assert('cooled providers listed with kind and until-time', d.cooled && d.cooled.some((c) => c.entry === 'gemini/gemini-3.5-flash-lite' && c.kind === 'day' && c.cooling && /T/.test(c.until)));
   assert('the dashboard never carries text or keys', !/Learners revise|Short paragraph|groq-key|gemini-key/.test(JSON.stringify(d)));
+  // Guess Me / Stranger stats: same password; no worker token on this deploy → needsToken (nothing is fetched)
+  delete process.env.STRANGER_ADMIN_TOKEN;
+  r = await call({ type: 'productStats', adminPassword: 'test-admin-pw' });
+  assert('productStats with the right password and no STRANGER_ADMIN_TOKEN → needsToken', r.status === 200 && r.payload && r.payload.needsToken === true);
+  r = await call({ type: 'productStats', adminPassword: 'nope' });
+  assert('productStats with a wrong password → 401', r.status === 401);
+  // wrong passwords from one network: 5 → then 429, even with the right password
+  async function callFrom(addr, body) {
+    let status = 0, payload = null;
+    const res = { setHeader() {}, status(x) { status = x; return this; }, json(j) { payload = j; return this; }, end() { return this; } };
+    quiet(); try { await handler({ method: 'POST', headers: { 'x-forwarded-for': addr }, body }, res); } finally { loud(); }
+    return { status, payload };
+  }
+  for (let i = 0; i < 5; i++) await callFrom('10.9.9.9', { type: 'adminDashboard', adminPassword: 'bad' + i });
+  r = await callFrom('10.9.9.9', { type: 'productStats', adminPassword: 'test-admin-pw' });
+  assert('after 5 wrong passwords from one network → 429', r.status === 429);
+  r = await callFrom('10.9.9.10', { type: 'productStats', adminPassword: 'test-admin-pw' });
+  assert('another network is not locked out', r.status === 200);
   const page = require('fs').readFileSync(require('path').join(__dirname, '..', 'admin.html'), 'utf8');
   assert('admin.html: noindex, password field not stored (no localStorage), renders with textContent only', /<meta name="robots" content="noindex, nofollow">/.test(page) && !/localStorage|sessionStorage/.test(page) && !/innerHTML/.test(page));
 

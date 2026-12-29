@@ -41,7 +41,7 @@ const walk = (d, out = []) => { for (const e of fs.readdirSync(d, { withFileType
 const files = [...walk(path.join(ROOT, 'stranger')), ...walk(path.join(ROOT, 'scripts')).filter((f) => /stranger/.test(f)), path.join(ROOT, 'index.html')];
 const old = files.filter((f) => /M14 7h36a11 11|<circle cx="28\.5" cy="28\.5" r="11\.5"/.test(fs.readFileSync(f, 'utf8')));
 ok('no old logo (green bubble + red dot) left: ' + (old.map((f) => path.relative(ROOT, f)).join(', ') || 'none'), old.length === 0);
-const pages = walk(path.join(ROOT, 'stranger')).filter((f) => /\.html$/.test(f) && !/[\\/]gm[\\/]/.test(f));   // (Guess Me pages in stranger/gm use the Guess Me icons)
+const pages = walk(path.join(ROOT, 'stranger')).filter((f) => /\.html$/.test(f) && !/[\\/]gm[\\/]|gm-visit\.html$/.test(f));   // (Guess Me pages — stranger/gm and the visitor page — use the Guess Me icons)
 const noFav = pages.filter((f) => !/href="[^"]*favicon\.svg"/.test(fs.readFileSync(f, 'utf8')));
 ok('every Stranger page links favicon.svg + favicon.ico + apple-touch-icon: ' + (noFav.map((f) => path.relative(ROOT, f)).join(', ') || 'all'), noFav.length === 0
   && pages.every((f) => { const s = fs.readFileSync(f, 'utf8'); return /favicon\.ico/.test(s) && /apple-touch-icon\.png/.test(s); }));

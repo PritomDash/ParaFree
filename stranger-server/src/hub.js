@@ -1102,6 +1102,7 @@ export class Hub {
   // ── HTTP (same paths and answers as the worker) → { status, body } ──
   async http(method, path, q, body, headers, ip, host) {
     if (path === '/health') return { status: 200, body: { ok: true, proto: PROTO, backend: 'oracle', usagePct: 0, roomsOpen: true, newSessions: true, online: this.online().total, at: this.now() } };
+    if (path === '/hit') return { status: 200, body: { ok: true } };   // page events: counted on the Cloudflare worker only (admin stats)
     if (path === '/config' || path === '/stats') {
       const o = this.online();
       return { status: 200, body: { proto: PROTO, backend: 'oracle', ws: `wss://${host}`, online: o.total, rooms: TOPIC_ROOMS.map((r) => ({ room: r, online: o.rooms[r] || 0 })),
@@ -1289,6 +1290,7 @@ export class Hub {
       if (!this.o.adminToken) return { status: 503, body: { ok: false, error: 'ADMIN_TOKEN not set' } };
       const auth = String(headers.authorization || '').replace(/^Bearer\s+/i, '');
       if (!safeEqual(auth, this.o.adminToken)) return { status: 401, body: { ok: false, error: 'unauthorized' } };
+      if (path === '/admin/stats') { const days = []; for (let i = 13; i >= 0; i--) days.push({ day: new Date(this.now() - i * 86400000).toISOString().slice(0, 10), ev: {} }); return { status: 200, body: { ok: true, days, totals: {}, online: this.online(), mod: { reports: {}, newDevices: {}, counters: {}, namedLinks: 0, released: 0, devices: 0 } } }; }   // counts live on the worker
       if (path === '/admin/overview') return { status: 200, body: { ok: true, backend: 'oracle', usage: { used: 0, limit: 0, pct: 0, roomsOpen: true, newSessions: true }, online: this.online(), moderation: this.store.counts() } };
       if (path === '/admin/confessions') return { status: 200, body: { ok: true, posts: this.confess.reviewQueue() } };
       if (path === '/admin/confession' && method === 'POST') {

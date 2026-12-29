@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="bn" data-site="gm">
+<head>
+<meta charset="utf-8">
+<!-- guessme.parafree.app/<handle> — the page a friend sees first when they tap someone's Guess Me link (FB / Insta story,
+     bio). Personal, so never indexed. The server puts the owner's public card in the page (window.__STRANGER_LINK) and
+     where taps continue (window.__STRANGER_GO = this site: /m/<code>?go=ask|leave|own → the app, with the rules box).
+     Mobile-first (360–390 px), no web fonts, no images over the wire except the avatar (built on the device).
+     No age text here: the age gate is the rules box after a tap, exactly as everywhere else. -->
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Guess Me — anonymous chat</title>
+<meta name="description" content="Live anonymous chat. অফলাইনে থাকলে message রেখে যাও। নাম বা sign-up লাগবে না।">
+<meta name="theme-color" content="#0c1222">
+<link rel="manifest" href="/gm.webmanifest">
+<link rel="icon" href="/icons/gm.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/icons/gm-192.png">
+<style>
+:root{--bg:#0c1222;--ink:#f3f0ff;--mut:#c3bfdc;--line:rgba(255,255,255,.12);--glass:rgba(255,255,255,.06);--warm:linear-gradient(100deg,#ffb36b 0%,#f4845f 55%,#ef6f6c 100%);--grn:#5fd39a}
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
+body{margin:0;min-height:100dvh;display:flex;flex-direction:column;font-family:"Hind Siliguri","Noto Sans Bengali",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:16px;line-height:1.55;color:var(--ink);background:var(--bg);overflow-x:hidden;position:relative;isolation:isolate}
+.aurora{position:fixed;inset:-10%;z-index:-2;filter:blur(50px);opacity:.75;background:radial-gradient(40% 35% at 20% 25%,#1c6b4d 0%,transparent 70%),radial-gradient(35% 30% at 80% 18%,#3b3fa8 0%,transparent 70%),radial-gradient(30% 30% at 60% 80%,#a8466a 0%,transparent 70%);background-size:140% 140%;animation:aur 18s ease-in-out infinite alternate}
+.stars{position:fixed;inset:0;z-index:-1;background-image:radial-gradient(1.5px 1.5px at 12% 18%,#fff 50%,transparent 51%),radial-gradient(1px 1px at 32% 62%,#fff 50%,transparent 51%),radial-gradient(1.5px 1.5px at 72% 28%,#ffe9b0 50%,transparent 51%),radial-gradient(1px 1px at 88% 72%,#fff 50%,transparent 51%),radial-gradient(1px 1px at 52% 12%,#cfe 50%,transparent 51%),radial-gradient(1.5px 1.5px at 8% 82%,#fff 50%,transparent 51%);opacity:.6;animation:tw 5s ease-in-out infinite alternate}
+@keyframes aur{50%{background-position:60% 40%}to{background-position:100% 100%}}@keyframes tw{to{opacity:.25}}
+header{display:flex;align-items:center;justify-content:space-between;gap:10px;max-width:520px;width:100%;margin:0 auto;padding:max(8px,env(safe-area-inset-top)) 16px 0}
+.brand{display:flex;align-items:center;gap:8px;min-height:48px;font-weight:800;font-size:1.08rem;color:var(--ink);text-decoration:none}
+.lang{min-height:44px;min-width:44px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--glass);color:var(--ink);font:inherit;font-size:14px;cursor:pointer}
+main{flex:1;width:100%;max-width:520px;margin:0 auto;padding:14px 18px 24px;text-align:center}
+.av{position:relative;width:124px;height:124px;margin:18px auto 14px;border-radius:50%;display:grid;place-items:center}
+.av::before{content:"";position:absolute;inset:-6px;border-radius:50%;background:conic-gradient(from var(--a,0deg),#5fd39a,#ffb36b,#ef6f6c,#8a8cff,#5fd39a);animation:spin 6s linear infinite;filter:blur(.5px)}
+.av::after{content:"";position:absolute;inset:-18px;border-radius:50%;background:radial-gradient(closest-side,rgba(255,179,107,.35),transparent);z-index:-1;animation:glow 3s ease-in-out infinite alternate}
+.av .in{position:relative;width:112px;height:112px;border-radius:50%;background:#141b30;display:grid;place-items:center;overflow:hidden;font-size:52px}
+.av .in svg{width:112px;height:112px}
+@property --a{syntax:"<angle>";inherits:false;initial-value:0deg}@keyframes spin{to{--a:360deg}}@keyframes glow{to{opacity:.5;transform:scale(1.06)}}
+h1{font-size:clamp(25px,7vw,32px);line-height:1.25;margin:4px 0 8px;font-weight:800;animation:rev .7s ease-out both}
+h1 .nm{background:var(--warm);-webkit-background-clip:text;background-clip:text;color:transparent}
+.sub{color:var(--mut);margin:0 0 22px;font-size:17px;animation:rev .7s .12s ease-out both}
+@keyframes rev{from{opacity:0;filter:blur(8px);transform:translateY(10px)}to{opacity:1;filter:none;transform:none}}
+.cta{display:grid;gap:12px;animation:rev .7s .22s ease-out both}
+.btn{position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;gap:8px;min-height:56px;padding:0 20px;border-radius:18px;border:0;font:inherit;font-size:18px;font-weight:750;cursor:pointer;text-decoration:none;-webkit-tap-highlight-color:transparent;transition:transform .15s}
+.btn:active{transform:scale(.98)}.btn:focus-visible{outline:3px solid #ffc58f;outline-offset:3px}
+.btn.main{background:var(--warm);color:#1b1020;box-shadow:0 10px 30px -10px rgba(239,111,108,.7)}
+.btn.main::after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 30%,rgba(255,255,255,.55) 50%,transparent 70%);transform:translateX(-120%);animation:shine 3.2s ease-in-out infinite}
+@keyframes shine{40%,100%{transform:translateX(120%)}}
+.btn.alt{background:var(--glass);color:var(--ink);border:1px solid var(--line);backdrop-filter:blur(8px)}
+.ticks{margin:14px 0 0;color:var(--mut);font-size:14px}
+.own{margin:26px 0 0;padding:16px;border-radius:20px;background:linear-gradient(var(--bg),var(--bg)) padding-box,conic-gradient(from var(--a,0deg),rgba(95,211,154,.7),rgba(255,179,107,.15),rgba(239,111,108,.7),rgba(138,140,255,.15),rgba(95,211,154,.7)) border-box;border:1.5px solid transparent;animation:spin 8s linear infinite;text-align:left;display:flex;gap:12px;align-items:center;animation-name:spin}
+.own b{display:block;font-size:16px}.own span{color:var(--mut);font-size:14px}
+.own .go{margin-left:auto;flex:none;min-height:44px;padding:0 14px;border-radius:12px;background:#fff;color:#1b1020;font-weight:750;border:0;font:inherit;font-weight:750;cursor:pointer}
+.going{display:grid;place-items:center;min-height:50vh}.spin{width:40px;height:40px;border-radius:50%;border:3px solid var(--line);border-top-color:#ffb36b;animation:sp 1s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}
+footer{max-width:520px;width:100%;margin:0 auto;padding:10px 18px max(18px,env(safe-area-inset-bottom));text-align:center;font-size:13px;color:var(--mut)}
+footer a{color:var(--mut);display:inline-flex;min-height:44px;align-items:center;padding:0 8px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<script>try{var s=localStorage.getItem('stranger_lang');if(s==='en')document.documentElement.lang='en';}catch(e){}</script>
+</head>
+<body>
+<div class="aurora" aria-hidden="true"></div><div class="stars" aria-hidden="true"></div>
+<header>
+  <a class="brand" href="/"><svg width="34" height="34" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="lgv" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5fd39a"/><stop offset="1" stop-color="#2d6a4f"/></linearGradient></defs><path d="M15 9h33a11 11 0 0 1 11 11v17a11 11 0 0 1-11 11H31l-12 10v-10h-4A11 11 0 0 1 4 37V20A11 11 0 0 1 15 9z" fill="url(#lgv)"/><ellipse cx="22.5" cy="28" rx="7" ry="8" fill="#fff"/><ellipse cx="40.5" cy="28" rx="7" ry="8" fill="#fff"/><circle cx="25.5" cy="29.5" r="3.6" fill="#13261e"/><circle cx="43.5" cy="29.5" r="3.6" fill="#13261e"/><circle cx="53" cy="12" r="10" fill="#f4845f" stroke="#fff" stroke-width="2.5"/><path d="M49.6 9.6a3.6 3.6 0 1 1 5.2 3.2c-1.1.6-1.6 1.2-1.6 2.3" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/><circle cx="53.2" cy="18.4" r="1.5" fill="#fff"/></svg>Guess Me</a>
+  <button type="button" class="lang" id="langBtn" aria-label="বাংলা / English">English</button>
+</header>
+<main>
+  <section id="ok" hidden>
+    <div class="av lp-av" aria-hidden="true"><div class="in" id="av">👀</div></div>
+    <h1 id="lpTitle"></h1>
+    <p class="sub lp-sub" data-en="They won’t know who you are — unless they guess 👀">ও জানবে না তুমি কে — যদি না guess করে 👀</p>
+    <div class="cta">
+      <button type="button" class="btn main" id="askBtn" data-en="💬 Start a live chat">💬 Live chat শুরু করো</button>
+      <button type="button" class="btn alt" id="leaveBtn" data-en="💌 Leave a message">💌 Message রেখে যাও</button>
+    </div>
+    <p class="ticks lp-free" data-en="Free · No sign-up · Text only">Free · Sign-up লাগবে না · শুধু text</p>
+    <div class="own">
+      <div><b data-en="✨ Make your own link">✨ নিজের link বানাও</b><span data-en="Friends message you anonymously too — you guess who">বন্ধুরা তোমাকেও anonymous message করবে — তুমি guess করবে কে</span></div>
+      <button type="button" class="go" id="ownBtn" data-en="Make">বানাও</button>
+    </div>
+  </section>
+  <section id="bad" hidden>
+    <div class="av" aria-hidden="true"><div class="in">🔗</div></div>
+    <h1 data-en="This Guess Me link isn’t active anymore">এই Guess Me link-টা আর চালু নেই</h1>
+    <p class="sub" data-en="The owner may have changed the name or switched it off.">হয়তো নাম বদলানো হয়েছে, অথবা link-টা বন্ধ করা হয়েছে।</p>
+    <div class="cta"><a class="btn main" id="ownBtn2" href="/app?own=link" data-en="✨ Make your own link">✨ নিজের link বানাও</a></div>
+  </section>
+  <section class="going" id="going" hidden><div class="spin" role="progressbar" aria-label="…"></div></section>
+</main>
+<footer><a href="https://stranger.parafree.app/safety" data-en="Safety">নিরাপত্তা</a>·<a href="https://stranger.parafree.app/terms" data-en="Terms">শর্তাবলি</a>·<a href="https://stranger.parafree.app/privacy" data-en="Privacy">গোপনীয়তা</a><br>© 2026 ParaFree · Guess Me</footer>
+<script>
+(function () {
+  var LS = { get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
+  var $ = function (id) { return document.getElementById(id); };
+  var qs = new URLSearchParams(location.search), ref = qs.get('ref');
+  var D = window.__STRANGER_LINK || null, GO = window.__STRANGER_GO || '/';
+  var shown = D ? D.handle || D.code : '';
+  $('ok').hidden = !D; $('bad').hidden = !!D;
+  var lang = LS.get('stranger_lang') === 'en' ? 'en' : 'bn';   // Guess Me speaks Bangla first (English toggle)
+  var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+  function apply() {
+    document.documentElement.lang = lang;
+    document.querySelectorAll('[data-en]').forEach(function (el) { if (!el.dataset.bn) el.dataset.bn = el.textContent; el.textContent = lang === 'bn' ? el.dataset.bn : el.dataset.en; });
+    $('langBtn').textContent = lang === 'bn' ? 'English' : 'বাংলা';
+    if (D) $("lpTitle").innerHTML = lang === 'bn' ? '<span class="nm">' + esc(shown) + '</span>-এর সাথে বেনামে চ্যাট করো 👀' : 'Chat anonymously with <span class="nm">' + esc(shown) + '</span> 👀';
+    document.title = D ? (lang === 'bn' ? shown + '-এর সাথে বেনামে চ্যাট করো 👀 — Guess Me' : 'Chat anonymously with ' + shown + ' 👀 — Guess Me') : 'Guess Me';
+  }
+  apply();
+  $('langBtn').addEventListener('click', function () { lang = lang === 'bn' ? 'en' : 'bn'; LS.set('stranger_lang', lang); apply(); });
+  if (D && D.avatar) import('/js/avatars.js').then(function (m) { $('av').innerHTML = m.avatarSvg(D.avatar, Number(D.color) || 0, 112); }).catch(function () {});
+  // a tap → /m/<code>?go=… on this same site: the rules box (in this language) and then the chat / message box / make-my-link
+  function go(w) {
+    LS.set('stranger_lang', lang);
+    $('ok').hidden = true; $('going').hidden = false;
+    location.href = GO + 'm/' + encodeURIComponent(D ? D.code : '') + '?go=' + w + '&ref=' + (ref === 'story' ? 'story' : 'mylink');
+  }
+  // admin stats: a visit / a "make my own" tap — counts only (no name, no text)
+  var hitBase = null, hitQ = [];
+  function hit(k) { if (hitBase) { try { navigator.sendBeacon(hitBase + '/hit?k=' + k); } catch (_) {} } else hitQ.push(k); }
+  fetch('/api/stranger-config', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (c) { hitBase = c.friendApi || c.api || null; if (hitBase) hitQ.splice(0).forEach(hit); }).catch(function () {});
+  if (D) hit('gm_visit');
+  $('askBtn').addEventListener('click', function () { go('ask'); });
+  $('leaveBtn').addEventListener('click', function () { go('leave'); });
+  $('ownBtn').addEventListener('click', function () { hit('gm_own_tap'); go('own'); });
+  window.addEventListener('pageshow', function (e) { if (e.persisted) { $('going').hidden = true; $('ok').hidden = !D; } });   // Back from the app
+  var idle = window.requestIdleCallback || function (f) { return setTimeout(f, 1200); };
+  window.addEventListener('load', function () { idle(function () {   // the name never goes to Analytics
+    var s = document.createElement('script'); s.async = true; s.src = 'https://www.googletagmanager.com/gtag/js?id=G-0QEEGS0DZQ'; document.head.appendChild(s);
+    window.dataLayer = window.dataLayer || []; window.gtag = function () { dataLayer.push(arguments); };
+    gtag('js', new Date()); gtag('config', 'G-0QEEGS0DZQ', { page_location: 'https://guessme.parafree.app/', page_title: 'Guess Me link' });
+    gtag('event', 'ref_visit', { ref: ref === 'story' ? 'story' : 'mylink' });
+  }, { timeout: 4000 }); });
+})();
+</script>
+</body>
+</html>

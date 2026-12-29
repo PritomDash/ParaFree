@@ -395,7 +395,7 @@ export class ChatRoomDO extends DurableObject<Env> {
       case 'read': if (this.kind === 'p' && this.st(ws).bucket.take(0.2)) this.toOthers(ws, frame('read', { id: m.id })); return;   // "Seen" (rate-limited)
       case 'skip': case 'leave': return this.onLeave(ws, me, m.t);
       case 'report': return this.onReport(ws, me, m);
-      case 'block': if (this.kind === 'p') return this.onLeave(ws, me, 'block'); return;
+      case 'block': if (this.kind === 'p') { this.ctx.waitUntil((this.env.GUARD.get(this.env.GUARD.idFromName('global')) as any).count('block').catch(() => {})); return this.onLeave(ws, me, 'block'); } return;
       case 'friend_add': return this.onFriendAdd(ws, me);
       case 'kick': return this.onKick(ws, me, m.target);
       case 'group_invite': {
@@ -789,7 +789,7 @@ export class ChatRoomDO extends DurableObject<Env> {
   countMsg() { if (++this.msgCount >= 100) this.flushUsage(); }
   flushUsage() {
     const n = this.msgCount; this.msgCount = 0;
-    if (n > 0) this.ctx.waitUntil(this.env.GUARD.get(this.env.GUARD.idFromName('global')).addUsage(n / 20).catch(() => {}));
+    if (n > 0) this.ctx.waitUntil(this.env.GUARD.get(this.env.GUARD.idFromName('global')).addUsage(n / 20, n).catch(() => {}));
   }
   reportCount(force = false) {
     const now = Date.now();

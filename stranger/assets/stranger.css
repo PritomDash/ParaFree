@@ -1476,3 +1476,14 @@ a.gm-btn { display: flex; align-items: center; justify-content: center; text-dec
 /* the same page on guessme.parafree.app (html[data-site=gm]): Guess Me wording, no Stranger landing header */
 html:not([data-site="gm"]) .gm-only { display: none !important; }
 html[data-site="gm"] .st-only, html[data-site="gm"] body > header.top { display: none !important; }
+/* 👀 guessme.parafree.app: the whole app (dashboard, inbox, chats, rules box, message sheets) in the landing's night style,
+   whatever the theme setting — one look across the Guess Me site */
+html:root[data-site="gm"] { --bg: #0c1222; --surface: #151c33; --surface2: #1d2542; --border: rgba(255,255,255,.12); --text: #f3f0ff; --text2: #c3bfdc; --text3: #8f8bb0;
+  --accent-light: #22304f; --theirs: #1d2542; --theirs-text: #f3f0ff; --link: #ffc58f; color-scheme: dark; }
+html[data-site="gm"] body { background: radial-gradient(60% 40% at 15% 0%, rgba(28,107,77,.45), transparent 70%), radial-gradient(50% 35% at 90% 10%, rgba(59,63,168,.4), transparent 70%), radial-gradient(45% 35% at 60% 100%, rgba(168,70,106,.3), transparent 70%), #0c1222; background-attachment: fixed; color: var(--text); }
+html[data-site="gm"] .gm-card { box-shadow: 0 0 0 1px rgba(255,255,255,.08), 0 18px 50px -18px rgba(239,111,108,.55), 0 0 60px -20px rgba(95,211,154,.45); }
+html[data-site="gm"] .gm-seg-pill { background: linear-gradient(100deg, #ffb36b, #f4845f 55%, #ef6f6c); box-shadow: 0 4px 16px -4px rgba(239,111,108,.6); }
+html[data-site="gm"] .gm-seg .lci-tab[aria-selected="true"] { color: #1b1020 !important; }
+html[data-site="gm"] .modal { background: #141b30; color: var(--text); border: 1px solid var(--border); box-shadow: 0 30px 80px -20px rgba(0,0,0,.7), 0 0 60px -25px rgba(255,179,107,.5); }
+html[data-site="gm"] .modal .btn-primary, html[data-site="gm"] .btn-primary { background: linear-gradient(100deg, #ffb36b, #f4845f 55%, #ef6f6c); color: #1b1020; border-color: transparent; }
+html[data-site="gm"] .tabs, html[data-site="gm"] .gm-bar { background: rgba(12,18,34,.82); backdrop-filter: blur(12px); border-color: var(--border); }

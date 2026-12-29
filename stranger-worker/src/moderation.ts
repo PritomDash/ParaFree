@@ -312,6 +312,17 @@ export class ModerationDO extends DurableObject<Env> {
     this.sql.exec('CREATE TABLE IF NOT EXISTS filter_fb (rule TEXT NOT NULL, match TEXT NOT NULL, n INTEGER NOT NULL, last INTEGER NOT NULL, PRIMARY KEY (rule, match))');
     return this.sql.exec('SELECT rule, match, n, last FROM filter_fb ORDER BY n DESC, last DESC LIMIT 300').toArray();
   }
+  /** admin stats (counts only): reports + new devices per day, links with a name now / released, the growth counters */
+  statsCounts(days = 14) {
+    const from = Date.now() - days * 86400000, d = (col: string, table: string) => Object.fromEntries((this.sql.exec(`SELECT substr(datetime(${col} / 1000, 'unixepoch'), 1, 10) AS day, COUNT(*) AS n FROM ${table} WHERE ${col} > ? GROUP BY day`, from).toArray() as any[]).map((r) => [r.day, r.n]));
+    const one = (q: string, ...a: any[]) => (this.sql.exec(q, ...a).toArray()[0] as any)?.n || 0, cut = relCut();
+    const ctr = this.sql.exec('SELECT k, day, n FROM counters WHERE day >= ?', new Date(from).toISOString().slice(0, 10)).toArray() as any[];
+    const counters: Record<string, Record<string, number>> = {};
+    for (const r of ctr) (counters[r.day] = counters[r.day] || {})[r.k] = r.n;
+    return { reports: d('at', 'reports'), newDevices: d('first_seen', 'devices'), counters,
+      namedLinks: one('SELECT COUNT(*) AS n FROM masks WHERE handle IS NOT NULL AND seen >= ?', cut), released: one('SELECT COUNT(*) AS n FROM masks WHERE handle IS NOT NULL AND seen < ?', cut),
+      devices: one('SELECT COUNT(*) AS n FROM devices') };
+  }
   counts() {
     const now = Date.now();
     const one = (q: string, ...a: any[]) => (this.sql.exec(q, ...a).toArray()[0] as any)?.n || 0;

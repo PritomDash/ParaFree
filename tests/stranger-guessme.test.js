@@ -23,7 +23,7 @@ const dest = (host, p) => {
 (async () => {
   const ui = await import(path.join(ROOT, 'stranger/js/guessme-ui.js').replace(/\\/g, '/').replace(/^([A-Z]):/, 'file:///$1:'));
   ok('the name is one constant, two words', ui.GM.name === 'Guess Me' && ui.GM.host === 'guessme.parafree.app');
-  ok('tagline (spec)', ui.GM.tagline.en === 'Anonymous chat link — friends text you, you guess who 👀' && ui.GM.tagline.bn === 'বেনামে চ্যাট লিংক — বন্ধুরা নাম ছাড়া চ্যাট করবে, তুমি গেস করবে কে 👀');
+  ok('tagline (spec)', ui.GM.tagline.en === 'Anonymous chat link — friends text you, you guess who 👀' && ui.GM.tagline.bn === 'Anonymous chat link — বন্ধুরা নাম ছাড়া chat করবে, তুমি guess করবে কে 👀');
   // never "GuessMe" as one word in anything people read (the address guessme.parafree.app is lower case)
   const files = ['stranger/js/app.js', 'stranger/js/guessme-ui.js', 'stranger/js/linkchat-ui.js', 'stranger/js/i18n.js', 'stranger/js/story.js', 'stranger/sw.js', 'stranger/index.html', 'stranger/m.html', 'api/stranger-cwm.js', 'api/stranger-og.js', 'index.html'];
   ok('never "GuessMe" (one word)', files.every((f) => !/GuessMe/.test(read(f))));

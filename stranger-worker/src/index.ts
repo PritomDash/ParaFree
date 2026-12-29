@@ -147,6 +147,15 @@ async function readJson(req: Request) { try { return await req.json() as any; } 
 export const _test = { reset() { stageAt = 0; pending = 0; lastFlush = 0; modCache.clear(); deviceMatches.map.clear(); deviceKnocks.map.clear(); deviceJoins.map.clear(); },
   turnstile(on: boolean | null, verify: null | ((token: string) => boolean | null) = null) { turnstileForce = on; turnstileVerify = verify; } };
 
+// page events the admin stats count (sent by our own pages; at most 30 a minute from one network, kept only as daily totals)
+const HIT_KINDS = new Set(['gm_visit', 'gm_own_tap', 'gm_landing', 'install_gm', 'install_st']);
+const hits = new Map<string, { n: number; at: number }>();
+function hitOk(ip: string) {
+  const now = Date.now(), r = hits.get(ip);
+  if (!r || now - r.at > 60000) { if (hits.size > 5000) hits.clear(); hits.set(ip, { n: 1, at: now }); return true; }
+  return ++r.n <= 30;
+}
+
 export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(req.url), path = url.pathname;
@@ -160,6 +169,11 @@ export default {
     if (path === '/health') {
       const r = await guard(env).addUsage(0);
       return json({ ok: true, proto: PROTO, backend: 'cf', usagePct: Math.round(r.stage.pct * 1000) / 10, roomsOpen: r.stage.roomsOpen, newSessions: r.stage.newSessions, at: Date.now() }, 200, { ...h, 'cache-control': 'no-store' });
+    }
+    if (path === '/hit' && req.method === 'POST') {   // a page event for the admin stats (counts only: no text, no names, no IPs stored)
+      const k = String(url.searchParams.get('k') || '');
+      if (HIT_KINDS.has(k) && hitOk(ip)) ctx.waitUntil(guard(env).count(k).catch(() => {}));
+      return new Response(null, { status: 204, headers: h });
     }
     if (path === '/config' || path === '/stats') {
       const s = await guard(env).status();
@@ -498,6 +512,7 @@ export default {
         const ok = sub === null || (sub && typeof sub.endpoint === 'string' && /^https:\/\//.test(sub.endpoint) && sub.endpoint.length < 1000);
         if (!ok) return json({ ok: false, error: 'bad_subscription' }, 400, h);
         await (env.FRIEND.get(env.FRIEND.idFromName(who!.friend)) as any).setPush(sub ? cleanSub(sub) : null, String(body.rep || 'legacy'));
+        if (sub) ctx.waitUntil(guard(env).count(/^g/.test(String(body.rep || '')) ? 'notif_on_gm' : 'notif_on').catch(() => {}));   // admin stats (counts only)
         return json({ ok: true }, 200, h);
       }
       return json({ ok: false, error: 'not_found' }, 404, h);
@@ -509,6 +524,10 @@ export default {
       const auth = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
       if (!safeEqual(auth, env.ADMIN_TOKEN)) return json({ ok: false, error: 'unauthorized' }, 401, h);
       const mod = moderation(env);
+      if (path === '/admin/stats') {   // admin.html "Guess Me" / "Stranger" tabs: 14 days of counts only
+        const g: any = await guard(env).daily(14), m: any = await (mod as any).statsCounts(14);
+        return json({ ok: true, ...g, mod: m }, 200, h);
+      }
       if (path === '/admin/overview') {
         const g: any = await guard(env).status(), c: any = await mod.counts();
         return json({ ok: true, backend: 'cf', usage: { used: g.used, limit: g.limit, pct: g.pct, roomsOpen: g.stage.roomsOpen, newSessions: g.stage.newSessions },

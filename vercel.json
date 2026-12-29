@@ -482,6 +482,16 @@
       "has": [
         {
           "type": "host",
+          "value": "twostrangerbd.parafree.app"
+        }
+      ],
+      "dest": "/stranger/$1"
+    },
+    {
+      "src": "/((?:assets|js|icons|press|brand)/.+|[A-Za-z0-9_.-]+\\.(?:js|webmanifest|jpg|png|svg|xml|txt|ico))",
+      "has": [
+        {
+          "type": "host",
           "value": "stranger.parafree.app"
         }
       ],

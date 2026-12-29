@@ -183,6 +183,7 @@ export class FriendDO extends DurableObject<Env> {
       if (typeof m.metReq === 'boolean') this.setKv('metReq', m.metReq ? '1' : '0');      // "Allow friend requests from people I met"
       if (typeof m.link === 'boolean' && m.link !== this.linkOn()) {   // "My anonymous link" on / off; off sends everyone waiting away
         this.setKv('link', m.link ? '1' : null);
+        if (m.link && !this.kv('link_made')) { this.setKv('link_made', '1'); this.ctx.waitUntil((this.env.GUARD.get(this.env.GUARD.idFromName('global')) as any).count('gm_link').catch(() => {})); }   // admin stats: a link made (once per person)
         if (!m.link) { this.setKv('knocks', null); this.ctx.waitUntil(this.door().closeKnocks().catch(() => {})); }
       }
       if (typeof m.idk === 'string' && m.idk !== this.kv('idk')) {   // a new identity key (new device data): friends are told, their app warns

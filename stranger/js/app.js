@@ -242,6 +242,9 @@ function beep(kind = 'msg') {
 
 // ── backend config + sockets ──
 let config = null;
+/** admin stats: a page event, counts only (no text, no names) — see /hit on the worker */
+function hitStat(k) { try { const b = config && (config.friendApi || config.api); if (b && navigator.sendBeacon) navigator.sendBeacon(b + '/hit?k=' + k); } catch (_) {} }
+window.addEventListener('appinstalled', () => hitStat(SITE_MODE === 'gm' ? 'install_gm' : 'install_st'));
 async function loadConfig() {
   try {
     const r = await fetch('/api/stranger-config', { cache: 'no-store', signal: AbortSignal.timeout ? AbortSignal.timeout(6000) : undefined });
@@ -2157,7 +2160,21 @@ const myLinkUrl = () => (myHandle() ? 'https://' + LINK_HOST + '/' + myHandle() 
 const myLink = () => (myHandle() ? LINK_HOST + '/' + myHandle() : '');
 const myLinkShown = () => (myHandle() ? LINK_HOST + '/' + myHandle() : '…');
 const hasOwnName = () => !!(MASK && MASK.handle && MASK.handle !== MASK.code);
-const bioText = () => '👀 Guess Me — আমার সাথে বেনামে চ্যাট করো 👇 ' + myLink();
+// "Copy for bio": the copied text always says what the link is (3 lines to pick from; the last one picked is remembered)
+const BIO_LINES = [
+  ['👀 আমাকে anonymous message করো → ', '👀 Send me an anonymous message → '],
+  ['🤫 নাম ছাড়া যা খুশি বলো 👇 ', '🤫 Say anything, no names 👇 '],
+  ['💬 আমার সাথে বেনামে chat করো — guess করবো কে 👀 ', '💬 Chat with me anonymously — I’ll guess who 👀 '],
+];
+const bioText = (i = Number(localStorage.getItem('gm_bio') || 0) || 0) => (BIO_LINES[i] || BIO_LINES[0])[getLang() === 'bn' ? 0 : 1] + myLink();
+/** Copy for bio → pick one of three explainer lines (each ends with the link) */
+async function copyBio(where) {
+  await modal((box, close) => box.append(h('h3', { text: getLang() === 'bn' ? '📝 Bio-র জন্য একটা বেছে নাও' : '📝 Pick a line for your bio' }),
+    h('div', { class: 'list share-list bio-pick' }, ...BIO_LINES.map((_, i) => h('button', { type: 'button', class: 'item', onclick: () => {
+      try { localStorage.setItem('gm_bio', String(i)); } catch (_) {}
+      ga('share_click', { via: 'bio', where, v: i }); copyText(bioText(i)); close(); } }, bioText(i)))),
+    h('div', { class: 'row' }, h('button', { class: 'btn btn-ghost', text: t('back'), onclick: () => close() }))), 'sheet bio-sheet');
+}
 const newKnockId = () => Array.from(crypto.getRandomValues(new Uint8Array(14)), (b) => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('');
 function gotKnock(k, liveNow) {
   if (blocks.keys().includes(k.pub)) return declineKnock(k.id);   // someone I blocked: a quiet no
@@ -2324,7 +2341,7 @@ async function linkReadySheet() {
   await modal((box, close) => box.append(h('h3', { class: 'own-ready-t', text: S2.ownReady }), h('p', { class: 'own-url', text: myLinkShown() }),
     h('div', { class: 'list share-list' },
       h('button', { type: 'button', class: 'item own-story', onclick: () => { close(); storySheet(); } }, '📸 Share to story / status'),
-      h('button', { type: 'button', class: 'item own-bio', onclick: () => { ga('share_click', { via: 'bio', where: 'own_link' }); copyText(bioText()); close(); } }, '📝 Copy for bio')),
+      h('button', { type: 'button', class: 'item own-bio', onclick: () => { close(); copyBio('own_link'); } }, '📝 Copy for bio')),
     h('div', { class: 'row' }, h('button', { class: 'btn btn-ghost', text: t('back'), onclick: () => close() }))), 'sheet own-ready');
 }
 function myLinkCard() {
@@ -2336,7 +2353,7 @@ function myLinkCard() {
     h('div', { class: 'ml-btns' },
       h('button', { type: 'button', class: 'btn btn-ghost link-chip', 'aria-label': t('copyLink'), onclick: async () => { await notifFirst(); ga('share_click', { via: 'copy', where: 'my_link' }); copyText(myLink()); } },
         h('span', { class: 'lc-t', text: '🔗 Copy link' }), h('b', { class: 'ml-url', text: myLinkShown() })),
-      h('button', { type: 'button', class: 'btn btn-ghost ml-bio', onclick: async () => { await notifFirst(); ga('share_click', { via: 'bio', where: 'my_link' }); copyText(bioText()); } }, h('span', { class: 'lc-t', text: '📝 Copy for bio' }))),
+      h('button', { type: 'button', class: 'btn btn-ghost ml-bio', onclick: async () => { await notifFirst(); copyBio('my_link'); } }, h('span', { class: 'lc-t', text: '📝 Copy for bio' }))),
     notifOffLine(),
     h('p', { class: 'small muted', text: t('myLinkOnHint') }));
   const more = h('p', { class: 'ml-text', text: 'লিংকটা তোমার Facebook / Insta স্টোরিতে বা বায়োতে দাও। তোমার ফ্রেন্ডলিস্টের যে কেউ বেনামে তোমার সাথে চ্যাট করতে পারবে — তুমি গেস করবে সে কে 👀 যে কথা সামনাসামনি বলা যায় না, সেটা এখানে বলা যাবে।',
@@ -2541,7 +2558,7 @@ function gmOn(where) {
   return {
     copy: async () => { ga('share_click', { via: 'copy', where }); try { await navigator.clipboard.writeText(myLink()); toast(gmStr(getLang()).copied); } catch (_) { toast(myLink(), 5000); } },
     story: async () => { await notifFirst(); ga('share_click', { via: 'story_btn', where }); storySheet(); },
-    bio: async () => { await notifFirst(); ga('share_click', { via: 'bio', where }); copyText(bioText()); },
+    bio: async () => { await notifFirst(); copyBio(where); },
     inbox: () => go('link', { tab: inboxTab() }),
     edit: () => go('settings').then(() => document.querySelector('.my-link')?.scrollIntoView({ block: 'start' })),
     make: () => makeOwnLink(where),
@@ -2563,7 +2580,7 @@ function linkMiniCard() {
       h('div', { class: 'ml-btns' },
         h('button', { type: 'button', class: 'btn btn-ghost link-chip', 'aria-label': t('copyLink'), onclick: async () => { await notifFirst(); ga('share_click', { via: 'copy', where: 'link_tab' }); copyText(myLink()); } },
           h('span', { class: 'lc-t', text: '🔗 Copy link' }), h('b', { class: 'ml-url', text: myLinkShown() })),
-        h('button', { type: 'button', class: 'btn btn-ghost ml-bio', onclick: async () => { await notifFirst(); ga('share_click', { via: 'bio', where: 'link_tab' }); copyText(bioText()); } }, h('span', { class: 'lc-t', text: '📝 Copy for bio' }))),
+        h('button', { type: 'button', class: 'btn btn-ghost ml-bio', onclick: async () => { await notifFirst(); copyBio('link_tab'); } }, h('span', { class: 'lc-t', text: '📝 Copy for bio' }))),
       notifOffLine()));
 }
 /** the first, biggest card on the home + the লিংক tab before a link exists: make it / Share to story */

@@ -159,7 +159,7 @@ console.log('\n── SEO §4: Bangladesh keyword pages ──');
 
 console.log('\n── SEO §6: structured data on every page ──');
 {
-  const files = ['index.html', ...fs.readdirSync(S).filter((x) => x.endsWith('.html') && !/^(index|m|404|privacy|terms|safety|status)\.html$/.test(x)), ...fs.readdirSync(path.join(S, 'bn')).map((x) => 'bn/' + x), ...fs.readdirSync(path.join(S, 'chat')).map((x) => 'chat/' + x)];
+  const files = ['index.html', ...fs.readdirSync(S).filter((x) => x.endsWith('.html') && !/^(index|m|gm-visit|404|privacy|terms|safety|status)\.html$/.test(x)), ...fs.readdirSync(path.join(S, 'bn')).map((x) => 'bn/' + x), ...fs.readdirSync(path.join(S, 'chat')).map((x) => 'chat/' + x)];
   for (const f of files) {
     const m = read(path.join(S, f)).match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
     let g = null; try { g = JSON.parse(m[1]); } catch (_) {}
