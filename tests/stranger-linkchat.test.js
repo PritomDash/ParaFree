@@ -47,7 +47,7 @@ const imp = (p) => import(pathToFileURL(path.join(ROOT, p)).href);
   ok('its OG picture comes before the personal ones', ogi >= 0 && ogi < ogh && v.routes[ogi].dest === '/api/stranger-og?landing=1');
   const per = v.routes.find((r) => onHost(r) && r.dest && r.dest.startsWith('/api/stranger-share?kind=h'));
   ok('personal /<name> pages stay noindex', per && per.headers && per.headers['X-Robots-Tag'] === 'noindex');
-  ok('in the sitemap', fs.readFileSync(path.join(ROOT, 'stranger', 'sitemap.xml'), 'utf8').includes('<loc>https://guessme.parafree.app/</loc>'));
+  ok('in the sitemap', fs.readFileSync(path.join(ROOT, 'stranger', 'gm', 'sitemap.xml'), 'utf8').includes('<loc>https://guessme.parafree.app/</loc>'));
   ok('stranger.parafree.app: the Chat hero comes first, the Guess Me box sits under Start, the stranger-chat title stays', (() => { const s = fs.readFileSync(path.join(ROOT, 'stranger', 'index.html'), 'utf8'); return !s.includes('id="lpLink"') && s.indexOf('id="startBtn"') > 0 && s.indexOf('lp-gm') > s.indexOf('id="startBtn"') && s.includes('Stranger Chat BD — Talk to Strangers, Free Random Chat</h1>'); })());
   ok('parafree.app: the Stranger card line', fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').includes('👀 Guess Me</a> <span lang="bn">— বেনামে চ্যাট লিংক: বন্ধুরা নাম ছাড়া চ্যাট করবে, তুমি গেস করবে কে 👀</span>'));
   console.log(`\n${pass} passed, ${fail} failed`);

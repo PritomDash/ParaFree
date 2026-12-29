@@ -3078,7 +3078,7 @@ async function localNotify(kind, d) {
   } catch (_) {}
 }
 /** a notification was tapped (or the app was opened from one): go to that chat / screen */
-let pendingOpen = location.hash && /^#(friend|friends|call|missed|notifications|messages|lchat|inbox)/.test(location.hash) ? location.hash : null;
+let pendingOpen = location.hash && /^#(friend|friends|call|missed|notifications|messages|lchat|inbox|own)/.test(location.hash) ? location.hash : null;
 function handleOpen(hash) {
   if (!hash) return;
   const q = new URLSearchParams(hash.slice(1));
@@ -3091,6 +3091,7 @@ function handleOpen(hash) {
   if (q.has('messages')) return openInbox();
   if (q.has('lchat') && /^[a-z0-9]{24}$/.test(q.get('lchat'))) return openLinkChat(q.get('lchat'), { from: 'link' });   // 🔗 a link-chat notification: that chat (Back → the inbox)
   if (q.has('inbox')) return go('link', { tab: 'chat' });
+  if (q.has('own')) return makeOwnLink('nudge');   // 👀 the one "make your own Guess Me link" reminder
   if (q.has('call')) {   // still ringing → the incoming sheet is already up (from the "friends" frame); else: missed
     if (calls().active) return;
     setTimeout(() => { if (!calls().active) { toast('📞 ' + t('callMissed'), 4000); const f = fr(q.get('from')); if (f) openFriendChat(f); } }, 1500);
@@ -3098,7 +3099,7 @@ function handleOpen(hash) {
   }
   if (q.has('missed')) { toast('📞 ' + t('callMissed'), 4000); const f = fr(q.get('missed')); if (f) openFriendChat(f); }
 }
-window.addEventListener('hashchange', () => { if (/^#(lchat|inbox|messages)=?/.test(location.hash)) handleOpen(location.hash); });   // (a notification opened while the app is already on screen)
+window.addEventListener('hashchange', () => { if (/^#(lchat|inbox|messages|own)=?/.test(location.hash)) handleOpen(location.hash); });   // (a notification opened while the app is already on screen)
 try { navigator.serviceWorker && navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.t === 'open') { try { handleOpen(new URL(e.data.url).hash); } catch (_) {} } }); } catch (_) {}
 
 async function enablePush() {

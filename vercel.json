@@ -166,7 +166,27 @@
       "dest": "/api/stranger-og?h=$1"
     },
     {
-      "src": "/((?:assets|js|icons|brand)/.+|favicon\\.ico|favicon\\.svg|manifest\\.webmanifest|robots\\.txt)",
+      "src": "/(anonymous-message-link|send-anonymous-messages|anonymous-story-link|anonymous-link-for-instagram-bio|anonymous-link-for-facebook)/?",
+      "has": [
+        {
+          "type": "host",
+          "value": "guessme.parafree.app"
+        }
+      ],
+      "dest": "/stranger/gm/$1.html"
+    },
+    {
+      "src": "/(robots\\.txt|sitemap\\.xml|llms\\.txt)",
+      "has": [
+        {
+          "type": "host",
+          "value": "guessme.parafree.app"
+        }
+      ],
+      "dest": "/stranger/gm/$1"
+    },
+    {
+      "src": "/((?:assets|js|icons|brand)/.+|favicon\\.ico|favicon\\.svg|manifest\\.webmanifest)",
       "has": [
         {
           "type": "host",

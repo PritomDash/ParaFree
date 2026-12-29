@@ -379,6 +379,7 @@ export default {
         if (lim) return json({ ok: false, error: lim }, 429, h);
         const r = await box.amsgAdd({ id: randomId(9).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 16).padEnd(10, '0'), text: c.text, sender: who!.friend, selfharm: c.selfharm, dev: who!.device, iph: who!.iph });
         ctx.waitUntil(guard(env).count('amsg'));
+        if (r.ok) ctx.waitUntil((env.FRIEND.get(env.FRIEND.idFromName(who!.friend)) as any).gmNudgeArm().catch(() => {}));
         return json({ ...r, selfharm: c.selfharm }, r.ok ? 200 : 404, h);
       }
       // 👀 Guess Me storage (Part 5D): background sync of a saved link chat — what this app (rep) hasn't got yet, then "got it"
@@ -410,7 +411,7 @@ export default {
         return json(r, r.ok ? 200 : 400, h);
       }
       if (path === '/api/link/own') {   // the growth loop: someone made their own link from a link page / after a link chat
-        const from = ['link', 'sent', 'chat_end', 'declined', 'timeout'].includes(body.from) ? body.from : 'link';
+        const from = ['link', 'sent', 'chat_end', 'declined', 'timeout', 'nudge'].includes(body.from) ? body.from : 'link';
         ctx.waitUntil((moderation(env) as any).count('own_link_' + from));
         return json({ ok: true }, 200, h);
       }

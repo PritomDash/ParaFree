@@ -187,7 +187,7 @@ footer a{font-weight:700;color:var(--ink)}
 @media (min-width:1024px){.walk{grid-template-columns:repeat(4,minmax(0,1fr));gap:24px}.bento{grid-template-columns:repeat(4,1fr)}}
 @media (max-width:359px){.phone{width:220px}.ws .phone{width:210px}.pill{padding:0 12px}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.ws{opacity:1;transform:none}.chat .c{opacity:1}}
-</style>
+.guides{margin-bottom:12px;font-size:14px;line-height:2.6}.guides a{font-weight:400;color:inherit}</style>
 </head>
 <body>
 <header class="top"><div class="wrap">
@@ -255,7 +255,7 @@ ${FAQ.map(([q, a]) => `  <details><summary>${esc(q)}</summary><p>${esc(a)}</p></
   <div class="final">${LOGO(64)}<h2>তোমার লিংকটা বানাও</h2><p class="sub" style="margin:0">বন্ধুরা কী বলে, দেখো 👀</p><a class="make" href="${MAKE}">✨ নিজের লিংক বানাও</a></div>
 </div></section>
 </main>
-<footer class="wrap"><a href="${SITE}/">অচেনা মানুষের সাথেও চ্যাট করো → stranger.parafree.app</a><br><small>${GM_NAME} · ${esc(BRAND)} · <a href="${SITE}/privacy" style="font-weight:400;color:inherit">Privacy</a></small></footer>
+<footer class="wrap"><nav class="guides" aria-label="গাইড"><a href="/anonymous-message-link">বেনামি মেসেজ লিংক</a> · <a href="/send-anonymous-messages">বেনামে মেসেজ পাঠাও</a> · <a href="/anonymous-story-link">স্টোরিতে লিংক</a> · <a href="/anonymous-link-for-instagram-bio">ইনস্টা বায়োতে লিংক</a> · <a href="/anonymous-link-for-facebook">ফেসবুকে লিংক</a></nav><a href="${SITE}/">অচেনা মানুষের সাথেও চ্যাট করো → stranger.parafree.app</a><br><small>${GM_NAME} · ${esc(BRAND)} · <a href="${SITE}/privacy" style="font-weight:400;color:inherit">Privacy</a></small></footer>
 <script>
 (function(){
   var ws=document.querySelectorAll('.ws');

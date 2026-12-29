@@ -13,8 +13,8 @@ const NS = '<span class="muted">Not stated</span>';
 module.exports = [{
   slug: 'alternatives',
   noLlms: true,
-  title: 'Random chat alternatives in Bangladesh (2026)',
-  description: 'How random chat sites used in Bangladesh compare, as of December 2026: Two Strangers, ChatDesh, Tochato, MeetYou and Stranger — sign-up, groups, calls, encryption.',
+  title: 'Two Strangers alternative? Random chat sites in Bangladesh (2026)',
+  description: 'Looking for Two Strangers (twostrangerbd, 2stranger)? How random chat sites in Bangladesh compare, Dec 2026: Two Strangers, ChatDesh, Tochato, MeetYou, Stranger.',
   h1: 'Random chat alternatives in Bangladesh (2026)',
   intro: P(
     'Choosing where to talk to strangers in Bangladesh? This page compares a few options side by side, using only what each service says on its own public page. <strong>As of December 2026</strong> (checked 25 December 2026).',
@@ -27,6 +27,9 @@ module.exports = [{
       [A('https://meetyou.me/', 'MeetYou') + '<br><small>meetyou.me</small>', NS + ' (no sign-up to start; friends added with a profile invite card)', 'Yes', NS + ' (random video and voice chat)', NS, NS, 'Yes'],
       ['<strong>Stranger</strong> (this site)', 'No — both tap Add friend; friends stay on this phone/browser', 'Yes — topic groups and private groups', 'Yes — only when both turn calls on', 'Yes — random and friend chats', 'Yes', 'Yes'],
     ])],
+    ['Looking for Two Strangers?', P(
+      'Many people search for it in different spellings — <em>two strangers bd</em>, <em>twostranger</em>, <em>twostrangers</em>, <em>twostrangerbd</em>, <em>twostrangersbd</em>, <em>twostrangerbd.com</em>, <em>twostrenger</em> or <em>2stranger</em>. If that is the service you want, its own site is ' + A('https://twostrangers.bd/', 'twostrangers.bd') + '. A detailed side-by-side: <a href="two-strangers-alternative">Two Strangers alternative — an honest comparison</a>.',
+      '<strong>Stranger is not Two Strangers</strong> and is not connected to it in any way — it is a separate, free chat made by ParaFree. If you came here looking for a Bangla random chat in general, the table above shows how the options differ, and you can try Stranger in one tap: no sign-up, 1-to-1 chats end-to-end encrypted, group chats and Add friend.') + P('<span lang="bn">টু স্ট্রেঞ্জার্স খুঁজছেন? ওদের নিজের সাইট twostrangers.bd। Stranger আলাদা একটা ফ্রি চ্যাট, ওদের সাথে কোনোভাবে যুক্ত নয়।</span>')],
     ['What each one is, in a line', UL(
       '<strong>Two Strangers</strong> (twostrangers.bd): a text-only random chat for Bangladesh and worldwide, with an “Only Bangladesh” option; its site says its own Android app is offered at twostrangers.bd/download and is not on Google Play yet.',
       '<strong>ChatDesh</strong>: an Android chatroom app listed on Product Hunt, with public language-based group chats and private messages, aimed at users in India.',
@@ -45,6 +48,7 @@ module.exports = [{
       'Each row uses only the service’s own page (linked from its name), read on 25 December 2026 — no logos, no copied text, no unverified numbers. “Not stated” means the page doesn’t say, not that the feature is missing.')],
   ],
   faq: [
+    ['Is twostranger / 2stranger the same site as Stranger?', 'No. Those are spellings people use when searching for Two Strangers, a different service (twostrangers.bd). Stranger (stranger.parafree.app) is made by ParaFree and is not affiliated with it.'],
     ['Is Stranger the same as Two Strangers?', 'No. Stranger (stranger.parafree.app) is a separate service made by ParaFree and is not affiliated with Two Strangers (twostrangers.bd) or any other service named here.'],
     ['Which random chat sites have a Bangla interface?', 'As of December 2026, Two Strangers and Stranger state a Bangla interface on their own pages; for the others it is not stated.'],
     ['Can I keep a stranger as a friend without signing up?', 'On Stranger, yes: both tap Add friend, no account needed (friends stay on that phone or browser). Two Strangers says signing up is how you keep friends; without it, a few friends stay in one browser.'],
