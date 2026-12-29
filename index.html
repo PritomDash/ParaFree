@@ -1598,7 +1598,7 @@ body.pf-cv-open #pf-scroll-top,body.pf-cv-open #pf-feedback-card{display:none!im
 
 <!-- HOME SWITCH: "Writing Tools" (default — the home as it was) | "Talk to Strangers". Both views are in the HTML;
      the Stranger view stays hidden until chosen and loads its map / online count only then. Choice remembered
-     (localStorage "pf_home_view"); ?tab=stranger opens it. -->
+     (not remembered: every visit opens on Writing Tools); ?tab=stranger opens it. -->
 <style>
 #pfSwitchBar{background:linear-gradient(135deg,#0a1c14,#13301f);padding:72px 16px 6px;text-align:center}
 #pfSwitch{display:inline-flex;gap:4px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);border-radius:999px;padding:3px;max-width:100%}
@@ -1652,7 +1652,7 @@ body.pf-view-stranger > :not(#mainNav):not(#pfSwitchBar):not(#pfStrangerView):no
 <script>
 (function () {
   var v = null;
-  try { var q = new URLSearchParams(location.search).get('tab'); v = q === 'stranger' || q === 'tools' ? q : localStorage.getItem('pf_home_view'); } catch (e) {}
+  try { var q = new URLSearchParams(location.search).get('tab'); v = q === 'stranger' || q === 'tools' ? q : null; } catch (e) {}   // every visit opens on Writing Tools (no remembered choice)
   if (v === 'stranger') { document.body.classList.add('pf-view-stranger'); document.getElementById('swTools').setAttribute('aria-pressed', 'false'); document.getElementById('swStranger').setAttribute('aria-pressed', 'true'); }
 })();
 </script>
