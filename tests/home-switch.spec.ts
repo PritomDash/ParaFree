@@ -133,3 +133,34 @@ test('SEO §2: the tools row has "💬 Talk to Strangers" (NEW) after CV Builder
   await expect(page.locator('body')).toHaveClass(/pf-view-stranger/);
   await expect(page.locator('#pfStrangerView')).toBeVisible();
 });
+
+test('the tools row has "👀 Guess Me" right after Talk to Strangers, linking to guessme.parafree.app (phone + desktop)', async ({ page }) => {
+  const { errors } = await setup(page);
+  for (const [w, h] of [[390, 844], [1280, 800]]) {
+    await page.setViewportSize({ width: w, height: h });
+    await page.goto('/');
+    const ids = await page.locator('#tools .tool-tab').evaluateAll((els) => els.map((e) => e.id));
+    expect(ids.indexOf('tab-guessme')).toBe(ids.indexOf('tab-stranger') + 1);
+    const gm = page.locator('#tab-guessme');
+    await expect(gm).toBeVisible();
+    await expect(gm).toHaveText('👀 Guess Me');
+    await expect(gm).toHaveAttribute('href', 'https://guessme.parafree.app/');
+    await expect(gm).toHaveAttribute('title', 'Anonymous chat link: friends text you, you guess who');
+    await expect(gm).toHaveAttribute('aria-label', /Anonymous chat link: friends text you, you guess who/);
+    // same look as its neighbours: same font, height and no underline
+    const look = await page.evaluate(() => { const a = getComputedStyle(document.getElementById('tab-guessme')!), b = getComputedStyle(document.getElementById('tab-cv')!), ra = document.getElementById('tab-guessme')!.getBoundingClientRect(), rb = document.getElementById('tab-cv')!.getBoundingClientRect();
+      return { font: a.fontFamily === b.fontFamily && a.fontSize === b.fontSize && a.fontWeight === b.fontWeight && a.color === b.color, height: Math.abs(ra.height - rb.height) < 1, underline: a.textDecorationLine };
+    });
+    expect(look).toEqual({ font: true, height: true, underline: 'none' });
+    // the top menu and the default tab are unchanged; the tool stays on the first screen
+    await expect(page.locator('#swTools')).toHaveAttribute('aria-pressed', 'true');
+    expect((await page.locator('#paraphraseModes').boundingBox())!.y).toBeLessThan(h - 60);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+    await page.screenshot({ path: path.join(ROOT, 'tests', 'screenshots', `home-guessme-tab-${w}.png`) });
+  }
+  // very small phones (< 380 px): hidden, like Talk to Strangers on phones, so the tool stays on the first screen
+  await page.setViewportSize({ width: 360, height: 780 }); await page.goto('/');
+  await expect(page.locator('#tab-guessme')).toBeHidden();
+  expect((await page.locator('#inputText').boundingBox())!.y).toBeLessThan(700);
+  expect(errors).toEqual([]);
+});
