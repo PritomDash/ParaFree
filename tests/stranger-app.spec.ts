@@ -3580,3 +3580,44 @@ test('GUESS ME SITE + chats on the phone (360 px): guessme.parafree.app mode = �
   expect(errors).toEqual([]);
   await co.close(); await cv.close();
 });
+
+test('Guess Me installed app (standalone, phone + desktop): a new user opens on ✨ Make my link; with a link it opens on the inbox; a browser tab is unchanged', async ({ browser }) => {
+  const STANDALONE = () => { const real = window.matchMedia.bind(window); (window as any).matchMedia = (q: string) => (/display-mode:\s*standalone/.test(q) ? { matches: true, media: q, onchange: null, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}, dispatchEvent() { return false; } } : real(q)); };
+  const SH = path.join(__dirname, 'screenshots', 'guessme-site'); fs.mkdirSync(SH, { recursive: true });
+  for (const [vp, tag, dev] of [[{ width: 390, height: 844 }, 'phone', 'deviceplaywrightgmpwaphonexxxxxx'], [{ width: 1280, height: 800 }, 'desktop', 'deviceplaywrightgmpwadesktopxxxx']] as const) {
+    const c = await browser.newContext({ viewport: vp, ...(tag === 'phone' ? { isMobile: true, hasTouch: true } : {}) });
+    await c.addInitScript(() => { (window as any).__STRANGER_SITE = 'gm'; try { if (!localStorage.getItem('stranger_lang')) localStorage.setItem('stranger_lang', 'bn'); } catch (e) {} });
+    await c.addInitScript(STANDALONE);
+    await setup(c, dev, { rulesAccepted: true });
+    const P = await c.newPage(); const errors = errorsOf(P);
+    // a new user: straight to ✨ Make my link (top of the screen, nothing to scroll)
+    await P.goto(ORIGIN + '/app?source=pwa');
+    const make = P.locator('.gm-hero .gm-make'); await expect(make).toBeVisible({ timeout: 15000 }); await expect(make).toBeInViewport();
+    expect(await P.evaluate(() => scrollY)).toBe(0);
+    await P.screenshot({ path: path.join(SH, `pwa-new-${tag}.png`) });
+    // make the link, then launch the app again: it opens on the inbox
+    await make.click();
+    { const later = P.locator('.modal button', { hasText: /পরে|Later/ }).first(); if (await later.isVisible({ timeout: 3000 }).catch(() => false)) await later.click(); }
+    { const back = P.locator('.own-ready .btn-ghost'); if (await back.isVisible({ timeout: 5000 }).catch(() => false)) await back.click(); }
+    await expect(P.locator('.gm-hero.has .gm-pill-url')).toContainText('guessme.parafree.app/', { timeout: 15000 });
+    await P.goto(ORIGIN + '/app?source=pwa');
+    const inbox = P.locator('.lci'); await expect(inbox).toBeVisible({ timeout: 15000 });
+    expect(await P.evaluate(() => document.querySelector('.link-view')!.firstElementChild!.classList.contains('lci'))).toBe(true);   // the inbox first…
+    expect(Math.round((await inbox.boundingBox())!.y)).toBeLessThan(140);                                                      // …at the top, under the bar
+    await expect(P.locator('.lci-h')).toBeInViewport(); await expect(P.locator('.lci-tab[data-t="msg"]')).toBeInViewport();
+    await expect(P.locator('.gm-hero.has')).toBeVisible();                                                                     // the link card is still there, under it
+    await P.screenshot({ path: path.join(SH, `pwa-inbox-${tag}.png`) });
+    expect(errors).toEqual([]);
+    await c.close();
+  }
+  // the same person in a browser tab: the app opens at the top as before (no jump to the inbox)
+  const b = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await b.addInitScript(() => { (window as any).__STRANGER_SITE = 'gm'; });
+  await setup(b, 'deviceplaywrightgmpwaphonexxxxxx', { rulesAccepted: true });
+  await b.addInitScript(() => { try { const s = JSON.parse(localStorage.getItem('stranger_settings') || '{}'); s.anonLink = true; localStorage.setItem('stranger_settings', JSON.stringify(s)); } catch (e) {} });
+  const B = await b.newPage(); await B.goto(ORIGIN + '/app');
+  await expect(B.locator('.gm-hero')).toBeVisible({ timeout: 15000 }); await B.waitForTimeout(600);
+  expect(await B.evaluate(() => document.querySelector('.link-view')!.firstElementChild!.classList.contains('gm-hero'))).toBe(true);   // link card first, as before
+  expect(await B.evaluate(() => document.querySelector('.link-view')!.lastElementChild!.classList.contains('lci'))).toBe(true);
+  await b.close();
+});

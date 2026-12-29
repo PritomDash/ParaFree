@@ -6,9 +6,16 @@ const ROOT = path.join(__dirname, '..');
 let pass = 0, fail = 0;
 const ok = (n, c) => { if (c) pass++; else { fail++; console.log('  ❌ FAIL: ' + n); } };
 const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'vercel.json'), 'utf8'));
-for (const [name, r] of [['host stranger.parafree.app', cfg.routes[0]], ['parafree.app/stranger/*', cfg.routes[1]]]) {
+// the two header routes, found by what they are (other hosts' own rules, e.g. parafree.app's, may sit before them)
+const hostOf = (r) => ((r.has || []).find((x) => x.type === 'host') || {}).value;
+const iHost = cfg.routes.findIndex((r) => r.src === '/(.*)' && hostOf(r) === 'stranger.parafree.app' && r.headers);
+const iPath = cfg.routes.findIndex((r) => r.src === '/stranger/(.*)' && r.headers);
+// nothing that could take a stranger.parafree.app request (or a /stranger/* path) may come before its header route
+const before = (i, host) => cfg.routes.slice(0, i).every((r) => r.continue || (hostOf(r) && hostOf(r) !== host));
+ok('stranger header routes come before anything that could serve those requests', iHost >= 0 && iPath >= 0 && before(iHost, 'stranger.parafree.app') && before(iPath, '(any)'));
+for (const [name, r] of [['host stranger.parafree.app', cfg.routes[iHost] || {}], ['parafree.app/stranger/*', cfg.routes[iPath] || {}]]) {
   const H = r.headers || {}, csp = H['Content-Security-Policy'] || '';
-  ok(name + ': first routes, continue', r.continue === true);
+  ok(name + ': header route, continue', r.continue === true);
   ok(name + ': CSP default-src self', /default-src 'self'/.test(csp));
   ok(name + ': CSP no eval', !/unsafe-eval/.test(csp));
   ok(name + ': CSP frame-ancestors none', /frame-ancestors 'none'/.test(csp));
@@ -20,7 +27,7 @@ for (const [name, r] of [['host stranger.parafree.app', cfg.routes[0]], ['parafr
   ok(name + ': Permissions-Policy mic for self only', /microphone=\(self\)/.test(H['Permissions-Policy'] || '') && /camera=\(\)/.test(H['Permissions-Policy'] || ''));
   ok(name + ': X-Frame-Options DENY', H['X-Frame-Options'] === 'DENY');
 }
-ok('host route matches the stranger host', JSON.stringify(cfg.routes[0].has) === JSON.stringify([{ type: 'host', value: 'stranger.parafree.app' }]));
+ok('host route matches the stranger host', JSON.stringify((cfg.routes[iHost] || {}).has) === JSON.stringify([{ type: 'host', value: 'stranger.parafree.app' }]));
 // HTML sinks in the app: every innerHTML assignment is '' or one of our own constants
 for (const f of ['app.js', 'call.js']) {
   const src = fs.readFileSync(path.join(ROOT, 'stranger', 'js', f), 'utf8');
