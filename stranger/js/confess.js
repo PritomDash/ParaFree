@@ -476,7 +476,7 @@ export async function storyImage(p, mine, url) {
   // the invitation
   const iy = Math.max(by + 230, H - 560);
   g.fillStyle = '#fff'; g.font = '700 52px "Noto Serif Bengali", serif'; g.fillText('বেনামে কনফেস করো,', W / 2, iy); g.fillText('কেউ জানবে না তুমি কে', W / 2, iy + 72);
-  g.fillStyle = '#c9c3ea'; g.font = '500 36px "Hind Siliguri", sans-serif'; g.fillText('প্রতি রাত ১২টা · stranger.parafree.app/confess', W / 2, iy + 140);
+  g.fillStyle = '#c9c3ea'; g.font = '500 36px "Hind Siliguri", sans-serif'; g.fillText('প্রতি রাত ১২টা · twostrangerbd.parafree.app/confess', W / 2, iy + 140);
   // QR + logo
   const m = qrMatrix(url, 'M'), q = 7, cell = Math.floor(250 / (m.length + q * 0)), size = cell * m.length, qx = W / 2 - size / 2 - 20 - 0, qy = H - 330;
   g.fillStyle = '#fff'; g.beginPath(); g.roundRect(qx - 24, qy - 24, size + 48, size + 48, 24); g.fill();

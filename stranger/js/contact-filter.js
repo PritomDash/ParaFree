@@ -3,7 +3,7 @@
 // stranger/js/contact-filter.js must stay byte-identical — a test checks it).
 // A blocked message is simply not sent (the note under the box says why) — there is NO cooldown or ban for it.
 // Rules (v2, Dec 2026 — after a false positive on a message about groups):
-//   • always allowed: our own links (stranger.parafree.app incl. /g/ /j/ /i/, parafree.app) and words like "group",
+//   • always allowed: our own links (twostrangerbd.parafree.app incl. /g/ /j/ /i/, parafree.app) and words like "group",
 //     "গ্রুপ", "join", "link" on their own; a sentence that ends with "." before a word that is also a domain ending
 //     ("aso. link", "koro. app") is NOT a link — a link needs the dot attached ("abc.com") or written out ("abc dot com")
 //   • phone numbers: 10+ digits (separators allowed), or a Bangladesh mobile (01[3-9] + 8 digits, +880 / 880 …) —

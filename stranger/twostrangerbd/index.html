@@ -45,17 +45,18 @@ if(/[?&]start=(1|chat|rooms|group-chat|friends)\b/.test(location.search)||/\/(gr
 <style>.pf-start body > main, .pf-start body > footer, .pf-start .top nav a { display: none; } .pf-start body { min-height: 100vh; } .back-pf { color: var(--text2); text-decoration: none; font-size: 14px; font-weight: 650; margin-right: 4px; white-space: nowrap; } .back-pf:hover { color: var(--text); }</style>
 
 
-<title>TwoStrangerBD — Chat with Strangers in Bangla</title>
-<meta name="description" content="Explore TwoStrangerBD, a Bangla and English chat with strangers for adults. Start a chat, learn how matching works, and read practical privacy tips.">
+<title>TwoStrangerBD Chat | Free Bangla Chat with Strangers</title>
+<meta name="description" content="TwoStrangerBD is free Bangla and English chat for adults. Meet someone new, join group chats, or install the app on Android, iPhone or Windows.">
 <meta name="robots" content="index,follow">
 <link rel="canonical" href="https://twostrangerbd.parafree.app/">
 <meta property="og:type" content="website"><meta property="og:site_name" content="TwoStrangerBD">
-<meta property="og:title" content="TwoStrangerBD — Chat with Strangers in Bangla">
-<meta property="og:description" content="Explore TwoStrangerBD, a Bangla and English chat with strangers for adults. Start a chat, learn how matching works, and read practical privacy tips.">
+<meta property="og:title" content="TwoStrangerBD Chat | Free Bangla Chat with Strangers">
+<meta property="og:description" content="TwoStrangerBD is free Bangla and English chat for adults. Meet someone new, join group chats, or install the app.">
 <meta property="og:url" content="https://twostrangerbd.parafree.app/"><meta property="og:image" content="https://twostrangerbd.parafree.app/og-stranger-bn.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="/assets/twostrangerbd-hero.css">
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebSite", "name": "TwoStrangerBD", "alternateName": ["Two Stranger BD", "Twostranger"], "url": "https://twostrangerbd.parafree.app/"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"TwoStrangerBD","alternateName":["Two Stranger BD","Twostranger","TwoStranger"],"url":"https://twostrangerbd.parafree.app/","publisher":{"@type":"Organization","name":"ParaFree","url":"https://parafree.app/"}}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"TwoStrangerBD","alternateName":["Two Stranger BD","Twostranger","Stranger chat"],"url":"https://twostrangerbd.parafree.app/","applicationCategory":"SocialNetworkingApplication","operatingSystem":"Android, iOS, Windows, macOS, Linux","browserRequirements":"Requires a modern browser and JavaScript","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"BDT"},"audience":{"@type":"PeopleAudience","suggestedMinAge":18},"description":"Free text chat for adults in Bangla, Banglish and English. Meet one stranger at a time or join a group chat."}</script>
 </head>
 <body class="two-home">
 <header class="top"><div class="wrap">
@@ -64,7 +65,7 @@ if(/[?&]start=(1|chat|rooms|group-chat|friends)\b/.test(location.search)||/\/(gr
   <nav aria-label="Main" id="topNav">
     <a href="#rooms" data-open="rooms" data-bn="গ্রুপ চ্যাট">Group Chat</a>
     <a href="#friends" data-open="friends" data-bn="বন্ধু">Friends</a>
-    <a href="https://stranger.parafree.app/safety" data-bn="নিরাপত্তা">Safety</a>
+    <a href="https://twostrangerbd.parafree.app/safety" data-bn="নিরাপত্তা">Safety</a>
     <button type="button" class="btn btn-ghost btn-sm" id="langBtn" aria-label="বাংলা / English">বাংলা</button>
   </nav>
   <button type="button" class="btn btn-sm inst-pill" id="installBtn" data-install="nav" aria-label="Install app" data-bn="📲 অ্যাপ ইনস্টল করো">📲 Install app</button>
@@ -75,8 +76,9 @@ if(/[?&]start=(1|chat|rooms|group-chat|friends)\b/.test(location.search)||/\/(gr
 <section class="two-hero" aria-labelledby="hero-title"><div class="two-shell">
   <a class="two-brand" href="/" aria-label="Stranger home"><img src="/brand/logo-dark.svg" width="145" height="42" alt="Stranger"></a>
   <div class="two-hero-grid"><div class="two-copy">
-    <span class="two-new">NEW</span>
-    <h1 id="hero-title" data-bn="র‍্যান্ডম একজন অচেনা মানুষের সাথে কথা বলুন">Talk to a random stranger</h1>
+    <span class="two-new">TWOSTRANGERBD · 18+</span>
+    <h1 id="hero-title" data-bn="TwoStrangerBD — বাংলায় অচেনা মানুষের সাথে চ্যাট">TwoStrangerBD · free chat with strangers</h1>
+    <p class="two-note">Official ParaFree chat at <strong>twostrangerbd.parafree.app</strong>. Write in Bangla, Banglish or English. Adults 18+.</p>
     <p class="two-guess"><a href="https://guessme.parafree.app/">👀 Guess Me</a> — বেনামে চ্যাট লিংক: বন্ধুরা নাম ছাড়া চ্যাট করবে, তুমি গেস করবে কে 👀</p>
     <p class="two-available"><span class="dot" aria-hidden="true"></span><span id="onlineText" data-bn="নতুন কারও সাথে কথা বলুন">Meet someone new</span></p>
     <div class="two-regions" role="group" aria-label="Who you want to meet">
@@ -87,16 +89,17 @@ if(/[?&]start=(1|chat|rooms|group-chat|friends)\b/.test(location.search)||/\/(gr
     <div class="two-actions">
       <button type="button" data-open="rooms" data-bn="গ্রুপ চ্যাটে যোগ দিন">Join a group chat</button>
       <button type="button" data-open="friends" data-bn="বন্ধু যোগ করুন">Add friends</button>
-      <button type="button" id="installHero" data-install="hero" data-bn="অ্যাপ ইনস্টল করুন">Install app</button>
+      <button type="button" id="installHero" data-install="hero" aria-label="Install the TwoStrangerBD app" data-bn="অ্যাপ ইনস্টল করুন">Install app</button>
     </div>
     <p class="two-note" data-bn="অ্যাকাউন্ট নেই · টেক্সট চ্যাট · ১৮+">No account · Text only · 18+</p>
+    <p class="two-note">Android and Windows: use the install prompt. iPhone and iPad: Share → Add to Home Screen.</p>
   </div>
   <div class="two-map" aria-hidden="true"><img src="/assets/world-dots.svg" alt="">
     <span class="two-map-hi">Hi from Dhaka 👋</span><span class="two-map-connected">Connected ✓</span>
   </div></div>
 </div></section>
 
-<section class="two-guides"><h2>TwoStrangerBD guides</h2><div class="two-guide-links"><a href="/bangla-stranger-chat">Bangla chat</a><a href="/ochena-manush-chat">Ochena chat</a><a href="/aguntok-chat">Aguntok chat</a><a href="/anonymous-chat-bangladesh">Privacy guide</a><a href="/bangla-group-chat">Group chat</a><a href="/two-stranger-bd">Two Stranger BD FAQ</a></div><div class="two-guide-copy"><section><h3>অচেনা মানুষের সাথে চ্যাট</h3><p>TwoStrangerBD is a landing page for the Stranger chat app. If you are looking for Bangla conversation, open the app and start a chat. You can write in Bangla, Banglish or English. The app is intended for adults aged 18 and over.</p></section><section><h3>How to start</h3><p>Open the chat app, follow the on-screen prompts and wait for a match. Say hello and give the other person something easy to answer, such as a question about music or a favorite place. If a conversation is not a good fit, you can leave it. Availability depends on who is online.</p></section><section><h3>নামের বানান</h3><p>TwoStrangerBD is also searched as TwoStranger, Twostanger or Twostragersbd. This is the TwoStrangerBD page for Stranger chat. Read the guides below for Bangla chat, group conversations and staying safe.</p></section><section><h3>Before you chat</h3><p>Choose what to share carefully. Avoid posting your phone number, address, passwords or financial details. Read the privacy and safety guidance before starting, and use the available controls if a conversation becomes uncomfortable.</p></section><section><h3>কীভাবে শুরু করবেন</h3><p>চ্যাট অ্যাপ খুলে শুরু করার অপশন বেছে নিন। অন্য কেউ অনলাইনে থাকলে ম্যাচ পেতে পারেন। প্রথমেই নিজের ফোন নম্বর বা ঠিকানা দেওয়ার দরকার নেই। পরিচিত হওয়ার জন্য পছন্দের গান, বই বা দৈনন্দিন কোনো বিষয় নিয়ে কথা বলতে পারেন।</p></section><section><h3>আলাপের জন্য কয়েকটি প্রশ্ন</h3><p>কোন গান শুনলে মন ভালো হয়? ছুটির দিনে কী করতে পছন্দ করেন? নতুন কোনো খাবার খেয়েছেন? এমন প্রশ্ন দিয়ে আলাপ শুরু করতে পারেন। অপর ব্যক্তি উত্তর দিতে না চাইলে অন্য বিষয়ে যান।</p></section></div></section>
+<section class="two-guides"><h2>TwoStrangerBD guides</h2><div class="two-guide-links"><a href="/bangla-stranger-chat">Bangla chat</a><a href="/ochena-manush-chat">Ochena chat</a><a href="/aguntok-chat">Aguntok chat</a><a href="/anonymous-chat-bangladesh">Privacy guide</a><a href="/bangla-group-chat">Group chat</a><a href="/two-stranger-bd">Two Stranger BD FAQ</a></div><div class="two-guide-copy"><section><h3>অচেনা মানুষের সাথে চ্যাট</h3><p>TwoStrangerBD is ParaFree’s free text chat for adults. Open the official app at twostrangerbd.parafree.app, choose Bangladesh or Worldwide, and write in Bangla, Banglish or English. You do not need an account.</p></section><section><h3>How to start</h3><p>Open the chat app, follow the on-screen prompts and wait for a match. Say hello and give the other person something easy to answer, such as a question about music or a favorite place. If a conversation is not a good fit, you can leave it. Availability depends on who is online.</p></section><section><h3>নামের বানান</h3><p>The name is also written Two Stranger BD or Twostranger. If you typed twostanger, twostragersbd or stnger, check the address: this official ParaFree chat is at twostrangerbd.parafree.app. Use the guides below for Bangla chat, Ochena Manush chat, Aguntok chat and privacy.</p></section><section><h3>Before you chat</h3><p>Choose what to share carefully. Avoid posting your phone number, address, passwords or financial details. Read the privacy and safety guidance before starting, and use the available controls if a conversation becomes uncomfortable.</p></section><section><h3>কীভাবে শুরু করবেন</h3><p>চ্যাট অ্যাপ খুলে শুরু করার অপশন বেছে নিন। অন্য কেউ অনলাইনে থাকলে ম্যাচ পেতে পারেন। প্রথমেই নিজের ফোন নম্বর বা ঠিকানা দেওয়ার দরকার নেই। পরিচিত হওয়ার জন্য পছন্দের গান, বই বা দৈনন্দিন কোনো বিষয় নিয়ে কথা বলতে পারেন।</p></section><section><h3>আলাপের জন্য কয়েকটি প্রশ্ন</h3><p>কোন গান শুনলে মন ভালো হয়? ছুটির দিনে কী করতে পছন্দ করেন? নতুন কোনো খাবার খেয়েছেন? এমন প্রশ্ন দিয়ে আলাপ শুরু করতে পারেন। অপর ব্যক্তি উত্তর দিতে না চাইলে অন্য বিষয়ে যান।</p></section></div></section>
 <section class="section"><div class="wrap">
   <div class="modes">
     <div class="card"><h3>💬 <span data-bn="র‍্যান্ডম চ্যাট">Random 1-to-1 chat</span></h3><p class="muted small" data-bn="সারা বিশ্ব বা শুধু বাংলাদেশ বেছে নিন, আগ্রহ যোগ করুন, তারপর একজন অচেনা মানুষের সাথে কথা বলুন। ভালো না লাগলে 'পরবর্তী'।">Pick Worldwide or Only Bangladesh, add interests, and meet one stranger at a time. Not a good match? Tap Next.</p></div>
@@ -113,54 +116,37 @@ if(/[?&]start=(1|chat|rooms|group-chat|friends)\b/.test(location.search)||/\/(gr
     <li data-bn="ইংরেজি, বাংলা ও বাংলিশে গালাগাল ও ঘৃণাসূচক কথা ফিল্টার করা হয়; স্প্যাম ও বন্যার মতো মেসেজ থামানো হয়।">Abusive, sexual and hateful words are filtered in English, Bangla and Banglish; spam and flooding are slowed down.</li>
     <li data-bn="প্রতিটি চ্যাটে রিপোর্ট ও ব্লক বোতাম। ২৪ ঘণ্টায় ৩ জন আলাদা মানুষ রিপোর্ট করলে অ্যাক্সেস স্বয়ংক্রিয়ভাবে বন্ধ হয়।">Report and Block in every chat. Three reports from different people in 24 hours pause that person automatically.</li>
   </ul>
-  <p><a href="https://stranger.parafree.app/safety" data-bn="নিরাপত্তা নির্দেশিকা পড়ুন →">Read the safety guide →</a></p>
+  <p><a href="https://twostrangerbd.parafree.app/safety" data-bn="নিরাপত্তা নির্দেশিকা পড়ুন →">Read the safety guide →</a></p>
 </div></section>
 
 <section class="section faq"><div class="wrap prose">
   <h2 data-bn="সাধারণ প্রশ্ন">Questions</h2>
-  <details><summary>How can I chat with strangers for free in Bangladesh?</summary><p>Open stranger.parafree.app, tap Start chatting, confirm you are 18+ and keep “Only Bangladesh” selected. You are matched in a few seconds — no sign-up, no phone number.</p></details>
+  <details><summary>How can I chat with strangers for free in Bangladesh?</summary><p>Open twostrangerbd.parafree.app, tap Start chatting, confirm you are 18+ and keep “Only Bangladesh” selected. You are matched in a few seconds — no sign-up, no phone number.</p></details>
   <details><summary>Is Stranger free?</summary><p>Yes — free, with no sign-up and no card. It runs on free hosting plans; when they are full for the day you may see "Stranger is full right now — try again in a few minutes."</p></details>
   <details><summary>Do I need an account to talk to strangers?</summary><p>No. Stranger makes a Mask ID (like SilentTiger#4821) on your device — no email, phone number or password. You can rename it three times a day.</p></details>
   <details><summary>Are chats saved?</summary><p>Random 1-to-1 chats are not stored on our servers. Group chat messages are visible to new members for 24 hours, then deleted. Friend chats are stored only on your device. If you report someone, only that chat's messages are kept with the report for 30 days.</p></details>
   <details><summary>Can anyone read my chats?</summary><p>1-to-1 chats — random chats and friend chats — are end-to-end encrypted: they are locked on your phone and only the other person can open them, so not even Stranger can read them. Group chats are not end-to-end encrypted. If you report someone, you choose whether recent messages are sent with the report.</p></details>
   <details><summary>Can I send photos or voice messages?</summary><p>Not with strangers: random chats and group chats are text only, with our own stickers and emoji reactions. Photo sharing is planned for friends only — it isn’t available yet. Friends can voice-call if both turn calls on.</p></details>
   <details><summary>Who can use Stranger?</summary><p>Adults only: you must be 18 or older and agree to the rules before chatting.</p></details>
-</div></section>
+  <details><summary>What is the official TwoStrangerBD address?</summary><p>Use twostrangerbd.parafree.app. This is ParaFree’s TwoStrangerBD chat page; the previous Stranger address redirects here.</p></details>
+  <details><summary>Is TwoStrangerBD the same as Two Strangers?</summary><p>No. TwoStrangerBD is ParaFree’s chat app on this domain. twostrangers.bd is a separate service and is not affiliated with this app.</p></details>
+  <details><summary>I searched “stnger” or “twostanger”. Is this the chat I meant?</summary><p>If you meant Stranger chat or TwoStrangerBD, yes. The official address is twostrangerbd.parafree.app. “Two Stranger BD” is another way to write the name.</p></details>
+  <details><summary>How do I install TwoStrangerBD?</summary><p>On Android or Windows in a supported browser, tap Install app and accept the browser’s install prompt. On iPhone or iPad, open the Share menu and choose Add to Home Screen.</p></details></div></section>
 
-<!-- compare: the one honest comparison block on the home page (facts from twostrangers.bd's own page, checked 25 Dec 2026; full table on /two-strangers-alternative) -->
 <section class="section"><div class="wrap prose">
-  <h2 data-bn="Stranger বনাম Two Strangers — সৎ তুলনা">Stranger vs Two Strangers — an honest comparison</h2>
-  <p class="small"><strong>Stranger is not Two Strangers and is not affiliated with it.</strong> If you were looking for Two Strangers, its own site is <a href="https://twostrangers.bd/" rel="nofollow noopener" target="_blank">twostrangers.bd</a>. Facts below are from each service’s own page (December 2026).</p>
-  <p class="small">Searching for <em>two stranger bd</em>, <em>twostrangerbd</em>, <em>twostrangerbd.com</em>, <em>twostrangers</em>, <em>twostrangersbd</em>, <em>twostrenger</em> or <em>2stranger</em>? Those all mean Two Strangers (twostrangers.bd). This site is <strong>Stranger</strong> — a different free Bangla chat you can try in one tap if you’d like another option. <span lang="bn">টু স্ট্রেঞ্জার্স খুঁজছেন? ওদের সাইট twostrangers.bd — এটা আলাদা একটা ফ্রি চ্যাট, Stranger।</span></p>
-  <div style="margin:10px 0"><table style="border-collapse:collapse;width:100%;table-layout:fixed;font-size:13px;overflow-wrap:anywhere">
-    <thead><tr><th style="border:1px solid var(--border);padding:8px;text-align:left"></th><th style="border:1px solid var(--border);padding:8px;text-align:left">Two Strangers</th><th style="border:1px solid var(--border);padding:8px;text-align:left">Stranger (this site)</th></tr></thead>
-    <tbody>
-      <tr><th scope="row" style="border:1px solid var(--border);padding:8px;text-align:left">Random 1-to-1 text chat · Only Bangladesh · Bangla · Free</th><td style="border:1px solid var(--border);padding:8px">Yes</td><td style="border:1px solid var(--border);padding:8px">Yes</td></tr>
-      <tr><th scope="row" style="border:1px solid var(--border);padding:8px;text-align:left">Keep a person you met</th><td style="border:1px solid var(--border);padding:8px">Sign up free to keep friends</td><td style="border:1px solid var(--border);padding:8px">Both tap Add friend — no account</td></tr>
-      <tr><th scope="row" style="border:1px solid var(--border);padding:8px;text-align:left">Group chats + games</th><td style="border:1px solid var(--border);padding:8px">Not stated</td><td style="border:1px solid var(--border);padding:8px">Yes</td></tr>
-      <tr><th scope="row" style="border:1px solid var(--border);padding:8px;text-align:left">1-to-1 end-to-end encryption</th><td style="border:1px solid var(--border);padding:8px">Not stated</td><td style="border:1px solid var(--border);padding:8px">Yes</td></tr>
-      <tr><th scope="row" style="border:1px solid var(--border);padding:8px;text-align:left">Anonymous link for your bio</th><td style="border:1px solid var(--border);padding:8px">Not stated</td><td style="border:1px solid var(--border);padding:8px">Yes — 👀 Guess Me</td></tr>
-    </tbody></table></div>
-  <p class="small">“Not stated” means their page doesn’t say, not that it’s missing. <a href="https://stranger.parafree.app/two-strangers-alternative">Full side-by-side: Two Strangers alternative — an honest comparison</a> · <a href="https://stranger.parafree.app/alternatives">more options</a></p>
+  <h2>TwoStrangerBD and Two Strangers are different services</h2>
+  <p>TwoStrangerBD is ParaFree’s text chat app on this domain. It is not the separate service at <a href="https://twostrangers.bd/" rel="nofollow noopener" target="_blank">twostrangers.bd</a>, and the services are not affiliated. Check the address before entering personal information.</p>
+  <p>For this app, <em>ochena manush</em> means someone unfamiliar, while <em>aguntok</em> means a newcomer or visitor. Read the <a href="/ochena-manush-chat">Ochena Manush chat guide</a> or the <a href="/aguntok-chat">Aguntok chat guide</a> to see how each phrase is used.</p>
 </div></section>
-<!-- /compare -->
 <section class="section"><div class="wrap prose">
-  <h2 data-bn="আরও পড়ুন">More about chatting with strangers</h2>
-  <p class="small">
-    <a href="https://stranger.parafree.app/talk-to-strangers">Talk to strangers</a> · <a href="https://stranger.parafree.app/chat-with-strangers">Chat with strangers</a> · <a href="https://stranger.parafree.app/stranger-chat">Stranger chat</a> ·
-    <a href="https://stranger.parafree.app/random-chat">Random chat</a> · <a href="https://stranger.parafree.app/anonymous-chat">Anonymous chat</a> · <a href="https://stranger.parafree.app/random-chat-bangladesh">Random chat Bangladesh</a> ·
-    <a href="https://stranger.parafree.app/bangla-chat-room">Bangla group chat</a> · <a href="https://stranger.parafree.app/free-chat-rooms">Free group chats</a> · <a href="https://stranger.parafree.app/group-chat-with-strangers">Group chat with strangers</a> ·
-    <a href="https://stranger.parafree.app/make-friends-online">Make friends online</a> · <a href="https://stranger.parafree.app/chat-without-registration">Chat without registration</a> · <a href="https://stranger.parafree.app/omegle-alternative">Omegle alternative</a> · <a href="https://stranger.parafree.app/text-chat-with-strangers">Text chat with strangers</a> ·
-    <a href="https://stranger.parafree.app/talk-to-strangers-online">Talk to strangers online</a> · <a href="https://stranger.parafree.app/anonymous-chat-no-signup">Anonymous chat, no sign-up</a> · <a href="https://stranger.parafree.app/chat-rooms-without-registration">Group chats without registration</a> ·
-    <a href="https://stranger.parafree.app/how-to-talk-to-strangers-online-safely">Safety guide</a> · <a href="https://stranger.parafree.app/chat-with-strangers-india">India</a> · <a href="https://stranger.parafree.app/chat-with-strangers-pakistan">Pakistan</a> · <a href="https://stranger.parafree.app/chat-with-bangladeshi-abroad">Bangladeshis abroad</a> ·
-    <a href="https://stranger.parafree.app/chat/cricket">Cricket chat</a> · <a href="https://stranger.parafree.app/chat/movies">Movies</a> · <a href="https://stranger.parafree.app/chat/music">Music</a> · <a href="https://stranger.parafree.app/chat/study">Study</a> · <a href="https://stranger.parafree.app/chat/gaming">Gaming</a> · <a href="https://stranger.parafree.app/chat/late-night">Late Night</a> · <a href="https://stranger.parafree.app/alternatives">Compare</a> · <a href="https://stranger.parafree.app/dhaka-chat">Dhaka chat</a> · <a href="https://stranger.parafree.app/chittagong-chat">Chittagong chat</a> · <a href="https://stranger.parafree.app/benami-chat" lang="bn">বেনামে চ্যাট</a> · <a href="https://stranger.parafree.app/bangla-group-chat-rooms-guide">Bangla group chat guide</a> · <a href="https://stranger.parafree.app/stay-anonymous-online-tips">Stay anonymous online</a> · <a href="https://stranger.parafree.app/guides">Guides</a> · <a href="https://stranger.parafree.app/chat-guide">All pages</a> · <a href="https://guessme.parafree.app/">👀 Guess Me</a> ·
-    <a href="bn/অচেনা-মানুষের-সাথে-চ্যাট" lang="bn">অচেনা মানুষের সাথে চ্যাট</a>
-  </p>
+  <h2>Explore TwoStrangerBD guides</h2>
+  <p>Get practical advice for your first message, understand Bangla chat terms, and learn how to protect your privacy.</p>
+  <p><a href="/bangla-stranger-chat">Chat in Bangla</a> · <a href="/ochena-manush-chat">Ochena Manush chat</a> · <a href="/aguntok-chat">Aguntok chat</a> · <a href="/anonymous-chat-bangladesh">Anonymous chat privacy guide</a> · <a href="/bangla-group-chat">Bangla group chat</a> · <a href="/two-stranger-bd">TwoStrangerBD name and spelling FAQ</a></p>
 </div></section>
 </main>
 
 <footer class="foot"><div class="wrap">
-  <div class="links"><a href="https://stranger.parafree.app/about" data-bn="কারা বানিয়েছে">Who made this</a><a href="https://stranger.parafree.app/changelog" data-bn="নতুন কী">What’s new</a><a href="https://stranger.parafree.app/safety" data-bn="নিরাপত্তা">Safety</a><a href="https://stranger.parafree.app/terms" data-bn="শর্তাবলি">Terms</a><a href="https://stranger.parafree.app/privacy" data-bn="গোপনীয়তা">Privacy</a><a href="https://parafree.app/">ParaFree</a><a href="https://parafree.app/contact.html" data-bn="যোগাযোগ">Contact</a><a href="https://www.facebook.com/profile.php?id=61597740312551" rel="noopener" target="_blank" data-bn="আমাদের ফলো করুন">Follow us</a></div>
+  <div class="links"><a href="https://twostrangerbd.parafree.app/about" data-bn="কারা বানিয়েছে">Who made this</a><a href="https://twostrangerbd.parafree.app/changelog" data-bn="নতুন কী">What’s new</a><a href="https://twostrangerbd.parafree.app/safety" data-bn="নিরাপত্তা">Safety</a><a href="https://twostrangerbd.parafree.app/terms" data-bn="শর্তাবলি">Terms</a><a href="https://twostrangerbd.parafree.app/privacy" data-bn="গোপনীয়তা">Privacy</a><a href="https://parafree.app/">ParaFree</a><a href="https://parafree.app/contact.html" data-bn="যোগাযোগ">Contact</a><a href="https://www.facebook.com/profile.php?id=61597740312551" rel="noopener" target="_blank" data-bn="আমাদের ফলো করুন">Follow us</a></div>
   <p>© 2026 ParaFree · Stranger is free, text only and for adults (18+).</p>
 </div></footer>
 
@@ -179,9 +165,9 @@ if(/[?&]start=(1|chat|rooms|group-chat|friends)\b/.test(location.search)||/\/(gr
     </ol>
     <p class="small region-now st-only" id="regionNow"></p>
     <label class="check"><input type="checkbox" id="agree"> <span data-bn="আমার বয়স ১৮+ এবং আমি শর্তাবলি মানছি">I'm 18+ and agree to the Terms</span></label>
-    <p class="small rules-links"><a href="https://stranger.parafree.app/terms" target="_blank" data-bn="শর্তাবলি">Terms</a> · <a href="https://stranger.parafree.app/privacy" target="_blank" data-bn="গোপনীয়তা">Privacy</a> · <a href="https://stranger.parafree.app/safety" target="_blank" data-bn="নিরাপত্তা">Safety</a></p>
+    <p class="small rules-links"><a href="https://twostrangerbd.parafree.app/terms" target="_blank" data-bn="শর্তাবলি">Terms</a> · <a href="https://twostrangerbd.parafree.app/privacy" target="_blank" data-bn="গোপনীয়তা">Privacy</a> · <a href="https://twostrangerbd.parafree.app/safety" target="_blank" data-bn="নিরাপত্তা">Safety</a></p>
     <div class="row">
-      <a class="btn btn-ghost" href="https://stranger.parafree.app/safety" data-bn="নিরাপত্তা নির্দেশিকা">Safety guide</a>
+      <a class="btn btn-ghost" href="https://twostrangerbd.parafree.app/safety" data-bn="নিরাপত্তা নির্দেশিকা">Safety guide</a>
       <button type="button" class="btn btn-primary" id="agreeBtn" disabled data-bn="এগিয়ে যান">Continue</button>
     </div>
   </div>
@@ -246,7 +232,7 @@ if(/[?&]start=(1|chat|rooms|group-chat|friends)\b/.test(location.search)||/\/(gr
   document.querySelectorAll('[data-open]').forEach(function (b) { b.addEventListener('click', function (e) { e.preventDefault(); gate(b.dataset.open); }); });
   if (/^#(group|add)=/.test(location.hash)) gate(location.hash.indexOf('#group=') === 0 ? 'rooms' : 'friends');
   // links from the parafree.app home card: ?start=1 (chat) | rooms | friends, and the /group-chat page — straight to the start screen
-  // Region by entry: from parafree.app (?from=parafree, region=world) → Worldwide; straight to stranger.parafree.app (search,
+  // Region by entry: from parafree.app (?from=parafree, region=world) → Worldwide; straight to twostrangerbd.parafree.app (search,
   // typed URL, shared link, installed app) → Only Bangladesh. A choice made by hand stays for the rest of this visit
   // (sessionStorage); the next fresh visit applies the entry rule again.
   var sp0 = new URLSearchParams(location.search), regionQ = sp0.get('region'), regionS = null;
@@ -260,7 +246,7 @@ if(/[?&]start=(1|chat|rooms|group-chat|friends)\b/.test(location.search)||/\/(gr
   if (regionNow) regionNow.textContent = (document.documentElement.lang === 'bn' ? 'যাদের সাথে দেখা হবে: ' : 'Who you’ll meet: ') + (region === 'bd' ? (document.documentElement.lang === 'bn' ? '🇧🇩 শুধু বাংলাদেশ' : '🇧🇩 Only Bangladesh') : (document.documentElement.lang === 'bn' ? '🌍 সারা বিশ্ব' : '🌍 Worldwide')) + (document.documentElement.lang === 'bn' ? ' (পরে বদলানো যাবে)' : ' (you can change it)');
   var startQ = new URLSearchParams(location.search).get('start');
   if (startQ && /^(1|chat|rooms|group-chat|friends)$/.test(startQ)) { history.replaceState(null, '', location.pathname); gate(startQ === '1' ? 'chat' : startQ === 'group-chat' ? 'rooms' : startQ); }
-  else if (/\/group-chat\/?$/.test(location.pathname)) gate('rooms');   // stranger.parafree.app/group-chat (old /rooms links redirect here)
+  else if (/\/group-chat\/?$/.test(location.pathname)) gate('rooms');   // twostrangerbd.parafree.app/group-chat (old /rooms links redirect here)
   else if (/\/app\/?$/.test(location.pathname)) gate('home');
   // (/confess is retired: vercel.json sends it home with a 301)
   else if (false) gate('confess');   // মাঝরাতের কনফেশন: the same 18+ check, then the page (the Mask is made automatically)   // the installed app (start_url /app): straight to Chats, no landing page once the rules were accepted
@@ -275,7 +261,25 @@ if(/[?&]start=(1|chat|rooms|group-chat|friends)\b/.test(location.search)||/\/(gr
   document.addEventListener('click', function (e) { if (nav.classList.contains('open') && !nav.contains(e.target) && e.target !== menuBtn) { nav.classList.remove('open'); menuBtn.setAttribute('aria-expanded', 'false'); } });
   // 📲 Install app (nav pill + hero): the shared module (native dialog / iPhone steps / in-app browser help)
   var instGa = function (n, p) { if (window.gtag) gtag('event', n, p); };
-  var instTap = function (where) { import('./js/install.js').then(function (m) { m.openInstall(where, { lang: lang === 'bn' ? 'bn' : 'en', ga: instGa, url: location.origin + location.pathname.replace(/[^/]*$/, '') }); }); };
+  var instTap = function (where) {
+    var promptEvent = window.__strangerInstall;
+    if (promptEvent) {
+      window.__strangerInstall = null;
+      instGa('install_button_clicked', { where: where, state: 'prompt' });
+      instGa('install_prompt_shown', { method: 'native', where: where });
+      try {
+        promptEvent.prompt();
+        promptEvent.userChoice.then(function (r) {
+          if (r && r.outcome === 'accepted') {
+            try { localStorage.setItem('stranger_installed', '1'); } catch (e) {}
+            document.querySelectorAll('[data-install]').forEach(function (b) { b.hidden = true; });
+          }
+        });
+        return;
+      } catch (e) { window.__strangerInstall = promptEvent; }
+    }
+    import('./js/install.js').then(function (m) { m.openInstall(where, { lang: lang === 'bn' ? 'bn' : 'en', ga: instGa, url: location.origin + location.pathname.replace(/[^/]*$/, '') }); });
+  };
   installBtn.addEventListener('click', function () { instTap('landing_nav'); });
   document.getElementById('installHero').addEventListener('click', function () { instTap('landing_hero'); });
   import('./js/install.js').then(function (m) { m.wireInstall(instGa); });

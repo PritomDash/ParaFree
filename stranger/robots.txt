@@ -43,6 +43,6 @@ User-agent: Bingbot
 Allow: /
 Disallow: /api/
 
-Sitemap: https://stranger.parafree.app/sitemap-index.xml
-Sitemap: https://stranger.parafree.app/sitemap.xml
-Sitemap: https://stranger.parafree.app/sitemap-groups.xml
+Sitemap: https://twostrangerbd.parafree.app/sitemap-index.xml
+Sitemap: https://twostrangerbd.parafree.app/sitemap.xml
+Sitemap: https://twostrangerbd.parafree.app/sitemap-groups.xml

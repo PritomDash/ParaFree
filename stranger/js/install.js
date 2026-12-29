@@ -81,7 +81,8 @@ export function waitInstallEvent(ms = 3500) {
 export async function alreadyInstalled() { try { return !!(navigator.getInstalledRelatedApps && (await navigator.getInstalledRelatedApps()).length); } catch (_) { return false; } }
 export async function openInstall(where = 'menu', { lang = 'en', ga, url = location.origin + '/', name = 'Stranger' } = {}) {
   let st = installState();
-  if (st === 'manual' && await waitInstallEvent()) st = 'prompt';
+  // The native prompt is handled synchronously by landing-page click handlers. Waiting here for a late
+  // beforeinstallprompt event would consume the user's activation and make prompt() fail in Chromium.
   track(ga, 'install_button_clicked', { where, state: st });
   if (st === 'installed') { hideInstallButtons(); return 'installed'; }
   if (st === 'prompt') {

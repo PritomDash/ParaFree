@@ -1,6 +1,6 @@
 // 👀 Guess Me — the anonymous chat link, as one shared piece: the name, the words, the logo, the night card (the box on
 // the Chat page + the hero of the Guess Me tab), the "How it works" strip, the inbox tabs with a sliding pill and the empty
-// states. Used by the Stranger app (stranger.parafree.app) AND by guessme.parafree.app (the same app in "Guess Me" mode),
+// states. Used by the Stranger app (twostrangerbd.parafree.app) AND by guessme.parafree.app (the same app in "Guess Me" mode),
 // so there is one codebase, never two copies. Plain DOM, no framework.
 //
 // The brand name lives here ONCE (GM.name) so it can be changed later. Always two words: "Guess Me".
