@@ -56,3 +56,32 @@
 .two-guide-copy p{margin:0}
 .two-home .two-hero .two-available .dot{display:inline-block;flex:none}
 @media(max-width:760px){.two-home .top .wrap{width:calc(100% - 2rem)}}
+
+/* Keep the full landing page in the same green palette as the hero. */
+.two-home > main, .two-home > .foot {
+  --bg:#142e23; --surface:#1d3b2d; --surface2:#264735;
+  --border:#365745; --text:#f1faf3; --text2:#c0d6c7; --text3:#9cb9a7;
+  --link:#9de3b8; --accent-light:#264735;
+  color:var(--text); color-scheme:dark;
+}
+.two-home > main { background:linear-gradient(135deg,#142e23,#204331 65%,#193528); }
+.two-home > main > .section { padding:clamp(2rem,4vw,4rem) 0; }
+.two-home > main > .section:nth-of-type(even) { background:#193528; }
+.two-home > main > .section:nth-of-type(odd) { background:#1c3c2c; }
+.two-home > main .card, .two-home > main .faq details {
+  background:linear-gradient(145deg,#234332,#1b3528);
+  border-color:#385943; color:var(--text);
+  box-shadow:0 5px 18px #07180f25;
+}
+.two-home > main .two-guides {
+  background:linear-gradient(130deg,#234533,#1a3628);
+  color:var(--text); border-color:var(--border);
+  margin:0 auto; position:relative;
+}
+.two-home > main .two-guide-links a {
+  background:#31563e; color:#b8f1cc;
+}
+.two-home > main .two-guide-links a:hover { background:#3b684c; }
+.two-home > main .muted, .two-home > main .small { color:var(--text2); }
+.two-home > .foot { background:#10271d; margin-top:0; padding:2rem 0 3rem; }
+.two-home > .foot a { color:#b6d9c2; }
