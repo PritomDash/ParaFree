@@ -4,8 +4,8 @@
 import { DurableObject } from 'cloudflare:workers';
 import { shouldSuspend, banActive, shouldFlagRatings, REPORT_KEEP_MS, AUTO_SUSPEND_MS, AUTO_SUSPEND_WINDOW_MS, BAN_DURATIONS, RATING_WINDOW_MS } from '../../stranger-core/moderation.js';
 import { friendKey } from '../../stranger-core/identity.js';
-import { NAME_RELEASE_DAYS } from '../../stranger-core/linkchat.js';
-const relCut = () => Date.now() - NAME_RELEASE_DAYS * 86400000;
+import { NAME_RELEASE_DAYS, NAME_RELEASE_ON } from '../../stranger-core/linkchat.js';
+const relCut = () => (NAME_RELEASE_ON ? Date.now() - NAME_RELEASE_DAYS * 86400000 : 0);   // (paused: 0 = every name stays with its owner)
 import { randomMask, randomMaskNumber, maskKey, maskId, cleanMaskName, cleanBio, renamesLeft, validAvatar, validColor, newLinkCode, cleanHandle, handleShape, handleNextAt, handleIdeas } from '../../stranger-core/masks.js';
 import { applyAwards, rankOf, nextRank, bdWeek, isGameNight, gameNightLeft, GP } from '../../stranger-core/gamepoints.js';
 import type { Env } from './env';
@@ -340,7 +340,7 @@ export class ModerationDO extends DurableObject<Env> {
     this.sql.exec('DELETE FROM bans WHERE until IS NOT NULL AND until < ?', now);
     this.sql.exec('DELETE FROM devices WHERE first_seen < ?', now - 60 * 86400000);
     this.sql.exec('DELETE FROM ratings WHERE at < ?', now - 7 * 86400000);
-    this.sql.exec('DELETE FROM masks WHERE seen < ?', now - 365 * 86400000);
+    if (NAME_RELEASE_ON) this.sql.exec('DELETE FROM masks WHERE seen < ?', now - 365 * 86400000);   // (paused with name release: no name is deleted)
     try { this.sql.exec('DELETE FROM gday WHERE day < ?', new Date(now - 3 * 86400000).toISOString().slice(0, 10)); } catch (_) { /* no games yet */ }   // a Mask unused for a year frees its name
     await this.ctx.storage.setAlarm(now + 6 * 3600 * 1000);
   }

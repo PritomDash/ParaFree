@@ -12,7 +12,7 @@ import { pushEmpty, pushKind, pushData } from './push';
 import { CALL, callPerm, setMine, setTheirs, dropPerm, bothAllow, inQuiet, attemptOk, askOk, okCallId, cleanSignal, cleanQuiet, callState, END_REASONS } from '../../stranger-core/calls.js';
 import { KNOCK, okKnockId } from '../../stranger-core/knock.js';
 import { AMSG, okMsgId } from '../../stranger-core/amsg.js';
-import { LC, lcAlias, pushFor, GM_NUDGE } from '../../stranger-core/linkchat.js';
+import { LC, lcAlias, pushFor, GM_NUDGE, linkSetting } from '../../stranger-core/linkchat.js';
 import { GROUP, inQuietHours } from '../../stranger-core/groups.js';
 import { whoFrom, extraTerms, type Env, type Who } from './env';
 
@@ -95,7 +95,7 @@ export class FriendDO extends DurableObject<Env> {
     this.sql.exec('DELETE FROM notices WHERE at < ?', Date.now() - 30 * 86400000);
     const notices = this.sql.exec('SELECT data FROM notices ORDER BY at').toArray().map((r: any) => JSON.parse(r.data));
     this.sql.exec('DELETE FROM notices');
-    pair[1].send(frame('friends', { you: { friend: who.friend, nick: who.nick, emoji: who.emoji, hue: who.hue }, friends, requests, notices, lconvs: this.lcList(), online: this.kv('visible') !== '0', invites: this.kv('invites') !== '0', link: this.linkOn(), knocks: this.knocks(), amsgUnread: this.amsgUnread(),
+    pair[1].send(frame('friends', { you: { friend: who.friend, nick: who.nick, emoji: who.emoji, hue: who.hue }, friends, requests, notices, lconvs: this.lcList(), online: this.kv('visible') !== '0', invites: this.kv('invites') !== '0', link: this.linkOn(), linkOff: this.kv('link_off') ? 'toggle' : null, knocks: this.knocks(), amsgUnread: this.amsgUnread(),
       ...callState(this.get, friends.map((f: any) => f.friend)), ring: this.activeRing() }));
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
@@ -181,8 +181,9 @@ export class FriendDO extends DurableObject<Env> {
       if (Array.isArray(m.gmute)) this.setKv('gmute', JSON.stringify(m.gmute));   // groups muted on this device: no group pushes
       if (typeof m.invites === 'boolean') this.setKv('invites', m.invites ? '1' : '0');   // "Allow group invites"
       if (typeof m.metReq === 'boolean') this.setKv('metReq', m.metReq ? '1' : '0');      // "Allow friend requests from people I met"
-      if (typeof m.link === 'boolean' && m.link !== this.linkOn()) {   // "My anonymous link" on / off; off sends everyone waiting away
-        this.setKv('link', m.link ? '1' : null);
+      const ls = linkSetting(m, this.linkOn());   // (a connect never switches a link off: stranger-core/linkchat.js)
+      if (ls !== null) {   // "My anonymous link" on / off; off sends everyone waiting away
+        m.link = ls; this.setKv('link', ls ? '1' : null); this.setKv('link_off', ls ? null : String(Date.now()));   // (a deliberate off is remembered: the other copies of the app follow it)
         if (m.link && !this.kv('link_made')) { this.setKv('link_made', '1'); this.ctx.waitUntil((this.env.GUARD.get(this.env.GUARD.idFromName('global')) as any).count('gm_link').catch(() => {})); }   // admin stats: a link made (once per person)
         if (!m.link) { this.setKv('knocks', null); this.ctx.waitUntil(this.door().closeKnocks().catch(() => {})); }
       }
@@ -342,10 +343,21 @@ export class FriendDO extends DurableObject<Env> {
   // ── my anonymous link (stranger-core/knock.js) ──
   door(): any { return this.env.MATCHMAKER.get(this.env.MATCHMAKER.idFromName('knock:' + this.kv('me'))); }
   linkOn() { return this.kv('link') === '1'; }
+  /** is my link open to a visitor? A link the old bug switched off (a connect from another copy of the app, 2026-12) is
+   *  switched back on here — only when there's no deliberate "off" on record and the owner really made a link (made it
+   *  since the stats came in, or has had link chats as the owner, or messages at the link) */
+  linkLive() {
+    if (this.linkOn()) return true;
+    if (this.kv('link_off')) return false;
+    const made = this.kv('link_made') === '1' || this.sql.exec("SELECT 1 FROM lconv WHERE role = 'o' LIMIT 1").toArray().length > 0 || this.sql.exec('SELECT 1 FROM amsg LIMIT 1').toArray().length > 0;
+    if (!made) return false;
+    this.setKv('link', '1'); this.setKv('link_made', '1'); this.setKv('link_restored', String(Date.now()));
+    return true;
+  }
   /** who is waiting right now: a knock id, an avatar and a block key — never a name */
   knocks(): any[] { return JSON.parse(this.kv('knocks') || '[]').filter((k: any) => k.at > Date.now() - KNOCK.waitMs); }
   async knock(k: { id: string; pub: string; emoji: string; hue: number; at: number; src?: string; about?: string }) {
-    if (!this.linkOn() && k.src !== 'confess' && k.src !== 'reply') return 'off';
+    if (!this.linkLive() && k.src !== 'confess' && k.src !== 'reply') return 'off';
     if (this.lcBlocked(k.pub)) return 'off';   // blocked in a saved link chat: the same answer as "off"   // a confession message: the writer's own "allow messages" switch decided; a reply: they wrote to that person first
     this.setKv('knocks', JSON.stringify([...this.knocks().filter((x) => x.id !== k.id), k].slice(-KNOCK.maxWaiting)));
     this.sql.exec("DELETE FROM notices WHERE id = ?", 'km' + k.id);   // (a reconnect: not missed after all)
@@ -372,7 +384,7 @@ export class FriendDO extends DurableObject<Env> {
   amsgTidy() { this.sql.exec('DELETE FROM amsg WHERE at < ?', Date.now() - AMSG.keepMs); }
   /** a visitor leaves a message (already filtered + rate-limited by the sender's own object) */
   async amsgAdd(m: { id: string; text: string; sender: string; selfharm: boolean; dev: string; iph: string }) {
-    if (!this.linkOn()) return { ok: false, error: 'off' };
+    if (!this.linkLive()) return { ok: false, error: 'off' };
     if (this.sql.exec('SELECT 1 FROM amsg_block WHERE sender = ?', m.sender).toArray().length) return { ok: true };   // blocked: looks sent, goes nowhere
     this.amsgTidy();
     const now = Date.now();

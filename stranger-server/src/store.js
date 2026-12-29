@@ -2,7 +2,7 @@
 // Stores: reports (with that transcript, 30 days), bans, device first-seen, friend lists / requests / invites / push
 // subscription / online setting. Never chat messages.
 import { DatabaseSync } from 'node:sqlite';
-import { LC, NAME_RELEASE_DAYS } from '../../stranger-core/linkchat.js';
+import { LC, NAME_RELEASE_DAYS, NAME_RELEASE_ON } from '../../stranger-core/linkchat.js';
 import { randomMask, randomMaskNumber, maskKey, maskId, cleanMaskName, cleanBio, renamesLeft, validAvatar, validColor, newLinkCode, cleanHandle, handleShape, handleNextAt, handleIdeas } from '../../stranger-core/masks.js';
 import { AMSG, okMsgId } from '../../stranger-core/amsg.js';
 import { applyAwards, rankOf, nextRank, bdWeek, isGameNight, gameNightLeft, GP } from '../../stranger-core/gamepoints.js';
@@ -47,7 +47,7 @@ export function openStore(file = ':memory:') {
     CREATE TABLE IF NOT EXISTS lrep (chat TEXT NOT NULL, rep TEXT NOT NULL, side TEXT NOT NULL, seen INTEGER NOT NULL, PRIMARY KEY (chat, rep, side));
     CREATE TABLE IF NOT EXISTS ldlv (chat TEXT NOT NULL, seq INTEGER NOT NULL, rep TEXT NOT NULL, PRIMARY KEY (chat, seq, rep));`);
   // Guess Me name release (worker: ModerationDO): no app open for NAME_RELEASE_DAYS → the name is free, its old link inactive
-  const relCut = () => Date.now() - NAME_RELEASE_DAYS * 86400000;
+  const relCut = () => (NAME_RELEASE_ON ? Date.now() - NAME_RELEASE_DAYS * 86400000 : 0);   // (paused)
   const q = (sql) => db.prepare(sql);
   const giveCode = (device) => { for (let i = 0; i < 20; i++) { const c = newLinkCode(); if (q('SELECT 1 FROM masks WHERE handle = ?').get(c)) continue; try { q('UPDATE masks SET code = ? WHERE device = ? AND code IS NULL').run(c, device); return c; } catch (_) {} } return null; };
   const maskRow = (device) => { const r = q('SELECT name, num, avatar, color, renames, bio, created, code, handle, handle_at FROM masks WHERE device = ?').get(device); if (r && !r.code) r.code = giveCode(device); return r; };
@@ -245,7 +245,7 @@ export function openStore(file = ':memory:') {
       q('DELETE FROM invites WHERE at < ?').run(now - 7 * 86400000);
       q('DELETE FROM ratings WHERE at < ?').run(now - 7 * 86400000);
       q('DELETE FROM gmsg WHERE at < ?').run(now - 24 * 3600 * 1000);
-      q('DELETE FROM masks WHERE seen < ?').run(now - 365 * 86400000);
+      if (NAME_RELEASE_ON) q('DELETE FROM masks WHERE seen < ?').run(now - 365 * 86400000);   // (paused with name release)
     },
     // ── friends ──
     isFriend(owner, f) { return !!q('SELECT 1 FROM friends WHERE owner = ? AND friend = ?').get(owner, f); },
@@ -308,6 +308,7 @@ export function openStore(file = ':memory:') {
     lcOld(before) { return q('SELECT id FROM lchat WHERE last < ?').all(before).map((r) => r.id); },
     lconvRow(owner, id) { const r = q('SELECT id, role, peer, src, created, last, unread FROM lconv WHERE owner = ? AND id = ?').get(owner, id); return r ? { ...r, peer: JSON.parse(r.peer) } : null; },
     lconvList(owner, n) { return q('SELECT id, role, peer, src, created, last, unread FROM lconv WHERE owner = ? ORDER BY last DESC LIMIT ?').all(owner, n).map((r) => ({ ...r, peer: JSON.parse(r.peer) })); },
+    linkHistory(owner) { return !!(q("SELECT 1 FROM lconv WHERE owner = ? AND role = 'o' LIMIT 1").get(owner) || q('SELECT 1 FROM amsg WHERE owner = ? LIMIT 1').get(owner)); },
     lconvAdd(owner, c) { q('INSERT OR IGNORE INTO lconv (owner, id, role, peer, src, created, last) VALUES (?, ?, ?, ?, ?, ?, ?)').run(owner, c.id, c.role, JSON.stringify(c.peer), c.src || '', c.at, c.at); },
     lconvSet(owner, id, last, unread) { if (unread === null) q('UPDATE lconv SET last = ? WHERE owner = ? AND id = ?').run(last, owner, id); else q('UPDATE lconv SET last = ?, unread = ? WHERE owner = ? AND id = ?').run(last, unread, owner, id); },
     lconvBump(owner, id, last, by) { q('UPDATE lconv SET last = ?, unread = unread + ? WHERE owner = ? AND id = ?').run(last, by, owner, id); },
