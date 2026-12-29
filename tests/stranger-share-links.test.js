@@ -1,11 +1,11 @@
-// Share link previews: the personal link chatwithme-anonymously.parafree.app/<handle> (every older format → 301 to it),
+// Share link previews: the personal link guessme.parafree.app/<handle> (every older format → 301 to it),
 // /c/<id> (one confession poster) and their 1200×630 pictures /og/<handle>.png, /og/c/<id>.png. The worker is mocked.
 const path = require('path');
 let pass = 0, fail = 0;
 const ok = (name, cond, extra = '') => { if (cond) { pass++; console.log('  ✅ ' + name); } else { fail++; console.log('  ❌ FAIL: ' + name + (extra ? ' — ' + extra : '')); } };
 process.env.STRANGER_CF_URL = 'https://worker.test';
 const CARD = { id: 'হাসিখুশি_বাঘ#4821', avatar: 'panda', color: 1, code: 'k7x2p9', handle: 'pritom' };
-const LINK = 'https://chatwithme-anonymously.parafree.app/';
+const LINK = 'https://guessme.parafree.app/';
 const POST = { id: 'a1b2c3d4e5f6', tpl: 'love', size: 22, text: 'আজ এখানে লিখলাম, অন্তত কেউ তো পড়লো। 🥹', alias: 'ভোরের শিশির', at: Date.now() };
 const seen = [];
 global.fetch = async (url) => {
@@ -29,17 +29,17 @@ const EMOJI = /\p{Extended_Pictographic}/u;
 
 (async () => {
   console.log('Share link previews');
-  const SUB = 'chatwithme-anonymously.parafree.app';
+  const SUB = 'guessme.parafree.app';
   let r = await call(share, { kind: 'h', id: 'pritom' }, SUB);
   ok('<handle>: 200 HTML, noindex', r.code === 200 && r.h['X-Robots-Tag'] === 'noindex' && /<html/i.test(r.body));
   ok('og:title exact', meta(r.body, 'og:title') === 'pritom-এর সাথে বেনামে চ্যাট করো — গেস করো তো কে?', meta(r.body, 'og:title'));
   ok('og:description exact', meta(r.body, 'og:description') === 'লাইভ বেনামি চ্যাট। অফলাইনে থাকলে মেসেজ রেখে যাও। নাম বা সাইন-আপ লাগবে না। Stranger Chat BD', meta(r.body, 'og:description'));
-  ok('og:image = the per-user PNG on the subdomain (absolute https, ?v=)', /^https:\/\/chatwithme-anonymously\.parafree\.app\/og\/pritom\.png\?v=/.test(meta(r.body, 'og:image')), meta(r.body, 'og:image'));
+  ok('og:image = the per-user PNG on the subdomain (absolute https, ?v=)', /^https:\/\/guessme\.parafree\.app\/og\/pritom\.png\?v=/.test(meta(r.body, 'og:image')), meta(r.body, 'og:image'));
   ok('og:image 1200×630, og:type website, og:url + canonical = the link, twitter large', meta(r.body, 'og:image:width') === '1200' && meta(r.body, 'og:image:height') === '630' && meta(r.body, 'og:type') === 'website'
     && meta(r.body, 'og:url') === LINK + 'pritom' && r.body.includes('<link rel="canonical" href="' + LINK + 'pritom">') && meta(r.body, 'twitter:card') === 'summary_large_image');
   ok('one set of tags (the generic ones are replaced)', (r.body.match(/property="og:image"/g) || []).length === 1 && (r.body.match(/<title>/g) || []).length === 1);
   ok('<title> / og tags: no emoji, no 18+', !EMOJI.test((r.body.match(/<title>([^<]*)/) || [])[1] || 'x') && !/18\+|১৮\+/.test(r.body.split('</head>')[0]),);
-  ok('the page knows the person (no extra lookup) and where a tap continues', r.body.includes('window.__STRANGER_LINK={"mask":"হাসিখুশি_বাঘ-4821","code":"k7x2p9","handle":"pritom"') && r.body.includes('window.__STRANGER_GO="https://stranger.parafree.app/"') && r.body.includes('<base href="/">'));
+  ok('the page knows the person (no extra lookup) and where a tap continues', r.body.includes('window.__STRANGER_LINK={"mask":"হাসিখুশি_বাঘ-4821","code":"k7x2p9","handle":"pritom"') && r.body.includes('window.__STRANGER_GO="https://guessme.parafree.app/"') && r.body.includes('<base href="/">'));
   r = await call(share, { kind: 'h', id: 'k7x2p9' }, SUB);
   ok('the code of someone who chose a name → 301 to the name', r.code === 301 && r.h.Location === LINK + 'pritom', JSON.stringify(r.h));
   r = await call(share, { kind: 'h', id: 'Pritom' }, SUB);

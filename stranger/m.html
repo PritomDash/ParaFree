@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<!-- chatwithme-anonymously.parafree.app/<handle> — someone's personal anonymous link (Me → 🔗). Personal, so never indexed.
+<!-- guessme.parafree.app/<handle> — someone's personal anonymous link (Me → 🔗). Personal, so never indexed.
      The server puts the person's public card in the page (window.__STRANGER_LINK). Nothing here shows the age rule: the age gate is
      the rules box after a tap (on the main site, inside the app), exactly as everywhere else. -->
 <script>/* relative paths start at the site root, not at /m/ */document.write('<base href="' + (/^\/stranger\//.test(location.pathname) ? '/stranger/' : '/') + '">');</script>
@@ -18,7 +18,7 @@
 <meta property="og:site_name" content="Stranger Chat BD">
 <meta property="og:title" content="বেনামে চ্যাট করো — Stranger Chat BD">
 <meta property="og:description" content="লাইভ বেনামি চ্যাট। অফলাইনে থাকলে মেসেজ রেখে যাও। নাম বা সাইন-আপ লাগবে না। Stranger Chat BD">
-<meta property="og:image" content="https://chatwithme-anonymously.parafree.app/og/none.png">
+<meta property="og:image" content="https://guessme.parafree.app/og/none.png">
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;600;700&display=swap">
@@ -126,7 +126,7 @@
     if (!GO && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
     var s = document.createElement('script'); s.async = true; s.src = 'https://www.googletagmanager.com/gtag/js?id=G-0QEEGS0DZQ'; document.head.appendChild(s);
     window.dataLayer = window.dataLayer || []; window.gtag = function () { dataLayer.push(arguments); };
-    gtag('js', new Date()); gtag('config', 'G-0QEEGS0DZQ', { page_location: GO ? 'https://chatwithme-anonymously.parafree.app/' : 'https://stranger.parafree.app/m/', page_title: 'Anonymous link' });
+    gtag('js', new Date()); gtag('config', 'G-0QEEGS0DZQ', { page_location: GO ? 'https://guessme.parafree.app/' : 'https://stranger.parafree.app/m/', page_title: 'Anonymous link' });
     if (GO || !g) gtag('event', 'ref_visit', { ref: ref === 'story' ? 'story' : 'mylink' });
   }, { timeout: 4000 }); });
 })();

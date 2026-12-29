@@ -65,6 +65,19 @@
         }
       ],
       "headers": {
+        "Location": "https://guessme.parafree.app/$1"
+      },
+      "status": 301
+    },
+    {
+      "src": "/(.*)",
+      "has": [
+        {
+          "type": "host",
+          "value": "guessme.parafree.app"
+        }
+      ],
+      "headers": {
         "Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://www.googletagmanager.com https://*.google-analytics.com; connect-src 'self' https://stranger-worker.dashpritom713.workers.dev wss://stranger-worker.dashpritom713.workers.dev https://challenges.cloudflare.com https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com; media-src 'self' blob:; frame-src https://challenges.cloudflare.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
         "X-Content-Type-Options": "nosniff",
         "Referrer-Policy": "strict-origin-when-cross-origin",
@@ -78,17 +91,66 @@
       "has": [
         {
           "type": "host",
-          "value": "chatwithme-anonymously.parafree.app"
+          "value": "guessme.parafree.app"
         }
       ],
       "dest": "/api/stranger-cwm"
+    },
+    {
+      "src": "/app/?",
+      "has": [
+        {
+          "type": "host",
+          "value": "guessme.parafree.app"
+        }
+      ],
+      "dest": "/stranger/index.html",
+      "headers": {
+        "X-Robots-Tag": "noindex"
+      }
+    },
+    {
+      "src": "/sw\\.js",
+      "has": [
+        {
+          "type": "host",
+          "value": "guessme.parafree.app"
+        }
+      ],
+      "dest": "/api/stranger-sw"
+    },
+    {
+      "src": "/gm\\.webmanifest",
+      "has": [
+        {
+          "type": "host",
+          "value": "guessme.parafree.app"
+        }
+      ],
+      "dest": "/stranger/gm.webmanifest",
+      "headers": {
+        "Content-Type": "application/manifest+json"
+      }
+    },
+    {
+      "src": "/(?:privacy|terms|rules)/?",
+      "has": [
+        {
+          "type": "host",
+          "value": "guessme.parafree.app"
+        }
+      ],
+      "headers": {
+        "Location": "https://stranger.parafree.app/privacy"
+      },
+      "status": 302
     },
     {
       "src": "/og/chat-with-me\\.png",
       "has": [
         {
           "type": "host",
-          "value": "chatwithme-anonymously.parafree.app"
+          "value": "guessme.parafree.app"
         }
       ],
       "dest": "/api/stranger-og?landing=1"
@@ -98,7 +160,7 @@
       "has": [
         {
           "type": "host",
-          "value": "chatwithme-anonymously.parafree.app"
+          "value": "guessme.parafree.app"
         }
       ],
       "dest": "/api/stranger-og?h=$1"
@@ -108,7 +170,7 @@
       "has": [
         {
           "type": "host",
-          "value": "chatwithme-anonymously.parafree.app"
+          "value": "guessme.parafree.app"
         }
       ],
       "dest": "/stranger/$1"
@@ -118,7 +180,7 @@
       "has": [
         {
           "type": "host",
-          "value": "chatwithme-anonymously.parafree.app"
+          "value": "guessme.parafree.app"
         }
       ],
       "dest": "/api/stranger-share?kind=h&id=$1",
@@ -128,15 +190,15 @@
       }
     },
     {
-      "src": "/(.*)",
+      "src": "/((?!api/).*)",
       "has": [
         {
           "type": "host",
-          "value": "chatwithme-anonymously.parafree.app"
+          "value": "guessme.parafree.app"
         }
       ],
       "headers": {
-        "Location": "https://stranger.parafree.app/"
+        "Location": "https://guessme.parafree.app/"
       },
       "status": 302
     },
@@ -188,14 +250,17 @@
       "dest": "/stranger/index.html"
     },
     {
-      "src": "/confess/?",
+      "src": "/(?:confess|confession|confessions)(?:/.*)?",
       "has": [
         {
           "type": "host",
           "value": "stranger.parafree.app"
         }
       ],
-      "dest": "/stranger/index.html"
+      "headers": {
+        "Location": "/"
+      },
+      "status": 301
     },
     {
       "src": "/rooms/?",
@@ -320,11 +385,10 @@
           "value": "stranger.parafree.app"
         }
       ],
-      "dest": "/api/stranger-share?kind=c&id=$1",
       "headers": {
-        "X-Robots-Tag": "noindex",
-        "Referrer-Policy": "no-referrer"
-      }
+        "Location": "/"
+      },
+      "status": 301
     },
     {
       "src": "/m(?:/[^/]*)?/?",
@@ -456,17 +520,11 @@
       }
     },
     {
-      "src": "/stranger/confess/?",
-      "missing": [
-        {
-          "type": "host",
-          "value": "stranger.parafree.app"
-        }
-      ],
-      "dest": "/stranger/index.html",
+      "src": "/stranger/(?:confess|confession|confessions)(?:/.*)?",
       "headers": {
-        "X-Robots-Tag": "noindex"
-      }
+        "Location": "/stranger/"
+      },
+      "status": 301
     },
     {
       "src": "/stranger/rooms/?",
@@ -554,11 +612,10 @@
     },
     {
       "src": "/stranger/c/([0-9a-z]{6,20})/?",
-      "dest": "/api/stranger-share?kind=c&id=$1",
       "headers": {
-        "X-Robots-Tag": "noindex",
-        "Referrer-Policy": "no-referrer"
-      }
+        "Location": "/stranger/"
+      },
+      "status": 301
     },
     {
       "src": "/stranger/m(?:/[^/]*)?/?",

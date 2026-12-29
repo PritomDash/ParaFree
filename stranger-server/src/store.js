@@ -2,6 +2,7 @@
 // Stores: reports (with that transcript, 30 days), bans, device first-seen, friend lists / requests / invites / push
 // subscription / online setting. Never chat messages.
 import { DatabaseSync } from 'node:sqlite';
+import { LC, NAME_RELEASE_DAYS } from '../../stranger-core/linkchat.js';
 import { randomMask, randomMaskNumber, maskKey, maskId, cleanMaskName, cleanBio, renamesLeft, validAvatar, validColor, newLinkCode, cleanHandle, handleShape, handleNextAt, handleIdeas } from '../../stranger-core/masks.js';
 import { AMSG, okMsgId } from '../../stranger-core/amsg.js';
 import { applyAwards, rankOf, nextRank, bdWeek, isGameNight, gameNightLeft, GP } from '../../stranger-core/gamepoints.js';
@@ -42,7 +43,11 @@ export function openStore(file = ':memory:') {
   db.exec(`CREATE TABLE IF NOT EXISTS lchat (id TEXT PRIMARY KEY, meta TEXT NOT NULL, last INTEGER NOT NULL, read_o INTEGER NOT NULL DEFAULT 0, read_v INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE IF NOT EXISTS lmsg (seq INTEGER PRIMARY KEY AUTOINCREMENT, chat TEXT NOT NULL, id TEXT NOT NULL, side TEXT NOT NULL, e TEXT NOT NULL, n INTEGER NOT NULL, s TEXT NOT NULL, at INTEGER NOT NULL, UNIQUE (chat, id));
     CREATE TABLE IF NOT EXISTS lconv (owner TEXT NOT NULL, id TEXT NOT NULL, role TEXT NOT NULL, peer TEXT NOT NULL, src TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL, last INTEGER NOT NULL, unread INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (owner, id));
-    CREATE TABLE IF NOT EXISTS lc_block (owner TEXT NOT NULL, pub TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (owner, pub));`);
+    CREATE TABLE IF NOT EXISTS lc_block (owner TEXT NOT NULL, pub TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (owner, pub));
+    CREATE TABLE IF NOT EXISTS lrep (chat TEXT NOT NULL, rep TEXT NOT NULL, side TEXT NOT NULL, seen INTEGER NOT NULL, PRIMARY KEY (chat, rep, side));
+    CREATE TABLE IF NOT EXISTS ldlv (chat TEXT NOT NULL, seq INTEGER NOT NULL, rep TEXT NOT NULL, PRIMARY KEY (chat, seq, rep));`);
+  // Guess Me name release (worker: ModerationDO): no app open for NAME_RELEASE_DAYS → the name is free, its old link inactive
+  const relCut = () => Date.now() - NAME_RELEASE_DAYS * 86400000;
   const q = (sql) => db.prepare(sql);
   const giveCode = (device) => { for (let i = 0; i < 20; i++) { const c = newLinkCode(); if (q('SELECT 1 FROM masks WHERE handle = ?').get(c)) continue; try { q('UPDATE masks SET code = ? WHERE device = ? AND code IS NULL').run(c, device); return c; } catch (_) {} } return null; };
   const maskRow = (device) => { const r = q('SELECT name, num, avatar, color, renames, bio, created, code, handle, handle_at FROM masks WHERE device = ?').get(device); if (r && !r.code) r.code = giveCode(device); return r; };
@@ -116,15 +121,15 @@ export function openStore(file = ':memory:') {
       }
       return { week: weekly, all, me, night: isGameNight(now), nightLeft: gameNightLeft(now) };
     },
-    maskByCode(code) { return card(q('SELECT name, num, avatar, color, bio, code, handle FROM masks WHERE code = ?').get(code)); },
-    maskByHandle(h) { if (!handleShape(h)) return null; return card(q('SELECT name, num, avatar, color, bio, code, handle FROM masks WHERE handle = ?').get(h) || q('SELECT name, num, avatar, color, bio, code, handle FROM masks WHERE code = ?').get(h)); },
+    maskByCode(code) { return card(q('SELECT name, num, avatar, color, bio, code, handle FROM masks WHERE code = ? AND seen >= ?').get(code, relCut())); },
+    maskByHandle(h) { if (!handleShape(h)) return null; return card(q('SELECT name, num, avatar, color, bio, code, handle FROM masks WHERE handle = ? AND seen >= ?').get(h, relCut()) || q('SELECT name, num, avatar, color, bio, code, handle FROM masks WHERE code = ? AND seen >= ?').get(h, relCut())); },
     /** same as the worker's ModerationDO.setHandle */
     handleSuggest(device, raw, extraTerms = [], seed = 0) {
       const r = maskRow(device), out = [];
       for (const x of handleIdeas(raw || (r && r.name) || '', seed)) {
         if (out.length >= 4) break;
         if (!cleanHandle(x, extraTerms).ok) continue;
-        if (q('SELECT 1 FROM masks WHERE handle = ? OR code = ?').get(x, x)) continue;
+        if (q('SELECT 1 FROM masks WHERE (handle = ? OR code = ?) AND seen >= ?').get(x, x, relCut())) continue;
         out.push(x);
       }
       return out;
@@ -136,15 +141,19 @@ export function openStore(file = ':memory:') {
       const c = cleanHandle(raw, extraTerms);
       if (!c.ok) return { ok: false, error: c.code, suggestions: check ? sug() : [] };
       const mine = c.handle === (r.handle || r.code);
-      if (!mine && q('SELECT 1 FROM masks WHERE (handle = ? OR code = ?) AND device != ?').get(c.handle, c.handle, device)) return { ok: false, error: 'handle_taken', suggestions: sug() };
+      if (!mine && q('SELECT 1 FROM masks WHERE (handle = ? OR code = ?) AND device != ? AND seen >= ?').get(c.handle, c.handle, device, relCut())) return { ok: false, error: 'handle_taken', suggestions: sug() };
       if (check) return { ok: true, available: true, handle: c.handle, mine, next: 0 };
       if (mine) return { ok: true, mask: maskOut(r) };
+      q('UPDATE masks SET handle = NULL WHERE handle = ? AND device != ? AND seen < ?').run(c.handle, device, relCut());   // a released name
       try { q('UPDATE masks SET handle = ?, handle_at = ? WHERE device = ?').run(c.handle, now, device); } catch (_) { return { ok: false, error: 'handle_taken', suggestions: sug() }; }
       return { ok: true, mask: maskOut(maskRow(device)), old: r.handle || r.code || null };
     },
     count(k) { const day = new Date().toISOString().slice(0, 10); q('INSERT INTO counters (k, day, n) VALUES (?, ?, 1) ON CONFLICT (k, day) DO UPDATE SET n = n + 1').run(String(k).slice(0, 40), day); },
     counters() { return q('SELECT k, day, n FROM counters ORDER BY day DESC, k').all(); },
-    resolveMask(name, num) { const r = q('SELECT device FROM masks WHERE name_key = ? AND num = ?').get(maskKey(name), num); return r ? r.device : null; },
+    resolveMask(name, num) { const r = q('SELECT device FROM masks WHERE name_key = ? AND num = ? AND seen >= ?').get(maskKey(name), num, relCut()); return r ? r.device : null; },
+    ownerActive(device) { return !!q('SELECT 1 FROM masks WHERE device = ? AND seen >= ?').get(device, relCut()); },
+    /** tests only: pretend this device was last seen at `at` */
+    setSeen(device, at) { q('UPDATE masks SET seen = ? WHERE device = ?').run(at, device); },
     maskIdOf(device) { const r = maskRow(device); return r ? maskId(r.name, r.num) : null; },
     /** "How was this chat?" — same rules as the worker's ModerationDO.rate */
     rate(r) {
@@ -278,8 +287,24 @@ export function openStore(file = ':memory:') {
       q('UPDATE lchat SET last = ? WHERE id = ?').run(at, id);
       return seq;
     },
+    // the delivery queue (worker: LinkChatDO.register / enqueue / pending / acked / gc)
+    lcReps(id, side) { const r = q('SELECT rep FROM lrep WHERE chat = ? AND side = ?').all(id, side).map((x) => side + ':' + x.rep); return r.length ? r : ['*' + side]; },
+    lcRegister(id, side, rep, now) {
+      const had = !!q('SELECT 1 FROM lrep WHERE chat = ? AND rep = ? AND side = ?').get(id, rep, side);
+      q('INSERT INTO lrep (chat, rep, side, seen) VALUES (?, ?, ?, ?) ON CONFLICT (chat, rep, side) DO UPDATE SET seen = excluded.seen').run(id, rep, side, now);
+      if (!had) { q('INSERT OR IGNORE INTO ldlv (chat, seq, rep) SELECT chat, seq, ? FROM lmsg WHERE chat = ?').run(side + ':' + rep, id); q('DELETE FROM ldlv WHERE chat = ? AND rep = ?').run(id, '*' + side); }
+    },
+    lcEnqueue(id, seq, from, fromRep) { for (const s2 of ['o', 'v']) for (const r of S.lcReps(id, s2)) if (r !== from + ':' + fromRep) q('INSERT OR IGNORE INTO ldlv (chat, seq, rep) VALUES (?, ?, ?)').run(id, seq, r); },
+    lcPending(id, side, rep, n) { return q('SELECT m.seq, m.id, m.side, m.e, m.n, m.s, m.at FROM lmsg m JOIN ldlv d ON d.chat = m.chat AND d.seq = m.seq WHERE m.chat = ? AND d.rep = ? ORDER BY m.seq LIMIT ?').all(id, side + ':' + rep, n); },
+    lcAcked(id, side, rep, upto, now) { q('DELETE FROM ldlv WHERE chat = ? AND rep = ? AND seq <= ?').run(id, side + ':' + rep, Math.floor(Number(upto) || 0)); S.lcGc(id, now); },
+    lcGc(id, now, retainMs = LC.retainMs) {
+      q('DELETE FROM lmsg WHERE chat = ? AND at < ?').run(id, now - retainMs);
+      q('DELETE FROM lmsg WHERE chat = ? AND seq NOT IN (SELECT seq FROM ldlv WHERE chat = ?)').run(id, id);
+      q('DELETE FROM ldlv WHERE chat = ? AND seq NOT IN (SELECT seq FROM lmsg WHERE chat = ?)').run(id, id);
+    },
+    lcStored(id) { return Number(q('SELECT COUNT(*) AS n FROM lmsg WHERE chat = ?').get(id).n || 0); },
     lcSetRead(id, side, seq) { q(`UPDATE lchat SET read_${side === 'o' ? 'o' : 'v'} = ? WHERE id = ?`).run(seq, id); },
-    lcDrop(id) { q('DELETE FROM lmsg WHERE chat = ?').run(id); q('DELETE FROM lchat WHERE id = ?').run(id); },
+    lcDrop(id) { q('DELETE FROM lmsg WHERE chat = ?').run(id); q('DELETE FROM ldlv WHERE chat = ?').run(id); q('DELETE FROM lrep WHERE chat = ?').run(id); q('DELETE FROM lchat WHERE id = ?').run(id); },
     lcOld(before) { return q('SELECT id FROM lchat WHERE last < ?').all(before).map((r) => r.id); },
     lconvRow(owner, id) { const r = q('SELECT id, role, peer, src, created, last, unread FROM lconv WHERE owner = ? AND id = ?').get(owner, id); return r ? { ...r, peer: JSON.parse(r.peer) } : null; },
     lconvList(owner, n) { return q('SELECT id, role, peer, src, created, last, unread FROM lconv WHERE owner = ? ORDER BY last DESC LIMIT ?').all(owner, n).map((r) => ({ ...r, peer: JSON.parse(r.peer) })); },

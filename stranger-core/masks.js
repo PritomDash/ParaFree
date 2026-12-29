@@ -92,12 +92,12 @@ export const LINK_CODE_ABC = 'abcdefghjkmnpqrstuvwxyz23456789';
 export function newLinkCode() { const b = new Uint8Array(6); crypto.getRandomValues(b); return [...b].map((x) => LINK_CODE_ABC[x % LINK_CODE_ABC.length]).join(''); }
 export const validLinkCode = (s) => typeof s === 'string' && /^[a-hjkmnp-z2-9]{6}$/.test(s);
 
-// ── the personal link name (chatwithme-anonymously.parafree.app/<handle>) ──
+// ── the personal link name (guessme.parafree.app/<handle>) ──
 // 1–20 English letters, digits, dot or underscore; unique (also against every short code, which is the default handle);
 // change it any time, as often as you like (the old name stops working at once and is free for anyone);
 // the same word filters as names. Lower-case only, so a link typed from a bio always works.
 export const HANDLE_MIN = 1, HANDLE_MAX = 20;
-export const LINK_HOST = 'chatwithme-anonymously.parafree.app';
+export const LINK_HOST = 'guessme.parafree.app';
 const HANDLE_RESERVED = new Set(['admin', 'administrator', 'support', 'help', 'api', 'app', 'www', 'og', 'assets', 'js', 'icons', 'press',
   'brand', 'safety', 'terms', 'privacy', 'about', 'contact', 'login', 'signup', 'settings', 'null', 'undefined', 'moderator', 'mod', 'staff',
   'team', 'root', 'system', 'robots', 'sitemap', 'favicon', 'manifest', 'anonymous', 'chatwithme', 'confess', 'group', 'groups', 'chat',

@@ -1,4 +1,4 @@
-// Personal link names (chatwithme-anonymously.parafree.app/<handle>): the rules (stranger-core/masks.js), uniqueness against
+// Personal link names (guessme.parafree.app/<handle>): the rules (stranger-core/masks.js), uniqueness against
 // handles AND short codes, once a week, and the 5-requests-an-hour limit for link visitors (stranger-core/knock.js).
 // Uses the Oracle hub's store (the same rules as the worker's ModerationDO) on an in-memory database. No network.
 const path = require('path');
@@ -11,7 +11,7 @@ const imp = (p) => import(pathToFileURL(path.join(__dirname, '..', p)).href);
   const { knockHourOk, KNOCK } = await imp('stranger-core/knock.js');
   const { openStore } = await imp('stranger-server/src/store.js');
   console.log('Handle rules');
-  ok('the link host', LINK_HOST === 'chatwithme-anonymously.parafree.app');
+  ok('the link host', LINK_HOST === 'guessme.parafree.app');
   ok('pritom, tyza27, pritom.dash, p_d_2 are fine (lower-cased, @ dropped)', ['pritom', 'tyza27', 'pritom.dash', 'p_d_2'].every((h) => cleanHandle(h).ok) && cleanHandle('@Pritom').handle === 'pritom');
   ok('length 1–20', cleanHandle('').code === 'handle_length' && cleanHandle('a'.repeat(21)).code === 'handle_length' && cleanHandle('p').ok && cleanHandle('ab').ok && cleanHandle('a'.repeat(20)).ok);
   ok('only a-z 0-9 . _ ; no dot at the ends or twice; underscores anywhere', ['pri tom', 'প্রীতম', 'pri-tom', '.pritom', 'pritom.', 'pri..tom'].every((h) => cleanHandle(h).code === 'handle_chars') && ['pritom_', '_pritom', 'pri__tom', 'pri._tom'].every((h) => cleanHandle(h).ok));

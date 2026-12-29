@@ -120,7 +120,7 @@ assert('IndexNow workflow pings the subdomain too', read(path.join(ROOT, '.githu
 const routes = JSON.parse(read(path.join(ROOT, 'vercel.json'))).routes;
 const hostIdx = routes.findIndex((r) => r.has && r.has[0].value === 'stranger.parafree.app' && !r.continue);   // (header-only routes come first)
 const cleanIdx = routes.findIndex((r) => r.src === '/([a-z0-9][a-z0-9-]*)$');
-assert('vercel.json: stranger.parafree.app rewrites to /stranger/* before the clean-URL redirect', hostIdx >= 0 && routes.slice(0, hostIdx).every((r) => (r.continue && !r.dest) || (r.has && r.has[0].value === 'chatwithme-anonymously.parafree.app')) && cleanIdx > hostIdx && routes.some((r) => r.dest === '/stranger/$1.html'));
+assert('vercel.json: stranger.parafree.app rewrites to /stranger/* before the clean-URL redirect', hostIdx >= 0 && routes.slice(0, hostIdx).every((r) => (r.continue && !r.dest) || (r.has && ['guessme.parafree.app', 'chatwithme-anonymously.parafree.app'].includes(r.has[0].value))) && cleanIdx > hostIdx && routes.some((r) => r.dest === '/stranger/$1.html'));
 assert('…and /api/* is not rewritten on the subdomain', !routes.filter((r) => r.has && r.dest).some((r) => new RegExp('^' + r.src + '$').test('/api/stranger-config')));
 
 console.log('\n── 5. honest claims; banned names nowhere ──');
@@ -183,13 +183,13 @@ console.log('\n── organic growth: answer pages, topic pages, the anonymous-l
   assert('Omegle is only discussed on /omegle-alternative and /alternatives', omegle.length === 0, omegle.join(', '));
   assert('sitemap: every address once, /m/ never', new Set(locs).size === locs.length && !locs.some((u) => /\/m(\/|$)/.test(u)), locs.length);
   const m = read(path.join(S, 'm.html'));
-  assert('personal link page (m.html): noindex, site name, the generic link card; og:url only from the server (the person’s own link)', /name="robots" content="noindex"/.test(m) && /og:site_name" content="Stranger Chat BD"/.test(m) && /chatwithme-anonymously\.parafree\.app\/og\/none\.png/.test(m) && !/og:url/.test(m));
-  assert('personal link page: the handle never goes to Analytics', /page_location: GO \? 'https:\/\/chatwithme-anonymously\.parafree\.app\/' : 'https:\/\/stranger\.parafree\.app\/m\/'/.test(m));
+  assert('personal link page (m.html): noindex, site name, the generic link card; og:url only from the server (the person’s own link)', /name="robots" content="noindex"/.test(m) && /og:site_name" content="Stranger Chat BD"/.test(m) && /guessme\.parafree\.app\/og\/none\.png/.test(m) && !/og:url/.test(m));
+  assert('personal link page: the handle never goes to Analytics', /page_location: GO \? 'https:\/\/guessme\.parafree\.app\/' : 'https:\/\/stranger\.parafree\.app\/m\/'/.test(m));
   assert('personal link page: nothing on it says 18+ (the rules box after a tap is the age gate)', !/18\+|১৮\+/.test(m.split('<main>')[1].split('</footer>')[0]));
   const dest = (host, p) => { for (const r of routes) { if (r.continue || !r.src) continue; const sub = (x) => (x || []).some((h) => h.type === 'host' && h.value === host); if (r.has && !sub(r.has)) continue; if (r.missing && sub(r.missing)) continue; const k = p.match(new RegExp('^' + r.src.replace(/^\^|\$$/g, '') + '$')); if (k) return { to: r.dest && r.dest.replace(/\$(\d)/g, (_, i) => k[i] || ''), status: r.status, loc: r.headers && r.headers.Location, robots: r.headers && r.headers['X-Robots-Tag'] }; } return {}; };
   const H = 'stranger.parafree.app';
   assert('routes: /m/<code> (and old /m/<Mask>) → api/stranger-share (link preview + 301), noindex (both hosts); bare /m → m.html', ['/m/k7x2p9', '/m/SilentTiger-4821'].every((p) => { const a = dest(H, p), b = dest('parafree.app', '/stranger' + p); return a.to === '/api/stranger-share?kind=m&id=' + p.slice(3) && a.robots === 'noindex' && b.to === '/api/stranger-share?kind=m&id=' + p.slice(3) && b.robots === 'noindex'; }) && dest(H, '/m').to === '/stranger/m.html', JSON.stringify([dest(H, '/m/k7x2p9'), dest('parafree.app', '/stranger/m/k7x2p9'), dest(H, '/m')]));
-  assert('routes: /c/<id> → api/stranger-share; /og/m|c → api/stranger-og (both hosts)', dest(H, '/c/a1b2c3d4e5f6').to === '/api/stranger-share?kind=c&id=a1b2c3d4e5f6' && dest(H, '/og/m/k7x2p9.png').to === '/api/stranger-og?mask=k7x2p9' && dest('parafree.app', '/stranger/og/c/a1b2c3d4e5f6.png').to === '/api/stranger-og?c=a1b2c3d4e5f6');
+  assert('routes: /c/<id> (retired confessions) → 301 home; /og/m|c → api/stranger-og (both hosts)', dest(H, '/c/a1b2c3d4e5f6').status === 301 && dest(H, '/og/m/k7x2p9.png').to === '/api/stranger-og?mask=k7x2p9' && dest('parafree.app', '/stranger/og/c/a1b2c3d4e5f6.png').to === '/api/stranger-og?c=a1b2c3d4e5f6');
   assert('routes: /chat/cricket → its page; /omegle-alternative is a page, not a redirect; press images are served', dest(H, '/chat/cricket').to === '/stranger/chat/cricket.html' && dest(H, '/omegle-alternative').to === '/stranger/omegle-alternative.html' && !dest(H, '/omegle-alternative').status && /press\/stranger-logo-512\.png$/.test(dest(H, '/press/stranger-logo-512.png').to || ''), JSON.stringify(dest(H, '/press/stranger-logo-512.png')));
 }
 console.log(`\n${passed} passed, ${failed} failed`);

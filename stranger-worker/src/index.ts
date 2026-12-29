@@ -10,7 +10,7 @@
 //   POST /api/group {device,title,icon,pub,vibe,template} → a group (public or private) + owner token (5 per device a day)
 //   GET  /groups                                       → open public groups (Group tab: Trending, New, search) — real numbers only
 //   GET  /group-info?slug|code                         → one group's public card for its /g/ or /j/ page (+ similar open groups)
-//   GET  /mask-info?h|code|id                         → a Mask's public card for its link page + share picture (h = chatwithme-anonymously.parafree.app/<handle>)
+//   GET  /mask-info?h|code|id                         → a Mask's public card for its link page + share picture (h = guessme.parafree.app/<handle>)
 //   POST /api/mask/handle {device,handle,check?}       → choose (or only check) the personal link name: unique, filtered, once a week
 //   POST /api/link/own {device,from}                   → count "own link made from someone else's link" (a number only)
 //   GET  /groups-sitemap                               → public groups that aren't resting (sitemap-groups.xml)
@@ -269,7 +269,8 @@ export default {
         ctx.waitUntil(guard(env).count('knock'));
         return fwd(env.MATCHMAKER.get(env.MATCHMAKER.idFromName('knock:' + owner)), { shard: 'knock', knock: 'ask', kid, owner, pk: matchPk(url) });
       }
-      if (path === '/ws/match' && url.searchParams.get('cknock')) {   // "✉️ মেসেজ" on a confession: the writer allowed it; their friend key stays on the server
+      if (path === '/ws/match' && url.searchParams.get('cknock')) return wsSay('knock_off');   // Confess is retired: no new chats from a confession
+      if (false && path === '/ws/match' && url.searchParams.get('cknock')) {   // (was: "✉️ মেসেজ" on a confession)
         const kid = url.searchParams.get('kid') || '';
         if (!okKnockId(kid)) return wsSay('error', { code: 'bad_knock' });
         if (!deviceKnocks.hit(who!.device)) return wsSay('error', { code: 'slow_down' });
@@ -330,7 +331,7 @@ export default {
       }
       if (path === '/ws/friend') return fwd(env.FRIEND.get(env.FRIEND.idFromName(who!.friend)), {});
       const lcm = path.match(/^\/ws\/lchat\/([a-z0-9]{24})$/);   // a saved link chat: LinkChatDO lets in only its two devices
-      if (lcm) return fwd(env.LINKCHAT.get(env.LINKCHAT.idFromName('l:' + lcm[1])), {});
+      if (lcm) return fwd(env.LINKCHAT.get(env.LINKCHAT.idFromName('l:' + lcm[1])), { rep: (url.searchParams.get('rep') || '').slice(0, 40) });   // which app on the phone (Part 5D)
       return wsSay('error', { code: 'not_found' });
     }
 
@@ -379,6 +380,14 @@ export default {
         const r = await box.amsgAdd({ id: randomId(9).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 16).padEnd(10, '0'), text: c.text, sender: who!.friend, selfharm: c.selfharm, dev: who!.device, iph: who!.iph });
         ctx.waitUntil(guard(env).count('amsg'));
         return json({ ...r, selfharm: c.selfharm }, r.ok ? 200 : 404, h);
+      }
+      // 👀 Guess Me storage (Part 5D): background sync of a saved link chat — what this app (rep) hasn't got yet, then "got it"
+      if (path === '/api/lchat/pull' || path === '/api/lchat/ack') {
+        const id = String(body.id || ''), rep = String(body.rep || '');
+        if (!/^[a-z0-9]{24}$/.test(id)) return json({ ok: false, error: 'bad' }, 400, h);
+        const st: any = env.LINKCHAT.get(env.LINKCHAT.idFromName('l:' + id));
+        const r = path === '/api/lchat/pull' ? await st.pull(who!.device, rep) : await st.ack(who!.device, rep, Number(body.upto) || 0);
+        return json(r, r.ok ? 200 : 404, h);
       }
       if (path === '/api/amsg/list') return json(await (env.FRIEND.get(env.FRIEND.idFromName(who!.friend)) as any).amsgList(), 200, h);
       if (path === '/api/amsg/act') {
@@ -466,7 +475,8 @@ export default {
         return json({ ok: !!r.ok, error: r.error }, r.ok ? 200 : 409, h);
       }
       // ── মাঝরাতের কনফেশন (stranger-core/confess.js): one shared wall; the device / friend key never leave the server ──
-      if (path.startsWith('/api/confess')) {
+      if (path.startsWith('/api/confess')) return json({ ok: false, error: 'retired' }, 410, h);   // Confess is retired (2026-12-29): no new posts; old data stays, unshown
+      if (false && path.startsWith('/api/confess')) {
         const c = confession(env), dev = who!.device, op = path.slice('/api/confess'.length) || '/wall';
         let r: any;
         if (op === '/wall') r = await c.wall(dev, body.peek === true);
@@ -486,7 +496,7 @@ export default {
         const sub = body.subscription;
         const ok = sub === null || (sub && typeof sub.endpoint === 'string' && /^https:\/\//.test(sub.endpoint) && sub.endpoint.length < 1000);
         if (!ok) return json({ ok: false, error: 'bad_subscription' }, 400, h);
-        await env.FRIEND.get(env.FRIEND.idFromName(who!.friend)).setPush(sub ? cleanSub(sub) : null);
+        await (env.FRIEND.get(env.FRIEND.idFromName(who!.friend)) as any).setPush(sub ? cleanSub(sub) : null, String(body.rep || 'legacy'));
         return json({ ok: true }, 200, h);
       }
       return json({ ok: false, error: 'not_found' }, 404, h);

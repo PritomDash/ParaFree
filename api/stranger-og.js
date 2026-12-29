@@ -111,12 +111,15 @@ ${shape(foot, fs, 400).svg(BX + BW / 2, 562, '#F2FBF6', 0.86, 'middle')}
 </svg>`;
 }
 const FOOT = 'নাম লাগবে না · সাইন-আপ লাগবে না';   // nothing people share says 18+ (the age gate is inside the app)
-const LINK_HOST = 'chatwithme-anonymously.parafree.app';
+const LINK_HOST = 'guessme.parafree.app';
 const POSTER_BG = { rain: ['#1c2f5a', '#0f1730', '#e6ecff'], love: ['#ff7aa2', '#b8336a', '#ffffff'], regret: ['#2b2b30', '#121214', '#efe9dd'], dream: ['#5b3bd1', '#1f1a5e', '#f2edff'], funny: ['#ffd36e', '#ff9f43', '#3b2400'], friend: ['#1fb98a', '#0b6b52', '#effff8'] };
 /** two cartoon eyes (drawn, not an emoji character) */
 const eyes = (x, y, s = 1) => { const e = (cx) => `<ellipse cx="${cx}" cy="${y}" rx="${13 * s}" ry="${17 * s}" fill="#ffffff" stroke="#0c2a20" stroke-width="${3.2 * s}"/><circle cx="${cx + 4 * s}" cy="${y + 3 * s}" r="${6.5 * s}" fill="#0c2a20"/><circle cx="${cx + 6 * s}" cy="${y}" r="${2 * s}" fill="#ffffff"/>`;
   return e(x + 13 * s) + e(x + 43 * s); };
-/** a Mask's personal link: chatwithme-anonymously.parafree.app/og/<handle>.png (old /og/m/<code>.png too) — the story card
+/** the Guess Me mark (same drawing as stranger/js/guessme-ui.js gmLogo): a green bubble, two eyes, a coral "?" */
+const GM_MARK = (x, y, w) => `<svg x="${x}" y="${y}" width="${w}" height="${w}" viewBox="0 0 64 64"><defs><linearGradient id="gmog" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5fd39a"/><stop offset="1" stop-color="#2d6a4f"/></linearGradient></defs><path d="M15 9h33a11 11 0 0 1 11 11v17a11 11 0 0 1-11 11H31l-12 10v-10h-4A11 11 0 0 1 4 37V20A11 11 0 0 1 15 9z" fill="url(#gmog)" stroke="#ffffff" stroke-opacity=".5" stroke-width="1.5"/><ellipse cx="22.5" cy="28" rx="7" ry="8" fill="#fff"/><ellipse cx="40.5" cy="28" rx="7" ry="8" fill="#fff"/><circle cx="25.5" cy="29.5" r="3.6" fill="#13261e"/><circle cx="43.5" cy="29.5" r="3.6" fill="#13261e"/><circle cx="53" cy="12" r="10" fill="#f4845f" stroke="#fff" stroke-width="2.5"/><path d="M49.6 9.6a3.6 3.6 0 1 1 5.2 3.2c-1.1.6-1.6 1.2-1.6 2.3" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/><circle cx="53.2" cy="18.4" r="1.5" fill="#fff"/></svg>`;
+const GM_NAME = 'Guess Me';
+/** a Mask's personal link: guessme.parafree.app/og/<handle>.png (old /og/m/<code>.png too) — the story card
  *  laid sideways: green with soft circles, logo top-left, the avatar in a gold circle, a white speech bubble with the two
  *  lines (+ eyes), three small pills and the short link in a red pill. Hind Siliguri; no emoji characters anywhere. */
 async function maskSvg(card) {
@@ -124,7 +127,7 @@ async function maskSvg(card) {
   const A = await avatars();
   const face = card ? nested(A.avatarSvg(card.avatar, Number(card.color) || 0, 268), 116, 206, 268, 268) : LOGO.markSvg({ theme: 'light', gradient: false, id: 'og3' }).replace('<svg ', '<svg x="160" y="250" width="180" height="180" ');
   const link = card && (card.handle || card.code) ? `${LINK_HOST}/${card.handle || card.code}` : LINK_HOST;
-  const mark = LOGO.markSvg({ theme: 'dark', gradient: false, id: 'og' }).replace('<svg ', '<svg x="60" y="40" width="60" height="60" ');
+  const mark = GM_MARK(56, 34, 66);
   const BX = 470, BW = 670, BY = 124, BH = 236, H7 = 'h700', H5 = 'h500';
   const big = 'আমার সাথে বেনামে চ্যাট করো', guess = 'তুমি কে, আমি গেস করবো';
   const bs = lineFit(big, BW - 70, 58, H7, 34), gs = lineFit(guess, BW - 150, 38, H5, 26);
@@ -146,7 +149,7 @@ async function maskSvg(card) {
 <clipPath id="cc"><circle cx="250" cy="340" r="134"/></clipPath></defs>
 <rect width="1200" height="630" fill="url(#bg)"/>
 <g fill="#ffffff" fill-opacity=".06"><circle cx="90" cy="570" r="170"/><circle cx="1130" cy="60" r="200"/><circle cx="700" cy="650" r="120"/></g>
-${mark}${shape('Stranger', 38).svg(134, 84, '#F2FBF6')}
+${mark}${shape(GM_NAME, 40).svg(134, 82, '#F2FBF6')}
 <circle cx="250" cy="340" r="152" fill="#FFCF6E"/><circle cx="250" cy="340" r="140" fill="#ffffff"/><g clip-path="url(#cc)">${face}</g>
 ${bubble}${pills}
 <rect x="${BX}" y="${RY}" width="${BW}" height="72" rx="36" fill="#F2545B"/>${shape(link, ls).svg(BX + BW / 2, RY + 36 + ls * 0.36, '#FFFFFF', 1, 'middle')}

@@ -18,7 +18,7 @@ import { CALL, callPerm, setMine, setTheirs, dropPerm, bothAllow, inQuiet, attem
 import { ConfessEngine, bdMsOfDay } from '../../stranger-core/confess.js';
 import { GROUP, bdDayStart, inQuietHours, mentionsIn, TEMPLATES, cleanTitle, cleanEmoji, checkGroupText, inferTags, uniqueSlug, nameKey, pickMerges } from '../../stranger-core/groups.js';
 import { GameHost, GAMES } from '../../stranger-core/games.js';
-import { LC, cleanLcMsg, lcAlias, lcAliasIndex } from '../../stranger-core/linkchat.js';
+import { LC, cleanLcMsg, lcAlias, lcAliasIndex, okRep, pushFor } from '../../stranger-core/linkchat.js';
 import { awardsFor } from '../../stranger-core/gamepoints.js';
 import { createHash, timingSafeEqual } from 'node:crypto';
 
@@ -33,7 +33,8 @@ export class Hub {
     this.cOffset = 0; this.cnow = () => this.now() + this.cOffset;   // the confession clock (tests may move it: STRANGER_TEST_CLOCK)
     this.confessTimer = setInterval(() => {   // the opt-in 12:00 AM "🌙 কনফেশন এখন খোলা" reminder (worker: ConfessionDO alarm)
       const m = bdMsOfDay(this.cnow());
-      if (m < 60000) for (const ow of this.confess.takeReminders()) this.pushTo(ow, { k: 'confess' }, 1800, 'high').catch?.(() => {});
+      if (false && m < 60000) for (const ow of this.confess.takeReminders())   // Confess is retired: no reminders
+       this.pushTo(ow, { k: 'confess' }, 1800, 'high').catch?.(() => {});
     }, 20000);
     this.confessTimer.unref?.();
     this.pools = new Map();     // shard → Set<sock>
@@ -108,7 +109,7 @@ export class Hub {
     if ((m = path.match(/^\/ws\/group\/([a-z0-9]{8,32})$/)) && this.dirMerged()[m[1]]) return this.say(sock, 'group_merged', this.dirMerged()[m[1]]);
     if ((m = path.match(/^\/ws\/group\/([a-z0-9]{8,32})$/))) return this.openGroup(sock, who, m[1], q.get('owner'), q.get('code') || '', (q.get('ref') || '').slice(0, 40));
     if (path === '/ws/friend') return this.openFriend(sock, who);
-    if ((m = path.match(/^\/ws\/lchat\/([a-z0-9]{24})$/))) return this.openLink(sock, who, m[1]);
+    if ((m = path.match(/^\/ws\/lchat\/([a-z0-9]{24})$/))) return this.openLink(sock, who, m[1], q.get('rep') || '');
     if ((m = path.match(/^\/ws\/fgame\/([a-f0-9]{24})$/))) return this.openFriendGame(sock, who, m[1], q.get('token') || '');
     return this.say(sock, 'error', { code: 'not_found' });
   }
@@ -163,7 +164,8 @@ export class Hub {
       const sender = okMsgId(rmsg) ? this.store.amsgSender(who.friend, rmsg) : null;
       if (!sender || sender === who.friend || this.store.amsgBlocked(sender, who.friend) || this.store.lcBlocked(sender, who.pub)) return this.say(sock, 'knock_off');
       owner = sender;
-    } else if (cpost) {   // "✉️ মেসেজ" on a confession: the writer allowed it (their friend key never leaves the server)
+    } else if (cpost) { return this.say(sock, 'knock_off');   // Confess is retired: no new chats from a confession
+    } else if (false) {
       const t = this.confess.messageThread(who.device, cpost);
       if (!t.ok) return t.error === 'slow_down' ? this.say(sock, 'error', { code: 'slow_down' }) : this.say(sock, t.error === 'threads_full' ? 'knock_busy' : 'knock_off');
       owner = t.owner; about = String(t.alias || '').slice(0, 40);
@@ -257,19 +259,24 @@ export class Hub {
     this.store.lconvAdd(v.friend, { id, role: 'v', peer: this.lcOwnerShown(meta), src, at: now });
     this.lcConv(o.friend, id); this.lcConv(v.friend, id);
   }
-  lcSocks(id) { if (!this.lchats) this.lchats = new Map(); let s = this.lchats.get(id); if (!s) this.lchats.set(id, (s = new Map())); return s; }
-  openLink(sock, who, id) {
+  // the open sockets of one link chat: side → (rep → socket). Each app on each phone (rep) is its own "device" (Part 5D).
+  lcSocks(id) { if (!this.lchats) this.lchats = new Map(); let s = this.lchats.get(id); if (!s) this.lchats.set(id, (s = { o: new Map(), v: new Map() })); return s; }
+  lcAll(id, side) { return [...this.lcSocks(id)[side].values()]; }
+  openLink(sock, who, id, rep0 = '') {
     const m = this.store.lcMeta(id);
     const side = m && (m.o.device === who.device ? 'o' : m.v.device === who.device ? 'v' : null);
     if (!side) { sock.send(frame('lgone', { why: 'deleted' })); return sock.close(4000, 'gone'); }
+    if (side === 'v' && !this.store.ownerActive(m.o.device)) { sock.send(frame('lgone', { why: 'released' })); sock.close(4000, 'gone'); return this.lcRemove(id, ''); }   // a released name: closed for good
+    const rep = okRep(rep0) ? rep0 : 'legacy-' + side;
     const socks = this.lcSocks(id), other = side === 'o' ? 'v' : 'o';
-    const old = socks.get(side); if (old && old !== sock) { socks.delete(side); try { old.close(4001, 'replaced'); } catch (_) {} }
-    Object.assign(sock.meta, { kind: 'lchat', key: id, side });
-    socks.set(side, sock);
-    const hist = this.store.lcHist(id, LC.histSend).map((r) => ({ seq: r.seq, id: r.id, mine: r.side === side, e: r.e, n: r.n, s: r.s, at: r.at }));
+    const old = socks[side].get(rep); if (old && old !== sock) { socks[side].delete(rep); try { old.close(4001, 'replaced'); } catch (_) {} }
+    Object.assign(sock.meta, { kind: 'lchat', key: id, side, rep });
+    socks[side].set(rep, sock);
+    this.store.lcRegister(id, side, rep, this.now());
+    const hist = this.store.lcPending(id, side, rep, LC.histSend).map((r) => ({ seq: r.seq, id: r.id, mine: r.side === side, e: r.e, n: r.n, s: r.s, at: r.at }));
     const peer = side === 'o' ? { alias: lcAliasIndex(id), emoji: m.v.emoji, hue: m.v.hue } : this.lcOwnerShown(m);
-    sock.send(frame('lc_open', { id, role: side, src: m.src, peer, myPk: m[side].pk, peerPk: m[other].pk, hist, peerRead: m['read_' + other] || 0, peerHere: socks.has(other) }));
-    socks.get(other)?.send(frame('lpresence', { here: true }));
+    sock.send(frame('lc_open', { id, role: side, src: m.src, peer, myPk: m[side].pk, peerPk: m[other].pk, hist, peerRead: m['read_' + other] || 0, peerHere: socks[other].size > 0 }));
+    for (const k of socks[other].values()) k.send(frame('lpresence', { here: true }));
     this.lcMarkRead(id, side);
   }
   lcMarkRead(id, side) {
@@ -277,7 +284,7 @@ export class Hub {
     const top = this.store.lcTop(id);
     this.store.lcSetRead(id, side, top);
     this.store.lconvRead(m[side].friend, id); this.lcConv(m[side].friend, id);
-    this.lcSocks(id).get(side === 'o' ? 'v' : 'o')?.send(frame('lread', { seq: top }));
+    for (const k of this.lcAll(id, side === 'o' ? 'v' : 'o')) k.send(frame('lread', { seq: top }));
   }
   async lcMessage(sock, msg) {
     const id = sock.meta.key, side = sock.meta.side, m = this.store.lcMeta(id);
@@ -293,10 +300,12 @@ export class Hub {
       const c = cleanLcMsg(msg); if (!c) return sock.send(frame('lerr', { id: msg.id, code: 'bad' }));
       if (this.store.lcHas(id, c.id)) return;
       const seq = this.store.lcPut(id, side, c, now, LC.histMax);
+      this.store.lcEnqueue(id, seq, side, sock.meta.rep);
       this.store.lcSetRead(id, side, seq);
       sock.send(frame('lack', { id: c.id, seq, at: now }));
-      const theirs = socks.get(other);
-      theirs?.send(frame('lmsg', { ...c, seq, at: now, mine: false }));
+      const theirsAll = this.lcAll(id, other), theirs = theirsAll.length ? theirsAll[0] : null;
+      for (const k of theirsAll) k.send(frame('lmsg', { ...c, seq, at: now, mine: false }));
+      for (const k of this.lcAll(id, side)) if (k !== sock) k.send(frame('lmsg', { ...c, seq, at: now, mine: true }));   // my other app
       this.store.lconvSet(m[side].friend, id, now, 0); this.lcConv(m[side].friend, id);
       this.store.lconvBump(m[other].friend, id, now, theirs ? 0 : 1); this.lcConv(m[other].friend, id);
       if (!theirs && !(this.friendSocks.get(m[other].friend)?.size)) {
@@ -306,8 +315,9 @@ export class Hub {
       }
       return;
     }
+    if (msg.t === 'lgot') return this.store.lcAcked(id, side, sock.meta.rep, msg.upto, this.now());   // stored on that device
     if (msg.t === 'lread') return this.lcMarkRead(id, side);
-    if (msg.t === 'ltyping') return socks.get(other)?.send(frame('ltyping', {}));
+    if (msg.t === 'ltyping') { for (const k of this.lcAll(id, other)) k.send(frame('ltyping', {})); return; }
     if (msg.t === 'ldelete') return this.lcRemove(id, side, !!msg.block);
     if (msg.t === 'friend_add') {
       if (!this.lcAdds) this.lcAdds = new Map();
@@ -316,13 +326,13 @@ export class Hub {
       if (set.has(other)) {
         this.addFriendBoth({ friend: a.friend, nick: a.nick, emoji: a.emoji, hue: a.hue }, { friend: b.friend, nick: b.nick, emoji: b.emoji, hue: b.hue });
         sock.send(frame('friend_added', { friend: b.friend, nick: b.nick, emoji: b.emoji, hue: b.hue }));
-        socks.get(other)?.send(frame('friend_added', { friend: a.friend, nick: a.nick, emoji: a.emoji, hue: a.hue }));
-      } else { sock.send(frame('friend_pending')); socks.get(other)?.send(frame('friend_asked')); }
+        for (const k of this.lcAll(id, other)) k.send(frame('friend_added', { friend: a.friend, nick: a.nick, emoji: a.emoji, hue: a.hue }));
+      } else { sock.send(frame('friend_pending')); for (const k of this.lcAll(id, other)) k.send(frame('friend_asked')); }
       return;
     }
     if (msg.t === 'report') {
       const target = m[other], me = m[side];
-      const transcript = (Array.isArray(msg.transcript) ? msg.transcript : []).slice(0, 30).map((x) => ({ from: x.mine ? 'reporter' : 'reported', text: String(x.text ?? '').slice(0, 500), at: Number(x.at) || 0, sentBy: 'reporter device' }));
+      const transcript = (Array.isArray(msg.transcript) ? msg.transcript : []).slice(-50).map((x) => ({ from: x.mine ? 'reporter' : 'reported', text: String(x.text ?? '').slice(0, 500), at: Number(x.at) || 0, sentBy: 'reporter device' }));
       const r = this.store.report({ reporter: me.device, target: target.device, targetPub: target.pub, targetIph: '', targetMask: target.nick, context: 'anonymous link chat', reason: String(msg.reason || 'other').slice(0, 20), transcript });
       sock.send(frame('reported', { saved: r.saved }));
       return this.lcRemove(id, side, true);
@@ -334,7 +344,7 @@ export class Hub {
     if (block && by === 'o') this.store.lcBlock(m.o.friend, m.v.pub);
     this.store.lcDrop(id);
     const socks = this.lcSocks(id);
-    for (const [s, k] of socks) { try { k.send(frame('lgone', { why: by ? (s === by ? 'mine' : 'theirs') : 'old' })); k.meta.kind = ''; k.close(1000, 'deleted'); } catch (_) {} }
+    for (const s of ['o', 'v']) for (const k of socks[s].values()) { try { k.send(frame('lgone', { why: by ? (s === by ? 'mine' : 'theirs') : 'old' })); k.meta.kind = ''; k.close(1000, 'deleted'); } catch (_) {} }
     this.lchats.delete(id);
   }
   // ── a game between two friends (like the worker's ChatRoomDO "f:<id>"): game frames only ──
@@ -619,12 +629,16 @@ export class Hub {
     this.toFriend(owner, t, d);
   }
   nickOf(owner, f) { const r = this.store.friends(owner).find((x) => x.friend === f); return (r && r.nick) || ''; }
+  // one subscription per app (rep) — the Stranger app and guessme.parafree.app on one phone both get told (worker: FriendDO.subs)
+  pushSubs(owner) { const m = JSON.parse(this.store.kv(owner, 'pushes') || '{}'); const old = this.store.kv(owner, 'push'); if (old && !m.legacy) m.legacy = JSON.parse(old); return m; }
   async pushTo(owner, data, ttl = 3600, urgency = 'normal') {
-    const sub = this.store.kv(owner, 'push');
-    if (!sub || !this.o.vapid) return 'offline';
-    const r = await pushData(JSON.parse(sub), this.o.vapid, data, ttl, urgency).catch(() => 'failed');
-    if (r === 'gone') this.store.setKv(owner, 'push', null);
-    return r === 'sent' ? 'pushed' : 'offline';
+    const m = this.pushSubs(owner), keys = Object.keys(m).filter((k) => pushFor(k, data.k));   // (guessme's app: Guess Me pushes only)
+    if (!keys.length || !this.o.vapid) return 'offline';
+    const res = await Promise.all(keys.map((k) => pushData(m[k], this.o.vapid, data, ttl, urgency).catch(() => 'failed')));
+    let changed = false;
+    res.forEach((r, i) => { if (r === 'gone') { delete m[keys[i]]; changed = true; } });
+    if (changed) { this.store.setKv(owner, 'pushes', JSON.stringify(m)); this.store.setKv(owner, 'push', null); if (!Object.keys(m).length) this.store.setKv(owner, 'push_gone', String(this.now())); }
+    return res.includes('sent') ? 'pushed' : 'offline';
   }
   /** group notifications (same rules as the worker): members not in the group hear "N new messages" at most every 2 minutes;
    *  with no tab open, a push at most once an hour per group (never when they muted it) */
@@ -1074,7 +1088,7 @@ export class Hub {
       const r = this.rooms.get(meta.key);
       if (r) { r.socks.delete(sock); if (r.games) r.games.tick(); r.typing.delete(meta.who.pub); r.dirty = true; const mm = r.meta && r.meta.members && r.meta.members.get(meta.who.device); if (mm && ![...r.socks].some((o) => o.meta.who.device === meta.who.device)) mm.seen = this.now(); }
     } else if (meta.kind === 'friend') this.friendSocks.get(meta.key)?.delete(sock);
-    else if (meta.kind === 'lchat') { const socks = this.lchats?.get(meta.key); if (socks && socks.get(meta.side) === sock) { socks.delete(meta.side); for (const k of socks.values()) k.send(frame('lpresence', { here: false })); } }
+    else if (meta.kind === 'lchat') { const socks = this.lchats?.get(meta.key); if (socks && socks[meta.side]?.get(meta.rep) === sock) { socks[meta.side].delete(meta.rep); if (!socks[meta.side].size) for (const k of socks[meta.side === 'o' ? 'v' : 'o'].values()) k.send(frame('lpresence', { here: false })); } }
     else if (meta.kind === 'fgame') { const r = this.fgames && this.fgames.get(meta.key); if (r && r.socks.get(meta.who.device) === sock) { r.socks.delete(meta.who.device); if (r.games) r.games.tick(); } }
     meta.kind = '';
   }
@@ -1157,6 +1171,15 @@ export class Hub {
           && !this.toFriend(owner, 'amsg', { unread: this.store.amsgUnread(owner) })) await this.pushTo(owner, { k: 'amsg' }, 86400);
         return { status: 200, body: { ok: true, selfharm: c.selfharm } };
       }
+      if (path === '/api/lchat/pull' || path === '/api/lchat/ack') {   // 👀 Guess Me storage: background sync (worker: LinkChatDO.pull / ack)
+        const id = String(body.id || ''), rep = String(body.rep || ''), m = /^[a-z0-9]{24}$/.test(id) ? this.store.lcMeta(id) : null;
+        const side = m && (m.o.device === who.device ? 'o' : m.v.device === who.device ? 'v' : null);
+        if (!side || !okRep(rep)) return { status: 404, body: { ok: false, error: 'gone' } };
+        if (path === '/api/lchat/ack') { this.store.lcAcked(id, side, rep, Number(body.upto) || 0, this.now()); return { status: 200, body: { ok: true, left: this.store.lcStored(id) } }; }
+        this.store.lcRegister(id, side, rep, this.now());
+        const other = side === 'o' ? 'v' : 'o';
+        return { status: 200, body: { ok: true, id, role: side, myPk: m[side].pk, peerPk: m[other].pk, hist: this.store.lcPending(id, side, rep, LC.histSend).map((r) => ({ seq: r.seq, id: r.id, mine: r.side === side, e: r.e, n: r.n, s: r.s, at: r.at })) } };
+      }
       if (path === '/api/amsg/list') return { status: 200, body: this.store.amsgList(who.friend) };
       if (path === '/api/amsg/act') {
         const r = this.store.amsgAct(who.friend, String(body.id || ''), String(body.action || ''));
@@ -1227,7 +1250,8 @@ export class Hub {
         const r = this.store.rate({ rater: who.device, chat, target: peer.device, targetPub: peer.pub, targetIph: peer.iph, up: !!body.up });
         return { status: r.ok ? 200 : 409, body: { ok: !!r.ok, error: r.error } };
       }
-      if (path.startsWith('/api/confess')) {   // মাঝরাতের কনফেশন (same answers as the worker)
+      if (path.startsWith('/api/confess')) return { status: 410, body: { ok: false, error: 'retired' } };   // Confess is retired (worker: the same)
+      if (false && path.startsWith('/api/confess')) {
         const c = this.confess, dev = who.device, op = path.slice('/api/confess'.length) || '/wall', now = this.cnow();
         let r;
         if (op === '/wall') r = c.wall(dev, now, Math.random, body.peek === true);
@@ -1245,7 +1269,11 @@ export class Hub {
       if (path === '/api/push/subscribe') {
         const sub = body.subscription;
         if (!(sub === null || (sub && typeof sub.endpoint === 'string' && /^https:\/\//.test(sub.endpoint) && sub.endpoint.length < 1000))) return { status: 400, body: { ok: false, error: 'bad_subscription' } };
-        this.store.setKv(who.friend, 'push', sub ? JSON.stringify(cleanSub(sub)) : null);
+        const m = this.pushSubs(who.friend), rk = /^[A-Za-z0-9_-]{6,40}$/.test(String(body.rep || '')) ? String(body.rep) : 'legacy';
+        delete m.legacy; this.store.setKv(who.friend, 'push', null);
+        if (sub) { m[rk] = cleanSub(sub); this.store.setKv(who.friend, 'push_gone', null); } else delete m[rk];
+        const ks = Object.keys(m); while (ks.length > 4) delete m[ks.shift()];
+        this.store.setKv(who.friend, 'pushes', JSON.stringify(m));
         return { status: 200, body: { ok: true } };
       }
       return { status: 404, body: { ok: false, error: 'not_found' } };

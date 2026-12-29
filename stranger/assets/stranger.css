@@ -1390,3 +1390,86 @@ button:active:not(:disabled), .btn:active:not(:disabled) { transform: scale(.97)
 .lp-link { margin: 4px 0 12px; text-align: left; }
 .lp-link .lh-btns .btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
 .lp-second { margin: 6px 0 10px; text-align: center; }
+
+/* ══════════ 👀 Guess Me (js/guessme-ui.js): the night card on the Chat page + the Guess Me tab hero, shared with guessme.parafree.app ══════════ */
+.gm-card { --gm-warm: linear-gradient(100deg, #ffb36b 0%, #f4845f 55%, #ef6f6c 100%); position: relative; overflow: hidden; isolation: isolate; width: 100%; margin: 12px 0 2px; padding: 16px; border-radius: var(--r2, 20px);
+  color: #f3f0ff; text-align: left; border: 1px solid rgba(255, 207, 110, .26);
+  background: radial-gradient(520px 260px at 88% -30%, #23406a 0%, transparent 62%), radial-gradient(420px 240px at 0% 0%, #1c3b33 0%, transparent 60%), #0c1222;
+  box-shadow: 0 1px 0 rgba(255,255,255,.06) inset, 0 2px 6px rgba(0,0,0,.18), 0 14px 34px rgba(8, 14, 30, .28); }
+.gm-card.flash { animation: gmFlash 1.2s ease-out 1; }
+@keyframes gmFlash { 0% { box-shadow: 0 0 0 0 rgba(244,132,95,.65); } 100% { box-shadow: 0 0 0 18px rgba(244,132,95,0); } }
+.gm-sky { position: absolute; inset: 0; pointer-events: none; z-index: -1; }
+.gm-sky i { position: absolute; width: 2px; height: 2px; border-radius: 50%; background: #fff; opacity: .65; animation: cfbTw 3s ease-in-out infinite; }
+.gm-glow { position: absolute; z-index: -1; inset: 0; pointer-events: none;   /* stays inside the card (never widens the page) */
+  background: radial-gradient(220px 200px at 92% 0%, rgba(95,211,154,.34), rgba(95,211,154,0) 70%), radial-gradient(200px 160px at 0% 100%, rgba(244,132,95,.16), rgba(244,132,95,0) 70%);
+  background-size: 140% 140%; background-position: 100% 0%; animation: gmGlow 7s ease-in-out infinite alternate; }
+@keyframes gmGlow { from { background-position: 100% 0%; opacity: .8; } to { background-position: 60% 30%; opacity: 1; } }
+.gm-head { display: flex; align-items: center; gap: 10px; }
+.gm-mark { flex: none; display: grid; place-items: center; filter: drop-shadow(0 4px 10px rgba(0,0,0,.35)); }
+.gm-titles { display: flex; flex-direction: column; min-width: 0; }
+.gm-name { margin: 0; font-size: 18px; line-height: 1.2; font-weight: 800; letter-spacing: -.2px; color: #fff; }
+.gm-tag { font-size: 12.5px; color: #b8c4dd; line-height: 1.35; }
+.gm-line { margin: 10px 0 12px; font-size: 14.5px; line-height: 1.5; color: #dfe6f5; }
+.gm-btn { -webkit-tap-highlight-color: transparent; touch-action: manipulation; font: inherit; font-weight: 700; font-size: 14px; min-height: 44px; padding: 10px 14px; border-radius: 14px; cursor: pointer;
+  border: 1px solid transparent; transition: transform .14s cubic-bezier(.2,.8,.3,1), box-shadow .22s ease, background-color .22s ease, border-color .22s ease; position: relative; overflow: hidden; }
+.gm-btn:active { transform: scale(.97); }
+.gm-btn:focus-visible, .gm-pill:focus-visible { outline: 3px solid rgba(255, 209, 102, .75); outline-offset: 2px; }
+.gm-main { color: #2a1206; background: var(--gm-warm); box-shadow: 0 8px 22px rgba(244, 132, 95, .32), 0 1px 0 rgba(255,255,255,.45) inset; }
+.gm-main:hover { box-shadow: 0 12px 28px rgba(244, 132, 95, .42), 0 1px 0 rgba(255,255,255,.45) inset; }
+.gm-main::after { content: ""; position: absolute; inset: 0; background: linear-gradient(110deg, transparent 30%, rgba(255,255,255,.55) 48%, transparent 66%); transform: translateX(-120%); animation: gmShine 4.5s ease-in-out infinite 1.2s; pointer-events: none; }
+@keyframes gmShine { 0%, 70% { transform: translateX(-120%); } 100% { transform: translateX(120%); } }
+.gm-sec { color: #eef2ff; background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.16); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.gm-sec:hover { background: rgba(255,255,255,.14); border-color: rgba(255,255,255,.28); }
+.gm-text { color: #cfd8ea; background: transparent; border-color: transparent; font-weight: 600; font-size: 13.5px; }
+.gm-text:hover { color: #fff; text-decoration: underline; }
+.gm-make { width: 100%; min-height: 50px; font-size: 16px; }
+.gm-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.gm-acts > * { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gm-badge { margin-left: 4px; }
+.gm-pill { -webkit-tap-highlight-color: transparent; position: relative; overflow: hidden; display: flex; align-items: center; gap: 8px; width: 100%; min-height: 46px; padding: 8px 8px 8px 14px; cursor: pointer;
+  font: inherit; color: #fff; text-align: left; border-radius: 999px; border: 1px solid rgba(255,255,255,.22); background: rgba(255,255,255,.1); transition: transform .14s ease, background-color .2s ease; }
+.gm-pill:active { transform: scale(.98); }
+.gm-pill-url { flex: 1; min-width: 0; font-weight: 800; font-size: 14.5px; letter-spacing: .1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: ltr; }
+.gm-pill-tag { flex: none; padding: 6px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 800; color: #0c1222; background: #fff; transition: background-color .2s ease, transform .3s cubic-bezier(.3,1.6,.5,1); }
+.gm-pill.done .gm-pill-tag { background: #5fd39a; transform: scale(1.12); }
+.gm-pill.shine::after { content: ""; position: absolute; inset: 0; background: linear-gradient(110deg, transparent 25%, rgba(255,255,255,.6) 50%, transparent 75%); animation: gmPillShine .7s ease-out 1 forwards; pointer-events: none; }
+@keyframes gmPillShine { from { transform: translateX(-110%); } to { transform: translateX(110%); } }
+.gm-pill.big { min-height: 56px; padding-left: 18px; } .gm-pill.big .gm-pill-url { font-size: 16.5px; }
+.gm-hero { padding: 20px 18px 18px; margin-top: 4px; }
+.gm-hero .gm-name { font-size: 22px; }
+.gm-hero .gm-story { width: 100%; margin-top: 10px; min-height: 52px; font-size: 16px; }
+.gm-hero.new .gm-make { margin-top: 2px; }
+.gm-also { margin: 12px 0 0; font-size: 12.5px; color: #aab6cf; }
+.gm-confetti { position: fixed; z-index: 9999; pointer-events: none; width: 0; height: 0; }
+.gm-confetti i { position: absolute; width: 7px; height: 7px; border-radius: 2px; animation: gmBurst .8s cubic-bezier(.15,.7,.3,1) forwards; }
+@keyframes gmBurst { from { transform: translate(0,0) scale(1); opacity: 1; } to { transform: translate(var(--dx), var(--dy)) rotate(220deg) scale(.6); opacity: 0; } }
+.gm-how { margin: 12px 0 4px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); }
+.gm-how summary { cursor: pointer; padding: 12px 14px; font-weight: 700; list-style: none; display: flex; justify-content: space-between; align-items: center; min-height: 44px; }
+.gm-how summary::-webkit-details-marker { display: none; }
+.gm-how summary::after { content: "⌄"; font-size: 18px; transition: transform .25s ease; color: var(--text3); }
+.gm-how[open] summary::after { transform: rotate(180deg); }
+.gm-steps { list-style: none; margin: 0; padding: 0 12px 12px; display: grid; gap: 8px; }
+.gm-steps li { display: flex; gap: 10px; align-items: center; padding: 10px; border-radius: 12px; background: var(--surface2); animation: gmUp .4s cubic-bezier(.2,.8,.3,1) both; animation-delay: calc(var(--i) * 70ms); }
+.gm-steps b { display: block; font-size: 14.5px; } .gm-steps small { color: var(--text2); font-size: 12.5px; }
+.gm-step-ic { flex: none; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 12px; background: var(--accent-light); font-size: 18px; }
+@keyframes gmUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.gm-seg { position: relative; isolation: isolate; }
+.gm-seg-pill { position: absolute; z-index: -1; left: 0; top: 4px; bottom: 4px; border-radius: 11px; background: var(--surface); box-shadow: 0 2px 8px rgba(0,0,0,.12); transition: transform .3s cubic-bezier(.3,1.25,.5,1), width .3s cubic-bezier(.3,1.25,.5,1); }
+.gm-seg .lci-tab[aria-selected="true"] { background: transparent !important; box-shadow: none !important; }
+.lci-body.gm-in > * { animation: gmUp .28s ease-out both; }
+.gm-empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; padding: 22px 12px 18px; }
+.gm-empty-art { opacity: .95; margin-bottom: 4px; animation: gmFloat 4s ease-in-out infinite; }
+@keyframes gmFloat { 50% { transform: translateY(-5px) rotate(-3deg); } }
+.gm-empty p { margin: 0 0 8px; max-width: 30ch; }
+.gm-empty-share { color: var(--text); background: var(--surface2); border-color: var(--border); }
+@media (max-width: 359px) { .gm-acts { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .gm-sky i, .gm-glow, .gm-main::after, .gm-empty-art, .gm-steps li, .lci-body.gm-in > *, .gm-card.flash { animation: none !important; } .gm-seg-pill { transition: none; } }
+a.gm-btn { display: flex; align-items: center; justify-content: center; text-decoration: none; }
+/* 👀 Guess Me — chats saved on this phone (Me) */
+.gm-store{display:grid;gap:8px}.gm-store p{margin:0}.gm-store .gm-warn{color:#9a5b00}.gm-store .row{display:flex;gap:8px;flex-wrap:wrap}.gm-store .btn{min-height:44px}
+
+/* 👀 guessme.parafree.app (the Guess Me app on its own site) */
+.gm-site .tabs { --gm-tabs: 2; }
+.gm-bar .gm-install-pill { min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid rgba(255, 207, 110, .45); background: transparent; color: inherit; font: inherit; font-weight: 700; font-size: 14px; white-space: nowrap; margin-left: auto; margin-right: 6px; }
+.gm-install2 { width: 100%; min-height: 48px; margin-top: 10px; }
+.gm-acts > * { white-space: normal; text-overflow: clip; line-height: 1.2; overflow-wrap: anywhere; }   /* (a long label wraps to two lines instead of being cut at 320–360 px) */

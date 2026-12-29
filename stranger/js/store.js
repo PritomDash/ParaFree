@@ -10,6 +10,21 @@ export { LS };
 
 let FRESH = false;   // this visit made a new identity (no device id was kept)
 export const isFreshDevice = () => FRESH;
+/** 👀 one identity on stranger.parafree.app and guessme.parafree.app (api/stranger-config.js ?id=1, an HttpOnly cookie on
+ *  .parafree.app): a first visit on either site continues as the same person; a known one is mirrored for the other site. */
+export async function shareIdentity() {
+  if (!/^(stranger|guessme)\.parafree\.app$/.test(location.hostname)) return;
+  let have = null; try { have = localStorage.getItem('stranger_device'); } catch (_) {}
+  const u = '/api/stranger-config?id=1', ok = (d) => typeof d === 'string' && /^[A-Za-z0-9_-]{16,64}$/.test(d);
+  try {
+    if (!ok(have)) {
+      const j = await (await fetch(u, { credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout ? AbortSignal.timeout(2500) : undefined })).json();
+      if (j && ok(j.device)) localStorage.setItem('stranger_device', j.device);
+    } else if (Date.now() - Number(localStorage.getItem('stranger_idsync') || 0) > 86400000) {
+      fetch(u, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device: have }) }).then(() => localStorage.setItem('stranger_idsync', String(Date.now()))).catch(() => {});
+    }
+  } catch (_) {}
+}
 export function deviceId() {
   let d = null;
   try { d = localStorage.getItem('stranger_device'); } catch (_) {}
