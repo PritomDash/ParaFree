@@ -29,14 +29,14 @@
   "vars": {
     "DAILY_REQUEST_LIMIT": "100000",
     "MATCH_BUCKETS": "1",
-    "ALLOWED_ORIGINS": "https://stranger.parafree.app,https://guessme.parafree.app,https://parafree.app,http://localhost:8788,http://127.0.0.1:8788",
+    "ALLOWED_ORIGINS": "https://twostrangerbd.parafree.app,https://stranger.parafree.app,https://guessme.parafree.app,https://parafree.app,http://localhost:8788,http://127.0.0.1:8788",
     // Vercel preview deployments of this project only (anchored regex)
     "ALLOWED_ORIGIN_PATTERN": "^https://para-free-[a-z0-9-]+-pritomdashs-projects\\.vercel\\.app$",
     "VAPID_PUBLIC_KEY": "BHdj5ow8v6gwkJlcSamIvMO6UnylCyWCUgn4fP_BiRbXV9hU-PuWmYFXjhCRjoV6k3JDE4gjke_mM5G3NexJUvQ",
     "VAPID_SUBJECT": "mailto:hello@parafree.app",
     "BLOCKED_TERMS": "",
     "ORACLE_WS_URL": "",
-    // Part E — no bots: Cloudflare Turnstile (Managed, hostname stranger.parafree.app). TURNSTILE_SECRET is a secret set by the owner.
+    // Part E — no bots: Cloudflare Turnstile (Managed, hostname twostrangerbd.parafree.app). TURNSTILE_SECRET is a secret set by the owner.
     // "1" = every WebSocket needs a human ticket. TURNSTILE_PREVIEW "1" would let Vercel previews use Cloudflare's test keys
     // (off: a script could pretend to be a preview and skip the check).
     "TURNSTILE_ENABLED": "1",

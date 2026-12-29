@@ -150,6 +150,19 @@
       }
     },
     {
+      "src": "/(.*)",
+      "has": [
+        {
+          "type": "host",
+          "value": "stranger.parafree.app"
+        }
+      ],
+      "headers": {
+        "Location": "https://twostrangerbd.parafree.app/$1"
+      },
+      "status": 308
+    },
+    {
       "src": "/sw\\.js",
       "has": [
         {
@@ -295,6 +308,26 @@
         }
       ],
       "dest": "/stranger/index.html"
+    },
+    {
+      "src": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "twostrangerbd.parafree.app"
+        }
+      ],
+      "dest": "/stranger/index.html"
+    },
+    {
+      "src": "/logo\\.svg",
+      "has": [
+        {
+          "type": "host",
+          "value": "twostrangerbd.parafree.app"
+        }
+      ],
+      "dest": "/stranger/brand/logo-light.svg"
     },
     {
       "src": "/app/?",

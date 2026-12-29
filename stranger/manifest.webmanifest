@@ -13,7 +13,7 @@
     "social",
     "communication"
   ],
-  "related_applications": [{ "platform": "webapp", "url": "https://stranger.parafree.app/manifest.webmanifest" }],
+  "related_applications": [{ "platform": "webapp", "url": "https://twostrangerbd.parafree.app/manifest.webmanifest" }],
   "icons": [
     {
       "src": "/icons/icon-192.png",
