@@ -1473,3 +1473,6 @@ a.gm-btn { display: flex; align-items: center; justify-content: center; text-dec
 .gm-bar .gm-install-pill { min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid rgba(255, 207, 110, .45); background: transparent; color: inherit; font: inherit; font-weight: 700; font-size: 14px; white-space: nowrap; margin-left: auto; margin-right: 6px; }
 .gm-install2 { width: 100%; min-height: 48px; margin-top: 10px; }
 .gm-acts > * { white-space: normal; text-overflow: clip; line-height: 1.2; overflow-wrap: anywhere; }   /* (a long label wraps to two lines instead of being cut at 320–360 px) */
+/* the same page on guessme.parafree.app (html[data-site=gm]): Guess Me wording, no Stranger landing header */
+html:not([data-site="gm"]) .gm-only { display: none !important; }
+html[data-site="gm"] .st-only, html[data-site="gm"] body > header.top { display: none !important; }
