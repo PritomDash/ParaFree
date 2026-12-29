@@ -67,7 +67,7 @@ h2{font-size:18px;margin:28px 0 10px}.sims{display:flex;flex-direction:column;ga
 </style>
 <script async src="https://www.googletagmanager.com/gtag/js?id=G-0QEEGS0DZQ"></script>
 <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','G-0QEEGS0DZQ');</script>
-</head><body>
+<script>/* a tap here counts for the app page this tab opens next (no human-check box for people who just tapped) */['pointerdown','keydown','touchstart'].forEach(function(e){addEventListener(e,function(){try{sessionStorage.setItem('pf_it','1')}catch(_){}},{capture:true,passive:true,once:true})})</script></head><body>
 <header><a href="${base}/" aria-label="Stranger">${theme}</a></header>
 <main>
 ${g ? `<div class="tile" aria-hidden="true">${esc(g.emoji)}</div>

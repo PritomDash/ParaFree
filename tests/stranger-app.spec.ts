@@ -1810,8 +1810,10 @@ test('Fixes: the bot check stays invisible; if Cloudflare wants a tap, a clean s
   await P.click('#view .find-btn').catch(() => {});
   const sheet = P.locator('.ts-sheet.show');
   await expect(sheet).toBeVisible({ timeout: 10000 });
-  await expect(sheet.locator('h3')).toHaveText('Quick check that you’re human ✅');
-  await expect(sheet.locator('.ts-holder .fake-tick')).toBeVisible();   // the tick box is INSIDE the sheet
+  await expect(sheet.locator('.ts-title')).toHaveText('একটু verify করো — তুমি মানুষ 🙂');
+  await expect(sheet.locator('.ts-holder .fake-tick')).toBeVisible();   // the tick box is INSIDE the card
+  { const bx = (await sheet.locator('.ts-card').boundingBox())!; expect(bx.width).toBeLessThanOrEqual(340); expect(Math.abs(bx.x + bx.width / 2 - 180)).toBeLessThan(3); expect(Math.abs(bx.y + bx.height / 2 - 380)).toBeLessThan(40); }   // small, centered
+  await P.screenshot({ path: path.join(__dirname, 'screenshots', 'human-check-card-360.png') });
   await sheet.locator('.fake-tick').click();
   await expect(P.locator('.ts-sheet')).toHaveCount(0);
   await expect(P.locator('#view .tip-card')).toBeVisible({ timeout: 10000 });   // straight on to "Looking for a stranger…"
@@ -3690,4 +3692,112 @@ test('Guess Me installed app (standalone, phone + desktop): a new user opens on 
   expect(await B.evaluate(() => document.querySelector('.link-view')!.firstElementChild!.classList.contains('gm-hero'))).toBe(true);   // link card first, as before
   expect(await B.evaluate(() => document.querySelector('.link-view')!.lastElementChild!.classList.contains('lci'))).toBe(true);
   await b.close();
+});
+
+
+test('Human check stays invisible (brand-new visitors, desktop + phone): Make my link, the visitor page → Live chat, → Message — Turnstile runs in the background (interaction-only + execute), no box or banner; the ticket is reused', async ({ browser }) => {
+  const cfgOf = () => ({ proto: 1, configured: true, backend: 'cf', ws: `ws://127.0.0.1:${PORT}`, friendWs: `ws://127.0.0.1:${PORT}`, api: `http://127.0.0.1:${PORT}`, friendApi: `http://127.0.0.1:${PORT}`,
+    online: 3, rooms: [{ room: 'everyone', online: 2 }], roomsOpen: true, full: false, vapid: null, turnstile: 'test-site-key' });
+  // a Turnstile stand-in that behaves like the real one: with execution "execute" nothing runs until execute(); appearance
+  // "always" draws the box at once (that was the banner); "interaction-only" passes silently
+  const TS = 'window.__tsLog = []; window.turnstile = { _w: [], remove(){}, render(el, o) { window.__tsLog.push({ appearance: o.appearance, execution: o.execution }); const run = () => { if (o.appearance === "always") { o["before-interactive-callback"] && o["before-interactive-callback"](); const b = document.createElement("button"); b.className = "fake-tick"; b.textContent = "box"; b.onclick = () => o.callback("tok-hard"); el.append(b); } else setTimeout(() => o.callback("tok"), 60); }; this._w.push({ el, run }); if (o.execution !== "execute") run(); return "w" + this._w.length; }, execute(x) { const w = this._w.find((w) => w.el === x || "w" + (this._w.indexOf(w) + 1) === x); if (w) w.run(); } };';
+  const prep = async (ctx: BrowserContext, dev: string, rules: boolean, calls: any[]) => {
+    await setup(ctx, dev, { rulesAccepted: rules, config: cfgOf() });
+    await ctx.route('https://challenges.cloudflare.com/**', (r) => r.fulfill({ contentType: 'text/javascript', body: TS }));
+    // the server's rule: a token from a page with no tap yet → "challenge_hard" (show the box)
+    await ctx.route(`http://127.0.0.1:${PORT}/api/human`, (r) => { const b = JSON.parse(r.request().postData() || '{}'); calls.push(b);
+      const ok = b.token && b.sig && b.sig.it === true;
+      return r.fulfill({ status: ok ? 200 : 403, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(ok ? { ok: true, ticket: (Date.now() + 3600000) + '.sig', exp: Date.now() + 3600000 } : { ok: false, error: 'challenge_hard' }) }); });
+    await ctx.addInitScript(() => { (window as any).__shown = 0; new MutationObserver(() => { if (document.querySelector('.ts-sheet.show, .fake-tick')) (window as any).__shown++; }).observe(document, { subtree: true, childList: true, attributes: true }); });
+  };
+  const SH = path.join(__dirname, 'screenshots', 'human-check'); fs.mkdirSync(SH, { recursive: true });
+  for (const [vp, tag] of [[{ width: 390, height: 844 }, 'phone'], [{ width: 1280, height: 800 }, 'desktop']] as const) {
+    const mob = tag === 'phone' ? { isMobile: true, hasTouch: true } : {};
+    const co = await browser.newContext({ viewport: vp, ...mob }), cv = await browser.newContext({ viewport: vp, ...mob }), cm = await browser.newContext({ viewport: vp, ...mob });
+    const oc: any[] = [], vc: any[] = [], mc: any[] = [];
+    await co.addInitScript(() => { (window as any).__STRANGER_SITE = 'gm'; try { if (!localStorage.getItem('stranger_lang')) localStorage.setItem('stranger_lang', 'bn'); } catch (e) {} });
+    await prep(co, 'deviceplaywrighthc' + tag.padEnd(14, 'o'), true, oc);
+    await prep(cv, 'deviceplaywrighthv' + tag.padEnd(14, 'v'), true, vc);    // a returning visitor (rules accepted): the old "box every time" case
+    await prep(cm, 'deviceplaywrighthm' + tag.padEnd(14, 'm'), false, mc);   // a brand-new visitor: the 18+ rules first
+    const O = await co.newPage(), V = await cv.newPage(), M = await cm.newPage();
+    const errors = [...errorsOf(O), ...errorsOf(V), ...errorsOf(M)];
+    // ✨ Make my link (Guess Me app)
+    await O.goto(ORIGIN + '/app');
+    await O.locator('.gm-hero .gm-make').click();
+    { const later = O.locator('.modal button', { hasText: /পরে|Later/ }).first(); if (await later.isVisible({ timeout: 3000 }).catch(() => false)) await later.click(); }
+    { const back = O.locator('.own-ready .btn-ghost'); if (await back.isVisible({ timeout: 5000 }).catch(() => false)) await back.click(); }
+    await expect(O.locator('.gm-hero.has .gm-pill-url')).toContainText('guessme.parafree.app/', { timeout: 15000 });
+    const link = (await O.locator('.gm-hero .gm-pill-url').textContent())!, PATH = '/u/' + link.split('/')[1];
+    await O.waitForTimeout(400);
+    // the visitor page → 💬 Live chat: a new page opens and connects — no box, straight to the waiting screen
+    await V.goto(ORIGIN + PATH); await V.click('#askBtn');
+    await expect(V.locator('.knock-title')).toBeVisible({ timeout: 15000 });
+    await V.screenshot({ path: path.join(SH, `live-chat-waiting-${tag}.png`) });
+    // the visitor page → 💌 Message (brand-new visitor: 18+ rules, then write, send)
+    await M.goto(ORIGIN + PATH); await M.click('#leaveBtn');
+    await expect(M.locator('#agree, .am-ta').first()).toBeVisible({ timeout: 15000 });
+    if (await M.locator('#agree').isVisible()) { await M.check('#agree'); await M.click('#agreeBtn'); }
+    await M.locator('.am-ta').fill('তুমি অনেক ভালো একজন মানুষ'); await M.click('.am-send');
+    await expect(M.locator('.own-card .oc-done')).toBeVisible({ timeout: 15000 });
+    for (const [P, calls, who] of [[O, oc, 'owner'], [V, vc, 'live chat'], [M, mc, 'message']] as const) {
+      expect(await P.evaluate(() => (window as any).__shown), who + ': no human-check box or banner').toBe(0);
+      expect(calls.length, who + ': one silent check').toBe(1);
+      expect(calls[0].sig.it, who).toBe(true);
+      expect(await P.evaluate(() => (window as any).__tsLog || []), who + ': interaction-only + execute').toEqual([{ appearance: 'interaction-only', execution: 'execute' }]);
+    }
+    // the ticket is reused: the same visitor asks again → no second check
+    await V.goto(ORIGIN + PATH); await V.click('#askBtn');
+    await expect(V.locator('.knock-title')).toBeVisible({ timeout: 15000 });
+    expect(vc.length, 'ticket reused, no second check').toBe(1);
+    expect(errors).toEqual([]);
+    await co.close(); await cv.close(); await cm.close();
+  }
+});
+
+
+test('Human check stays invisible on the Stranger app too (brand-new visitors, desktop + phone): a shared group link → Join, and Start a random chat — no box or banner, one silent check', async ({ browser }) => {
+  const cfg = { proto: 1, configured: true, backend: 'cf', ws: `ws://127.0.0.1:${PORT}`, friendWs: `ws://127.0.0.1:${PORT}`, api: `http://127.0.0.1:${PORT}`, friendApi: `http://127.0.0.1:${PORT}`,
+    online: 3, rooms: [{ room: 'everyone', online: 2 }], roomsOpen: true, full: false, vapid: null, turnstile: 'test-site-key' };
+  const TS = 'window.__tsLog = []; window.turnstile = { _w: [], remove(){}, render(el, o) { window.__tsLog.push({ appearance: o.appearance, execution: o.execution }); const run = () => { if (o.appearance === "always") { o["before-interactive-callback"] && o["before-interactive-callback"](); const b = document.createElement("button"); b.className = "fake-tick"; b.onclick = () => o.callback("tok-hard"); el.append(b); } else setTimeout(() => o.callback("tok"), 60); }; this._w.push({ el, run }); if (o.execution !== "execute") run(); return "w" + this._w.length; }, execute(x) { const w = this._w.find((w) => w.el === x); if (w) w.run(); } };';
+  const prep = async (ctx: BrowserContext, dev: string, calls: any[]) => {
+    await setup(ctx, dev, { config: cfg });   // brand-new: rules never accepted
+    await ctx.route('https://challenges.cloudflare.com/**', (r) => r.fulfill({ contentType: 'text/javascript', body: TS }));
+    await ctx.route(`http://127.0.0.1:${PORT}/api/human`, (r) => { const b = JSON.parse(r.request().postData() || '{}'); calls.push(b); const ok = b.token && b.sig && b.sig.it === true;
+      return r.fulfill({ status: ok ? 200 : 403, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(ok ? { ok: true, ticket: (Date.now() + 3600000) + '.sig', exp: Date.now() + 3600000 } : { ok: false, error: 'challenge_hard' }) }); });
+    await ctx.addInitScript(() => { (window as any).__shown = 0; new MutationObserver(() => { if (document.querySelector('.ts-sheet.show, .fake-tick')) (window as any).__shown++; }).observe(document, { subtree: true, childList: true, attributes: true }); });
+  };
+  const SH = path.join(__dirname, 'screenshots', 'human-check'); fs.mkdirSync(SH, { recursive: true });
+  for (const [vp, tag] of [[{ width: 390, height: 844 }, 'phone'], [{ width: 1280, height: 800 }, 'desktop']] as const) {
+    const mob = tag === 'phone' ? { isMobile: true, hasTouch: true } : {};
+    // someone makes a public group and shares its link (Turnstile off for them: the default test config)
+    const co = await browser.newContext({ viewport: { width: 390, height: 844 } }); await setup(co, 'deviceplaywrighthsgowner' + tag.padEnd(9, 'x'), { rulesAccepted: true });
+    const O = await co.newPage(); const errors = errorsOf(O);
+    await O.goto(ORIGIN + '/app'); await O.click('.tabs button[data-tab="rooms"]');
+    await O.click('.fab'); await O.fill('.g-name-in', 'Quiet check ' + tag + ' ' + String(Date.now()).slice(-5));
+    await O.click('.g-create button:has-text("Next")'); await O.click('.g-create button:has-text("Done")');
+    await expect(O.locator('.chat-bar b')).toContainText('Quiet check', { timeout: 8000 });
+    const slug = await O.evaluate(() => { const k = Object.keys(localStorage).find((x) => x.startsWith('stranger_group_') && JSON.parse(localStorage.getItem(x) || '{}').owner); return JSON.parse(localStorage.getItem(k!) || '{}').slug; });
+    // a brand-new person opens the shared link → 18+ → Join → inside the chat, no box
+    const cn = await browser.newContext({ viewport: vp, ...mob }); const nc: any[] = []; await prep(cn, 'deviceplaywrighthsgjoin' + tag.padEnd(10, 'j'), nc);
+    const N = await cn.newPage(); errors.push(...errorsOf(N));
+    await N.goto(ORIGIN + '/g/' + slug + '?ref=glink'); await N.check('#age'); await N.click('#join');
+    await expect(N.locator('.chat-bar b')).toContainText('Quiet check', { timeout: 15000 });
+    await N.screenshot({ path: path.join(SH, `stranger-group-join-${tag}.png`) });
+    // a brand-new visitor on the app → rules → Start → "Looking for a stranger…", no box
+    const cs = await browser.newContext({ viewport: vp, ...mob }); const sc: any[] = []; await prep(cs, 'deviceplaywrighthsstart' + tag.padEnd(10, 's'), sc);
+    const S = await cs.newPage(); errors.push(...errorsOf(S));
+    await S.goto(ORIGIN + '/app');
+    if (await S.locator('#agree').isVisible({ timeout: 5000 }).catch(() => false)) { await S.check('#agree'); await S.click('#agreeBtn'); }
+    await S.click('#view .find-btn');
+    await expect(S.locator('#view .tip-card')).toBeVisible({ timeout: 15000 });
+    await S.screenshot({ path: path.join(SH, `stranger-start-${tag}.png`) });
+    for (const [P, calls, who] of [[N, nc, 'group link'], [S, sc, 'start']] as const) {
+      expect(await P.evaluate(() => (window as any).__shown), who + ': no human-check box or banner').toBe(0);
+      expect(calls.length, who + ': one silent check').toBeGreaterThanOrEqual(1);
+      expect(calls.every((c: any) => c.sig.it === true), who + ': a person was here').toBe(true);
+      expect(await P.evaluate(() => (window as any).__tsLog || []), who).toEqual(calls.map(() => ({ appearance: 'interaction-only', execution: 'execute' })));
+    }
+    expect(errors).toEqual([]);
+    await co.close(); await cn.close(); await cs.close();
+  }
 });

@@ -260,8 +260,17 @@ async function loadConfig() {
 // ══════════ Part E — no bots: Cloudflare Turnstile once → a signed "human ticket" (12 h) on every socket ══════════
 // Real people are never punished for pasting or typing fast. Scripts that skip the website have no ticket.
 const HUMAN_KEY = 'stranger_human';
-let humanInteracted = false;
-for (const ev of ['pointerdown', 'keydown', 'touchstart', 'focusin']) window.addEventListener(ev, () => { humanInteracted = true; }, { capture: true, passive: true });
+// a tap / key on this page — or on the page of ours this tab just came from (the visitor page's Live chat, a group's
+// Join, the landing's Start: sessionStorage 'pf_it', this tab only), or a notification tap — counts as a person being here
+const NOTIF_OPEN = /[?&](friend|group|lchat|call|missed|messages|inbox|notifications)(=|&|$)/.test(location.search);
+let humanInteracted = NOTIF_OPEN || (() => { try { return sessionStorage.getItem('pf_it') === '1'; } catch (_) { return false; } })();
+const interactWaiters = [];
+for (const ev of ['pointerdown', 'keydown', 'touchstart', 'focusin']) window.addEventListener(ev, () => {
+  if (!humanInteracted) { humanInteracted = true; try { sessionStorage.setItem('pf_it', '1'); } catch (_) {} }
+  while (interactWaiters.length) interactWaiters.shift()();
+}, { capture: true, passive: true });
+/** wait (at most ms) for the first tap / key on a page opened without one, so the check can stay invisible */
+const waitInteraction = (ms) => (humanInteracted ? Promise.resolve() : new Promise((r) => { const t0 = setTimeout(r, ms); interactWaiters.push(() => { clearTimeout(t0); r(); }); }));
 const humanTicket = () => { const x = LS.get(HUMAN_KEY); return x && x.device === DEVICE && x.exp > Date.now() + 60000 ? x.ticket : null; };
 const humanSignals = () => ({ wd: navigator.webdriver === true, hl: /HeadlessChrome/.test(navigator.userAgent), it: humanInteracted });
 let turnstileScript = null, humanP = null;
@@ -275,25 +284,30 @@ function loadTurnstile() {
   });
   return turnstileScript;
 }
-/** one Turnstile token: invisible unless Cloudflare wants a tap (hard = always show the box) */
+/** one Turnstile token, run silently in the background (interaction-only + execute): nothing shows unless Cloudflare
+ *  itself asks for a tick — then a small centered card with the box, gone the moment it passes (hard = show the box;
+ *  quiet = never ask: a failure just returns null) */
 async function turnstileToken(siteKey, hard, quiet = false) {
   let ts = null;
   for (let i = 0; i < 2 && !ts; i++) { try { ts = await loadTurnstile(); } catch (_) { await new Promise((r) => setTimeout(r, 1200)); } }   // one silent retry
   for (let attempt = 0; ; attempt++) {
     if (!ts) { if (quiet || !(await retrySheet())) return null; try { ts = await loadTurnstile(); } catch (_) { ts = null; } continue; }
     const tok = await new Promise((resolve) => {
-      // the sheet exists from the start but stays invisible; it only appears if Cloudflare needs a tap (the tick box is inside)
+      // the card exists from the start but is hidden (display:none); it only appears if Cloudflare needs a tick (the box is inside)
       const holder = h('div', { class: 'ts-holder' });
       const sheet = h('div', { class: 'ts-sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('humanCheckTitle') },
-        h('div', { class: 'ts-card' }, h('h3', { text: t('humanCheckTitle') }), h('p', { class: 'small muted', text: t('humanCheckBody') }), holder,
-          h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn btn-ghost', text: t('cancel'), onclick: () => finish(null) }))));
+        h('div', { class: 'ts-card' }, h('p', { class: 'ts-title', text: t('humanCheckTitle') }), holder,
+          h('button', { type: 'button', class: 'ts-cancel', text: t('cancel'), onclick: () => finish(null) })));
       let done = false;
       const finish = (v) => { if (done) return; done = true; try { ts.remove(wid); } catch (_) {} sheet.remove(); resolve(v); };
       if (hard) sheet.classList.add('show');
       document.body.append(sheet);
-      const wid = ts.render(holder, { sitekey: siteKey, appearance: hard ? 'always' : 'interaction-only', language: getLang() === 'bn' ? 'bn' : 'en',
+      const wid = ts.render(holder, { sitekey: siteKey, appearance: hard ? 'always' : 'interaction-only', execution: 'execute', language: getLang() === 'bn' ? 'bn' : 'en',
+        theme: document.documentElement.dataset.theme === 'light' ? 'light' : document.documentElement.dataset.theme === 'dark' || document.documentElement.dataset.site === 'gm' ? 'dark' : 'auto', size: 'flexible',
         'before-interactive-callback': () => sheet.classList.add('show'),
+        'after-interactive-callback': () => sheet.classList.remove('show'),
         callback: (v) => finish(v), 'error-callback': () => finish(undefined), 'timeout-callback': () => finish(undefined) });
+      try { ts.execute(holder); } catch (_) {}   // run it now, in the background, while the app shows its normal connecting state
     });
     if (tok !== undefined) return tok;            // a token, or null = Cancel
     if (attempt >= 1 && (quiet || !(await retrySheet()))) return null;   // failed twice → "Couldn't verify — tap to try again"
@@ -316,6 +330,7 @@ function ensureHuman(force = false, { quiet = false } = {}) {
     if (test) { const r = await post({ test }); if (r.ok) return save(r); }
     const preview = /\.vercel\.app$/.test(location.hostname);
     const siteKey = preview ? '1x00000000000000000000AA' : config.turnstile;   // Cloudflare's official test key on previews
+    await waitInteraction(5000);   // a page opened with no tap yet (rare now): give the person a moment, so no box is needed
     for (let tries = 0, hard = false; tries < 3; tries++) {
       const token = await turnstileToken(siteKey, quiet ? false : hard, quiet);
       if (!token) return false;
