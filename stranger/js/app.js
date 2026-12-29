@@ -1958,7 +1958,7 @@ async function openRoom({ room, group, source }) {
     const g = LS.get('stranger_group_' + group) || {};
     try {
       const [{ momentImage }, { LOGO: MARK }] = await Promise.all([import('./moment.js'), import('./story.js')]);
-      const file = await momentImage({ title: g.title || '', emoji: g.icon || '💬', link: isPub && slug ? 'stranger.parafree.app/g/' + slug : 'stranger.parafree.app', lines: moments.slice(Math.max(0, i - 2), i + 1),
+      const file = await momentImage({ title: g.title || '', emoji: g.icon || '💬', link: isPub && slug ? 'twostrangerbd.parafree.app/g/' + slug : 'twostrangerbd.parafree.app', lines: moments.slice(Math.max(0, i - 2), i + 1),
         you: t('you'), logo: MARK, stickerSvg, cta: t('joinAnon'), subtitle: t('groupOnStranger') });
       ga('share_as_image', { visibility: isPub ? 'public' : 'private' });
       if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], text: isPub && slug ? groupLink() : '' }); return; } catch (_) { return; } }
@@ -3427,7 +3427,7 @@ function makeInviteLink() {
   });
 }
 
-const SITE_URL = 'https://stranger.parafree.app';
+const SITE_URL = 'https://twostrangerbd.parafree.app';
 // ── "Share Stranger" (Me, and after a good chat): WhatsApp, Messenger, Facebook, copy link — always ?ref=share ──
 function shareSheet(where) {
   const url = SITE_URL + '/?ref=share';

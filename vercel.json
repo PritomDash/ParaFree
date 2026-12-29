@@ -150,17 +150,10 @@
       }
     },
     {
-      "src": "/(.*)",
-      "has": [
-        {
-          "type": "host",
-          "value": "stranger.parafree.app"
-        }
-      ],
-      "headers": {
-        "Location": "https://twostrangerbd.parafree.app/$1"
-      },
-      "status": 308
+      "src": "/(?:twostranger|twostrangerbd)/?",
+      "has": [{ "type": "host", "value": "twostrangerbd.parafree.app" }],
+      "headers": { "Location": "/" },
+      "status": 301
     },
     {
       "src": "/sw\\.js",
@@ -286,6 +279,19 @@
       "status": 302
     },
     {
+      "src": "/(.*)",
+      "has": [
+        {
+          "type": "host",
+          "value": "stranger.parafree.app"
+        }
+      ],
+      "headers": {
+        "Location": "https://twostrangerbd.parafree.app/$1"
+      },
+      "status": 308
+    },
+    {
       "src": "/sw\\.js",
       "has": [
         {
@@ -310,6 +316,26 @@
       "dest": "/stranger/index.html"
     },
     {
+      "src": "/(sitemap\\.xml|sitemap-index\\.xml|robots\\.txt)",
+      "has": [
+        {
+          "type": "host",
+          "value": "twostrangerbd.parafree.app"
+        }
+      ],
+      "dest": "/stranger/twostrangerbd/$1"
+    },
+    {
+      "src": "/(bangla-stranger-chat|ochena-manush-chat|aguntok-chat|anonymous-chat-bangladesh|bangla-group-chat|two-stranger-bd)/?",
+      "has": [
+        {
+          "type": "host",
+          "value": "twostrangerbd.parafree.app"
+        }
+      ],
+      "dest": "/stranger/twostrangerbd/$1.html"
+    },
+    {
       "src": "/",
       "has": [
         {
@@ -317,7 +343,7 @@
           "value": "twostrangerbd.parafree.app"
         }
       ],
-      "dest": "/stranger/index.html"
+      "dest": "/stranger/twostrangerbd/index.html"
     },
     {
       "src": "/logo\\.svg",
@@ -341,6 +367,80 @@
       "headers": {
         "X-Robots-Tag": "noindex"
       }
+    },
+    {
+      "src": "/group-chat/?",
+      "has": [{ "type": "host", "value": "twostrangerbd.parafree.app" }],
+      "dest": "/stranger/index.html"
+    },
+    {
+      "src": "/rooms/?",
+      "has": [{ "type": "host", "value": "twostrangerbd.parafree.app" }],
+      "headers": { "Location": "/group-chat" },
+      "status": 301
+    },
+    {
+      "src": "/g/([a-z0-9-]{1,60})/?",
+      "has": [{ "type": "host", "value": "twostrangerbd.parafree.app" }],
+      "dest": "/api/stranger-group?slug=$1"
+    },
+    {
+      "src": "/j/([a-z0-9]{6,32})/?",
+      "has": [{ "type": "host", "value": "twostrangerbd.parafree.app" }],
+      "dest": "/api/stranger-group?code=$1",
+      "headers": { "X-Robots-Tag": "noindex", "Referrer-Policy": "no-referrer" }
+    },
+    {
+      "src": "/m/([^/?]+)/?",
+      "has": [{ "type": "host", "value": "twostrangerbd.parafree.app" }],
+      "dest": "/api/stranger-share?kind=m&id=$1",
+      "headers": { "X-Robots-Tag": "noindex", "Referrer-Policy": "no-referrer" }
+    },
+    {
+      "src": "/(?:chat-with-me|anon-chat|chat-with-me-anonymously)/([^/?]+)/?",
+      "has": [{ "type": "host", "value": "twostrangerbd.parafree.app" }],
+      "dest": "/api/stranger-share?kind=old&id=$1",
+      "headers": { "X-Robots-Tag": "noindex", "Referrer-Policy": "no-referrer" }
+    },
+    {
+      "src": "/og/m/([a-hjkmnp-z2-9]{6}).png",
+      "has": [{ "type": "host", "value": "twostrangerbd.parafree.app" }],
+      "dest": "/api/stranger-og?mask=$1"
+    },
+    {
+      "src": "/og/g/([a-z0-9-]{1,60}).png",
+      "has": [{ "type": "host", "value": "twostrangerbd.parafree.app" }],
+      "dest": "/api/stranger-og?slug=$1"
+    },
+    {
+      "src": "/og/j/([a-z0-9]{6,32}).png",
+      "has": [{ "type": "host", "value": "twostrangerbd.parafree.app" }],
+      "dest": "/api/stranger-og?code=$1"
+    },
+    {
+      "src": "/sitemap-groups.xml",
+      "has": [{ "type": "host", "value": "twostrangerbd.parafree.app" }],
+      "dest": "/api/stranger-group?sitemap=1"
+    },
+    {
+      "src": "/chat/([a-z-]+)/?",
+      "has": [{ "type": "host", "value": "twostrangerbd.parafree.app" }],
+      "dest": "/stranger/chat/$1.html"
+    },
+    {
+      "src": "/bn/?",
+      "has": [{ "type": "host", "value": "twostrangerbd.parafree.app" }],
+      "dest": "/stranger/bn/index.html"
+    },
+    {
+      "src": "/bn/([^/]+?)/?",
+      "has": [{ "type": "host", "value": "twostrangerbd.parafree.app" }],
+      "dest": "/stranger/bn/$1.html"
+    },
+    {
+      "src": "/([a-z0-9][a-z0-9-]*)/?",
+      "has": [{ "type": "host", "value": "twostrangerbd.parafree.app" }],
+      "dest": "/stranger/$1.html"
     },
     {
       "src": "/group-chat/?",

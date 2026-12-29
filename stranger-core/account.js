@@ -1,5 +1,5 @@
 // (the app's copy stranger/js/account.js must stay byte-identical — tests/stranger-identity.test.js checks it)
-// ONE identity per device across our sites (guessme.parafree.app, stranger.parafree.app, parafree.app) — shared by the
+// ONE identity per device across our sites (guessme.parafree.app, twostrangerbd.parafree.app, parafree.app) — shared by the
 // worker, the hub and the app. The device id lives in a Secure HttpOnly cookie on .parafree.app (api/stranger-config.js
 // ?id=1) and is the source of truth; each site's localStorage only caches it.
 

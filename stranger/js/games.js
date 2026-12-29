@@ -54,7 +54,7 @@ const S = {
     bidTitle: 'কয়টা হাত জিতবে? ডাক দাও', bidding: (n) => `${n} ডাকছে…`, bidWon: (b, w) => `ডাক ${b} · জিত ${w}`, playCard: 'তোমার পালা — একটা কার্ড দাও', playing: (n) => `${n}-এর পালা`, trickTo: (n) => `${n} হাতটা জিতেছে`, roundScores: 'এই রাউন্ডের ফল',
     err: { busy: 'এই চ্যাটে একটা খেলা আগে থেকেই চলছে', full: 'খেলায় আর জায়গা নেই', running: 'খেলা চলছে — পরেরটায় যোগ দাও', unavailable: 'এই খেলাটা এখানে নেই' },
     tools: { color: 'রং', small: 'চিকন', big: 'মোটা', eraser: 'রাবার', undo: 'আগের অবস্থা', clear: 'সব মুছো' }, report: 'ছবি রিপোর্ট করো', reported: 'রিপোর্ট পাঠানো হয়েছে',
-    shareText: (g, p) => `Stranger-এ ${g} খেললাম — ${p} পয়েন্ট! 🎮 তুমিও খেলো, নাম বা সাইন-আপ লাগে না: stranger.parafree.app`, resultLine: (n, g) => `🏆 ${n} জিতেছে ${g}-এ!`,
+    shareText: (g, p) => `Stranger-এ ${g} খেললাম — ${p} পয়েন্ট! 🎮 তুমিও খেলো, নাম বা সাইন-আপ লাগে না: twostrangerbd.parafree.app`, resultLine: (n, g) => `🏆 ${n} জিতেছে ${g}-এ!`,
   },
   en: {
     games: 'Games', newSec: '⭐ New', moreSec: '🧩 More fun', classicSec: '🎲 Classics', NEW: 'NEW', start: 'Start', soon: 'Soon', topic: '💬 Random topic', topicSub: 'A question to start talking',
@@ -98,7 +98,7 @@ const S = {
     bidTitle: 'How many tricks will you win? Bid', bidding: (n) => `${n} is bidding…`, bidWon: (b, w) => `bid ${b} · won ${w}`, playCard: 'Your turn — play a card', playing: (n) => `${n}'s turn`, trickTo: (n) => `${n} won the trick`, roundScores: 'This round',
     err: { busy: 'A game is already running in this chat', full: 'The game is full', running: 'The game is on — join the next one', unavailable: "This game isn't available here" },
     tools: { color: 'Colour', small: 'Thin', big: 'Thick', eraser: 'Eraser', undo: 'Undo', clear: 'Clear all' }, report: 'Report drawing', reported: 'Report sent',
-    shareText: (g, p) => `I played ${g} on Stranger — ${p} points! 🎮 Play too, no name or sign-up: stranger.parafree.app`, resultLine: (n, g) => `🏆 ${n} won ${g}!`,
+    shareText: (g, p) => `I played ${g} on Stranger — ${p} points! 🎮 Play too, no name or sign-up: twostrangerbd.parafree.app`, resultLine: (n, g) => `🏆 ${n} won ${g}!`,
   },
 };
 export const COLORS = ['#111827', '#ef4444', '#2563eb', '#16a34a', '#facc15', '#f97316', '#9333ea', '#92400e'];
@@ -474,7 +474,7 @@ export function createGameUI({ h, lang, kind, send, list, me, toast, ga = () => 
     x.textAlign = 'center'; x.fillStyle = '#fff'; x.font = font(400, 44);
     if (my) x.fillText((me() || {}).nick + ' · ' + bnNum(my.pts, lg) + ' ' + L().pts, 540, 1060);
     x.fillStyle = '#ef4444'; x.beginPath(); x.roundRect ? x.roundRect(290, 1150, 500, 92, 46) : x.rect(290, 1150, 500, 92); x.fill();
-    x.fillStyle = '#fff'; x.font = font(600, 40); x.fillText('stranger.parafree.app', 540, 1210);
+    x.fillStyle = '#fff'; x.font = font(600, 40); x.fillText('twostrangerbd.parafree.app', 540, 1210);
     const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
     const file = new File([blob], 'stranger-' + g.kind + '.png', { type: 'image/png' });
     const text = L().shareText(name(g.kind), bnNum(my ? my.pts : 0, lg));

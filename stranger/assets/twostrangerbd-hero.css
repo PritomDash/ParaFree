@@ -1,0 +1,87 @@
+/* Reference-inspired Stranger landing hero. */
+
+.two-home{background:#f5f9f6}
+.two-home .two-home-main{width:100%;max-width:none;margin:0;padding:0}
+.two-home .two-hero{border:0;border-radius:0;padding:0;color:#f7fff9;background:linear-gradient(112deg,#102a20 0%,#1b4030 48%,#285b45 100%);overflow:hidden}
+.two-shell{width:min(100% - 12.5vw,1500px);margin:auto;padding:clamp(1.5rem,2.2vw,2.5rem) 0 clamp(2rem,3.5vw,4rem)}
+.two-brand{display:inline-flex;align-items:center;text-decoration:none}
+.two-brand img{display:block;width:clamp(125px,9vw,155px);height:auto}
+.two-hero-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:clamp(1.5rem,4vw,5rem);min-height:clamp(470px,35vw,640px);padding:1rem 0 0}
+.two-copy{align-self:center;max-width:720px}
+.two-new{display:inline-block;color:#2c1909;background:#ffa765;border-radius:999px;padding:.22rem .75rem;font-size:.85rem;font-weight:800;letter-spacing:.045em}
+.two-home .two-copy h1{color:#fff;font-size:clamp(3.1rem,4.4vw,5.1rem);line-height:1.03;letter-spacing:-.045em;font-weight:850;max-width:680px;margin:1rem 0 .85rem}
+.two-home .two-guess{color:#f3f8ef;font-size:clamp(1rem,1.35vw,1.35rem);line-height:1.5;max-width:680px;margin:0 0 1.15rem}
+.two-guess a{color:#ffd069;font-weight:800;text-decoration:none}
+.two-guess a:hover{text-decoration:underline}
+.two-home .two-available{display:flex;align-items:center;gap:.65rem;color:#f7fff9;font-size:clamp(1rem,1.25vw,1.2rem);font-weight:700;margin:0 0 1.4rem}
+.two-available span[aria-hidden]{width:.75rem;height:.75rem;border-radius:50%;background:#45db8d;box-shadow:0 0 0 5px #46d58a30;margin-left:5px}
+.two-regions{display:flex;gap:.6rem;flex-wrap:wrap;margin:0 0 1.1rem}
+.two-regions button{font:inherit;font-weight:750;font-size:clamp(.95rem,1.1vw,1.1rem);color:#fff;background:transparent;border:1px solid #ffffff68;border-radius:999px;padding:.6rem 1.25rem;cursor:pointer}
+.two-regions button[aria-pressed=true]{background:#d9f1df;color:#153528;border-color:#d9f1df}
+.two-start{border:0;cursor:pointer;display:inline-flex;justify-content:center;align-items:center;min-height:clamp(58px,4.2vw,74px);padding:.75rem clamp(2rem,2.7vw,3rem);background:#50ba8b;color:#102a20;border-radius:999px;text-decoration:none;font-size:clamp(1.15rem,1.5vw,1.5rem);font-weight:850;line-height:1.2}
+.two-start:hover{background:#72d3a5;color:#102a20}
+.two-actions{display:flex;gap:1.3rem;flex-wrap:wrap;margin:1rem 0 .8rem}
+.two-actions a{color:#ecfff2;font-weight:750;text-decoration:underline;text-underline-offset:.2em;font-size:clamp(1rem,1.15vw,1.2rem)}
+.two-home .two-note{color:#cde2d3;font-size:clamp(.9rem,1.05vw,1.05rem);margin:0}
+.two-map{position:relative;width:100%;max-width:760px;justify-self:center;pointer-events:none}
+.two-map img{display:block;width:100%;height:auto}
+.two-map span{position:absolute;border-radius:999px;font-size:clamp(.8rem,1.1vw,1.1rem);line-height:1.2;font-weight:800;padding:.65rem 1rem;box-shadow:0 5px 18px #10291f35;white-space:nowrap}
+.two-map-hi{top:15%;left:49%;color:#19221c;background:#fff}
+.two-map-connected{top:66%;left:8%;color:#35200c;background:#ffa461}
+.two-details{width:min(100% - 2rem,960px);margin:auto;padding:clamp(2rem,5vw,4rem) 0}
+.two-details-heading h2{font-size:clamp(1.7rem,3vw,2.6rem);margin:.35rem 0 0}
+.two-home a:focus-visible,.two-home button:focus-visible{outline:3px solid #ffb36f;outline-offset:4px}
+@media(max-width:760px){
+ .two-shell{width:calc(100% - 2.5rem);padding:1.4rem 0 1.8rem}
+ .two-hero-grid{grid-template-columns:1fr;gap:1.3rem;min-height:0;padding:1.3rem 0 0}
+ .two-home .two-copy h1{font-size:clamp(2.7rem,10vw,4rem);max-width:550px}
+ .two-map{max-width:500px;margin:0 auto}
+ .two-map span{padding:.4rem .65rem}
+}
+@media(max-width:380px){.two-regions button{padding:.5rem .75rem}.two-shell{width:calc(100% - 2rem)}}
+
+.two-home .top{background:#102a20;border-color:#ffffff18;color:#f4fff7}
+.two-home .top .brand{display:none}
+.two-home .top a,.two-home .top button{color:#effff4}
+.two-home .top .wrap{width:min(100% - 12.5vw,1500px)}
+.two-home .top .inst-pill{color:#122b20}
+.two-home .top #langBtn{background:transparent;color:#f4fff7;border:1px solid #ffffff65}
+.two-actions button{font:inherit;font-weight:750;font-size:clamp(1rem,1.15vw,1.2rem);color:#ecfff2;background:none;border:0;padding:0;text-decoration:underline;text-underline-offset:.2em;cursor:pointer}
+.two-home .two-hero .two-actions button{color:#ecfff2}
+.two-guides{width:min(100% - 2rem,960px);margin:2rem auto;padding:clamp(1.3rem,3vw,2.4rem);border:1px solid #d9e7df;border-radius:1.3rem;background:#f5f9f6;color:#142820}
+.two-guide-links{display:flex;gap:.6rem;flex-wrap:wrap;margin:1rem 0 1.5rem}
+.two-guide-links a{padding:.45rem .85rem;border-radius:999px;background:#dceee2;color:#075a3f;font-weight:650;text-decoration:none}
+.two-guide-copy{display:grid;gap:1rem}
+.two-guide-copy h3{margin:0 0 .3rem}
+.two-guide-copy p{margin:0}
+.two-home .two-hero .two-available .dot{display:inline-block;flex:none}
+@media(max-width:760px){.two-home .top .wrap{width:calc(100% - 2rem)}}
+
+/* Keep the full landing page in the same green palette as the hero. */
+.two-home > main, .two-home > .foot {
+  --bg:#142e23; --surface:#1d3b2d; --surface2:#264735;
+  --border:#365745; --text:#f1faf3; --text2:#c0d6c7; --text3:#9cb9a7;
+  --link:#9de3b8; --accent-light:#264735;
+  color:var(--text); color-scheme:dark;
+}
+.two-home > main { background:linear-gradient(135deg,#142e23,#204331 65%,#193528); }
+.two-home > main > .section { padding:clamp(2rem,4vw,4rem) 0; }
+.two-home > main > .section:nth-of-type(even) { background:#193528; }
+.two-home > main > .section:nth-of-type(odd) { background:#1c3c2c; }
+.two-home > main .card, .two-home > main .faq details {
+  background:linear-gradient(145deg,#234332,#1b3528);
+  border-color:#385943; color:var(--text);
+  box-shadow:0 5px 18px #07180f25;
+}
+.two-home > main .two-guides {
+  background:linear-gradient(130deg,#234533,#1a3628);
+  color:var(--text); border-color:var(--border);
+  margin:0 auto; position:relative;
+}
+.two-home > main .two-guide-links a {
+  background:#31563e; color:#b8f1cc;
+}
+.two-home > main .two-guide-links a:hover { background:#3b684c; }
+.two-home > main .muted, .two-home > main .small { color:var(--text2); }
+.two-home > .foot { background:#10271d; margin-top:0; padding:2rem 0 3rem; }
+.two-home > .foot a { color:#b6d9c2; }

@@ -8,7 +8,7 @@
 - Messages left at a link are filtered on the server; phone numbers, links and abuse are blocked; Block and Report in every chat.
 - Limits: 3 messages per link per day per sender, 10 per hour, one waiting chat request at a time.
 - A link name is 3–20 characters (a–z, 0–9, dot, underscore), can change once a week, and is released after 7 days without the owner opening the app.
-- Part of Stranger (https://stranger.parafree.app/), a free anonymous chat for Bangladesh, both made by ParaFree (https://parafree.app/). Not affiliated with any other app.
+- Part of Stranger (https://twostrangerbd.parafree.app/), a free anonymous chat for Bangladesh, both made by ParaFree (https://parafree.app/). Not affiliated with any other app.
 
 ## Pages
 - [Guess Me home](https://guessme.parafree.app/): make your link

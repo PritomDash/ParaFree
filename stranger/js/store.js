@@ -13,7 +13,7 @@ let FRESH = false;   // this visit made a new identity (no device id was kept)
 export const isFreshDevice = () => FRESH;
 // ── ONE identity per device (stranger-core/account.js) ──
 // The device id lives in a Secure HttpOnly cookie on .parafree.app (api/stranger-config.js ?id=1) — the source of truth
-// for guessme.parafree.app (website + installed app), stranger.parafree.app and parafree.app. This site's localStorage
+// for guessme.parafree.app (website + installed app), twostrangerbd.parafree.app and parafree.app. This site's localStorage
 // only caches it. On every load: no local id → the cookie's; a different local id (an older, separate account on this
 // site) → the server decides which account to keep (the one whose Guess Me link is in use; nothing deleted), and both
 // this site and the cookie switch to it. Never a new id while the cookie has one.

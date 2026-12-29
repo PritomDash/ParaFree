@@ -46,12 +46,12 @@
   <h1 class="link-h1" data-en="This link isn’t active anymore.">এই লিংকটা আর চালু নেই।</h1>
   <p class="lead" data-en="Its owner may have changed the name or switched it off.">হয়তো লিংকের নাম বদলানো হয়েছে, অথবা লিংকটা বন্ধ করা হয়েছে।</p>
   <div class="cta"><button type="button" class="btn btn-primary btn-big" id="ownBtn2" data-en="✨ Make your own link">✨ নিজের লিংক বানাও</button></div>
-  <a class="btn lp-own" id="homeBtn" href="https://stranger.parafree.app/" data-en="Go to the home page">হোম পেজে যাও</a>
+  <a class="btn lp-own" id="homeBtn" href="https://twostrangerbd.parafree.app/" data-en="Go to the home page">হোম পেজে যাও</a>
 </div>
 <div class="wrap lp-going" id="going" hidden><div class="spinner" role="progressbar" aria-label="…"></div></div></section>
 </main>
 <footer class="foot"><div class="wrap">
-  <div class="links"><a class="ext" href="https://stranger.parafree.app/safety" data-en="Safety">নিরাপত্তা</a><a class="ext" href="https://stranger.parafree.app/terms" data-en="Terms">শর্তাবলি</a><a class="ext" href="https://stranger.parafree.app/privacy" data-en="Privacy">গোপনীয়তা</a></div>
+  <div class="links"><a class="ext" href="https://twostrangerbd.parafree.app/safety" data-en="Safety">নিরাপত্তা</a><a class="ext" href="https://twostrangerbd.parafree.app/terms" data-en="Terms">শর্তাবলি</a><a class="ext" href="https://twostrangerbd.parafree.app/privacy" data-en="Privacy">গোপনীয়তা</a></div>
   <p>© 2026 ParaFree · Stranger Chat BD</p>
 </div></footer>
 
@@ -128,7 +128,7 @@
     if (!GO && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
     var s = document.createElement('script'); s.async = true; s.src = 'https://www.googletagmanager.com/gtag/js?id=G-0QEEGS0DZQ'; document.head.appendChild(s);
     window.dataLayer = window.dataLayer || []; window.gtag = function () { dataLayer.push(arguments); };
-    gtag('js', new Date()); gtag('config', 'G-0QEEGS0DZQ', { page_location: GO ? 'https://guessme.parafree.app/' : 'https://stranger.parafree.app/m/', page_title: 'Anonymous link' });
+    gtag('js', new Date()); gtag('config', 'G-0QEEGS0DZQ', { page_location: GO ? 'https://guessme.parafree.app/' : 'https://twostrangerbd.parafree.app/m/', page_title: 'Anonymous link' });
     if (GO || !g) gtag('event', 'ref_visit', { ref: ref === 'story' ? 'story' : 'mylink' });
   }, { timeout: 4000 }); });
 })();
