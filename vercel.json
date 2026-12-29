@@ -23,6 +23,46 @@
   },
   "routes": [
     {
+      "src": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "parafree.app"
+        }
+      ],
+      "dest": "/index.html"
+    },
+    {
+      "src": "/logo\\.svg",
+      "has": [
+        {
+          "type": "host",
+          "value": "parafree.app"
+        }
+      ],
+      "dest": "/logo.svg"
+    },
+    {
+      "src": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "www.parafree.app"
+        }
+      ],
+      "dest": "/index.html"
+    },
+    {
+      "src": "/logo\\.svg",
+      "has": [
+        {
+          "type": "host",
+          "value": "www.parafree.app"
+        }
+      ],
+      "dest": "/logo.svg"
+    },
+    {
       "src": "/(.*)",
       "has": [
         {
