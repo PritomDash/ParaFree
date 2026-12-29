@@ -40,7 +40,7 @@ import { KNOCK, okKnockId, parseLinkMask, knockHourOk } from '../../stranger-cor
 import { HUMAN, TURNSTILE_TEST, issueTicket, verifyTicket, verifyTurnstile, automationReason } from '../../stranger-core/human.js';
 import { CONTACT_RULES } from '../../stranger-core/contact-filter.js';
 import { GROUP, cleanTitle, cleanEmoji, checkGroupText, inferTags, TEMPLATES } from '../../stranger-core/groups.js';
-import { keepLocal, cleanMoveCode, okMoveCode } from '../../stranger-core/account.js';
+import { keepLocal, cleanMoveCode, okMoveCode, okLookup, okClaim, okChunk, MOVE, okNickKey, cleanNickname } from '../../stranger-core/account.js';
 import { json, safeEqual, whoHeaders, extraTerms, type Env, type Who } from './env';
 
 export { MatchmakerDO } from './matchmaker';
@@ -58,7 +58,7 @@ const ipApi = new Window(600, 60000);              // 600 API calls per IP per m
 const deviceMatches = new Window(HUMAN.matchesPer10Min, 600000);
 const deviceJoins = new Window(30, 600000);   // group chat joins (public + private) per device in 10 minutes   // > 20 matches from one device in 10 minutes → refused (a bot)
 const deviceKnocks = new Window(KNOCK.perDevice10Min, 600000);
-const idMerges = new Window(20, 3600000), idMoves = new Window(10, 3600000), idClaims = new Window(10, 3600000);   // one identity per device: merges / move codes / code tries, per IP per hour
+const idMerges = new Window(20, 3600000), idMoves = new Window(10, 3600000), idClaims = new Window(10, 3600000), mvPuts = new Window(400, 3600000), mvGets = new Window(400, 3600000), nickSets = new Window(120, 3600000);   // one identity per device: merges / move codes / code tries, per IP per hour
 /** a link owner whose account was merged into another (one identity per device): visitors reach the kept account */
 async function liveOwner(env: Env, owner: string) { if (!owner) return owner; const into = await (env.FRIEND.get(env.FRIEND.idFromName(owner)) as any).mergedInto(); return into || owner; }   // anonymous links: knocks per device in 10 minutes
 const knockHour = new Map<string, { kid: string; at: number }[]>();   // anonymous links: 5 new chat requests an hour per visitor (approximate per isolate)
@@ -404,6 +404,34 @@ export default {
         const r = await (moderation(env) as any).moveStart(who!.device);
         return r ? json({ ok: true, ...r }, 200, h) : json({ ok: false, error: 'busy' }, 503, h);
       }
+      // "Move my account" v2 — everything, end to end: the server relays ENCRYPTED chunks (key derived from the code on the phones)
+      if (path === '/api/id/move/put' || path === '/api/id/move/status' || path === '/api/id/move/get' || path === '/api/id/move/done') {
+        const lookup = String(body.lookup || ''), mod: any = moderation(env);
+        if (!okLookup(lookup)) return json({ ok: false, error: 'bad' }, 400, h);
+        if (path === '/api/id/move/put') {
+          const idx = Number(body.idx), total = Number(body.total), data = String(body.data || '');
+          if (!Number.isInteger(total) || total < 1 || total > MOVE.chunksMax || !Number.isInteger(idx) || idx < 0 || idx >= total || !okChunk(data)) return json({ ok: false, error: 'bad' }, 400, h);
+          if (!mvPuts.hit(ip)) return json({ ok: false, error: 'slow_down' }, 429, h);
+          const r = await mod.mvPut(who!.device, lookup, idx, total, data); return json(r, r.ok ? 200 : 409, h);
+        }
+        if (path === '/api/id/move/status') { const r = await mod.mvStatus(who!.device, lookup); return json(r, r.ok ? 200 : 404, h); }
+        const claim = String(body.claim || '');
+        if (claim && !okClaim(claim)) return json({ ok: false, error: 'bad' }, 400, h);
+        if (path === '/api/id/move/get') {
+          const idx = Number(body.idx); if (!Number.isInteger(idx) || idx < 0 || idx >= MOVE.chunksMax) return json({ ok: false, error: 'bad' }, 400, h);
+          if (!mvGets.hit(ip)) return json({ ok: false, error: 'slow_down' }, 429, h);
+          const r = await mod.mvGet(lookup, idx, claim); if (r.ok && idx === 0) ctx.waitUntil(guard(env).count('id_move'));
+          return json(r, r.ok ? 200 : r.error === 'not_ready' ? 202 : 404, h);
+        }
+        const r = await mod.mvDone(lookup, claim, who!.device); return json(r, 200, h);
+      }
+      // a saved link chat: this device's new PUBLIC key (before a move: a key that can travel; nothing ever blocks chatting)
+      if (path === '/api/lchat/rekey') {
+        const id = String(body.id || ''), pk = String(body.pk || '');
+        if (!/^[a-z0-9]{24}$/.test(id)) return json({ ok: false, error: 'bad' }, 400, h);
+        const r = await (env.LINKCHAT.get(env.LINKCHAT.idFromName('l:' + id)) as any).rekeyDevice(who!.device, pk);
+        return json(r, r.ok ? 200 : 400, h);
+      }
       if (path === '/api/id/move/claim') {
         if (!idClaims.hit(ip)) return json({ ok: false, error: 'slow_down' }, 429, h);
         const code = cleanMoveCode(body.code);
@@ -439,6 +467,17 @@ export default {
         const st: any = env.LINKCHAT.get(env.LINKCHAT.idFromName('l:' + id));
         const r = path === '/api/lchat/pull' ? await st.pull(who!.device, rep) : await st.ack(who!.device, rep, Number(body.upto) || 0);
         return json(r, r.ok ? 200 : 404, h);
+      }
+      // ✏️ private nicknames (POST {op:'get'} | {op:'set', key, name, at}) — kept on my own account, never shown to the other person
+      if (path === '/api/nicks') {
+        const me: any = env.FRIEND.get(env.FRIEND.idFromName(who!.friend));
+        if (body.op !== 'set') return json(await me.nicksGet(), 200, h);
+        const key = String(body.key || ''), n = cleanNickname(body.name);
+        if (!okNickKey(key) || n === null) return json({ ok: false, error: 'bad' }, 400, h);
+        if (n && abuseReason(n, extraTerms(env))) return json({ ok: false, error: 'abuse' }, 400, h);
+        if (!nickSets.hit(who!.iph || ip)) return json({ ok: false, error: 'slow_down' }, 429, h);
+        const at = Math.min(Number(body.at) || Date.now(), Date.now());
+        return json(await me.nicksSet(key, n, at), 200, h);
       }
       if (path === '/api/amsg/list') return json(await (env.FRIEND.get(env.FRIEND.idFromName(who!.friend)) as any).amsgList(), 200, h);
       if (path === '/api/amsg/act') {

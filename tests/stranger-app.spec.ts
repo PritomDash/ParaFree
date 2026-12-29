@@ -3571,10 +3571,14 @@ test('GUESS ME SITE + chats on the phone (360 px): guessme.parafree.app mode = �
   const store = O.locator('.gm-store'); await store.scrollIntoViewIfNeeded();
   await expect(store.locator('b')).toHaveText('💾 চ্যাট এই ফোনেই সেভ থাকে');
   await expect(store).toContainText('সর্বোচ্চ ৪ দিন'); await expect(store).toContainText('ব্রাউজারের ডেটা মুছলে');
-  const [dl] = await Promise.all([O.waitForEvent('download'), store.locator('.gm-export').click()]);
-  const file = path.join(SH, 'export.json'); await dl.saveAs(file);
-  const j = JSON.parse(fs.readFileSync(file, 'utf8')); expect(j.kind).toBe('guessme-chats');
-  expect(JSON.stringify(j)).toContain('গেস করো তো কে? 😄');
+  const dlP = O.waitForEvent('download'); await store.locator('.gm-export').click();   // the backup: password-protected, keys included
+  await O.locator('.pw-in').first().fill('secret123'); await O.locator('.pw-again').fill('secret123'); await O.locator('.pw-ok').click();
+  const file = path.join(SH, 'export.json'); await (await dlP).saveAs(file);
+  const j = JSON.parse(fs.readFileSync(file, 'utf8')); expect(j.kind).toBe('guessme-backup');
+  expect(JSON.stringify(j)).not.toContain('গেস করো তো কে? 😄');   // encrypted
+  // an older plain chat export still imports
+  const ids = await O.evaluate(() => (JSON.parse(localStorage.getItem('stranger_lconvs') || '[]') as any[]).map((c) => c.id));
+  fs.writeFileSync(file, JSON.stringify({ kind: 'guessme-chats', v: 1, chats: { [ids[0]]: { msgs: [{ id: 'old1', mine: false, text: 'পুরনো ব্যাকআপ', at: 1 }], top: 0 } } }));
   await store.locator('input[type=file]').setInputFiles(file);
   await expect(O.locator('.toast')).toContainText('ইমপোর্ট হয়েছে: 1', { timeout: 5000 });
   await O.screenshot({ path: path.join(SH, '4-guessme-me-storage.png') });
@@ -3872,4 +3876,236 @@ test('Guess Me app Install pill: a tap before the browser\'s install event waits
   await R.locator('.gm-install-pill').click({ timeout: 15000 });
   await expect(R.locator('.inst-sheet h3')).toHaveText(/Already installed/, { timeout: 8000 });
   await c3.close();
+});
+
+// ── a saved Guess Me chat between an owner and a visitor (helper for the key / move tests below) ──
+async function gmChat(browser: any, tag: string) {
+  const mk = async (dev: string, extra?: () => void) => {
+    const c = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    await c.addInitScript(() => { (window as any).__STRANGER_SITE = 'gm'; try { localStorage.setItem('stranger_lang', 'bn'); } catch (e) {} });
+    if (extra) await c.addInitScript(extra);
+    return c;
+  };
+  const co = await mk(''), cv = await mk('');
+  await setup(co, ('deviceplaywright' + tag + 'ownerxxxxxxxxxxxxxx').slice(0, 32), { rulesAccepted: true });
+  await setup(cv, ('deviceplaywright' + tag + 'visitxxxxxxxxxxxxxx').slice(0, 32), { rulesAccepted: true });
+  const O = await co.newPage(), V = await cv.newPage();
+  await O.goto(ORIGIN + '/app'); await O.locator('.gm-hero .gm-make').click({ timeout: 15000 });
+  { const later = O.locator('.modal button', { hasText: /পরে|Later/ }).first(); if (await later.isVisible({ timeout: 3000 }).catch(() => false)) await later.click(); }
+  { const back = O.locator('.own-ready .btn-ghost'); if (await back.isVisible({ timeout: 5000 }).catch(() => false)) await back.click(); }
+  await expect(O.locator('.gm-hero.has .gm-pill-url')).toContainText('guessme.parafree.app/', { timeout: 15000 });
+  const link = (await O.locator('.gm-hero .gm-pill-url').textContent())!.trim();
+  await V.goto(ORIGIN + '/u/' + link.split('/')[1]); await V.click('#askBtn');
+  await expect(V.locator('.knock-title')).toBeVisible({ timeout: 15000 });
+  await O.locator('.knock-bar .kb-no').evaluateAll((b) => b.forEach((x) => (x.closest('.knock-bar') as HTMLElement).style.display = 'none'));
+  await O.click('.lci-tab[data-t="req"]'); await O.click('.lc-req .lc-acc', { timeout: 15000 });
+  for (const p of [O, V]) await expect(p.locator('.composer textarea')).toBeVisible({ timeout: 15000 });
+  const say = async (from: Page, to: Page, text: string) => { await from.fill('.composer textarea', text); await from.keyboard.press('Enter'); await expect(to.locator('.msg:not(.mine) .bubble', { hasText: text })).toHaveCount(1, { timeout: 15000 }); };
+  await V.waitForTimeout(10500);   // (a brand-new device waits 10 s before its first message — a safety rule that stays)
+  await say(V, O, 'হাই! স্টোরি থেকে এলাম'); await say(O, V, 'কে তুমি? 👀');
+  return { co, cv, O, V, link, say, mk };
+}
+const openGmChat = async (p: Page) => { await p.click('.tabs button[data-tab="link"]').catch(() => {}); await p.click('.lci-tab[data-t="chat"]').catch(() => {}); await p.locator('.lc-list .chat-row').first().click({ timeout: 15000 }); await expect(p.locator('.composer textarea')).toBeVisible({ timeout: 15000 }); };
+
+test('Guess Me chat NEVER blocks on a missing key: keys wiped on the owner\'s phone → a new key, "🔐 Security key বদলেছে" on both sides, ONE grey line for what can\'t be read, and both send at once', async ({ browser }) => {
+  test.setTimeout(150000);
+  const { co, cv, O, V, say } = await gmChat(browser, 'rekey');
+  const errors = [...errorsOf(V)];
+  // the owner's keys + local history are gone (cleared data / another app of the same account)
+  await O.evaluate(async () => { for (const n of ['stranger_keys', 'stranger_lchats']) await new Promise((r) => { const q = indexedDB.deleteDatabase(n); q.onsuccess = q.onerror = q.onblocked = () => r(null); }); });
+  await O.close();
+  // the visitor writes while the owner is away (sealed to the owner's OLD key)
+  await V.fill('.composer textarea', 'তুমি কোথায়?'); await V.keyboard.press('Enter');
+  await expect(V.locator('.msg.mine .bubble', { hasText: 'তুমি কোথায়?' })).toHaveCount(1);
+  const O2 = await co.newPage(); errors.push(...errorsOf(O2));
+  await O2.goto(ORIGIN + '/app'); await openGmChat(O2);
+  await expect(O2.locator('.lc-key')).toContainText('🔐 Security key বদলেছে — নতুন মেসেজ encrypted', { timeout: 15000 });
+  await expect(O2.locator('.lc-old')).toHaveCount(1); await expect(O2.locator('.lc-old')).toContainText('আগের কিছু মেসেজ এই ডিভাইসে পড়া যাচ্ছে না');
+  await expect(O2.locator('.composer textarea')).toBeEnabled();
+  await expect(O2.locator('#view')).not.toContainText('পাঠানো যাবে না');
+  await expect(V.locator('.lc-key')).toContainText('🔐 Security key বদলেছে', { timeout: 15000 });   // the visitor is told too
+  await say(O2, V, 'এই যে আমি, নতুন চাবি দিয়ে');
+  await say(V, O2, 'পেয়েছি ✅');
+  await O2.screenshot({ path: path.join(__dirname, 'screenshots', 'gm-rekey-owner.png') });
+  expect(errors).toEqual([]);
+  await co.close(); await cv.close();
+});
+
+test('📲 Move EVERYTHING with a code: website (link + chat) → code → a separate installed app (offer on its first screen) → same link, old chats readable, new messages both ways on BOTH devices; password backup restores readable chats', async ({ browser }) => {
+  test.setTimeout(240000);
+  const { co, cv, O, V, link, say, mk } = await gmChat(browser, 'move');
+  const errors = [...errorsOf(O), ...errorsOf(V)];
+  // the website: Me → 📲 → Get a code (everything is packed + encrypted here, uploaded in chunks)
+  await O.goto(ORIGIN + '/app'); await O.click('.tabs button[data-tab="settings"]', { timeout: 15000 });
+  await O.locator('.mv-card .mv-start').click();
+  await expect(O.locator('.mv-code')).toHaveText(/^[A-HJ-NP-Z2-9]{4} [A-HJ-NP-Z2-9]{4}$/, { timeout: 30000 });
+  const code = (await O.locator('.mv-code').textContent())!;
+  // the installed app (standalone, its own storage — like an iPhone Home Screen app)
+  const STAND = () => { const real = window.matchMedia.bind(window); (window as any).matchMedia = (q: string) => (/display-mode:\s*standalone/.test(q) ? { matches: true, media: q, onchange: null, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}, dispatchEvent() { return false; } } : real(q)); };
+  const cb = await mk('', STAND);
+  await cb.addInitScript(() => { (window as any).__prevDev = localStorage.getItem('stranger_device'); });
+  await setup(cb, 'deviceplaywrightmovenewappxxxxxx', { rulesAccepted: true });
+  await cb.addInitScript(() => { const p = (window as any).__prevDev; if (p) localStorage.setItem('stranger_device', p); });
+  const B = await cb.newPage(); errors.push(...errorsOf(B));
+  await B.goto(ORIGIN + '/app');
+  await expect(B.locator('.mv-offer')).toContainText('Browser-এ আগে link বানিয়েছ? কোড দিয়ে সব নিয়ে আসো', { timeout: 15000 });
+  expect(await B.evaluate(() => { const o = document.querySelector('.mv-offer')!, m = [...document.querySelectorAll('.gm-make')].find((x) => (x as HTMLElement).offsetParent)!; return !!(o.compareDocumentPosition(m) & Node.DOCUMENT_POSITION_FOLLOWING); })).toBe(true);   // before ✨ Make my link
+  await B.screenshot({ path: path.join(__dirname, 'screenshots', 'gm-move-offer.png') });
+  await B.locator('.mv-offer .mv-in').fill(code);
+  await B.locator('.mv-offer .mv-use').click();
+  await B.waitForTimeout(1500); await B.waitForLoadState('load');
+  await expect(B.locator('.gm-hero.has .gm-pill-url')).toHaveText(link, { timeout: 20000 });   // the same link
+  await openGmChat(B);
+  for (const t of ['হাই! স্টোরি থেকে এলাম', 'কে তুমি? 👀']) await expect(B.locator('.bubble', { hasText: t })).toHaveCount(1, { timeout: 15000 });   // old chats readable
+  await expect(B.locator('.lc-old')).toHaveCount(0); await expect(B.locator('.lc-key')).toHaveCount(0);   // the keys came along: no re-key needed
+  await say(B, V, 'নতুন app থেকে লিখছি');      // the new app → the visitor
+  await O.goto(ORIGIN + '/app'); await openGmChat(O);
+  await say(O, V, 'পুরনো ব্রাউজার থেকেও');      // the old device still works
+  await V.fill('.composer textarea', 'দুই জায়গাতেই পাবে?'); await V.keyboard.press('Enter');
+  for (const p of [B, O]) await expect(p.locator('.msg:not(.mine) .bubble', { hasText: 'দুই জায়গাতেই পাবে?' })).toHaveCount(1, { timeout: 15000 });   // both devices get it
+  // the code was single use
+  const cc = await mk(''); await cc.addInitScript(() => { (window as any).__prevDev = localStorage.getItem('stranger_device'); });
+  await setup(cc, 'deviceplaywrightmovethirdxxxxxxx', { rulesAccepted: true });
+  await cc.addInitScript(() => { const p = (window as any).__prevDev; if (p) localStorage.setItem('stranger_device', p); });   // (the harness sets a device on every load)
+  const C = await cc.newPage(); await C.goto(ORIGIN + '/app'); await C.click('.tabs button[data-tab="settings"]', { timeout: 15000 });
+  await C.locator('.mv-card .mv-in').fill(code); await C.locator('.mv-card .mv-use').click();
+  await expect(C.locator('.toast').last()).toContainText(/কাজ করেনি|didn’t work/, { timeout: 15000 });
+  // the password backup: account + keys + chats → a file → restored in another app, readable
+  await B.goto(ORIGIN + '/app'); await B.click('.tabs button[data-tab="settings"]', { timeout: 15000 });
+  const dl = B.waitForEvent('download'); await B.locator('.gm-export').click();
+  await B.locator('.pw-in').first().fill('secret123'); await B.locator('.pw-again').fill('secret123'); await B.locator('.pw-ok').click();
+  const file = path.join(__dirname, 'results', 'gm-backup-test.json'); await (await dl).saveAs(file);
+  expect(fs.readFileSync(file, 'utf8')).not.toContain('স্টোরি থেকে এলাম');   // encrypted
+  await C.locator('.gm-store input[type=file]').setInputFiles(file);
+  await C.locator('.pw-in').fill('wrongpass'); await C.locator('.pw-ok').click();
+  await expect(C.locator('.toast').last()).toContainText(/পাসওয়ার্ড ভুল|Wrong password/, { timeout: 10000 });
+  await C.locator('.pw-in').fill('secret123'); await C.locator('.pw-ok').click();
+  await C.waitForTimeout(1500); await C.waitForLoadState('load');
+  await expect(C.locator('.gm-hero.has .gm-pill-url')).toHaveText(link, { timeout: 20000 });
+  await openGmChat(C);
+  await expect(C.locator('.bubble', { hasText: 'কে তুমি? 👀' })).toHaveCount(1, { timeout: 15000 });
+  expect(errors).toEqual([]);
+  for (const c of [co, cv, cb, cc]) await c.close();
+});
+
+test('📲 Move with a code into an iPhone Home Screen app and an installed Android app (emulated): the first screen offers the code, then the same link', async ({ browser }) => {
+  test.setTimeout(180000);
+  const co = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  await co.addInitScript(() => { (window as any).__STRANGER_SITE = 'gm'; try { localStorage.setItem('stranger_lang', 'en'); } catch (e) {} });
+  await setup(co, 'deviceplaywrightmovephoneownerxx', { rulesAccepted: true });
+  const O = await co.newPage(); const errors = [...errorsOf(O)];
+  await O.goto(ORIGIN + '/app'); await O.locator('.gm-hero .gm-make').click({ timeout: 15000 });
+  { const later = O.locator('.modal button', { hasText: /পরে|Later/ }).first(); if (await later.isVisible({ timeout: 3000 }).catch(() => false)) await later.click(); }
+  { const back = O.locator('.own-ready .btn-ghost'); if (await back.isVisible({ timeout: 5000 }).catch(() => false)) await back.click(); }
+  await expect(O.locator('.gm-hero.has .gm-pill-url')).toContainText('guessme.parafree.app/', { timeout: 15000 });
+  const link = (await O.locator('.gm-hero .gm-pill-url').textContent())!.trim();
+  const PHONES = [
+    { name: 'iphone', ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1', stand: () => { Object.defineProperty(navigator, 'standalone', { get: () => true }); } },
+    { name: 'android', ua: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36', stand: () => { const real = window.matchMedia.bind(window); (window as any).matchMedia = (q: string) => (/display-mode:\s*standalone/.test(q) ? { matches: true, media: q, onchange: null, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}, dispatchEvent() { return false; } } : real(q)); } },
+  ];
+  for (const ph of PHONES) {
+    await O.goto(ORIGIN + '/app'); await O.click('.tabs button[data-tab="settings"]', { timeout: 15000 });
+    await O.locator('.mv-card .mv-start').click();
+    await expect(O.locator('.mv-code')).toHaveText(/^[A-HJ-NP-Z2-9]{4} [A-HJ-NP-Z2-9]{4}$/, { timeout: 30000 });
+    const code = (await O.locator('.mv-code').textContent())!;
+    const cp = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, userAgent: ph.ua });
+    await cp.addInitScript(() => { (window as any).__STRANGER_SITE = 'gm'; try { localStorage.setItem('stranger_lang', 'en'); } catch (e) {} });
+    await cp.addInitScript(ph.stand);
+    await cp.addInitScript(() => { (window as any).__prevDev = localStorage.getItem('stranger_device'); });
+    await setup(cp, ('deviceplaywrightmove' + ph.name + 'xxxxxxxxxxxxxx').slice(0, 32), { rulesAccepted: true });
+    await cp.addInitScript(() => { const p = (window as any).__prevDev; if (p) localStorage.setItem('stranger_device', p); });
+    const P = await cp.newPage(); errors.push(...errorsOf(P));
+    await P.goto(ORIGIN + '/app');
+    await expect(P.locator('.mv-offer')).toBeVisible({ timeout: 15000 });
+    await P.locator('.mv-offer .mv-in').fill(code.replace(' ', '').toLowerCase()); await P.locator('.mv-offer .mv-use').click();
+    await P.waitForTimeout(1500); await P.waitForLoadState('load');
+    await expect(P.locator('.gm-hero.has .gm-pill-url')).toHaveText(link, { timeout: 20000 });
+    await expect(P.locator('.mv-offer')).toHaveCount(0);
+    await P.screenshot({ path: path.join(__dirname, 'screenshots', 'gm-move-' + ph.name + '.png') });
+    await cp.close();
+  }
+  expect(errors).toEqual([]);
+  await co.close();
+});
+
+// ✏️ Private nicknames: ⋮ → নাম দাও / Rename, seen only by the person who set it
+const renameTo = async (p: Page, name: string) => {
+  await p.click('.chat-bar button[aria-haspopup="menu"]'); await p.click('.pop button:has-text("Rename"), .pop button:has-text("নাম দাও")');
+  await p.locator('.nick-in').fill(name); await p.click('.nick-ok');
+};
+test('✏️ Rename in a Guess Me chat: only the owner sees "Rafi 😄" (header with the anonymous name small, chat list, after a reload, on another app of the same account); abuse / 31 characters refused; remove → back; ⋮ delete / block / report still there', async ({ browser }) => {
+  test.setTimeout(150000);
+  const { co, cv, O, V } = await gmChat(browser, 'nick');
+  const errors = [...errorsOf(O), ...errorsOf(V)];
+  const anon = (await O.locator('.chat-bar .tt b').textContent())!.replace(/^👀 /, '').trim();
+  await renameTo(O, 'Rafi 😄');
+  await expect(O.locator('.chat-bar .tt b')).toHaveText('Rafi 😄');
+  await expect(O.locator('.chat-bar .nick-orig')).toHaveText(anon);
+  await expect(O.locator('.toast')).toContainText('শুধু তুমি দেখবে');
+  await O.screenshot({ path: path.join(__dirname, 'screenshots', 'nick-gm-header.png') });
+  // the other person is never told: their screen has no trace of it
+  await V.waitForTimeout(800); expect(await V.locator('body').innerText()).not.toContain('Rafi');
+  // refused: abuse filter, too long — the nickname stays
+  await O.click('.chat-bar button[aria-haspopup="menu"]'); await O.click('.pop button:has-text("নাম দাও")');
+  await O.locator('.nick-in').fill('fuck you'); await O.click('.nick-ok');
+  await expect(O.locator('.modal .gm-warn')).toContainText('এই নামটা দেওয়া যাবে না');
+  await O.locator('.nick-in').fill('x'.repeat(31)); await expect(O.locator('.nick-count')).toHaveText('31/30'); await O.click('.nick-ok');
+  await expect(O.locator('.modal .gm-warn')).toContainText('সর্বোচ্চ 30 অক্ষর');
+  await O.click('.modal .btn-ghost:has-text("বাতিল"), .modal .btn-ghost:has-text("Cancel")');
+  await expect(O.locator('.chat-bar .tt b')).toHaveText('Rafi 😄');
+  // the existing ⋮ items are all still there
+  await O.click('.chat-bar button[aria-haspopup="menu"]');
+  const items = await O.locator('.pop button').allInnerTexts();
+  expect(items.join('|')).toMatch(/নাম দাও/); expect(items.length).toBeGreaterThanOrEqual(5);
+  await O.keyboard.press('Escape');
+  // the chat list shows it, the anonymous name small
+  await O.goto(ORIGIN + '/app'); await O.click('.tabs button[data-tab="link"]').catch(() => {}); await O.click('.lci-tab[data-t="chat"]').catch(() => {});
+  await expect(O.locator('.lc-list .chat-row b').first()).toHaveText('Rafi 😄', { timeout: 15000 });
+  await expect(O.locator('.lc-list .chat-row .nick-orig').first()).toHaveText(anon);
+  // another app of the same account (its own storage, e.g. the iPhone Home Screen app after the move code): the name comes from my account
+  await O.evaluate(() => localStorage.removeItem('stranger_nicks')); await O.reload();
+  await O.click('.tabs button[data-tab="link"]').catch(() => {}); await O.click('.lci-tab[data-t="chat"]').catch(() => {});
+  await expect(O.locator('.lc-list .chat-row b').first()).toHaveText('Rafi 😄', { timeout: 15000 });
+  // a backup / the move code carries it (it lives with the chats in stranger_* storage)
+  expect(Object.values(await O.evaluate(() => JSON.parse(localStorage.getItem('stranger_nicks') || '{}'))).map((x: any) => x.n)).toContain('Rafi 😄');
+  // remove → back to the anonymous name
+  await openGmChat(O);
+  await O.click('.chat-bar button[aria-haspopup="menu"]'); await O.click('.pop button:has-text("নাম দাও")'); await O.click('.nick-remove');
+  await expect(O.locator('.chat-bar .tt b')).toHaveText('👀 ' + anon);
+  await expect(O.locator('.chat-bar .nick-orig')).toBeHidden();
+  expect(errors).toEqual([]);
+  await co.close(); await cv.close();
+});
+
+test('✏️ Rename a Stranger 1-to-1 → the same name stays when you become friends (header, Friends list, chat list); the other side still sees their own view', async ({ browser }) => {
+  test.setTimeout(150000);
+  const ca = await browser.newContext(), cb = await browser.newContext();
+  await setup(ca, DEV.a, { rulesAccepted: true }); await setup(cb, DEV.b, { rulesAccepted: true });
+  const A = await ca.newPage(), B = await cb.newPage();
+  const errors = [...errorsOf(A), ...errorsOf(B)];
+  for (const p of [A, B]) { await p.goto(ORIGIN + '/'); await p.click('#startBtn'); }
+  await expect(A.locator('.sys').first()).toContainText('You are chatting with a stranger', { timeout: 15000 });
+  await expect(B.locator('.sys').first()).toContainText('You are chatting with a stranger', { timeout: 15000 });
+  await renameTo(A, 'Mitu 🌸');
+  await expect(A.locator('.chat-bar .tt b')).toHaveText('Mitu 🌸');
+  await expect(A.locator('.chat-bar .nick-orig')).not.toHaveText('');
+  expect(await B.locator('body').innerText()).not.toContain('Mitu');
+  await A.click('.chat-bar button[aria-haspopup="menu"]'); await A.click('.pop button:has-text("Add friend")');
+  await B.click('.banner button:has-text("Add friend")');
+  await expect(A.locator('.sys').last()).toHaveText('You are now friends');
+  await A.bringToFront(); await toFriends(A);
+  await expect(A.locator('.friend-row b').first()).toHaveText('Mitu 🌸', { timeout: 10000 });
+  await expect(A.locator('.friend-row .nick-orig').first()).toBeVisible();
+  await A.locator('.friend-row').first().click();
+  await expect(A.locator('.chat-bar .tt b')).toHaveText('Mitu 🌸');
+  await A.screenshot({ path: path.join(__dirname, 'screenshots', 'nick-friend-header.png') });
+  // the friend's ⋮ still has verify / mute / report / block
+  await A.click('.chat-bar button[aria-haspopup="menu"]');
+  const items = (await A.locator('.pop button').allInnerTexts()).join('|');
+  expect(items).toMatch(/Rename/); expect(items).toMatch(/Block/i); expect(items).toMatch(/Report/i);
+  await A.keyboard.press('Escape');
+  await B.bringToFront(); await toFriends(B);
+  expect(await B.locator('body').innerText()).not.toContain('Mitu');
+  expect(errors).toEqual([]);
+  await ca.close(); await cb.close();
 });

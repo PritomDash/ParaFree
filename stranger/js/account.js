@@ -16,7 +16,13 @@ export const keepLocal = (local, shared) => accountScore(local) > accountScore(s
 
 // "Move my account" to another app on the same phone (iPhone Home Screen apps have their own storage) / another device:
 // a one-time code, 10 minutes, then gone. No confusable letters (0/O, 1/I/L).
-export const MOVE = { ttlMs: 10 * 60 * 1000, len: 8, abc: 'ABCDEFGHJKMNPQRSTUVWXYZ23456789' };
+export const MOVE = { ttlMs: 10 * 60 * 1000, len: 8, abc: 'ABCDEFGHJKMNPQRSTUVWXYZ23456789',
+  // the move carries everything, end to end: the old app encrypts the bundle with a key derived from the code (PBKDF2);
+  // the server keeps only the encrypted chunks under a lookup id ALSO derived from the code (never the code itself)
+  chunk: 384 * 1024, chunksMax: 64, iter: 250000, salt: 'parafree-move-v1' };
+export const okLookup = (s) => typeof s === 'string' && /^[0-9a-f]{64}$/.test(s);
+export const okClaim = (s) => typeof s === 'string' && /^[0-9a-f]{32}$/.test(s);
+export const okChunk = (s) => typeof s === 'string' && s.length > 0 && s.length <= MOVE.chunk && /^[A-Za-z0-9_-]+$/.test(s);
 export function newMoveCode(rand = (n) => crypto.getRandomValues(new Uint8Array(n))) {
   const b = rand(MOVE.len); let s = '';
   for (let i = 0; i < MOVE.len; i++) s += MOVE.abc[b[i] % MOVE.abc.length];
@@ -33,4 +39,24 @@ export function reconcile(local, shared, ok = (d) => typeof d === 'string' && /^
   if (L && !S) return { use: L, merge: false, store: true };
   if (L && S && L !== S) return { use: S, merge: true, store: false };
   return { use: L || S || null, merge: false, store: false };
+}
+
+// ✏️ Private nicknames: a name I give someone I chat with, seen only by me (never sent to them, never changes their anonymous name).
+// Keys: 'lc:<link chat id>' (Guess Me chats) or 'p:<their public id>' (Stranger 1-to-1 + friend chats, the same person in both).
+// Each entry is { n, at }; n '' = removed. The newest edit wins when the same account's apps merge their copies.
+export const NICK = { max: 30, keys: 500 };
+export const okNickKey = (k) => typeof k === 'string' && /^(lc:[a-z0-9]{24}|p:[A-Za-z0-9_-]{8,128})$/.test(k);
+/** tidy a typed nickname: no control / invisible / direction characters, single spaces; null when longer than NICK.max characters */
+export function cleanNickname(s) {
+  const t = String(s ?? '').replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '').replace(/\s+/g, ' ').trim();
+  return [...t].length > NICK.max ? null : t;
+}
+export function mergeNicks(a, b) {
+  const out = {};
+  for (const src of [a, b]) for (const [k, v] of Object.entries(src || {})) {
+    if (!okNickKey(k) || !v || typeof v.at !== 'number' || typeof v.n !== 'string') continue;
+    const n = cleanNickname(v.n); if (n === null) continue;
+    if (!out[k] || v.at > out[k].at) out[k] = { n, at: v.at };
+  }
+  return out;
 }

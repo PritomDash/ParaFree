@@ -31,6 +31,10 @@ export function linkSetting(m, on) {
 }
 /** one app origin on one phone: a random id it keeps in its own storage (8–40 chars) */
 export const okRep = (r) => typeof r === 'string' && /^[A-Za-z0-9_-]{8,40}$/.test(r);
+/** a raw P-256 public key in base64url (a link chat side's key) */
+export const okLcPk = (p) => typeof p === 'string' && /^[A-Za-z0-9_-]{80,100}$/.test(p);
+/** new keys per conversation side per day (a cleared phone, a new install, a move): plenty for people, a cap for loops */
+export const LC_REKEY_PER_DAY = 20;
 export const LC = {
   retainMs: SERVER_RETENTION_DAYS * 86400000,   // an undelivered copy is dropped after this
   keepMs: 90 * 86400000,     // no message for 90 days → the conversation itself is deleted on both sides

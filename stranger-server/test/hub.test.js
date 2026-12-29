@@ -440,3 +440,15 @@ test('saved link chats (same as the worker\'s LinkChatDO): saved for both, histo
   const again = await open('/ws/match', { device: V, knock: link, kid: 'lcknock0002', pk: PKV });
   assert.ok(again.last('knock_off'));   // blocked: the link looks off to them
 });
+
+test('✏️ private nicknames (same rules as the worker): my own account only, newest edit wins, abuse / too long / bad key refused', async () => {
+  const P = (device, b) => hub.http('POST', '/api/nicks', new URLSearchParams(), { device, age: 18, ...b }, {}, '7.7.7.7', 'h');
+  const key = 'lc:' + 'b2'.repeat(12);
+  assert.equal((await P(dev(901), { op: 'set', key, name: ' Rafi  😄', at: Date.now() - 1000 })).body.ok, true);
+  await P(dev(901), { op: 'set', key, name: 'Older', at: Date.now() - 9000 });
+  assert.equal((await P(dev(901), { op: 'get' })).body.nicks[key].n, 'Rafi 😄');
+  assert.deepEqual((await P(dev(902), { op: 'get' })).body.nicks, {});
+  assert.equal((await P(dev(901), { op: 'set', key, name: 'fuck you' })).body.error, 'abuse');
+  assert.equal((await P(dev(901), { op: 'set', key, name: 'x'.repeat(31) })).body.error, 'bad');
+  assert.equal((await P(dev(901), { op: 'set', key: 'nope', name: 'Rafi' })).body.error, 'bad');
+});

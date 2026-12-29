@@ -38,7 +38,10 @@ export class ModerationDO extends DurableObject<Env> {
     try { this.sql.exec("ALTER TABLE masks ADD COLUMN bio TEXT NOT NULL DEFAULT ''"); } catch (_) { /* already there */ }
     try { this.sql.exec('ALTER TABLE masks ADD COLUMN code TEXT'); } catch (_) { /* already there */ }
     this.sql.exec('CREATE UNIQUE INDEX IF NOT EXISTS masks_code ON masks (code)');
-    this.sql.exec('CREATE TABLE IF NOT EXISTS moves (code TEXT PRIMARY KEY, device TEXT NOT NULL, exp INTEGER NOT NULL)');   // "Move my account" one-time codes
+    this.sql.exec('CREATE TABLE IF NOT EXISTS moves (code TEXT PRIMARY KEY, device TEXT NOT NULL, exp INTEGER NOT NULL)');
+    // "Move my account" v2: only ENCRYPTED chunks (the key comes from the code, which never reaches us), under a lookup id
+    this.sql.exec('CREATE TABLE IF NOT EXISTS mv_blob (lookup TEXT PRIMARY KEY, device TEXT NOT NULL, total INTEGER NOT NULL, exp INTEGER NOT NULL, claim TEXT)');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS mv_chunk (lookup TEXT NOT NULL, idx INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY (lookup, idx))');   // "Move my account" one-time codes
     try { this.sql.exec('ALTER TABLE masks ADD COLUMN handle TEXT'); } catch (_) { /* already there */ }
     try { this.sql.exec('ALTER TABLE masks ADD COLUMN handle_at INTEGER'); } catch (_) { /* already there */ }
     this.sql.exec('CREATE UNIQUE INDEX IF NOT EXISTS masks_handle ON masks (handle)');
@@ -183,6 +186,42 @@ export class ModerationDO extends DurableObject<Env> {
     this.sql.exec('DELETE FROM moves WHERE exp < ? OR device = ?', now, device);
     for (let i = 0; i < 10; i++) { const code = newMoveCode(); try { this.sql.exec('INSERT INTO moves (code, device, exp) VALUES (?, ?, ?)', code, device, now + MOVE.ttlMs); return { code, exp: now + MOVE.ttlMs }; } catch (_) { /* taken: another */ } }
     return null;
+  }
+  mvGc() { const now = Date.now(); this.sql.exec('DELETE FROM mv_chunk WHERE lookup IN (SELECT lookup FROM mv_blob WHERE exp < ?)', now); this.sql.exec('DELETE FROM mv_blob WHERE exp < ?', now); }
+  /** the old app uploads chunk idx of total (resumable: the same chunk again just replaces it) */
+  mvPut(device: string, lookup: string, idx: number, total: number, data: string) {
+    this.mvGc();
+    const b = this.sql.exec('SELECT device, total, claim FROM mv_blob WHERE lookup = ?', lookup).toArray()[0] as any;
+    if (!b) { this.sql.exec('DELETE FROM mv_chunk WHERE lookup = ?', lookup); this.sql.exec('INSERT INTO mv_blob (lookup, device, total, exp) VALUES (?, ?, ?, ?)', lookup, device, total, Date.now() + MOVE.ttlMs); }
+    else if (b.device !== device || b.total !== total || b.claim) return { ok: false, error: 'taken' };
+    this.sql.exec('INSERT INTO mv_chunk (lookup, idx, data) VALUES (?, ?, ?) ON CONFLICT (lookup, idx) DO UPDATE SET data = excluded.data', lookup, idx, data);
+    return { ok: true, have: this.mvHave(lookup) };
+  }
+  mvHave(lookup: string) { return this.sql.exec('SELECT idx FROM mv_chunk WHERE lookup = ? ORDER BY idx', lookup).toArray().map((r: any) => Number(r.idx)); }
+  mvStatus(device: string, lookup: string) {
+    this.mvGc(); const b = this.sql.exec('SELECT device, total, exp, claim FROM mv_blob WHERE lookup = ?', lookup).toArray()[0] as any;
+    if (!b || b.device !== device) return { ok: false, error: 'gone' };
+    return { ok: true, total: b.total, have: this.mvHave(lookup), exp: b.exp, claimed: !!b.claim };
+  }
+  /** the new app downloads: the first one to ask claims it (claim token); only that app may read the rest — single use */
+  mvGet(lookup: string, idx: number, claim: string) {
+    this.mvGc();
+    const b = this.sql.exec('SELECT total, claim FROM mv_blob WHERE lookup = ?', lookup).toArray()[0] as any;
+    if (!b) return { ok: false, error: 'bad_code' };
+    if (b.claim && b.claim !== claim) return { ok: false, error: 'bad_code' };
+    const have = this.mvHave(lookup);
+    if (have.length < b.total) return { ok: false, error: 'not_ready', have: have.length, total: b.total };
+    let tok = b.claim;
+    if (!tok) { tok = [...crypto.getRandomValues(new Uint8Array(16))].map((x) => x.toString(16).padStart(2, '0')).join(''); this.sql.exec('UPDATE mv_blob SET claim = ? WHERE lookup = ?', tok, lookup); }
+    const c = this.sql.exec('SELECT data FROM mv_chunk WHERE lookup = ? AND idx = ?', lookup, idx).toArray()[0] as any;
+    return c ? { ok: true, total: b.total, claim: tok, data: String(c.data) } : { ok: false, error: 'bad' };
+  }
+  /** done (or given up by the old app): the encrypted chunks are deleted */
+  mvDone(lookup: string, claim: string, device: string) {
+    const b = this.sql.exec('SELECT device, claim FROM mv_blob WHERE lookup = ?', lookup).toArray()[0] as any;
+    if (!b || !((b.claim && b.claim === claim) || b.device === device)) return { ok: false };
+    this.sql.exec('DELETE FROM mv_chunk WHERE lookup = ?', lookup); this.sql.exec('DELETE FROM mv_blob WHERE lookup = ?', lookup);
+    return { ok: true };
   }
   moveClaim(code: string) {   // one time: the code is gone after this, used or not
     const r = this.sql.exec('SELECT device FROM moves WHERE code = ? AND exp >= ?', code, Date.now()).toArray()[0] as any;

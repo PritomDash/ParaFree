@@ -154,6 +154,10 @@ export const friendChats = {
     });
   },
   async clear() { return tx('friendmsgs', 'readwrite', (s) => s.clear()); },
+  /** every stored friend message ("Move my account" / the password backup) */
+  async all() { const d = await db(); return new Promise((res) => { const out = []; const r = d.transaction('friendmsgs').objectStore('friendmsgs').openCursor(); r.onsuccess = () => { const c = r.result; if (!c) return res(out); out.push(c.value); c.continue(); }; r.onerror = () => res(out); }); },
+  /** messages from a bundle (they belong to `owner`, the account now on this device) */
+  async putAll(list, owner) { if (!list.length) return; return tx('friendmsgs', 'readwrite', (s) => { for (const m of list) if (m && typeof m.key === 'string' && m.friend) s.put({ ...m, owner }); }); },
   /** drop stored chats of anyone who is not (or no longer) a friend — nothing from a random chat stays behind */
   async pruneExcept(keep) {
     const d = await db();
@@ -173,6 +177,8 @@ export const savedChats = {
     });
   },
   async clear() { return tx('saved', 'readwrite', (s) => s.clear()); },
+  async all() { return (await this.list().catch(() => [])); },
+  async putAll(list) { if (!list.length) return; return tx('saved', 'readwrite', (s) => { for (const c of list) if (c && typeof c.id === 'string' && c.id !== OWNER_KEY) s.put(c); }); },
 };
 
 /** "Delete my chats on this device": friend chats, saved chats, people met today, unread counts and notifications.
