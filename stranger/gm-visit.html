@@ -54,7 +54,7 @@ footer a{color:var(--mut);display:inline-flex;min-height:44px;align-items:center
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 <script>try{var s=localStorage.getItem('stranger_lang');if(s==='en')document.documentElement.lang='en';}catch(e){}</script>
-</head>
+<script>/* a tap here counts for the app page this tab opens next (no human-check box for people who just tapped) */['pointerdown','keydown','touchstart'].forEach(function(e){addEventListener(e,function(){try{sessionStorage.setItem('pf_it','1')}catch(_){}},{capture:true,passive:true,once:true})})</script></head>
 <body>
 <div class="aurora" aria-hidden="true"></div><div class="stars" aria-hidden="true"></div>
 <header>
