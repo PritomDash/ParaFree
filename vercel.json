@@ -133,7 +133,7 @@
       }
     },
     {
-      "src": "/(?:privacy|terms|rules)/?",
+      "src": "/(privacy|terms|safety)/?",
       "has": [
         {
           "type": "host",
@@ -141,7 +141,7 @@
         }
       ],
       "headers": {
-        "Location": "https://stranger.parafree.app/privacy"
+        "Location": "https://stranger.parafree.app/$1"
       },
       "status": 302
     },

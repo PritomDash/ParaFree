@@ -65,6 +65,8 @@ const dest = (host, p) => {
   ok('guessme only gets Guess Me pushes', /pushFor/.test(read('stranger-worker/src/friend.ts')) && /pushFor/.test(read('stranger-server/src/hub.js')));
   ok('report: the last 50 messages', app.includes('.slice(-50).map(') && /slice\(-50\)/.test(read('stranger-core/protocol.js')));
   ok('privacy page: 4 days, 30 days, 7 days', /সর্বোচ্চ ৪ দিন/.test(read('stranger/privacy.html')) && /max 4 days/.test(read('stranger/privacy.html')) && /30 days/.test(read('stranger/privacy.html')) && /7 days/.test(read('stranger/privacy.html')));
+  ok('guessme: Terms / Privacy / Safety go to the matching Stranger page', ['privacy', 'terms', 'safety'].every((x) => dest(G, '/' + x).loc === 'https://stranger.parafree.app/' + x));
+  ok('the rules gate says Guess Me on guessme (18+ gate kept), no Stranger header there', read('stranger/index.html').includes('class="muted gm-only"') && /html\[data-site="gm"\] \.st-only, html\[data-site="gm"\] body > header\.top/.test(read('stranger/assets/stranger.css')) && /I'm 18\+/.test(read('stranger/index.html')));
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })();

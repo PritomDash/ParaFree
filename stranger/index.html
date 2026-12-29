@@ -156,7 +156,8 @@ if(/[?&]start=(1|chat|rooms|group-chat|friends)\b/.test(location.search)||/\/(gr
 <div class="modal-bg" id="rules" hidden>
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="rulesTitle">
     <h2 id="rulesTitle" data-bn="চ্যাট শুরুর আগে">Before you chat</h2>
-    <p class="muted" data-bn="Stranger হলো অচেনা মানুষের সাথে বিনামূল্যে টেক্সট চ্যাট। ভদ্র থাকুন, নিরাপদ থাকুন:">Stranger is a free text chat with people you don't know. Keep it kind and keep it safe:</p>
+    <p class="muted gm-only" data-bn="Guess Me — বেনামে চ্যাট লিংক: বন্ধুরা নাম না জানিয়ে তোমার সাথে চ্যাট করবে। ভদ্র থাকুন, নিরাপদ থাকুন:">Guess Me is an anonymous chat link: friends chat with you without telling their name. Keep it kind and keep it safe:</p>
+    <p class="muted st-only" data-bn="Stranger হলো অচেনা মানুষের সাথে বিনামূল্যে টেক্সট চ্যাট। ভদ্র থাকুন, নিরাপদ থাকুন:">Stranger is a free text chat with people you don't know. Keep it kind and keep it safe:</p>
     <ol>
       <li data-bn="আপনার বয়স অবশ্যই ১৮ বা তার বেশি হতে হবে।">You must be 18 or older.</li>
       <li data-bn="সম্মান দেখান: হয়রানি, ঘৃণা, বুলিং বা যৌন মেসেজ নয়।">Be respectful: no harassment, hate, bullying or sexual messages.</li>
@@ -164,7 +165,7 @@ if(/[?&]start=(1|chat|rooms|group-chat|friends)\b/.test(location.search)||/\/(gr
       <li data-bn="ফোন নম্বর, ঠিকানা, সোশ্যাল মিডিয়া বা পাসওয়ার্ড কখনো দেবেন না।">Never share your phone number, address, social media or passwords.</li>
       <li data-bn="নিয়ম ভাঙলে রিপোর্ট করুন। খারাপ লাগলে যেকোনো চ্যাট ছেড়ে দিন।">Report anyone who breaks the rules. Leave any chat that feels wrong.</li>
     </ol>
-    <p class="small region-now" id="regionNow"></p>
+    <p class="small region-now st-only" id="regionNow"></p>
     <label class="check"><input type="checkbox" id="agree"> <span data-bn="আমার বয়স ১৮+ এবং আমি শর্তাবলি মানছি">I'm 18+ and agree to the Terms</span></label>
     <p class="small rules-links"><a href="terms" target="_blank" data-bn="শর্তাবলি">Terms</a> · <a href="privacy" target="_blank" data-bn="গোপনীয়তা">Privacy</a> · <a href="safety" target="_blank" data-bn="নিরাপত্তা">Safety</a></p>
     <div class="row">
