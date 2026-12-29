@@ -5,6 +5,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { shouldSuspend, banActive, shouldFlagRatings, REPORT_KEEP_MS, AUTO_SUSPEND_MS, AUTO_SUSPEND_WINDOW_MS, BAN_DURATIONS, RATING_WINDOW_MS } from '../../stranger-core/moderation.js';
 import { friendKey } from '../../stranger-core/identity.js';
 import { NAME_RELEASE_DAYS, NAME_RELEASE_ON } from '../../stranger-core/linkchat.js';
+import { MOVE, newMoveCode } from '../../stranger-core/account.js';
 const relCut = () => (NAME_RELEASE_ON ? Date.now() - NAME_RELEASE_DAYS * 86400000 : 0);   // (paused: 0 = every name stays with its owner)
 import { randomMask, randomMaskNumber, maskKey, maskId, cleanMaskName, cleanBio, renamesLeft, validAvatar, validColor, newLinkCode, cleanHandle, handleShape, handleNextAt, handleIdeas } from '../../stranger-core/masks.js';
 import { applyAwards, rankOf, nextRank, bdWeek, isGameNight, gameNightLeft, GP } from '../../stranger-core/gamepoints.js';
@@ -37,6 +38,7 @@ export class ModerationDO extends DurableObject<Env> {
     try { this.sql.exec("ALTER TABLE masks ADD COLUMN bio TEXT NOT NULL DEFAULT ''"); } catch (_) { /* already there */ }
     try { this.sql.exec('ALTER TABLE masks ADD COLUMN code TEXT'); } catch (_) { /* already there */ }
     this.sql.exec('CREATE UNIQUE INDEX IF NOT EXISTS masks_code ON masks (code)');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS moves (code TEXT PRIMARY KEY, device TEXT NOT NULL, exp INTEGER NOT NULL)');   // "Move my account" one-time codes
     try { this.sql.exec('ALTER TABLE masks ADD COLUMN handle TEXT'); } catch (_) { /* already there */ }
     try { this.sql.exec('ALTER TABLE masks ADD COLUMN handle_at INTEGER'); } catch (_) { /* already there */ }
     this.sql.exec('CREATE UNIQUE INDEX IF NOT EXISTS masks_handle ON masks (handle)');
@@ -172,6 +174,20 @@ export class ModerationDO extends DurableObject<Env> {
     if (n >= 10) return false;
     this.sql.exec('INSERT INTO invite_rate (device, at) VALUES (?, ?)', device, now);
     return true;
+  }
+  // ── one identity per device (stranger-core/account.js) ──
+  knownDevice(device: string) { return this.sql.exec('SELECT 1 FROM devices WHERE device = ? UNION SELECT 1 FROM masks WHERE device = ?', device, device).toArray().length > 0; }
+  named(device: string) { const r = this.sql.exec('SELECT handle, code FROM masks WHERE device = ?', device).toArray()[0] as any; return !!(r && r.handle && r.handle !== r.code); }
+  moveStart(device: string) {
+    const now = Date.now();
+    this.sql.exec('DELETE FROM moves WHERE exp < ? OR device = ?', now, device);
+    for (let i = 0; i < 10; i++) { const code = newMoveCode(); try { this.sql.exec('INSERT INTO moves (code, device, exp) VALUES (?, ?, ?)', code, device, now + MOVE.ttlMs); return { code, exp: now + MOVE.ttlMs }; } catch (_) { /* taken: another */ } }
+    return null;
+  }
+  moveClaim(code: string) {   // one time: the code is gone after this, used or not
+    const r = this.sql.exec('SELECT device FROM moves WHERE code = ? AND exp >= ?', code, Date.now()).toArray()[0] as any;
+    this.sql.exec('DELETE FROM moves WHERE code = ?', code);
+    return r ? String(r.device) : null;
   }
   resolveMask(name: string, num: number) { return (this.sql.exec('SELECT device FROM masks WHERE name_key = ? AND num = ? AND seen >= ?', maskKey(name), num, relCut()).toArray()[0]?.device as string) || null; }
   /** is this link owner still around (opened the app within NAME_RELEASE_DAYS)? — old visitor threads of a released name are closed */

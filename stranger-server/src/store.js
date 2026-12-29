@@ -308,6 +308,11 @@ export function openStore(file = ':memory:') {
     lcOld(before) { return q('SELECT id FROM lchat WHERE last < ?').all(before).map((r) => r.id); },
     lconvRow(owner, id) { const r = q('SELECT id, role, peer, src, created, last, unread FROM lconv WHERE owner = ? AND id = ?').get(owner, id); return r ? { ...r, peer: JSON.parse(r.peer) } : null; },
     lconvList(owner, n) { return q('SELECT id, role, peer, src, created, last, unread FROM lconv WHERE owner = ? ORDER BY last DESC LIMIT ?').all(owner, n).map((r) => ({ ...r, peer: JSON.parse(r.peer) })); },
+    // one identity per device (worker: FriendBox.accountInfo / amsgImport, ModerationDO.knownDevice / named)
+    accountInfo(owner) { const n = (sql) => Number(q(sql).get(owner)?.n) || 0; return { amsg: n('SELECT COUNT(*) AS n FROM amsg WHERE owner = ?'), lco: n("SELECT COUNT(*) AS n FROM lconv WHERE owner = ? AND role = 'o'"), friends: n('SELECT COUNT(*) AS n FROM friends WHERE owner = ?') }; },
+    amsgCopy(from, to) { q('INSERT OR IGNORE INTO amsg (owner, id, at, text, theme, sender, read, selfharm) SELECT ?, id, at, text, theme, sender, read, selfharm FROM amsg WHERE owner = ?').run(to, from); },
+    knownDevice(device) { return !!(q('SELECT 1 FROM devices WHERE device = ?').get(device) || q('SELECT 1 FROM masks WHERE device = ?').get(device)); },
+    named(device) { const r = q('SELECT handle, code FROM masks WHERE device = ?').get(device); return !!(r && r.handle && r.handle !== r.code); },
     linkHistory(owner) { return !!(q("SELECT 1 FROM lconv WHERE owner = ? AND role = 'o' LIMIT 1").get(owner) || q('SELECT 1 FROM amsg WHERE owner = ? LIMIT 1').get(owner)); },
     lconvAdd(owner, c) { q('INSERT OR IGNORE INTO lconv (owner, id, role, peer, src, created, last) VALUES (?, ?, ?, ?, ?, ?, ?)').run(owner, c.id, c.role, JSON.stringify(c.peer), c.src || '', c.at, c.at); },
     lconvSet(owner, id, last, unread) { if (unread === null) q('UPDATE lconv SET last = ? WHERE owner = ? AND id = ?').run(last, owner, id); else q('UPDATE lconv SET last = ?, unread = ? WHERE owner = ? AND id = ?').run(last, unread, owner, id); },

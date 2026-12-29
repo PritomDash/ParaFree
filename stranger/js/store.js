@@ -1,6 +1,7 @@
 // Stranger — on-device storage only. localStorage: device id, settings, block list, people met today (24 h).
 // IndexedDB: friend chats (forever, until you delete them) and saved random chats (72 h, only if you turn it on).
 // Nothing here is ever uploaded.
+import { reconcile } from './account.js';
 const LS = {
   get(k, d = null) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (_) { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} },
@@ -10,21 +11,52 @@ export { LS };
 
 let FRESH = false;   // this visit made a new identity (no device id was kept)
 export const isFreshDevice = () => FRESH;
-/** 👀 one identity on stranger.parafree.app and guessme.parafree.app (api/stranger-config.js ?id=1, an HttpOnly cookie on
- *  .parafree.app): a first visit on either site continues as the same person; a known one is mirrored for the other site. */
-export async function shareIdentity() {
-  if (!/^(stranger|guessme)\.parafree\.app$/.test(location.hostname)) return;
-  let have = null; try { have = localStorage.getItem('stranger_device'); } catch (_) {}
-  const u = '/api/stranger-config?id=1', ok = (d) => typeof d === 'string' && /^[A-Za-z0-9_-]{16,64}$/.test(d);
-  try {
-    if (!ok(have)) {
-      const j = await (await fetch(u, { credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout ? AbortSignal.timeout(2500) : undefined })).json();
-      if (j && ok(j.device)) localStorage.setItem('stranger_device', j.device);
-    } else if (Date.now() - Number(localStorage.getItem('stranger_idsync') || 0) > 86400000) {
-      fetch(u, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device: have }) }).then(() => localStorage.setItem('stranger_idsync', String(Date.now()))).catch(() => {});
-    }
-  } catch (_) {}
+// ── ONE identity per device (stranger-core/account.js) ──
+// The device id lives in a Secure HttpOnly cookie on .parafree.app (api/stranger-config.js ?id=1) — the source of truth
+// for guessme.parafree.app (website + installed app), stranger.parafree.app and parafree.app. This site's localStorage
+// only caches it. On every load: no local id → the cookie's; a different local id (an older, separate account on this
+// site) → the server decides which account to keep (the one whose Guess Me link is in use; nothing deleted), and both
+// this site and the cookie switch to it. Never a new id while the cookie has one.
+export const ID_HOST = /^(stranger|guessme|www)\.parafree\.app$|^parafree\.app$/;
+const ID_URL = '/api/stranger-config?id=1', okDev = (d) => typeof d === 'string' && /^[A-Za-z0-9_-]{16,64}$/.test(d);
+const timed = (ms) => (AbortSignal.timeout ? AbortSignal.timeout(ms) : undefined);
+export async function cookieGet() { const j = await (await fetch(ID_URL, { credentials: 'same-origin', cache: 'no-store', signal: timed(2000) })).json(); return j && j.ok ? (okDev(j.device) ? j.device : null) : undefined; }
+/** write an id to the shared cookie (prev = the cookie's current id: needed to replace it) */
+export async function cookieSet(device, prev) {
+  if (!ID_HOST.test(location.hostname)) return null;
+  try { const j = await (await fetch(ID_URL, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(prev ? { device, prev } : { device }), signal: timed(3000) })).json(); return j && okDev(j.device) ? j.device : null; } catch (_) { return null; }
 }
+/** this site now uses another id: identity-scoped caches go (the server sends them fresh); chats kept on this device stay */
+export function switchIdentity(device) {
+  try { localStorage.setItem('stranger_device', device); localStorage.setItem('stranger_id_switched', '1'); } catch (_) {}
+  for (const k of ['stranger_mask', 'stranger_known_friends', 'stranger_lconvs', 'stranger_human', 'stranger_has_friends', 'stranger_unread', 'stranger_notices']) LS.del(k);
+  try { const st = JSON.parse(localStorage.getItem('stranger_settings') || '{}'); delete st.anonLink; localStorage.setItem('stranger_settings', JSON.stringify(st)); } catch (_) {}   // (the kept account's link state comes from the server)
+}
+/** the worker's API base without waiting for the app's config (cached copy, else a quick fetch) */
+async function apiBase() {
+  const c = LS.get('stranger_config'); if (c && c.api) return c.api;
+  try { const j = await (await fetch('/api/stranger-config', { signal: timed(2500) })).json(); return j && j.api ? j.api : null; } catch (_) { return null; }
+}
+export async function shareIdentity() {
+  if (!ID_HOST.test(location.hostname)) return;
+  let have = null; try { have = localStorage.getItem('stranger_device'); } catch (_) {}
+  let shared;
+  try { shared = await cookieGet(); } catch (_) { return; }   // can't reach it: keep what this site has (next load tries again)
+  if (shared === undefined) return;
+  const r = reconcile(have, shared);
+  if (r.store) { cookieSet(have); return; }
+  if (r.use && !r.merge) { if (r.use !== have) switchIdentity(r.use); return; }
+  if (!r.merge) return;
+  // an older, separate account on this site: which one to keep is the server's call (it knows which link is in use)
+  const api = await apiBase(); if (!api) return;   // (offline: keep this site's account for now; never guess)
+  let keep = null;
+  try { const j = await (await fetch(api + '/api/id/merge', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device: have, other: shared, age: 18 }), signal: timed(5000) })).json(); keep = j && j.ok && okDev(j.keep) ? j.keep : null; } catch (_) {}
+  if (!keep) return;
+  if (keep === have) await cookieSet(have, shared);   // this site's account is the one: the cookie follows
+  else switchIdentity(shared);
+}
+/** a brand-new id made on this visit (no cookie, no local id): the cookie gets it, so every other site continues with it */
+export function storeNewIdentity(device) { if (FRESH) cookieSet(device); }
 export function deviceId() {
   let d = null;
   try { d = localStorage.getItem('stranger_device'); } catch (_) {}
@@ -98,7 +130,8 @@ export async function claimStorage(device) {
   try {
     const d = await db();
     const prev = await new Promise((resolve) => { const g = d.transaction('saved').objectStore('saved').get(OWNER_KEY); g.onsuccess = () => resolve((g.result && g.result.device) || null); g.onerror = () => resolve(null); });
-    if ((prev && prev !== device) || (!prev && FRESH)) await Promise.all([friendChats.clear(), savedChats.clear()]);
+    const switched = LS.get('stranger_id_switched'); LS.del('stranger_id_switched');   // one identity per device: a switch keeps this device's chats (each stays with its own id)
+    if (!switched && ((prev && prev !== device) || (!prev && FRESH))) await Promise.all([friendChats.clear(), savedChats.clear()]);
     await tx('saved', 'readwrite', (s) => s.put({ id: OWNER_KEY, device, expires: 8.64e15 }));
   } catch (_) { /* no IndexedDB (private mode): nothing kept anyway */ }
 }

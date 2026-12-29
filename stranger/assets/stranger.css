@@ -1489,3 +1489,12 @@ html[data-site="gm"] .gm-seg .lci-tab[aria-selected="true"] { color: #1b1020 !im
 html[data-site="gm"] .modal { background: #141b30; color: var(--text); border: 1px solid var(--border); box-shadow: 0 30px 80px -20px rgba(0,0,0,.7), 0 0 60px -25px rgba(255,179,107,.5); }
 html[data-site="gm"] .modal .btn-primary, html[data-site="gm"] .btn-primary { background: linear-gradient(100deg, #ffb36b, #f4845f 55%, #ef6f6c); color: #1b1020; border-color: transparent; }
 html[data-site="gm"] .tabs, html[data-site="gm"] .gm-bar { background: rgba(12,18,34,.82); backdrop-filter: blur(12px); border-color: var(--border); }
+
+/* 📲 the same account in another app / phone (Move my account) */
+.mv-card { display: grid; gap: 8px; }
+.mv-card p { margin: 0; }
+.mv-out { display: grid; justify-items: center; gap: 8px; padding: 8px 0; }
+.mv-code { font: 700 26px/1.2 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: 3px; }
+.mv-qr svg { display: block; border-radius: 10px; }
+.mv-have { display: flex; gap: 8px; }
+.mv-in { flex: 1; min-width: 0; text-transform: uppercase; letter-spacing: 2px; font: 600 16px ui-monospace, Menlo, Consolas, monospace; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface2); color: var(--text); }

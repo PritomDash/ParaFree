@@ -3801,3 +3801,43 @@ test('Human check stays invisible on the Stranger app too (brand-new visitors, d
     await co.close(); await cn.close(); await cs.close();
   }
 });
+
+
+test('One account in another app (iPhone Home Screen / another phone): "Move my account" code in app A → typed in app B → B shows the same Guess Me link; the code works once', async ({ browser }) => {
+  const ca = await browser.newContext({ viewport: { width: 390, height: 844 } }), cb = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  for (const c of [ca, cb]) await c.addInitScript(() => { (window as any).__STRANGER_SITE = 'gm'; try { localStorage.setItem('stranger_lang', 'en'); } catch (e) {} });
+  await setup(ca, 'deviceplaywrightmoveappaxxxxxxxx', { rulesAccepted: true });
+  await cb.addInitScript(() => { (window as any).__prevDev = localStorage.getItem('stranger_device'); });   // (the harness sets a device on every load:
+  await setup(cb, 'deviceplaywrightmoveappbxxxxxxxx', { rulesAccepted: true });
+  await cb.addInitScript(() => { const p = (window as any).__prevDev; if (p) localStorage.setItem('stranger_device', p); });   //  B keeps the one it switched to)
+  const A = await ca.newPage(), B = await cb.newPage(); const errors = [...errorsOf(A), ...errorsOf(B)];
+  // app A: make the link
+  await A.goto(ORIGIN + '/app'); await A.locator('.gm-hero .gm-make').click({ timeout: 15000 });
+  { const later = A.locator('.modal button', { hasText: /পরে|Later/ }).first(); if (await later.isVisible({ timeout: 3000 }).catch(() => false)) await later.click(); }
+  { const back = A.locator('.own-ready .btn-ghost'); if (await back.isVisible({ timeout: 5000 }).catch(() => false)) await back.click(); }
+  await expect(A.locator('.gm-hero.has .gm-pill-url')).toContainText('guessme.parafree.app/', { timeout: 15000 });
+  const link = (await A.locator('.gm-hero .gm-pill-url').textContent())!.trim();
+  // Me → 📲 → Get a code (+ QR)
+  await A.click('.tabs button[data-tab="settings"]');
+  await A.locator('.mv-card .mv-start').click();
+  await expect(A.locator('.mv-code')).toHaveText(/^[A-HJ-NP-Z2-9]{4} [A-HJ-NP-Z2-9]{4}$/);
+  await expect(A.locator('.mv-qr svg')).toBeVisible();
+  const code = (await A.locator('.mv-code').textContent())!;
+  await A.locator('.mv-card').screenshot({ path: path.join(__dirname, 'screenshots', 'guessme-move-code.png') });
+  // app B (separate storage): a new account until the code is typed
+  await B.goto(ORIGIN + '/app'); await expect(B.locator('.gm-hero .gm-make')).toBeVisible({ timeout: 15000 });
+  await B.click('.tabs button[data-tab="settings"]');
+  await B.locator('.mv-in').fill(code.toLowerCase()); await B.locator('.mv-use').click();
+  await B.waitForURL(/\/app/); await B.waitForLoadState('load');
+  await expect(B.locator('.gm-hero.has .gm-pill-url')).toHaveText(link, { timeout: 20000 });   // the same link (and so the same inbox)
+  expect(await B.evaluate(() => localStorage.getItem('stranger_device'))).toBe('deviceplaywrightmoveappaxxxxxxxx');
+  // the code is gone
+  const cc = await browser.newContext(); await cc.addInitScript(() => { (window as any).__STRANGER_SITE = 'gm'; try { localStorage.setItem('stranger_lang', 'en'); } catch (e) {} });
+  await setup(cc, 'deviceplaywrightmoveappcxxxxxxxx', { rulesAccepted: true }); const C = await cc.newPage();
+  await C.goto(ORIGIN + '/app'); await C.click('.tabs button[data-tab="settings"]', { timeout: 15000 });
+  await C.locator('.mv-in').fill(code); await C.locator('.mv-use').click();
+  await expect(C.locator('.toast').last()).toContainText('didn’t work', { timeout: 10000 });
+  expect(await C.evaluate(() => localStorage.getItem('stranger_device'))).toBe('deviceplaywrightmoveappcxxxxxxxx');
+  expect(errors).toEqual([]);
+  await ca.close(); await cb.close(); await cc.close();
+});

@@ -20,6 +20,7 @@ import { GROUP, bdDayStart, inQuietHours, mentionsIn, TEMPLATES, cleanTitle, cle
 import { GameHost, GAMES } from '../../stranger-core/games.js';
 import { LC, cleanLcMsg, lcAlias, lcAliasIndex, okRep, pushFor, GM_NUDGE, linkSetting } from '../../stranger-core/linkchat.js';
 import { awardsFor } from '../../stranger-core/gamepoints.js';
+import { keepLocal, newMoveCode, cleanMoveCode, okMoveCode, MOVE } from '../../stranger-core/account.js';
 import { createHash, timingSafeEqual } from 'node:crypto';
 
 const sha256 = (s) => createHash('sha256').update(s).digest('hex');
@@ -152,6 +153,7 @@ export class Hub {
   }
   // ── "My anonymous link": visitors wait at one person's door (same rules as the worker's MatchmakerDO "knock:") ──
   linkOn(owner) { return this.store.kv(owner, 'link') === '1'; }
+  liveOwner(owner) { return (owner && this.store.kv(owner, 'merged_into')) || owner; }   // (worker: liveOwner) a merged account's visitors reach the kept one
   /** (worker: FriendBox.linkLive) a link the old bug switched off comes back on for a visitor — no deliberate off, a real owner */
   linkLive(owner) {
     if (this.linkOn(owner)) return true;
@@ -185,7 +187,7 @@ export class Hub {
       if (owner === who.friend) return this.say(sock, 'error', { code: 'mask_is_you' });
     } else {
       const id = parseLinkMask(link), device = id ? this.store.resolveMask(id.name, id.num) : null;
-      owner = device ? await friendKey(this.o.secret, device) : '';
+      owner = device ? this.liveOwner(await friendKey(this.o.secret, device)) : '';
       if (owner && owner === who.friend) return this.say(sock, 'error', { code: 'mask_is_you' });
       if (!owner || !this.linkLive(owner) || this.store.lcBlocked(owner, who.pub)) return this.say(sock, 'knock_off');   // off or no such Mask: the same answer
       if (!this.knockHour) this.knockHour = new Map();
@@ -1171,11 +1173,37 @@ export class Hub {
         return give();
       }
       if (path === '/api/mask') return { status: 200, body: { ok: true, mask } };
+      if (path === '/api/id/merge') {   // same as the worker (stranger-core/account.js)
+        const other = String(body.other || '');
+        if (!/^[A-Za-z0-9_-]{16,64}$/.test(other) || other === who.device) return { status: 400, body: { ok: false, error: 'bad' } };
+        if (!this.store.knownDevice(other)) return { status: 200, body: { ok: true, keep: who.device } };
+        const ofr = await friendKey(this.o.secret, other);
+        const info = (f, d) => ({ ...this.store.accountInfo(f), link: this.linkOn(f), off: !!this.store.kv(f, 'link_off'), merged: !!this.store.kv(f, 'merged_into'), named: this.store.named(d) });
+        const ia = info(who.friend, who.device), ib = info(ofr, other), local = keepLocal(ia, ib);
+        const [wf, lf, li, keep] = local ? [who.friend, ofr, ib, who.device] : [ofr, who.friend, ia, other];
+        if (li.amsg) this.store.amsgCopy(lf, wf);
+        if (li.link && !li.off && !this.linkOn(wf)) { this.store.setKv(wf, 'link', '1'); this.store.setKv(wf, 'link_made', '1'); }
+        this.store.setKv(lf, 'merged_into', wf);
+        return { status: 200, body: { ok: true, keep } };
+      }
+      if (path === '/api/id/move/start') {
+        this.moves = this.moves || new Map(); const now = this.now();
+        for (const [c, v] of this.moves) if (v.exp < now || v.device === who.device) this.moves.delete(c);
+        const code = newMoveCode(); this.moves.set(code, { device: who.device, exp: now + MOVE.ttlMs });
+        return { status: 200, body: { ok: true, code, exp: now + MOVE.ttlMs } };
+      }
+      if (path === '/api/id/move/claim') {
+        const code = cleanMoveCode(body.code); this.moves = this.moves || new Map();
+        if (!okMoveCode(code)) return { status: 400, body: { ok: false, error: 'bad_code' } };
+        const v = this.moves.get(code); this.moves.delete(code);
+        if (!v || v.exp < this.now()) return { status: 404, body: { ok: false, error: 'bad_code' } };
+        return { status: 200, body: { ok: true, device: v.device } };
+      }
       if (path === '/api/games/board') return { status: 200, body: { ok: true, ...this.store.gameBoard(who.device, this.cnow()) } };
       if (path === '/api/amsg/send') {   // same as the worker
         const link = String(body.link || ''), code = link.toLowerCase();
         const card = handleShape(code) ? this.store.maskByHandle(code) : null, idp = card || parseLinkMask(link);
-        const dev = idp ? this.store.resolveMask(idp.name, idp.num) : null, owner = dev ? await friendKey(this.o.secret, dev) : '';
+        const dev = idp ? this.store.resolveMask(idp.name, idp.num) : null, owner = dev ? this.liveOwner(await friendKey(this.o.secret, dev)) : '';
         if (owner && owner === who.friend) return { status: 400, body: { ok: false, error: 'mask_is_you' } };
         if (!owner || !this.linkLive(owner)) return { status: 404, body: { ok: false, error: 'off' } };
         const c = checkAmsg(body.text);

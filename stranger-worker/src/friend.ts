@@ -343,6 +343,19 @@ export class FriendDO extends DurableObject<Env> {
   // ── my anonymous link (stranger-core/knock.js) ──
   door(): any { return this.env.MATCHMAKER.get(this.env.MATCHMAKER.idFromName('knock:' + this.kv('me'))); }
   linkOn() { return this.kv('link') === '1'; }
+  // ── one identity per device (stranger-core/account.js): what this account holds, and a merge into the kept one ──
+  accountInfo() {
+    const n = (q: string) => Number((this.sql.exec(q).toArray()[0] as any)?.n) || 0;
+    return { link: this.linkOn(), amsg: n('SELECT COUNT(*) AS n FROM amsg'), lco: n("SELECT COUNT(*) AS n FROM lconv WHERE role = 'o'"), friends: n('SELECT COUNT(*) AS n FROM friends'), off: !!this.kv('link_off'), merged: !!this.kv('merged_into') };
+  }
+  amsgExport() { return this.sql.exec('SELECT id, at, text, theme, sender, read, selfharm, sender_dev, sender_iph FROM amsg').toArray(); }
+  amsgImport(rows: any[]) {   // 💌 messages of the other id: copied in (the originals stay where they were)
+    for (const r of rows || []) this.sql.exec('INSERT OR IGNORE INTO amsg (id, at, text, theme, sender, read, selfharm, sender_dev, sender_iph) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', r.id, r.at, r.text, r.theme, r.sender, r.read, r.selfharm, r.sender_dev || '', r.sender_iph || '');
+    const unread = this.amsgUnread(); for (const o of this.sockets()) o.send(frame('amsg', { unread }));
+  }
+  linkAdopt() { if (!this.linkOn()) { this.setKv('link', '1'); this.setKv('link_made', '1'); this.setKv('link_off', null); } }
+  mergeInto(friend: string) { this.setKv('merged_into', friend); }
+  mergedInto() { return this.kv('merged_into') || null; }
   /** is my link open to a visitor? A link the old bug switched off (a connect from another copy of the app, 2026-12) is
    *  switched back on here — only when there's no deliberate "off" on record and the owner really made a link (made it
    *  since the stats came in, or has had link chats as the owner, or messages at the link) */
