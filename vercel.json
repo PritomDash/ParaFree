@@ -18,7 +18,7 @@
       "includeFiles": "scripts/stranger-logo.js"
     },
     "api/stranger-share.js": {
-      "includeFiles": "{stranger/m.html,stranger/index.html}"
+      "includeFiles": "{stranger/m.html,stranger/gm-visit.html,stranger/index.html}"
     }
   },
   "routes": [
@@ -196,6 +196,16 @@
       "dest": "/stranger/$1"
     },
     {
+      "src": "/m/([^/?]+)/?",
+      "has": [
+        {
+          "type": "host",
+          "value": "guessme.parafree.app"
+        }
+      ],
+      "dest": "/api/stranger-share?kind=m&id=$1"
+    },
+    {
       "src": "/([A-Za-z0-9._]{1,20})/?",
       "has": [
         {
@@ -251,7 +261,7 @@
       "has": [
         {
           "type": "host",
-          "value": "stranger.parafree.app"
+          "value": "twostrangerbd.parafree.app"
         }
       ],
       "dest": "/stranger/index.html",
