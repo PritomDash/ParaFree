@@ -14,7 +14,7 @@ export class ConfessionDO extends DurableObject<Env> {
     const sql = ctx.storage.sql;
     this.eng = new ConfessEngine({ all: (s: string, ...a: any[]) => sql.exec(s, ...a).toArray(), run: (s: string, ...a: any[]) => { sql.exec(s, ...a); } },
       { extraTerms: (env.BLOCKED_TERMS || '').split(',').map((x) => x.trim()).filter(Boolean) });
-    ctx.blockConcurrencyWhile(async () => { if (!(await ctx.storage.getAlarm())) await this.plan(); });
+    ctx.blockConcurrencyWhile(async () => { await ctx.storage.deleteAlarm(); });   // Confess is retired (2026-12-29): no 12:00 timer, no reminder pushes
   }
   /** the next alarm: 12:00:02 AM */
   async plan(now = Date.now()) {
@@ -23,6 +23,7 @@ export class ConfessionDO extends DurableObject<Env> {
     await this.ctx.storage.setAlarm(next);
   }
   async alarm() {
+    return;   // retired: nothing runs at midnight any more (kept so an alarm already set does nothing)
     const now = Date.now(), m = bdMsOfDay(now);
     this.eng.tidy(now);
     if (m < 10 * 60000) {   // the window just opened (a late alarm inside the first 10 minutes still counts)

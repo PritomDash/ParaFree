@@ -81,7 +81,32 @@ async function config(now = Date.now()) {
   return answer;
 }
 
+// ── one identity on both sites (👀 Guess Me, Part 5) ──
+// stranger.parafree.app and guessme.parafree.app keep their own storage, so a person would get two identities. The
+// device id is mirrored in a first-party cookie on .parafree.app (Secure, HttpOnly — no page script can read it, not
+// even ours) that only this endpoint sees: POST ?id=1 stores it (first one wins), GET ?id=1 gives it back — and only to
+// a same-origin request from one of the two sites (Sec-Fetch-Site: same-origin; no CORS headers). A brand-new visit
+// on either site asks first, so it continues as the same person (same Mask, same Guess Me link, same friends).
+const ID_COOKIE = 'gm_dev', ID_HOSTS = /^(stranger|guessme)\.parafree\.app$/, DEV = /^[A-Za-z0-9_-]{16,64}$/;
+const cookieOf = (req, k) => { const m = String(req.headers.cookie || '').match(new RegExp('(?:^|;\\s*)' + k + '=([^;]*)')); return m ? decodeURIComponent(m[1]) : ''; };
+async function identity(req, res) {
+  res.setHeader('Cache-Control', 'private, no-store');
+  const host = String(req.headers.host || '').toLowerCase().replace(/:\d+$/, '');
+  if (!ID_HOSTS.test(host) || req.headers['sec-fetch-site'] !== 'same-origin') return res.status(403).json({ ok: false });
+  const cur = cookieOf(req, ID_COOKIE), have = DEV.test(cur) ? cur : null;
+  if (req.method === 'GET') return res.status(200).json({ ok: true, device: have });
+  if (req.method !== 'POST') return res.status(405).json({ ok: false });
+  let body = req.body;
+  if (typeof body === 'string') { try { body = JSON.parse(body); } catch (_) { body = null; } }
+  const dev = body && typeof body.device === 'string' ? body.device : '';
+  if (!DEV.test(dev)) return res.status(400).json({ ok: false });
+  if (have) return res.status(200).json({ ok: true, device: have });
+  res.setHeader('Set-Cookie', `${ID_COOKIE}=${dev}; Domain=.parafree.app; Path=/api/stranger-config; Max-Age=34560000; Secure; HttpOnly; SameSite=Lax`);
+  return res.status(200).json({ ok: true, device: dev });
+}
+
 module.exports = async function handler(req, res) {
+  if (req.query && req.query.id !== undefined) return identity(req, res);
   if (req.method === 'OPTIONS') return res.status(204).end();
   if (req.method !== 'GET') return res.status(405).json({ error: 'GET only' });
   try {
@@ -94,4 +119,5 @@ module.exports = async function handler(req, res) {
   }
 };
 module.exports._config = config;   // tests
+module.exports._identity = identity;
 module.exports._probesKey = PROBES_KEY;

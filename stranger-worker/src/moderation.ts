@@ -4,6 +4,8 @@
 import { DurableObject } from 'cloudflare:workers';
 import { shouldSuspend, banActive, shouldFlagRatings, REPORT_KEEP_MS, AUTO_SUSPEND_MS, AUTO_SUSPEND_WINDOW_MS, BAN_DURATIONS, RATING_WINDOW_MS } from '../../stranger-core/moderation.js';
 import { friendKey } from '../../stranger-core/identity.js';
+import { NAME_RELEASE_DAYS } from '../../stranger-core/linkchat.js';
+const relCut = () => Date.now() - NAME_RELEASE_DAYS * 86400000;
 import { randomMask, randomMaskNumber, maskKey, maskId, cleanMaskName, cleanBio, renamesLeft, validAvatar, validColor, newLinkCode, cleanHandle, handleShape, handleNextAt, handleIdeas } from '../../stranger-core/masks.js';
 import { applyAwards, rankOf, nextRank, bdWeek, isGameNight, gameNightLeft, GP } from '../../stranger-core/gamepoints.js';
 import type { Env } from './env';
@@ -87,11 +89,12 @@ export class ModerationDO extends DurableObject<Env> {
     return null;
   }
   /** /m/<code>: the public card of the Mask behind a short link code (or null) */
-  maskByCode(code: string) { const r = this.sql.exec('SELECT name, num, avatar, color, bio, code, handle FROM masks WHERE code = ?', code).toArray()[0] as any; return r ? { id: maskId(r.name, r.num), name: r.name, num: r.num, avatar: r.avatar, color: r.color, bio: r.bio || '', code: r.code, handle: r.handle || r.code } : null; }
-  /** chatwithme-anonymously.parafree.app/<handle>: a chosen handle first, else a short code (everyone's default handle) */
+  maskByCode(code: string) { const r = this.sql.exec('SELECT name, num, avatar, color, bio, code, handle FROM masks WHERE code = ? AND seen >= ?', code, relCut()).toArray()[0] as any; return r ? { id: maskId(r.name, r.num), name: r.name, num: r.num, avatar: r.avatar, color: r.color, bio: r.bio || '', code: r.code, handle: r.handle || r.code } : null; }
+  /** guessme.parafree.app/<handle>: a chosen handle first, else a short code (everyone's default handle) */
   maskByHandle(h: string) {
     if (!handleShape(h)) return null;
-    const r = (this.sql.exec('SELECT name, num, avatar, color, bio, code, handle FROM masks WHERE handle = ?', h).toArray()[0] || this.sql.exec('SELECT name, num, avatar, color, bio, code, handle FROM masks WHERE code = ?', h).toArray()[0]) as any;
+    const cut = relCut();   // a name whose owner hasn't opened the app for NAME_RELEASE_DAYS is released: "this link isn't active"
+    const r = (this.sql.exec('SELECT name, num, avatar, color, bio, code, handle FROM masks WHERE handle = ? AND seen >= ?', h, cut).toArray()[0] || this.sql.exec('SELECT name, num, avatar, color, bio, code, handle FROM masks WHERE code = ? AND seen >= ?', h, cut).toArray()[0]) as any;
     return r ? { id: maskId(r.name, r.num), name: r.name, num: r.num, avatar: r.avatar, color: r.color, bio: r.bio || '', code: r.code, handle: r.handle || r.code } : null;
   }
   /** 4 one-word names that are free right now: versions of `raw` (or the Mask name) + cute names */
@@ -100,7 +103,7 @@ export class ModerationDO extends DurableObject<Env> {
     for (const x of handleIdeas(raw || (r && r.name) || '', seed)) {
       if (out.length >= 4) break;
       if (!cleanHandle(x, extraTerms).ok) continue;
-      if (this.sql.exec('SELECT 1 FROM masks WHERE handle = ? OR code = ?', x, x).toArray().length) continue;
+      if (this.sql.exec('SELECT 1 FROM masks WHERE (handle = ? OR code = ?) AND seen >= ?', x, x, relCut()).toArray().length) continue;
       out.push(x);
     }
     return out;
@@ -115,9 +118,10 @@ export class ModerationDO extends DurableObject<Env> {
     const c = cleanHandle(raw, extraTerms);
     if (!c.ok) return { ok: false, error: c.code, suggestions: check ? sug() : [] };
     const mine = c.handle === (r.handle || r.code);
-    if (!mine && this.sql.exec('SELECT 1 FROM masks WHERE (handle = ? OR code = ?) AND device != ?', c.handle, c.handle, device).toArray().length) return { ok: false, error: 'handle_taken', suggestions: sug() };
+    if (!mine && this.sql.exec('SELECT 1 FROM masks WHERE (handle = ? OR code = ?) AND device != ? AND seen >= ?', c.handle, c.handle, device, relCut()).toArray().length) return { ok: false, error: 'handle_taken', suggestions: sug() };
     if (check) return { ok: true, available: true, handle: c.handle, mine, next: 0 };
     if (mine) return { ok: true, mask: this.maskOut(r) };
+    this.sql.exec('UPDATE masks SET handle = NULL WHERE handle = ? AND device != ? AND seen < ?', c.handle, device, relCut());   // a released name: the new owner starts with an empty inbox
     try { this.sql.exec('UPDATE masks SET handle = ?, handle_at = ? WHERE device = ?', c.handle, now, device); } catch (_) { return { ok: false, error: 'handle_taken', suggestions: sug() }; }
     return { ok: true, mask: this.maskOut(this.maskRow(device)), old: r.handle || r.code || null };
   }
@@ -169,7 +173,9 @@ export class ModerationDO extends DurableObject<Env> {
     this.sql.exec('INSERT INTO invite_rate (device, at) VALUES (?, ?)', device, now);
     return true;
   }
-  resolveMask(name: string, num: number) { return (this.sql.exec('SELECT device FROM masks WHERE name_key = ? AND num = ?', maskKey(name), num).toArray()[0]?.device as string) || null; }
+  resolveMask(name: string, num: number) { return (this.sql.exec('SELECT device FROM masks WHERE name_key = ? AND num = ? AND seen >= ?', maskKey(name), num, relCut()).toArray()[0]?.device as string) || null; }
+  /** is this link owner still around (opened the app within NAME_RELEASE_DAYS)? — old visitor threads of a released name are closed */
+  ownerActive(device: string) { return this.sql.exec('SELECT 1 FROM masks WHERE device = ? AND seen >= ?', device, relCut()).toArray().length > 0; }
 
   /** "How was this chat?" — one rating per person per chat. Three 👎 from different people in 24 h → a review item. */
   rate(r: { rater: string; chat: string; target: string; targetPub: string; targetIph: string; up: boolean }) {

@@ -12,7 +12,7 @@ import { pushEmpty, pushKind, pushData } from './push';
 import { CALL, callPerm, setMine, setTheirs, dropPerm, bothAllow, inQuiet, attemptOk, askOk, okCallId, cleanSignal, cleanQuiet, callState, END_REASONS } from '../../stranger-core/calls.js';
 import { KNOCK, okKnockId } from '../../stranger-core/knock.js';
 import { AMSG, okMsgId } from '../../stranger-core/amsg.js';
-import { LC, lcAlias } from '../../stranger-core/linkchat.js';
+import { LC, lcAlias, pushFor } from '../../stranger-core/linkchat.js';
 import { GROUP, inQuietHours } from '../../stranger-core/groups.js';
 import { whoFrom, extraTerms, type Env, type Who } from './env';
 
@@ -47,12 +47,16 @@ export class FriendDO extends DurableObject<Env> {
   /** a friend's Mask name as I know it (for "New message from …" pushes) */
   nickOf(f: string) { return (this.sql.exec('SELECT nick FROM friends WHERE friend = ?', f).toArray()[0]?.nick as string) || ''; }
   /** a push that says what happened and from whom (no message text) — only when no tab is open */
+  // one subscription per app (rep): the Stranger app and guessme.parafree.app on the same phone are two — both are told
+  subs(): Record<string, any> { const m = JSON.parse(this.kv('pushes') || '{}'); const old = this.kv('push'); if (old && !m.legacy) m.legacy = JSON.parse(old); return m; }
   async pushTo(data: { k: string; n?: string; f?: string; c?: string; s?: string }, ttl = 3600, urgency = 'normal') {
-    const sub = this.kv('push');
-    if (!sub) return 'offline';
-    const r = await pushData(JSON.parse(sub), this.env, data, ttl, urgency);
-    if (r === 'gone') this.setKv('push', null);
-    return r === 'sent' ? 'pushed' : 'offline';
+    const m = this.subs(), keys = Object.keys(m).filter((k) => pushFor(k, data.k));
+    if (!keys.length) return 'offline';
+    const res = await Promise.all(keys.map((k) => pushData(m[k], this.env, data, ttl, urgency).catch(() => 'error')));
+    let changed = false;
+    res.forEach((r, i) => { if (r === 'gone') { delete m[keys[i]]; changed = true; } });
+    if (changed) { this.setKv('pushes', JSON.stringify(m)); this.setKv('push', null); if (!Object.keys(m).length) this.setKv('push_gone', String(Date.now())); }   // 404/410: likely lost (site data cleared)
+    return res.includes('sent') ? 'pushed' : 'offline';
   }
   get = (k: string) => this.kv(k);
   set = (k: string, v: string | null) => this.setKv(k, v);
@@ -480,7 +484,13 @@ export class FriendDO extends DurableObject<Env> {
     if (r === 'pushed') this.setKv(k, String(now));
     return r;
   }
-  setPush(sub: unknown) { this.setKv('push', sub ? JSON.stringify(sub) : null); return true; }
+  setPush(sub: unknown, rep = 'legacy') {
+    const m = this.subs(); delete m.legacy; this.setKv('push', null);
+    const k = /^[A-Za-z0-9_-]{6,40}$/.test(rep) ? rep : 'legacy';
+    if (sub) { m[k] = sub; this.setKv('push_gone', null); } else delete m[k];
+    const ks = Object.keys(m); while (ks.length > 4) delete m[ks.shift()!];   // at most 4 apps / browsers per person
+    this.setKv('pushes', JSON.stringify(m)); return true;
+  }
   /** An invite link was opened by someone else: both sides agreed (one made the link, the other used it). */
   async redeem(code: string, c: FriendCard) {
     const ok = this.sql.exec('SELECT 1 FROM invites WHERE code = ? AND at > ?', code, Date.now() - 7 * 86400000).toArray().length > 0;

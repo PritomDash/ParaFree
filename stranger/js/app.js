@@ -12,8 +12,10 @@ import { emojiPanel } from './emojipanel.js';
 import { openGamesSheet, createGameUI } from './games.js';
 import { amsgCard, amsgStory, str as amsgStr } from './amsg.js';
 import { lcStr, lcPeerName } from './linkchat-ui.js';
+import { GM, gmStr, gmCard, howItWorks, segTabs, emptyState, gmLogo } from './guessme-ui.js';
+import { myRep, lcLoad, lcAdd, lcDrop, lcExport, lcImport } from './lcstore.js';
 import { selfHarm } from './confess-core.js';
-import { LS, deviceId, settings, blocks, met, friendChats, savedChats, deleteEverythingOnDevice, claimStorage } from './store.js';
+import { LS, deviceId, settings, blocks, met, friendChats, savedChats, deleteEverythingOnDevice, claimStorage, shareIdentity } from './store.js';
 import { AVATARS, COLORS, avatarSvg, isAvatar, isDancing, avatarLabel } from './avatars.js';
 import { createCalls } from './call.js';
 import { contactMatch, feedbackPattern } from './contact-filter.js';
@@ -28,6 +30,7 @@ const PROTO = 1;
 const REACTIONS = ['❤️', '😂', '😮', '😢', '👍', '🙏'];
 const ROOMS = ['everyone', 'study', 'bangladesh', 'cricket', 'tech', 'music', 'movies', 'gaming', 'latenight', 'random'];
 const ROOM_ICON = { everyone: '🌍', study: '📚', bangladesh: '🇧🇩', cricket: '🏏', latenight: '🌙', tech: '💻', music: '🎵', movies: '🎬', gaming: '🎮', random: '🎲' };
+await shareIdentity();   // (before the id is read: a first visit on one site continues as the same person from the other)
 const DEVICE = deviceId();
 // GA event names as shown in reports; old names still work (aliases → the new name)
 const GA_ALIAS = { stranger_room_join: 'stranger_group_chat_join' };
@@ -48,6 +51,8 @@ function h(tag, attrs = {}, ...kids) {
   return el;
 }
 const $ = (s, r = document) => r.querySelector(s);
+// 'gm' = this app runs on guessme.parafree.app (Guess Me only: no bottom bar, the Guess Me tab is the whole app)
+const SITE_MODE = /(^|\.)guessme\.parafree\.app$/.test(location.hostname) || document.documentElement.dataset.site === 'gm' || window.__STRANGER_SITE === 'gm' ? 'gm' : 'stranger';   // (__STRANGER_SITE: tests on localhost)
 function toast(msg, ms = 2600) {
   const el = h('div', { class: 'toast', role: 'status', text: msg });
   const up = [...document.querySelectorAll('body > .toast')].reduce((y, x) => Math.max(y, window.innerHeight - x.getBoundingClientRect().top), 0);
@@ -490,15 +495,15 @@ function shell() {
   root.hidden = false;
   root.className = 'app';
   const tabs = h('nav', { class: 'tabs', 'aria-label': 'Stranger' },
-    ...[['link', '🔗'], ['chat', '💬'], ['rooms', '👥'], ['confess', '🌙'], ['settings', '🙂']].map(([v, icon]) =>
+    ...(SITE_MODE === 'gm' ? [['link', '👀'], ['settings', '🙂']] : [['chat', '💬'], ['link', '👀'], ['rooms', '👥'], ['settings', '🙂']]).map(([v, icon]) =>
       h('button', { type: 'button', 'data-tab': v, 'aria-current': view === v ? 'page' : null, onclick: () => go(v) }, (v === 'settings' && MASK ? h('span', { class: 'ti ti-av' }, avatar(meCard(), 24), settings.get('onlineStatus') !== false ? h('span', { class: 'on-dot me-dot', 'aria-hidden': 'true' }) : null) : h('span', { class: 'ti', text: icon })), t('tabs.' + v), h('span', { class: 'tab-badge', hidden: true }))));
   // desktop rail only: theme toggle + settings shortcut at the bottom (Phase 0); the phone bar keeps its 4 items
   const dark = () => (document.documentElement.getAttribute('data-theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) === 'dark';
   tabs.append(h('div', { class: 'rail-tools' },
     h('button', { type: 'button', class: 'rail-btn', 'aria-label': t('themeToggle'), title: t('themeToggle'), text: dark() ? '☀️' : '🌙', onclick: (e) => { settings.set('theme', dark() ? 'light' : 'dark'); applyTheme(); e.currentTarget.textContent = dark() ? '☀️' : '🌙'; } }),
     h('button', { type: 'button', class: 'rail-btn', 'aria-label': t('settingsShortcut'), title: t('settingsShortcut'), text: '⚙️', onclick: () => go('settings') })));
-  tabs.querySelector('[data-tab="chat"]').append(h('span', { class: 'live-badge', text: t('liveBadge'), hidden: true }));
-  tabs.querySelector('[data-tab="confess"]').append(h('span', { class: 'cf-live-dot', text: 'LIVE', hidden: true, 'aria-label': t('confessLive') }));
+  if (SITE_MODE === 'gm') root.classList.add('gm-site');
+  tabs.querySelector('[data-tab="chat"]')?.append(h('span', { class: 'live-badge', text: t('liveBadge'), hidden: true }));
   root.append(h('div', { class: 'view', id: 'view' }), tabs);
   document.body.style.overflow = 'hidden';
   refreshBadges();
@@ -509,19 +514,18 @@ function refreshBadges() {
   if (b) { b.hidden = !n; b.textContent = n > 99 ? '99+' : String(n); }
   const g = gunread.total(), gb = root.querySelector('.tabs [data-tab="rooms"] .tab-badge');
   if (gb) { gb.hidden = !g; gb.textContent = g > 99 ? '99+' : String(g); }
-  { const ld = root.querySelector('.tabs [data-tab="confess"] .cf-live-dot'); if (ld) ld.hidden = confessPhase() !== 'open';
-    const cb = root.querySelector('.tabs [data-tab="confess"] .tab-badge'), cn = confessNew(); if (cb) { cb.hidden = !cn; cb.textContent = cn > 99 ? '99+' : String(cn); } }
   { const u = state.amsgUnread || 0, ib = inboxBadge(), lb2 = root.querySelector('.tabs [data-tab="link"] .tab-badge'); if (lb2) { lb2.hidden = !ib; lb2.textContent = ib > 99 ? '99+' : String(ib); }
     document.querySelectorAll('.amsg-badge').forEach((x) => { x.hidden = !u; x.textContent = u > 99 ? '99+' : String(u); });
     document.querySelectorAll('.inbox-badge').forEach((x) => { x.hidden = !ib; x.textContent = ib > 99 ? '99+' : String(ib); });
     const tb = { chat: lcUnread(), msg: u, req: knockReqs().length };
     document.querySelectorAll('[data-lcbadge]').forEach((x) => { const n = tb[x.dataset.lcbadge] || 0; x.hidden = !n; x.textContent = n > 99 ? '99+' : String(n); }); }
   const k = notices.unread();
+  try { const all = n + g + inboxBadge(); if (navigator.setAppBadge) { if (all) navigator.setAppBadge(all); else navigator.clearAppBadge(); } } catch (_) {}   // the number on the app icon
   document.querySelectorAll('.bell .badge').forEach((x) => { x.hidden = !k; x.textContent = k > 99 ? '99+' : String(k); });
 }
 async function go(v, opts = {}) {
-  if (v === 'confess') return openConfessPage(opts.source || 'nav');
-  closeConfessPage();
+  if (SITE_MODE === 'gm' && v !== 'link' && v !== 'settings') v = 'link';   // guessme.parafree.app: the Guess Me app only
+  if (v === 'confess') v = 'chat';   // Confess is retired (2026-12-29): any old way in lands on Chat
   clearNav();
   if (current) {   // a group chat or a search ends when you leave it (a group chat asks first)
     if (current.active && current.active() && !opts.force && !(await confirmBox(t('leaveTitle'), t('leaveBody'), t('yesLeave'), t('stay')))) return;
@@ -546,6 +550,12 @@ function refreshLiveCounts() {
   document.querySelectorAll('.who-line .online .n').forEach((x) => { const c = knownConfig(); x.textContent = c ? t('online', c.online || 0) : t('connecting'); });
 }
 function topBar(title, extra = []) {
+  if (SITE_MODE === 'gm') {   // guessme.parafree.app: the Guess Me logo + name, the permanent 📲 Install pill, 🔔
+    const el = h('div', { class: 'app-bar top-bar gm-bar' },
+      h('div', { class: 'brand-bar', role: 'heading', 'aria-level': '1', 'aria-label': GM.name + ' · ' + title }, h('span', { class: 'logo', svg: gmLogo(30) }), h('div', { class: 'bt' }, h('b', { text: GM.name }))),
+      ...extra, installState() === 'installed' ? null : h('button', { type: 'button', class: 'gm-install-pill', 'data-install': '', text: '📲 Install', onclick: () => installApp('gm_top') }), bellBtn());
+    return el;
+  }
   const el = h('div', { class: 'app-bar top-bar' },
     h('div', { class: 'brand-bar', role: 'heading', 'aria-level': '1', 'aria-label': 'Stranger · ' + title },
       h('span', { class: 'logo', svg: LOGO }),
@@ -973,7 +983,6 @@ async function inbox() {
   const friendsBtn = h('button', { type: 'button', class: 'icon-btn ghost friends-btn', 'aria-label': t('tabs.friends'), title: t('tabs.friends'), onclick: () => go('friends') }, h('span', { text: '🤝', 'aria-hidden': 'true' }));   // (Friends left the bottom bar for 🔗 লিংক)
   v.append(topBar(t('chats'), [friendsBtn]), h('div', { class: 'view-pad' },
     installBanner(),
-    live ? null : linkHomeCard('home'),   // 🔗 the anonymous link comes first; random chat, groups and confession below
     live ? null : homeHero({ regionBox, whoLine }),
     live ? whoLine : null,
     live ? null : explainerBar(),
@@ -1022,7 +1031,7 @@ function homeHero({ regionBox, whoLine }) {
         h('button', { type: 'button', class: 'btn btn-primary btn-big find-btn', text: t('startChatting'), onclick: start }),
         h('button', { type: 'button', class: 'hc-go', 'aria-label': t('findStrangerBig'), text: '→', onclick: start })),
       h('p', { class: 'hc-anon small', text: '🔒 ' + t('youAreAnon') }),
-      homeConfessBanner(),
+      guessMeBox('home'),   // 👀 Guess Me, in the night-card spot under Start
       h('hr', { class: 'hc-hr' }),
       regionBox));
   // the live scene + chips (only real information): rotate every ~6 s
@@ -1064,6 +1073,7 @@ const cfClock = (ms, withH) => { const s = Math.max(0, Math.ceil(ms / 1000)), hh
 const cfWords = (ms) => { const m = Math.max(1, Math.ceil(ms / 60000)), hh = Math.floor(m / 60); return hh ? t('cfHM', cfDigits(hh), cfDigits(m % 60)) : t('cfM', cfDigits(m)); };
 const confessApi = (op, body = {}) => fetch((config.api || '') + '/api/confess' + op, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device: DEVICE, age: 18, lang: getLang(), ...body }) }).then((r) => r.json());
 async function refreshConfess() {
+  return;   // Confess is retired
   try {
     const r = await confessApi('/summary');
     if (r && r.ok) { if (r.window && r.window.now) cfSkew = r.window.now - Date.now(); cfSum = { count: r.count || 0, activity: r.activity || 0 }; LS.set('stranger_confess_sum', cfSum); refreshBadges(); }
@@ -1141,6 +1151,7 @@ function confessExplain() {
 }
 /** inside a group: the slim card (11:45 PM–12:30 AM only, under the header, never in the history) + the daytime pop-up */
 function groupConfess({ group, isOff, composer: comp }) {
+  return { card: null, noteMsg() {}, draw() {} };   // Confess is retired: no group card, no pop-up
   const card = h('div', { class: 'cf-gcard', hidden: true, role: 'note' });
   const dismissed = () => LS.get('stranger_cf_dismiss') === cfTonight();
   const recent = [];
@@ -1969,7 +1980,7 @@ async function openRoom({ room, group, source }) {
       group && isOwner ? { icon: '✏️', label: t('editGroup'), onclick: () => editGroupSheet() } : null,
       group && pinned && isOwner ? { icon: '📌', label: t('unpinMessage'), onclick: () => sock.send({ t: 'pin', id: null }) } : null,
       group ? { icon: gpins.has(group) ? '📍' : '📌', label: gpins.has(group) ? t('unpin') : t('pin'), onclick: () => { const r = gpins.toggle(group); if (r !== null) toast(r ? t('pinnedToast') : t('unpinnedToast')); } } : null,
-      group && isOwner ? { icon: '🌙', label: confessOff ? t('cfGroupTurnOn') : t('cfGroupTurnOff'), onclick: () => sock.send({ t: 'set_confess', on: confessOff }) } : null,
+      false && group && isOwner ? { icon: '🌙', label: confessOff ? t('cfGroupTurnOn') : t('cfGroupTurnOff'), onclick: () => sock.send({ t: 'set_confess', on: confessOff }) } : null,
       group && isOwner && !isPub ? { icon: membersCanInvite ? '☑️' : '⬜', label: t('membersCanInvite'), onclick: () => sock.send({ t: 'set_invites', on: !membersCanInvite }) } : null,
       group && isOwner && !isPub ? { icon: '♻️', label: t('resetLink'), onclick: () => sock.send({ t: 'reset_link' }) } : null,
       group && isOwner ? { icon: '🗑', label: t('closeGroup'), danger: true, onclick: async () => { if (await confirmBox(t('closeGroup'), t('leaveBody'), t('closeGroup'), t('stay'))) sock.send({ t: 'close_group' }); } } : null,
@@ -1983,7 +1994,7 @@ async function openRoom({ room, group, source }) {
   const rulesChip = group || room ? h('button', { type: 'button', class: 'rules-chip', text: t('rulesChip'), onclick: () => modal((box, close) => box.append(h('h3', { text: t('groupRulesTitle') }),
     h('ul', { class: 'rules-list' }, ...t('groupRulesBody').map((r) => h('li', { text: r }))), h('button', { type: 'button', class: 'btn btn-primary', text: t('groupRulesOk'), onclick: close }))) }) : null;
   const gcf = groupConfess({ group, isOff: () => confessOff, composer: comp }); gcfRef = gcf;
-  v.append(header.el, ...(gameUI ? [gameUI.pane] : []), gcf.card, pinBar, goalBar, rulesChip ? h('div', { class: 'chip-row' }, rulesChip) : null, list.el, comp.el);
+  v.append(header.el, ...(gameUI ? [gameUI.pane] : []), ...(gcf.card ? [gcf.card] : []), pinBar, goalBar, rulesChip ? h('div', { class: 'chip-row' }, rulesChip) : null, list.el, comp.el);
   v.style.display = 'flex'; v.style.flexDirection = 'column';
   activeComposer = comp;
   // the group's link: /g/<slug> (public, a page with a preview picture) or /j/<code> (private); ?ref= says who shared it
@@ -2139,14 +2150,14 @@ const CALL_FRAMES = ['call_perm', 'call_incoming', 'call_answer', 'call_signal',
 // No message can be left and the owner never learns who it is: an avatar and [Chat] / [No thanks]. Accepting makes a
 // normal end-to-end encrypted random chat (Add friend, contact filter, Report and Block as always).
 // the personal link: chatwithme-anonymously.parafree.app/<handle> — the handle the person chose in Me, else their short code
-const LINK_HOST = 'chatwithme-anonymously.parafree.app';
+const LINK_HOST = GM.host;   // 👀 Guess Me: guessme.parafree.app/<name> (old chatwithme-anonymously links 301 here)
 const myHandle = () => (MASK ? MASK.handle || MASK.code || '' : '');
 // what people see and copy has no "https://" (apps still turn it into a link); only the Facebook share box needs the full URL
 const myLinkUrl = () => (myHandle() ? 'https://' + LINK_HOST + '/' + myHandle() : '');
 const myLink = () => (myHandle() ? LINK_HOST + '/' + myHandle() : '');
 const myLinkShown = () => (myHandle() ? LINK_HOST + '/' + myHandle() : '…');
 const hasOwnName = () => !!(MASK && MASK.handle && MASK.handle !== MASK.code);
-const bioText = () => '👀 আমার সাথে বেনামে চ্যাট করো 👇 ' + myLink();
+const bioText = () => '👀 Guess Me — আমার সাথে বেনামে চ্যাট করো 👇 ' + myLink();
 const newKnockId = () => Array.from(crypto.getRandomValues(new Uint8Array(14)), (b) => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('');
 function gotKnock(k, liveNow) {
   if (blocks.keys().includes(k.pub)) return declineKnock(k.id);   // someone I blocked: a quiet no
@@ -2243,7 +2254,7 @@ async function knockOn(link, cpost = '', rmsg = '', handle = '') {
       return acts.append(h('button', { type: 'button', class: 'btn btn-ghost', text: L().home, onclick: () => { current = null; go('chat', { force: true }); } }));
     }
     acts.append(h('button', { type: 'button', class: 'btn btn-primary btn-big', text: '🔎 ' + t('findStrangerBig'), onclick: () => { current = null; startMatching(); } }),
-      h('button', { type: 'button', class: 'btn btn-ghost', text: '🔗 ' + t('getMyLink'), onclick: () => { current = null; go('settings', { force: true }); } }));
+      h('button', { type: 'button', class: 'btn btn-ghost', text: '👀 ' + t('getMyLink'), onclick: () => { current = null; go('settings', { force: true }); } }));
   };
   sock.on('knock_waiting', (f) => { until = Date.now() + (f.ms || 0); });
   sock.on('knock_offline', () => { if (canLeave) offlineBox(); });   // the owner isn't in the app: "ও এখন অনলাইনে নেই…" + the message box (the request keeps waiting)
@@ -2331,7 +2342,7 @@ function myLinkCard() {
   const more = h('p', { class: 'ml-text', text: 'লিংকটা তোমার Facebook / Insta স্টোরিতে বা বায়োতে দাও। তোমার ফ্রেন্ডলিস্টের যে কেউ বেনামে তোমার সাথে চ্যাট করতে পারবে — তুমি গেস করবে সে কে 👀 যে কথা সামনাসামনি বলা যায় না, সেটা এখানে বলা যাবে।',
     onclick: (e) => e.currentTarget.classList.toggle('open') });
   return h('div', { class: 'card my-link' },
-    h('label', { class: 'switch' }, h('span', { class: 'ml-head' }, h('b', { class: 'ml-title', text: '🔗 আমার বেনামি লিংক' }), h('span', { class: 'ml-sub', text: 'Chat with me · I\'ll guess you 👀' })),
+    h('label', { class: 'switch' }, h('span', { class: 'ml-head' }, h('b', { class: 'ml-title', text: '👀 ' + (getLang() === 'bn' ? 'আমার Guess Me লিংক' : 'My Guess Me link') }), h('span', { class: 'ml-sub', text: 'Chat with me · I\'ll guess you 👀' })),
       h('input', { type: 'checkbox', 'aria-label': t('myLink'), checked: on ? true : null, onchange: (e) => {
       settings.set('anonLink', e.target.checked); box.hidden = !e.target.checked; ga('stranger_link_toggle', { on: e.target.checked ? 'yes' : 'no' });
       const fs = ensureFriendSocket(); if (fs) fs.send({ t: 'settings', link: e.target.checked });
@@ -2425,8 +2436,12 @@ async function makeOwnLink(from = 'link') {
   settings.set('anonLink', true);
   const fs = ensureFriendSocket(); if (fs) fs.send({ t: 'settings', link: true });
   else ensureHuman().then((ok) => { if (ok) ensureFriendSocket(); });   // (its first frame carries the setting)
-  await go('link', { force: true });
-  const card = document.querySelector('.my-link'); if (card) { card.scrollIntoView({ block: 'start' }); card.classList.add('flash'); }
+  const box = from === 'home' && view === 'chat' && document.querySelector('#view .gm-card.gm-box');   // (#view: the landing page has its own box)
+  if (box) { const nb = guessMeBox('home'); box.replaceWith(nb); nb.classList.add('flash'); }   // the box switches at once, no reload
+  else {
+    await go('link', { force: true });
+    const card = document.querySelector('#view .gm-card.gm-hero'); if (card) { card.scrollIntoView({ block: 'start' }); card.classList.add('flash'); }
+  }
   await notifFirst(true);
   await linkReadySheet();
 }
@@ -2460,27 +2475,27 @@ async function amsgListInto(list) {
 // ══════════ 🔗 the লিংক tab: my link + the বেনামি ইনবক্স (চ্যাট · মেসেজ · রিকোয়েস্ট) ══════════
 function lcRow(c) {
   const X = LCX(), name = lcPeerName(c.peer, getLang());
-  return h('div', { class: 'lc-row-wrap', 'data-lc': c.id }, chatRow({ av: avatar({ emoji: c.peer.emoji, hue: c.peer.hue }, 46), name: '🔗 ' + name,
+  return h('div', { class: 'lc-row-wrap', 'data-lc': c.id }, chatRow({ av: avatar({ emoji: c.peer.emoji, hue: c.peer.hue }, 46), name: '👀 ' + name,
     preview: c.role === 'o' ? X.ownerNote : X.visitorNote, at: c.last, badge: Number(c.unread) || 0, onclick: () => openLinkChat(c.id, { from: 'link' }) }));
 }
 function linkView(opts = {}) {
   const v = viewEl(), X = LCX();
   let tab = opts.tab || inboxTab();
   const body = h('div', { class: 'lci-body' });
-  const tabBtn = (k, label) => h('button', { type: 'button', role: 'tab', class: 'lci-tab', 'data-t': k, 'aria-selected': String(tab === k), onclick: () => { tab = k; draw(); } },
-    h('span', { text: label }), h('span', { class: 'lci-badge', 'data-lcbadge': k, hidden: true }));
-  const tabs = h('div', { class: 'lci-tabs', role: 'tablist', 'aria-label': X.inbox }, tabBtn('chat', X.tChat), tabBtn('msg', X.tMsg), tabBtn('req', X.tReq));
+  const share = () => (settings.get('anonLink') ? gmOn('link_tab').story() : makeOwnLink('link_tab'));
+  const tabs = segTabs({ items: [['chat', X.tChat], ['msg', X.tMsg], ['req', X.tReq]], sel: tab, label: X.inbox, onPick: (k) => { tab = k; draw(); } });
   const draw = () => {
-    tabs.querySelectorAll('.lci-tab').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.t === tab)));
+    tabs.select(tab);
     body.replaceChildren();
+    body.classList.remove('gm-in'); void body.offsetWidth; body.classList.add('gm-in');
     if (tab === 'chat') {
       const l = state.lconvs || [];
-      body.append(l.length ? h('div', { class: 'list chat-list lc-list' }, ...l.map(lcRow)) : h('p', { class: 'muted small empty lc-empty', text: X.noChats }));
+      body.append(l.length ? h('div', { class: 'list chat-list lc-list' }, ...l.map(lcRow)) : emptyState(getLang(), 'chat', share));
     } else if (tab === 'msg') {
       const box = h('div', { class: 'am-list' }); body.append(box); amsgListInto(box);
     } else {
       const reqs = knockReqs();
-      if (!reqs.length) body.append(h('p', { class: 'muted small empty', text: X.noReq }));
+      if (!reqs.length) body.append(emptyState(getLang(), 'req', share));
       for (const n of reqs) {
         const d = n.data || {};
         body.append(h('div', { class: 'item lc-req', 'data-knock': d.id }, avatar(d, 40),
@@ -2492,10 +2507,49 @@ function linkView(opts = {}) {
     refreshBadges();
   };
   state.onLinkChange = () => { if (view === 'link' && body.isConnected) { if (tab !== 'msg') draw(); else refreshBadges(); } };
-  v.append(topBar(X.tab), h('div', { class: 'view-pad link-view' },
-    settings.get('anonLink') ? linkMiniCard() : linkHomeCard('tab'),
+  const has = !!settings.get('anonLink');
+  v.append(topBar('👀 ' + GM.name), h('div', { class: 'view-pad link-view gm-view' },
+    gmCard({ lang: getLang(), variant: 'hero', has, link: myLinkShown(), badge: inboxBadge(), also: SITE_MODE !== 'gm', on: gmOn('link_tab') }),
+    has ? notifOffLine() : null,
+    howItWorks(getLang(), { open: !has }),
     h('section', { class: 'lci', 'aria-label': X.inbox }, h('h2', { class: 'home-h lci-h' }, X.inbox, ' ', h('span', { class: 'inbox-badge tab-badge', hidden: true })), tabs, body)));
   draw();
+}
+/** Me → 💾 where Guess Me chats live (Part 5D): on this phone; Export / Import a backup; the 7-day name note */
+function gmStorageCard() {
+  const bn = getLang() === 'bn';
+  const file = h('input', { type: 'file', accept: 'application/json,.json', hidden: true, onchange: async (e) => {
+    const f = e.target.files && e.target.files[0]; if (!f) return;
+    try { const r = await lcImport(await f.text()); toast((bn ? 'ইমপোর্ট হয়েছে: ' : 'Imported: ') + r.n + (bn ? 'টা চ্যাট' : ' chats')); } catch (_) { toast(bn ? 'ফাইলটা ঠিক নেই' : 'That file isn’t a Guess Me backup'); }
+    e.target.value = '';
+  } });
+  return h('div', { class: 'card gm-store' },
+    h('b', { text: '💾 ' + (bn ? 'চ্যাট এই ফোনেই সেভ থাকে' : 'Chats are saved on this phone only') }),
+    h('p', { class: 'small muted', text: bn ? 'Guess Me চ্যাট আর মেসেজ তোমার ফোনে থাকে। আমাদের সার্ভার শুধু পৌঁছে দেওয়া পর্যন্ত রাখে (সর্বোচ্চ ৪ দিন)। Stranger অ্যাপ আর guessme.parafree.app একই ফোনে আলাদা কপি রাখে — নতুন মেসেজ দুটোতেই আসে।'
+      : 'Guess Me chats and messages live on your phone. Our server keeps them only until delivered (max 4 days). The Stranger app and guessme.parafree.app keep separate copies on the same phone — new messages reach both.' }),
+    h('p', { class: 'small gm-warn', text: bn ? '⚠️ ব্রাউজারের ডেটা মুছলে এই লিংক আর চ্যাট হারিয়ে যাবে। ৭ দিন অ্যাপ না খুললে লিংকের নাম ছেড়ে দেওয়া হয়।'
+      : '⚠️ If you clear your browser data you’ll lose this link and its chats. Inactive links are released after 7 days.' }),
+    h('div', { class: 'row' },
+      h('button', { type: 'button', class: 'btn btn-ghost btn-sm gm-export', text: bn ? '⬇ চ্যাট এক্সপোর্ট' : '⬇ Export chats', onclick: async () => {
+        const blob = await lcExport(), url = URL.createObjectURL(blob), a = h('a', { href: url, download: 'guessme-chats-' + new Date().toISOString().slice(0, 10) + '.json' });
+        document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
+      } }),
+      h('button', { type: 'button', class: 'btn btn-ghost btn-sm gm-import', text: bn ? '⬆ চ্যাট ইমপোর্ট' : '⬆ Import chats', onclick: () => file.click() }), file));
+}
+/** what the Guess Me buttons do — the same everywhere (the Chat-page box, the Guess Me tab, guessme.parafree.app) */
+function gmOn(where) {
+  return {
+    copy: async () => { ga('share_click', { via: 'copy', where }); try { await navigator.clipboard.writeText(myLink()); toast(gmStr(getLang()).copied); } catch (_) { toast(myLink(), 5000); } },
+    story: async () => { await notifFirst(); ga('share_click', { via: 'story_btn', where }); storySheet(); },
+    bio: async () => { await notifFirst(); ga('share_click', { via: 'bio', where }); copyText(bioText()); },
+    inbox: () => go('link', { tab: inboxTab() }),
+    edit: () => go('settings').then(() => document.querySelector('.my-link')?.scrollIntoView({ block: 'start' })),
+    make: () => makeOwnLink(where),
+  };
+}
+/** 👀 the Guess Me box on the Chat page, under Start chatting (the old night-card spot): make the link / the link + 4 buttons */
+function guessMeBox(where = 'home') {
+  return gmCard({ lang: getLang(), variant: 'box', has: !!settings.get('anonLink'), link: myLinkShown(), badge: inboxBadge(), on: gmOn(where) });
 }
 /** the লিংক tab, once the link exists: the link + Share to story / Copy link / Copy for bio (the name and on/off live in Me) */
 // the লিংক tab: a compact card so the inbox stays in view; the name is chosen / changed in Me (✏️ নাম বদলাও)
@@ -2524,6 +2578,23 @@ function linkHomeCard(where = 'home') {
       h('button', { type: 'button', class: 'btn btn-ghost lh-story', text: '📸 ' + X.homeStory, onclick: async () => { if (!settings.get('anonLink')) return makeOwnLink(where); await notifFirst(); storySheet(); } })));
 }
 
+/** 👀 background sync (Part 5D): chats with new messages are fetched into this phone's storage right away (the server
+ *  keeps an undelivered copy only 4 days), then acknowledged — without opening each chat */
+let lcSyncing = false;
+async function syncLinkChats() {
+  if (lcSyncing || !config || !secureOk()) return;
+  lcSyncing = true;
+  try {
+    for (const c of (state.lconvs || []).filter((x) => Number(x.unread) > 0 && x.id !== state.openLink).slice(0, 20)) {
+      const r = await amsgApi('/api/lchat/pull', { id: c.id, rep: myRep() });
+      if (!r || !r.ok || !r.hist || !r.hist.length) continue;
+      const out = []; let top = 0;
+      for (const m of r.hist) { top = Math.max(top, m.seq); const b = await E2E.linkDecrypt(c.id, r.peerPk, m, m.mine).catch(() => null); if (b) out.push({ id: m.id, mine: !!m.mine, text: b.text, sticker: b.sticker, re: b.re, at: m.at, seq: m.seq }); }
+      await lcAdd(c.id, out);
+      if (top) await amsgApi('/api/lchat/ack', { id: c.id, rep: myRep(), upto: top });
+    }
+  } catch (_) {} finally { lcSyncing = false; }
+}
 // ══════════ 🔗 one saved link chat (LinkChatDO): history from the server (ciphertext), keys on this device ══════════
 async function openLinkChat(id, { from = 'link', fresh = false } = {}) {
   if (!secureOk() || !/^[a-z0-9]{24}$/.test(id)) return;
@@ -2548,7 +2619,10 @@ async function openLinkChat(id, { from = 'link', fresh = false } = {}) {
   const list = messageList({ onReply: (m) => comp.setReply(m, m.mine ? X.you : name()), nameOf: () => name() });
   const help = () => { if (sh) return; sh = true; list.sys('💚 তুমি একা নও। কথা বলতে চাইলে কান পেতে রই (বিনামূল্যে মানসিক সহায়তা) আছে, আর জরুরি বিপদে ৯৯৯-এ কল করো।'); };
   const show = (m, b) => { if (list.byId.has(m.id)) return; list.add({ id: m.id, mine: !!m.mine, text: b.text, sticker: b.sticker, re: b.re, at: m.at }); if (m.mine) lastMine = m.id; if (b.text && selfHarm(b.text)) help(); };
-  const sock = connect(wsUrl(config.ws, '/ws/lchat/' + id), { reconnect: true, where: 'lchat' });
+  const keep = (m, b) => lcAdd(id, [{ id: m.id, mine: !!m.mine, text: b.text, sticker: b.sticker, re: b.re, at: m.at, ...(m.seq ? { seq: m.seq } : {}) }]);   // on this phone (Part 5D)
+  const got = (upto) => { if (upto) sock.send({ t: 'lgot', upto }); };   // "stored here" → the server drops its copy for this app
+  lcLoad(id).then((r) => { for (const m of r.msgs) { if (m.mine && m.seq) seqOf.set(m.id, m.seq); show(m, m); } list.scroll && list.scroll(); });
+  const sock = connect(wsUrl(config.ws, '/ws/lchat/' + id, { rep: myRep() }), { reconnect: true, where: 'lchat' });
   const ended = () => { try { sock.close(); } catch (_) {} if (state.openLink === id) state.openLink = null; };
   current = { active: () => false, end: ended };
   state.openLink = id;
@@ -2558,7 +2632,7 @@ async function openLinkChat(id, { from = 'link', fresh = false } = {}) {
     onSend: async (body0) => {
       const { hp, ...body } = body0;
       const mid = newId(), at = Date.now();
-      list.add({ id: mid, mine: true, ...body, at, status: '…' }); lastMine = mid;
+      list.add({ id: mid, mine: true, ...body, at, status: '…' }); lastMine = mid; keep({ id: mid, mine: true, at }, body);
       if (body.text && selfHarm(body.text)) help();
       if (!myOk) { list.mark(mid, 'blocked', X.noKey); return; }
       if (!peerPk) { early.push([mid, body, hp]); return; }
@@ -2575,12 +2649,12 @@ async function openLinkChat(id, { from = 'link', fresh = false } = {}) {
     sock.send({ t: 'ldelete', ...(block ? { block: true } : {}) });
   };
   const report = () => reportFlow(async (reason) => {
-    const lines = [...list.data.values()].filter((m) => m.text).slice(-20).map((m) => ({ mine: !!m.mine, text: m.text, at: m.at }));
+    const lines = [...list.data.values()].filter((m) => m.text).slice(-50).map((m) => ({ mine: !!m.mine, text: m.text, at: m.at }));
     const share = await confirmBox(t('reportShareTitle'), t('reportShareBody'), t('reportShareYes'), t('reportShareNo'));   // end-to-end encrypted: only what the reporter chooses to send
     sock.send({ t: 'report', reason, transcript: share ? lines : [] }); ga('stranger_report', { where: 'link_chat', shared: share ? 'yes' : 'no' });
   });
   const avBox = h('span', { class: 'lc-av' }, avatar(peer || { emoji: '🎭', hue: 0 }, 38));
-  const header = chatBar({ av: avBox, name: '🔗 ' + (peer ? name() : '…'), status: '', back,
+  const header = chatBar({ av: avBox, name: '👀 ' + (peer ? name() : '…'), status: '', back,
     menu: () => [
       friendNow ? null : { svg: ICON_PERSON_PLUS, label: t('addFriend'), onclick: () => { sock.send({ t: 'friend_add' }); } },
       { icon: '🗑', label: X.del, onclick: () => del(false) },
@@ -2595,7 +2669,7 @@ async function openLinkChat(id, { from = 'link', fresh = false } = {}) {
   v.style.display = 'flex'; v.style.flexDirection = 'column';
   activeComposer = comp;
   list.note(X.savedNote);
-  const drawRole = () => { pin.hidden = role !== 'v' || !!settings.get('anonLink'); header.setName('🔗 ' + name()); };
+  const drawRole = () => { pin.hidden = role !== 'v' || !!settings.get('anonLink'); header.setName('👀 ' + name()); };
   if (role) drawRole();
   let typingTm = 0;
   sock.on('lc_open', async (f) => {
@@ -2605,7 +2679,9 @@ async function openLinkChat(id, { from = 'link', fresh = false } = {}) {
     myOk = await E2E.linkHasKey(id, f.myPk);
     if (!myOk) { list.sys('🔒 ' + X.noKey); comp.setDisabled(true); return; }
     if (!list.el.querySelector('.lc-role')) list.sys('🎭 ' + (role === 'o' ? X.ownerNote : X.visitorNote), null, 'lc-role');
-    for (const m of f.hist || []) { if (m.mine) seqOf.set(m.id, m.seq); if (list.byId.has(m.id)) continue; const b = await E2E.linkDecrypt(id, peerPk, m, m.mine); if (b) show(m, b); }
+    let top = 0;
+    for (const m of f.hist || []) { top = Math.max(top, Number(m.seq) || 0); if (m.mine) seqOf.set(m.id, m.seq); if (list.byId.has(m.id)) continue; const b = await E2E.linkDecrypt(id, peerPk, m, m.mine); if (b) { show(m, b); await keep(m, b); } }
+    got(top);
     for (const [mid, body, hp] of early.splice(0)) await sendEnc(mid, body, hp);
     if (fresh && !(f.hist || []).length && !list.el.querySelector('.lc-hi')) list.sys(X.sayHi, null, 'lc-hi');
     for (const fr of pending.values()) sock.send(fr);   // sent while the connection was down
@@ -2617,9 +2693,10 @@ async function openLinkChat(id, { from = 'link', fresh = false } = {}) {
     const b = await E2E.linkDecrypt(id, peerPk, m, m.mine); if (!b) return;
     if (m.mine) seqOf.set(m.id, m.seq);
     show(m, b); list.typing(false);
+    await keep(m, b); got(m.seq);
     if (!m.mine && document.visibilityState === 'visible') sock.send({ t: 'lread' });
   });
-  sock.on('lack', (x) => { pending.delete(x.id); seqOf.set(x.id, x.seq); list.mark(x.id, null, ''); drawSeen(); });
+  sock.on('lack', (x) => { pending.delete(x.id); seqOf.set(x.id, x.seq); list.mark(x.id, null, ''); drawSeen(); lcAdd(id, [{ id: x.id, seq: x.seq }]); });
   sock.on('lerr', (x) => { pending.delete(x.id); const r = t('blockedReason.' + x.code); list.mark(x.id, 'blocked', r === 'blockedReason.' + x.code ? t('connError') : r); });
   sock.on('lread', (x) => { peerReadSeq = Math.max(peerReadSeq, Number(x.seq) || 0); drawSeen(); });
   sock.on('ltyping', () => { list.typing(true); clearTimeout(typingTm); typingTm = setTimeout(() => list.typing(false), 4000); });
@@ -2631,9 +2708,10 @@ async function openLinkChat(id, { from = 'link', fresh = false } = {}) {
   sock.on('friend_asked', () => { if (askedLine) askedLine.remove(); askedLine = list.sys(t('friendAsked'), h('div', { class: 'banner' }, h('button', { class: 'btn btn-primary btn-sm', text: t('addFriend'), onclick: (e) => { sock.send({ t: 'friend_add' }); e.target.disabled = true; } }))); });
   sock.on('friend_added', (f) => { friendNow = true; if (askedLine) { askedLine.remove(); askedLine = null; } if (pendingLine) { pendingLine.remove(); pendingLine = null; } list.sys(t('nowFriends')); knownFriends.add(f.friend); notices.add('friends_now', { nick: f.nick, friend: f.friend }, 'fn:' + f.friend); ga('stranger_friend_add', { where: 'link_chat' }); ensureFriendSocket(); });
   sock.on('lgone', (x) => {
+    lcDrop(id);   // deleted / blocked / released: gone from this phone too
     ended(); E2E.linkForget(id);
     state.lconvs = (state.lconvs || []).filter((c) => c.id !== id); LS.set('stranger_lconvs', state.lconvs); refreshBadges();
-    toast(x.why === 'mine' ? X.goneMine : x.why === 'theirs' ? X.goneTheirs : x.why === 'old' ? X.goneOld : X.gone, 3500);
+    toast(x.why === 'mine' ? X.goneMine : x.why === 'theirs' ? X.goneTheirs : x.why === 'old' ? X.goneOld : x.why === 'released' ? X.goneRel : X.gone, 3500);
     back();
   });
   const onVis = () => { if (document.visibilityState === 'visible' && state.openLink === id) sock.send({ t: 'lread' }); };
@@ -2684,7 +2762,7 @@ function ensureFriendSocket() {
     for (const r of f.requests) notices.add('friend_request', { nick: r.nick, friend: r.friend }, 'fr:' + r.friend);
     for (const n of f.notices || []) notices.add(n.kind, n, 'nt:' + n.id);
     syncKnocks(f.knocks || []);
-    if (Array.isArray(f.lconvs)) { state.lconvs = f.lconvs; LS.set('stranger_lconvs', f.lconvs); }
+    if (Array.isArray(f.lconvs)) { state.lconvs = f.lconvs; LS.set('stranger_lconvs', f.lconvs); syncLinkChats(); }
     state.amsgUnread = Number(f.amsgUnread) || 0; refreshBadges();
     if (state.onLinkChange) state.onLinkChange();
     friendChats.pruneExcept && friendChats.pruneExcept(new Set(f.friends.map((x) => x.friend))).catch(() => {});   // only real friends' chats stay on the device
@@ -2993,7 +3071,7 @@ async function localNotify(kind, d) {
     if (kind === 'req') reg.showNotification(t('nFriendRequest', d.n), { icon, tag: 'req-' + d.f, data: { open: 'app#friends', kind: 'req', at: Date.now() } });
     if (kind === 'group') reg.showNotification('💬 ' + t('groupNewTitle', d.n), { icon, tag: 'group-' + d.f, renotify: true, data: { open: 'app#group=' + d.f, kind: 'group', at: Date.now() } });
     if (kind === 'amsg') reg.showNotification('You got a new anonymous message 💌', { body: 'তোমার বেনামি লিংকে নতুন মেসেজ', icon, tag: 'amsg', data: { open: 'app#messages', kind: 'amsg', at: Date.now() } });
-    if (kind === 'lmsg') reg.showNotification('🔗 ' + (d.n || '') + ' · নতুন মেসেজ', { body: 'New message in your anonymous chat', icon, tag: 'lmsg-' + d.f, renotify: true, data: { open: 'app#lchat=' + d.f, kind: 'lmsg', at: Date.now() } });
+    if (kind === 'lmsg') reg.showNotification('👀 ' + (d.n || '') + ' · নতুন মেসেজ', { body: 'Guess Me · New message in your anonymous chat', icon, tag: 'lmsg-' + d.f, renotify: true, data: { open: 'app#lchat=' + d.f, kind: 'lmsg', at: Date.now() } });
     if (kind === 'knock') reg.showNotification(t('nKnock'), { icon, tag: 'knock', renotify: true, data: { open: 'app#notifications', kind: 'knock', at: Date.now() } });
     if (kind === 'call') reg.showNotification('📞 ' + t('pushCallTitle', d.n), { body: t('pushCallBody'), icon, tag: 'call-' + d.c, renotify: true, requireInteraction: true, vibrate: [500, 300, 500, 300, 500],
       actions: [{ action: 'answer', title: t('accept') }, { action: 'decline', title: t('decline') }], data: { open: 'app#call=' + d.c + '&from=' + d.f, kind: 'call', at: Date.now() } });
@@ -3008,7 +3086,6 @@ function handleOpen(hash) {
   try { history.replaceState(history.state, '', location.pathname + location.search); } catch (_) {}
   if (q.has('friend') && fr(q.get('friend'))) return openFriendChat(fr(q.get('friend')));
   if (q.has('friends')) return go('friends');
-  if (q.has('confess')) return go('confess', { source: q.get('confess') || 'push' });   // the 12:00 reminder: the page, writer ready
   if (q.has('group') && /^[a-z0-9]{6,32}/.test(q.get('group'))) return openRoom({ group: q.get('group').split('.')[0], source: 'notification' });
   if (q.has('notifications')) return openNotices();
   if (q.has('messages')) return openInbox();
@@ -3030,15 +3107,16 @@ async function enablePush() {
     const reg = await navigator.serviceWorker.ready;
     const key = Uint8Array.from(atob(config.vapid.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((config.vapid.length + 3) % 4)), (c) => c.charCodeAt(0));
     const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
-    await fetch((config.friendApi || config.api) + '/api/push/subscribe', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device: DEVICE, age: 18, subscription: (() => { const j = sub.toJSON(); return { endpoint: j.endpoint, keys: j.keys }; })() }) });
+    await fetch((config.friendApi || config.api) + '/api/push/subscribe', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device: DEVICE, age: 18, rep: myRep(), subscription: (() => { const j = sub.toJSON(); return { endpoint: j.endpoint, keys: j.keys }; })() }) });
     toast('🔔 ✓');
+    try { await reg.showNotification(getLang() === 'bn' ? 'সব রেডি 👀' : 'You’re all set 👀', { body: getLang() === 'bn' ? 'কেউ তোমার Guess Me লিংকে লিখলেই এখানে জানতে পারবে।' : 'You’ll hear here as soon as someone writes on your Guess Me link.', icon: SITE_MODE === 'gm' ? '/icons/gm-192.png' : '/icons/icon-192.png', tag: 'gm-test' }); } catch (_) {}   // the test notification
   } catch (_) { toast(t('connError')); }
 }
 
 // ══════════ install the app (PWA) ══════════
 const installState = () => instState();   // 'installed' | 'inapp' | 'prompt' | 'ios' | 'manual' (js/install.js)
 /** 📲 the install tap anywhere in the app: native dialog / iPhone steps / "open in Chrome/Safari" (js/install.js) */
-export function installApp(where = 'menu') { return openInstall(where, { lang: getLang() === 'bn' ? 'bn' : 'en', ga, url: SITE_URL + '/' }); }
+export function installApp(where = 'menu') { return openInstall(where, { lang: getLang() === 'bn' ? 'bn' : 'en', ga, url: SITE_MODE === 'gm' ? location.origin + '/app' : SITE_URL + '/' }); }
 /** A good chat (6+ messages, or a 👍) earns the install banner; it is shown later, on the chat list after the chat
  *  has ENDED — never during a conversation, never in the installed app, and once per 7 days if dismissed. */
 function maybeInstallBanner() { LS.set('stranger_install_earned', Date.now()); }
@@ -3158,6 +3236,7 @@ function settingsView() {
   v.append(topBar(t('tabs.settings')), h('div', { class: 'view-pad' },
     profile,
     myLinkCard(),
+    gmStorageCard(),
     h('button', { type: 'button', class: 'me-row am-row-me', onclick: () => go('link', { tab: inboxTab() }) }, h('span', { class: 'ic', text: '💌' }), h('span', { class: 'grow', text: LCX().inbox.replace('💌 ', '') }), h('span', { class: 'inbox-badge tab-badge', hidden: !inboxBadge(), text: String(inboxBadge() || '') }), h('span', { class: 'chev', text: '›' })),
     group(t('meChat'),
       h('div', { class: 'me-row static' }, h('span', { class: 'ic', text: '🌍' }), h('span', { class: 'grow' }, t('whoToMeet'), h('small', { class: 'muted', text: (s.region === 'bd' ? t('onlyBd') : t('worldwide')) + (s.interests.length ? ' · ' + s.interests.join(', ') : '') }))),
@@ -3275,7 +3354,7 @@ window.__strangerTest = { nav: () => ({ stack: navStack.length, queue: navQueue,
 export async function start(opts = {}) {
   applyTheme();
   // /confess (a shared link, Facebook, a typed URL): the Chat home goes UNDER it, so Back always lands at home, never off the site
-  const cfStart = opts.view === 'confess' || /\/confess\/?$/.test(location.pathname);
+  const cfStart = false;   // (Confess is retired)
   const cfQ = new URLSearchParams(location.search), cfSource = cfQ.get('ref') === 'share' ? 'share' : cfQ.get('from') === 'remind' ? 'remind' : opts.source || 'link';
   if (cfStart) try { history.replaceState(null, '', homePath()); } catch (_) {}
   navInit();   // the back button / gesture stays inside the app
@@ -3328,9 +3407,7 @@ export async function start(opts = {}) {
     return knockOn(r.card.id.replace('#', '-'), '', '', opts.handle || r.card.handle || '');
   }
   if (opts.view === 'knock') return knockOn(opts.mask, '', '', opts.handle || '');
-  refreshConfess();
-  setInterval(async () => { if (document.visibilityState === 'visible' && !root.classList.contains('in-convo')) { await loadConfig(); refreshLiveCounts(); refreshConfess(); } }, 30000);   // the live count in the header + the confession numbers
+  setInterval(async () => { if (document.visibilityState === 'visible' && !root.classList.contains('in-convo')) { await loadConfig(); refreshLiveCounts(); } }, 30000);   // the live count in the header
   if (opts.autostart && !cfStart) return startMatching();
   go(view, { force: true });
-  if (cfStart) openConfessPage(cfSource);
 }

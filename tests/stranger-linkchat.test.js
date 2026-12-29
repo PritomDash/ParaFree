@@ -16,38 +16,40 @@ const imp = (p) => import(pathToFileURL(path.join(ROOT, p)).href);
   ok('the owner is shown by Mask, the visitor by an anonymous name', ui.lcPeerName({ nick: 'SilentTiger#4821' }, 'bn') === 'SilentTiger' && /^বেনামি /.test(ui.lcPeerName({ alias: 3 }, 'bn')) && /^Anonymous /.test(ui.lcPeerName({ alias: 3 }, 'en')));
   ok('only encrypted messages are kept (plain text refused)', core.cleanLcMsg({ id: 'm1', text: 'hi' }) === null && !!core.cleanLcMsg({ id: 'msg1', e: 'abc', n: 5, s: 'saltsaltsaltsalt' }));
   ok('kept 90 days after the last message', core.LC.keepMs === 90 * 86400000);
-  ok('the inbox words (spec)', ui.LCS.bn.inbox === '💌 বেনামি ইনবক্স' && ui.LCS.bn.tChat === 'চ্যাট' && ui.LCS.bn.tMsg === 'মেসেজ' && ui.LCS.bn.tReq === 'রিকোয়েস্ট' && ui.LCS.bn.tab === 'লিংক');
-  ok('the visitor bar + home card (spec)', ui.LCS.bn.pin === '✨ তুমিও নিজের লিংক বানাও — বন্ধুরা বেনামে চ্যাট করবে' && ui.LCS.bn.homeTitle === '🔗 আমার সাথে বেনামে চ্যাট করো — নিজের লিংক বানাও'
+  ok('the inbox words (spec)', ui.LCS.bn.inbox === '💌 বেনামি ইনবক্স' && ui.LCS.bn.tChat === 'চ্যাট' && ui.LCS.bn.tMsg === 'মেসেজ' && ui.LCS.bn.tReq === 'রিকোয়েস্ট' && ui.LCS.bn.tab === 'Guess Me' && ui.LCS.en.tab === 'Guess Me');
+  ok('the visitor bar + home card (spec)', ui.LCS.bn.pin === '✨ তুমিও নিজের Guess Me লিংক বানাও — বন্ধুরা বেনামে চ্যাট করবে' && ui.LCS.bn.homeTitle === '👀 Guess Me — বেনামে চ্যাট লিংক'
     && ui.LCS.bn.homeSub === 'তোমার ফ্রেন্ডলিস্টের যে কেউ নাম না জানিয়ে চ্যাট করবে, তুমি গেস করবে কে 👀' && ui.LCS.bn.homeMake === 'লিংক বানাও' && ui.LCS.bn.homeStory === 'Share to story');
   const words = JSON.stringify(ui.LCS);
   ok('honest words: no "fully encrypted" / "100%" / "unhackable" / "official" / "18+"', !/fully encrypted|100%|unhackable|official|18\+|১৮\+/i.test(words));
 
-  console.log('chatwithme-anonymously.parafree.app (landing)');
+  console.log('guessme.parafree.app (landing)');
   const cwm = require(path.join(ROOT, 'api', 'stranger-cwm.js'));
   const html = cwm._page();
   const brandCount = (fs.readFileSync(path.join(ROOT, 'api', 'stranger-cwm.js'), 'utf8').match(/Stranger Chat BD/g) || []).length;
   ok('the brand is one constant in the source', brandCount === 1 && cwm.BRAND === 'Stranger Chat BD');
-  ok('title (spec)', html.includes('<title>Chat With Me Anonymously — বেনামে চ্যাট লিংক | Stranger Chat BD</title>'));
-  ok('indexable + canonical + description', /<meta name="robots" content="index, follow/.test(html) && html.includes('<link rel="canonical" href="https://chatwithme-anonymously.parafree.app/">') && /<meta name="description" content="[^"]{60,}">/.test(html));
-  ok('OG: the panda card', html.includes('<meta property="og:image" content="https://chatwithme-anonymously.parafree.app/og/chat-with-me.png">') && html.includes('summary_large_image'));
-  ok('big title + line + the one big button', html.includes('<h1>আমার সাথে বেনামে চ্যাট করো</h1>') && html.includes('নিজের লিংক বানাও, FB / Insta স্টোরি বা বায়োতে দাও। বন্ধুরা নাম না জানিয়ে লাইভ চ্যাট করবে বা মেসেজ রেখে যাবে — তুমি গেস করবে কে 👀') && html.includes('href="https://stranger.parafree.app/app?own=landing">✨ নিজের লিংক বানাও'));
-  ok('3 steps with pictures', ['লিংক বানাও', 'স্টোরি / বায়োতে দাও', 'বেনামে চ্যাট আর মেসেজ'].every((s) => html.includes(s)) && (html.match(/<img src="\/assets\/cwm\/step[123]\.webp"/g) || []).length === 3
-    && [1, 2, 3].every((n) => fs.existsSync(path.join(ROOT, 'stranger', 'assets', 'cwm', 'step' + n + '.webp'))));
+  ok('title (spec)', html.includes('<title>Guess Me — Anonymous Chat Link · বেনামে চ্যাট লিংক | Stranger Chat BD</title>'));
+  ok('indexable + canonical + description', /<meta name="robots" content="index, follow/.test(html) && html.includes('<link rel="canonical" href="https://guessme.parafree.app/">') && /<meta name="description" content="[^"]{60,}">/.test(html));
+  ok('OG: the panda card', html.includes('<meta property="og:image" content="https://guessme.parafree.app/og/chat-with-me.png">') && html.includes('summary_large_image'));
+  ok('big title + line + the one big button', html.includes('<h1>Guess Me 👀 — আমার সাথে বেনামে চ্যাট করো</h1>') && html.includes('নিজের লিংক বানাও, FB / Insta স্টোরি বা বায়োতে দাও। বন্ধুরা নাম না জানিয়ে লাইভ চ্যাট করবে বা মেসেজ রেখে যাবে — তুমি গেস করবে কে 👀') && html.includes('href="/app?own=landing">✨ নিজের লিংক বানাও'));
+  ok('3 steps + a 4-phone walkthrough drawn in HTML (no step pictures to download)', ['লিংক বানাও', 'স্টোরি / বায়োতে দাও', 'বেনামে চ্যাট আর মেসেজ'].every((s) => html.includes(s)) && (html.match(/<div class="ws">/g) || []).length === 4 && !/<img /.test(html));
+  ok('premium sections: where-to-put strip, features, "উদাহরণ" marquee, safety, final CTA, 📲 Install', ['class="where"', 'class="bento"', '<span class="ex">উদাহরণ</span>', 'class="safe"', 'class="final"', 'id="install"'].every((x) => html.includes(x)));
+  ok('standalone: Make link stays on guessme (/app), the dashboard replaces the hero once a link exists, its own PWA', html.includes('href="/app?own=landing"') && !html.includes('stranger.parafree.app/app') && /anonLink[^<]+location\.replace\('\/app'\)/.test(html) && html.includes('<link rel="manifest" href="/gm.webmanifest">'));
+  ok('small: under 60 KB, no web fonts, motion off for reduced-motion', Buffer.byteLength(html) < 60000 && !/fonts\.googleapis|@font-face/.test(html) && html.includes('prefers-reduced-motion'));
   ok('FAQ (3) + FAQPage data', ['কেউ কি জানবে আমি কে?', 'অফলাইনে থাকলে কী হবে?', 'ফ্রি?'].every((q) => html.includes(q)) && html.includes('"@type":"FAQPage"'));
   ok('footer link to stranger.parafree.app', html.includes('অচেনা মানুষের সাথেও চ্যাট করো → stranger.parafree.app'));
   const textOnly = html.replace(/<style>[\s\S]*?<\/style>/, '');
   ok('no "18+", no other company names, no "100%"', !/18\+|১৮\+|\bNGL\b|100%|official/i.test(textOnly));   // (the banned brand names are checked by tests/stranger-seo.test.js over every Stranger file, this one included)
   const v = JSON.parse(fs.readFileSync(path.join(ROOT, 'vercel.json'), 'utf8'));
-  const onHost = (r) => (r.has || []).some((x) => x.type === 'host' && x.value === 'chatwithme-anonymously.parafree.app');
+  const onHost = (r) => (r.has || []).some((x) => x.type === 'host' && x.value === 'guessme.parafree.app');
   const root = v.routes.find((r) => onHost(r) && r.src === '/');
   ok('the bare domain is the landing page (no redirect)', root && root.dest === '/api/stranger-cwm' && !root.status);
   const ogi = v.routes.findIndex((r) => onHost(r) && r.src === '/og/chat-with-me\\.png'), ogh = v.routes.findIndex((r) => onHost(r) && /^\/og\/\(\[a-z0-9\._\]/.test(r.src));
   ok('its OG picture comes before the personal ones', ogi >= 0 && ogi < ogh && v.routes[ogi].dest === '/api/stranger-og?landing=1');
   const per = v.routes.find((r) => onHost(r) && r.dest && r.dest.startsWith('/api/stranger-share?kind=h'));
   ok('personal /<name> pages stay noindex', per && per.headers && per.headers['X-Robots-Tag'] === 'noindex');
-  ok('in the sitemap', fs.readFileSync(path.join(ROOT, 'stranger', 'sitemap.xml'), 'utf8').includes('<loc>https://chatwithme-anonymously.parafree.app/</loc>'));
-  ok('stranger.parafree.app: the link card leads, the stranger-chat title stays', (() => { const s = fs.readFileSync(path.join(ROOT, 'stranger', 'index.html'), 'utf8'); return s.indexOf('id="lpLink"') > 0 && s.indexOf('id="lpLink"') < s.indexOf('<h1') && s.includes('Stranger Chat BD — Talk to Strangers, Free Random Chat</h1>'); })());
-  ok('parafree.app: the Stranger card line', fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').includes('বেনামে চ্যাট লিংক — বন্ধুরা নাম না জানিয়ে চ্যাট করবে'));
+  ok('in the sitemap', fs.readFileSync(path.join(ROOT, 'stranger', 'sitemap.xml'), 'utf8').includes('<loc>https://guessme.parafree.app/</loc>'));
+  ok('stranger.parafree.app: the Chat hero comes first, the Guess Me box sits under Start, the stranger-chat title stays', (() => { const s = fs.readFileSync(path.join(ROOT, 'stranger', 'index.html'), 'utf8'); return !s.includes('id="lpLink"') && s.indexOf('id="startBtn"') > 0 && s.indexOf('lp-gm') > s.indexOf('id="startBtn"') && s.includes('Stranger Chat BD — Talk to Strangers, Free Random Chat</h1>'); })());
+  ok('parafree.app: the Stranger card line', fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').includes('👀 Guess Me</a> <span lang="bn">— বেনামে চ্যাট লিংক: বন্ধুরা নাম ছাড়া চ্যাট করবে, তুমি গেস করবে কে 👀</span>'));
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })();

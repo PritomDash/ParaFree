@@ -4,8 +4,20 @@
 // (it can't read them). The visitor stays anonymous to the owner (a per-conversation alias); the owner's Mask is shown
 // to the visitor. Cleanup: 90 days with no messages. Pure JS — the worker (LinkChatDO) and the hub both use it.
 
+// MESSAGE STORAGE (Guess Me batch Part 5D): long-term history lives ON THE DEVICE (IndexedDB). The server is a temporary
+// relay: each message waits for every registered "device" (each app origin on each phone is its own one: the Stranger app
+// and guessme.parafree.app keep separate copies) and is deleted once all of them have it — or after SERVER_RETENTION_DAYS.
+export const SERVER_RETENTION_DAYS = 4;
+/** guessme.parafree.app's app ids start with "g": that site only shows Guess Me, so it only gets Guess Me pushes */
+export const GM_PUSH = ['knock', 'reply', 'lmsg', 'amsg', 'gmtest'];
+export const pushFor = (rep, kind) => !String(rep).startsWith('g') || GM_PUSH.includes(kind);
+// a Guess Me name whose owner hasn't opened the app for NAME_RELEASE_DAYS is released (lost browser data, an old phone)
+export const NAME_RELEASE_DAYS = 7;
+/** one app origin on one phone: a random id it keeps in its own storage (8–40 chars) */
+export const okRep = (r) => typeof r === 'string' && /^[A-Za-z0-9_-]{8,40}$/.test(r);
 export const LC = {
-  keepMs: 90 * 86400000,     // no message for 90 days → deleted on both sides
+  retainMs: SERVER_RETENTION_DAYS * 86400000,   // an undelivered copy is dropped after this
+  keepMs: 90 * 86400000,     // no message for 90 days → the conversation itself is deleted on both sides
   histMax: 1000,             // the newest 1000 messages are kept
   histSend: 300,             // sent on open (the newest)
   eMax: 3600,                // one encrypted message (base64; a client frame is at most 4 KB)

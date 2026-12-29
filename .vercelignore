@@ -4,3 +4,5 @@ tests/
 scripts/*
 # the Stranger logo geometry is used by api/stranger-group.js + api/stranger-og.js (group link pages + share pictures)
 !scripts/stranger-logo.js
+# design references + Guess Me ad images / video (kept in git, never served)
+design-refs/

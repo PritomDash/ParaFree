@@ -70,6 +70,7 @@ const CLIENT = {
   game: ['a', 'g', 'i', 'text', 'id', 's', 'v'],   // v = a game's own value (a vote, a bid, a card, a token)
   lmsg: ['id', 'e', 'n', 's', 'hp'],                  // a saved link chat (LinkChatDO): end-to-end encrypted only
   lread: ['seq'], ltyping: [], ldelete: ['block'],
+  lgot: ['upto'],                                  // a saved link chat: "stored on this device up to seq" (the server then drops its copy)
   fgame: ['to', 'g'],                            // friend socket: a pass to the game room for me + this friend (g = the game I start: the friend is told)
          // games inside a chat (G1–G3): a = new | join | start | leave | pick | guess | stroke | undo | clear | again | state
   transfer: ['target'],                          // owner: make another member the owner
@@ -115,7 +116,7 @@ export function cleanInterests(list) {
 export function parseClient(raw) {
   if (typeof raw !== 'string') return { ok: false, code: 'text_only' };   // binary frames: never (text only)
   // (a WebRTC offer/answer is a few KB: only call_signal frames may be larger, up to 16 KB)
-  if (raw.length > 4096 && !(raw.length <= 16384 && raw.startsWith('{"t":"call_signal"'))) return { ok: false, code: 'too_big' };
+  if (raw.length > 4096 && !(raw.length <= 16384 && raw.startsWith('{"t":"call_signal"')) && !(raw.length <= 65536 && raw.startsWith('{"t":"report"'))) return { ok: false, code: 'too_big' };   // a report carries the last 50 messages
   let m;
   try { m = JSON.parse(raw); } catch (_) { return { ok: false, code: 'bad_json' }; }
   if (!m || typeof m !== 'object' || typeof m.t !== 'string' || !(m.t in CLIENT)) return { ok: false, code: 'bad_type' };
@@ -157,7 +158,7 @@ export function parseClient(raw) {
     msg.blocked = Array.isArray(msg.blocked) ? msg.blocked.filter((x) => typeof x === 'string').slice(0, 500) : [];
   }
   if (msg.t === 'report' && !REPORT_REASONS.includes(msg.reason)) msg.reason = 'other';
-  if (msg.t === 'report') msg.transcript = Array.isArray(msg.transcript) ? msg.transcript.slice(-30).filter((x) => x && typeof x.text === 'string').map((x) => ({ mine: x.mine === true, text: x.text.slice(0, LIMITS.textMax), at: Number(x.at) || 0 })) : [];
+  if (msg.t === 'report') msg.transcript = Array.isArray(msg.transcript) ? msg.transcript.slice(-50).filter((x) => x && typeof x.text === 'string').map((x) => ({ mine: x.mine === true, text: x.text.slice(0, LIMITS.textMax), at: Number(x.at) || 0 })) : [];
   if (msg.t === 'settings' && 'idk' in msg && !(typeof msg.idk === 'string' && /^[A-Za-z0-9_-]{80,100}$/.test(msg.idk))) delete msg.idk;
   if (msg.t === 'settings' && 'gmute' in msg) msg.gmute = Array.isArray(msg.gmute) ? msg.gmute.filter((x) => typeof x === 'string' && /^[a-z0-9]{6,32}$/.test(x)).slice(0, 200) : [];
   if (msg.t === 'keys') msg.friends = Array.isArray(msg.friends) ? msg.friends.filter((x) => typeof x === 'string').slice(0, 100) : [];

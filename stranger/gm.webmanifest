@@ -1,0 +1,19 @@
+{
+  "name": "Guess Me — বেনামে চ্যাট লিংক",
+  "short_name": "Guess Me",
+  "description": "Anonymous chat link — friends text you, you guess who 👀",
+  "id": "/app?gm=1",
+  "start_url": "/app?source=pwa",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0c1222",
+  "theme_color": "#0c1222",
+  "lang": "bn",
+  "categories": ["social", "communication"],
+  "icons": [
+    { "src": "/icons/gm-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/gm-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/gm-512-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "/icons/gm.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

@@ -1,8 +1,8 @@
 // ═══════════════════════════════════════════════════
 // Stranger — the pages behind shared links, with their link previews written into the HTML (crawlers don't run JS):
-//   chatwithme-anonymously.parafree.app/<handle>   someone's personal anonymous link (kind=h) → m.html + their own preview
+//   guessme.parafree.app/<handle>   someone's personal anonymous link (kind=h) → m.html + their own preview
 //                    picture /og/<handle>.png. The handle is chosen in Me (else it is the 6-letter code). Not indexed.
-//   chatwithme-anonymously.parafree.app/           → 302 stranger.parafree.app (done in vercel.json)
+//   guessme.parafree.app/           → the Guess Me landing (api/stranger-cwm.js); /app = the Guess Me app
 //   stranger.parafree.app/m/<code|Name-1234>, /chat-with-me/<x>, /anon-chat/<x>, /chat-with-me-anonymously/<x>
 //                    → 301 to the personal link (kind=m / kind=old). /m/<code>?go=ask|leave|own is the same page on the main
 //                    site, where the visitor's tap continues (18+ rules, then the app) so everything stays one app / one device.
@@ -13,9 +13,9 @@
 const fs = require('fs');
 const path = require('path');
 const SITE = 'https://stranger.parafree.app';
-const LINK_HOST = 'chatwithme-anonymously.parafree.app';
+const LINK_HOST = 'guessme.parafree.app';
 const linkBase = () => process.env.STRANGER_LINK_BASE || `https://${LINK_HOST}/`;   // (tests point these at the local server)
-const goBase = () => process.env.STRANGER_GO_BASE || SITE + '/';
+const goBase = () => process.env.STRANGER_GO_BASE || `https://${LINK_HOST}/`;   // a personal link's taps continue on guessme.parafree.app (the whole Guess Me app runs there)
 const HANDLE = /^[a-z0-9._]{1,20}$/;
 const httpBase = (u) => String(u || '').trim().replace(/^wss:/, 'https:').replace(/^ws:/, 'http:').replace(/\/+$/, '');
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -70,7 +70,7 @@ module.exports = async function handler(req, res) {
   res.setHeader('X-Robots-Tag', 'noindex');
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
-  if (q.kind === 'h') {   // chatwithme-anonymously.parafree.app/<handle>
+  if (q.kind === 'h') {   // guessme.parafree.app/<handle>
     const raw = String(q.id || ''), handle = raw.toLowerCase();
     if (!HANDLE.test(handle)) return redirect(res, SITE + '/', 302);
     const j = await getJson(api + '/mask-info?h=' + encodeURIComponent(handle)), c = j && j.ok ? j.card : null;

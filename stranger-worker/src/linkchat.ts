@@ -1,10 +1,13 @@
-// LinkChatDO — one per saved anonymous-link conversation ("l:<id>", stranger-core/linkchat.js). Two members: the link
-// owner ('o') and the visitor ('v'). Keeps the two devices, this conversation's two public keys and the messages as
-// end-to-end-encrypted ciphertext (never readable here). Each side's FriendDO keeps the list entry (unread, last).
-// Deleted when either side deletes or blocks, or after 90 days with no message.
+// LinkChatDO — one per anonymous-link (👀 Guess Me) conversation ("l:<id>", stranger-core/linkchat.js). Two members: the
+// link owner ('o') and the visitor ('v'). Keeps the two devices and this conversation's two public keys. MESSAGES ARE
+// ONLY RELAYED: each one (end-to-end-encrypted ciphertext, never readable here) waits in a queue for every registered
+// "rep" (one app origin on one phone — the Stranger app and guessme.parafree.app are two) of both sides, and is deleted
+// as soon as all of them acknowledged it, or after SERVER_RETENTION_DAYS (4). The history itself lives on each device.
+// Each side's FriendDO keeps the list entry (unread, last). The conversation is deleted when either side deletes or
+// blocks, or after 90 days with no message.
 import { DurableObject } from 'cloudflare:workers';
 import { frame, PING, PONG, parseClient } from '../../stranger-core/protocol.js';
-import { LC, cleanLcMsg, lcAliasIndex } from '../../stranger-core/linkchat.js';
+import { LC, cleanLcMsg, lcAliasIndex, okRep } from '../../stranger-core/linkchat.js';
 import { allowMessage, messageBucket, NEW_DEVICE_MS } from '../../stranger-core/limits.js';
 import { machineRhythm, noteSend } from '../../stranger-core/human.js';
 import { whoFrom, type Env } from './env';
@@ -24,8 +27,49 @@ export class LinkChatDO extends DurableObject<Env> {
   }
   tables() {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS lmsg (seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE, side TEXT NOT NULL, e TEXT NOT NULL, n INTEGER NOT NULL, s TEXT NOT NULL, at INTEGER NOT NULL);
-      CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL);`);
+      CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS rep (rep TEXT NOT NULL, side TEXT NOT NULL, seen INTEGER NOT NULL, PRIMARY KEY (rep, side));
+      CREATE TABLE IF NOT EXISTS dlv (seq INTEGER NOT NULL, rep TEXT NOT NULL, PRIMARY KEY (seq, rep));`);
+    if (!this.kv('mig')) {   // once, for chats from before the queue: the messages already here wait for the first app of each side (4 days from now)
+      this.setKv('mig', String(Date.now()));
+      this.sql.exec("INSERT OR IGNORE INTO dlv (seq, rep) SELECT seq, '*o' FROM lmsg"); this.sql.exec("INSERT OR IGNORE INTO dlv (seq, rep) SELECT seq, '*v' FROM lmsg");
+    }
   }
+  // ── the delivery queue ──
+  /** this side's replicas (for a side nobody has opened yet: '*o' / '*v' — the first replica to arrive takes those) */
+  repsOf(side: Side): string[] { const r = this.sql.exec('SELECT rep FROM rep WHERE side = ?', side).toArray().map((x: any) => side + ':' + x.rep); return r.length ? r : ['*' + side]; }
+  /** a replica says hello: new → it gets every copy still here (and the "first one for this side" placeholders) */
+  register(side: Side, rep: string) {
+    const now = Date.now(), had = this.sql.exec('SELECT 1 FROM rep WHERE rep = ? AND side = ?', rep, side).toArray().length;
+    this.sql.exec('INSERT INTO rep (rep, side, seen) VALUES (?, ?, ?) ON CONFLICT (rep, side) DO UPDATE SET seen = excluded.seen', rep, side, now);
+    if (!had) { this.sql.exec('INSERT OR IGNORE INTO dlv (seq, rep) SELECT seq, ? FROM lmsg', side + ':' + rep); this.sql.exec('DELETE FROM dlv WHERE rep = ?', '*' + side); }
+  }
+  /** queue a new message for every replica of both sides except the one that sent it (it has it already) */
+  enqueue(seq: number, from: Side, fromRep: string) {
+    for (const s2 of ['o', 'v'] as Side[]) for (const r of this.repsOf(s2)) if (r !== from + ':' + fromRep) this.sql.exec('INSERT OR IGNORE INTO dlv (seq, rep) VALUES (?, ?)', seq, r);
+  }
+  pending(side: Side, rep: string) {
+    return this.sql.exec('SELECT m.seq, m.id, m.side, m.e, m.n, m.s, m.at FROM lmsg m JOIN dlv d ON d.seq = m.seq WHERE d.rep = ? ORDER BY m.seq LIMIT ?', side + ':' + rep, LC.histSend).toArray() as any[];
+  }
+  /** this replica now has everything up to `upto` */
+  acked(side: Side, rep: string, upto: number) { this.sql.exec('DELETE FROM dlv WHERE rep = ? AND seq <= ?', side + ':' + rep, Math.floor(Number(upto) || 0)); this.gc(); }
+  /** drop what every replica has, and anything older than SERVER_RETENTION_DAYS */
+  gc(now = Date.now()) {
+    const cut = now - LC.retainMs, mig = Number(this.kv('mig') || 0);
+    if (mig < cut) this.sql.exec('DELETE FROM lmsg WHERE at < ?', cut);   // (older chats: counted from the move to the queue)
+    this.sql.exec('DELETE FROM lmsg WHERE seq NOT IN (SELECT seq FROM dlv)');
+    this.sql.exec('DELETE FROM dlv WHERE seq NOT IN (SELECT seq FROM lmsg)');
+    this.sql.exec('DELETE FROM rep WHERE seen < ?', now - LC.keepMs);
+  }
+  stored(): number { return Number((this.sql.exec('SELECT COUNT(*) AS n FROM lmsg').toArray()[0] as any).n || 0); }
+  /** background sync (no socket): what this replica hasn't got yet — the app stores it on the device, then acks */
+  async pull(device: string, rep: string) {
+    const side = this.member(device), m = this.meta(); if (!side || !m || !okRep(rep)) return { ok: false, error: 'gone' };
+    this.register(side, rep);
+    const other: Side = side === 'o' ? 'v' : 'o';
+    return { ok: true, id: m.id, role: side, myPk: m[side].pk, peerPk: m[other].pk, hist: this.pending(side, rep).map((r) => ({ seq: r.seq, id: r.id, mine: r.side === side, e: r.e, n: r.n, s: r.s, at: r.at })) };
+  }
+  async ack(device: string, rep: string, upto: number) { const side = this.member(device); if (!side || !okRep(rep)) return { ok: false }; this.acked(side, rep, upto); return { ok: true, left: this.stored() }; }
   kv(k: string) { return (this.sql.exec('SELECT v FROM kv WHERE k = ?', k).toArray()[0]?.v as string) ?? null; }
   setKv(k: string, v: string) { this.sql.exec('INSERT INTO kv (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v', k, v); }
   meta(): Meta | null { const m = this.kv('meta'); return m ? JSON.parse(m) : null; }
@@ -44,7 +88,7 @@ export class LinkChatDO extends DurableObject<Env> {
       this.friendOf(o.friend).lcAdd({ id, role: 'o', peer: { alias, emoji: v.emoji, hue: v.hue }, src, at: now }),
       this.friendOf(v.friend).lcAdd({ id, role: 'v', peer: this.ownerShown(meta), src, at: now }),
     ]);
-    await this.ctx.storage.setAlarm(now + LC.keepMs);
+    await this.plan();
     return { ok: true };
   }
   /** what the visitor sees of the owner: their Mask for a link chat; an alias when the owner is the anonymous one (a confession writer / a 💌 sender) */
@@ -59,10 +103,16 @@ export class LinkChatDO extends DurableObject<Env> {
     this.ctx.acceptWebSocket(ws);
     const side = this.member(who.device), m = this.meta();
     if (!side || !m) { ws.send(frame('lgone', { why: 'deleted' })); ws.close(4000, 'gone'); return new Response(null, { status: 101, webSocket: pair[0] }); }
-    for (const o of this.sockets()) if (o !== ws && (o.deserializeAttachment() as any)?.side === side) o.close(4001, 'replaced');   // the same person in a newer tab
-    ws.serializeAttachment({ side, device: who.device, firstSeen: who.firstSeen || 0 });
+    if (side === 'v') {   // the owner's name was released (no app open for NAME_RELEASE_DAYS): this thread is closed for good
+      const mod: any = this.env.MODERATION.get(this.env.MODERATION.idFromName('global'));
+      if (!(await mod.ownerActive(m.o.device).catch(() => true))) { ws.send(frame('lgone', { why: 'released' })); ws.close(4000, 'gone'); this.ctx.waitUntil(this.remove('')); return new Response(null, { status: 101, webSocket: pair[0] }); }
+    }
+    const q = new URL(req.url).searchParams.get('rep') || '', rep = okRep(q) ? q : 'legacy-' + side;   // (an older app sends no rep)
+    for (const o of this.sockets()) { const a = o.deserializeAttachment() as any; if (o !== ws && a?.side === side && a?.rep === rep) o.close(4001, 'replaced'); }   // the same app in a newer tab
+    ws.serializeAttachment({ side, rep, device: who.device, firstSeen: who.firstSeen || 0 });
+    this.register(side, rep);
     const other: Side = side === 'o' ? 'v' : 'o';
-    const rows = this.sql.exec('SELECT seq, id, side, e, n, s, at FROM lmsg ORDER BY seq DESC LIMIT ?', LC.histSend).toArray().reverse() as any[];
+    const rows = this.pending(side, rep);   // only what this replica hasn't got — the rest is on the device
     const peer = side === 'o' ? { alias: lcAliasIndex(m.id), emoji: m.v.emoji, hue: m.v.hue } : this.ownerShown(m);
     ws.send(frame('lc_open', {
       id: m.id, role: side, src: m.src, peer, myPk: m[side].pk, peerPk: m[other].pk,
@@ -99,16 +149,18 @@ export class LinkChatDO extends DurableObject<Env> {
       this.sql.exec('INSERT INTO lmsg (id, side, e, n, s, at) VALUES (?, ?, ?, ?, ?, ?)', c.id, side, c.e, c.n, c.s, now);
       const seq = Number((this.sql.exec('SELECT last_insert_rowid() AS s').toArray()[0] as any).s);
       this.sql.exec('DELETE FROM lmsg WHERE seq <= ?', seq - LC.histMax);
+      this.enqueue(seq, side, (ws.deserializeAttachment() as any).rep);
       m.last = now; this.setKv('meta', JSON.stringify(m)); this.setKv('read_' + side, String(seq));
       ws.send(frame('lack', { id: c.id, seq, at: now }));
-      const theirs = this.sockets().filter((o) => this.sideOf(o) === other);
+      const theirs = this.sockets().filter((o) => this.sideOf(o) === other);   // (each acks with lgot once it's stored on that device)
       for (const o of theirs) o.send(frame('lmsg', { ...c, seq, at: now, mine: false }));
       for (const o of this.sockets()) if (o !== ws && this.sideOf(o) === side) o.send(frame('lmsg', { ...c, seq, at: now, mine: true }));   // my other tab
       this.ctx.waitUntil(this.friendOf(m[side].friend).lcTouch(m.id, now).catch(() => {}));
       this.ctx.waitUntil(this.friendOf(m[other].friend).lcBump(m.id, now, theirs.length > 0).catch(() => {}));   // unread + a push when they're away
-      await this.ctx.storage.setAlarm(now + LC.keepMs);
+      await this.plan();
       return;
     }
+    if (msg.t === 'lgot') { this.acked(side, (ws.deserializeAttachment() as any).rep, msg.upto); return; }   // stored on that device
     if (msg.t === 'lread') return this.markRead(side);
     if (msg.t === 'ltyping') { for (const o of this.sockets()) if (this.sideOf(o) === other) try { o.send(frame('ltyping', {})); } catch (_) {} return; }
     if (msg.t === 'ldelete') return this.remove(side, !!msg.block);
@@ -127,7 +179,7 @@ export class LinkChatDO extends DurableObject<Env> {
     }
     if (msg.t === 'report') {   // like a 1-to-1 report: only what the reporter's device chose to send (the chat is end-to-end encrypted)
       const target = m[other], me = m[side];
-      const transcript = (Array.isArray(msg.transcript) ? msg.transcript : []).slice(0, 30).map((x: any) => ({ from: x.mine ? 'reporter' : 'reported', text: String(x.text ?? '').slice(0, 500), at: Number(x.at) || 0, sentBy: 'reporter device' }));
+      const transcript = (Array.isArray(msg.transcript) ? msg.transcript : []).slice(-50)   // the last 50 messages, only when Report is tapped.map((x: any) => ({ from: x.mine ? 'reporter' : 'reported', text: String(x.text ?? '').slice(0, 500), at: Number(x.at) || 0, sentBy: 'reporter device' }));
       const mod: any = this.env.MODERATION.get(this.env.MODERATION.idFromName('global'));
       const res = await mod.report({ reporter: me.device, reporterIph: '', target: target.device, targetPub: target.pub, targetIph: '', room: '', targetMask: target.nick, context: 'anonymous link chat', reason: String(msg.reason || 'other').slice(0, 20), transcript });
       try { ws.send(frame('reported', { saved: res.saved })); } catch (_) {}
@@ -145,10 +197,18 @@ export class LinkChatDO extends DurableObject<Env> {
     await this.ctx.storage.deleteAll();
     this.tables();   // (a later knock on this id, or a late socket, finds empty tables — not an error)
   }
+  /** the next wake-up: the oldest waiting copy's 4-day mark, else the conversation's 90-day mark */
+  async plan() {
+    const m = this.meta(); if (!m) return;
+    const old = Number((this.sql.exec('SELECT MIN(at) AS a FROM lmsg').toArray()[0] as any)?.a || 0);
+    const base = old ? Math.max(old, Number(this.kv('mig') || 0)) : 0;   // (never a wake-up in the past: older chats count from the move)
+    await this.ctx.storage.setAlarm(Math.max(Date.now() + 60000, Math.min(base ? base + LC.retainMs + 1000 : Infinity, m.last + LC.keepMs)));
+  }
   async alarm() {
     const m = this.meta(); if (!m) return;
     if (Date.now() - m.last >= LC.keepMs - 60000) return this.remove('');
-    await this.ctx.storage.setAlarm(m.last + LC.keepMs);
+    this.gc();
+    await this.plan();
   }
   webSocketClose(ws: WebSocket) {
     this.win.delete(ws);

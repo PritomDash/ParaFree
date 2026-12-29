@@ -1,6 +1,9 @@
-// Stranger — the 9:16 picture for "My anonymous link" (Instagram story / Facebook story / WhatsApp status). Drawn on this
+// 👀 Guess Me — the 9:16 picture for "My Guess Me link" (Instagram story / Facebook story / WhatsApp status). Drawn on this
 // device with a canvas: the green card, the Mask's cartoon avatar in a gold circle, the two lines of the link preview, three
 // small pills and the link in a red pill. Nothing is uploaded; nothing on it says 18+ (the age gate is inside the app).
+import { GM, gmLogo } from './guessme-ui.js';
+const GM_NAME = GM.name;
+const GM_LOGO = gmLogo(120).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ');
 const FONT = '"Hind Siliguri", "Noto Sans Bengali", "Nirmala UI", "Bangla Sangam MN", "Segoe UI", system-ui, sans-serif';
 export const LOGO = '<svg width="120" height="120" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Stranger"><title>Stranger</title><defs><mask id="stm" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64"><rect width="64" height="64" fill="#fff"/><path d="M35 21H48A13 13 0 0 1 61 34V37A13 13 0 0 1 48 50H39L26.2 59.4Q24.4 60.6 24.9 58.6L27.6 48.8A13 13 0 0 1 22 37V34A13 13 0 0 1 35 21Z" fill="#000" stroke="#000" stroke-width="4.8" stroke-linejoin="round"/></mask></defs><path d="M16 5H28A13 13 0 0 1 41 18V21A13 13 0 0 1 28 34H20L7.2 43.4Q5.4 44.6 5.9 42.6L8.6 32.8A13 13 0 0 1 3 21V18A13 13 0 0 1 16 5Z" fill="#4ADE9E" mask="url(#stm)"/><path d="M35 21H48A13 13 0 0 1 61 34V37A13 13 0 0 1 48 50H39L26.2 59.4Q24.4 60.6 24.9 58.6L27.6 48.8A13 13 0 0 1 22 37V34A13 13 0 0 1 35 21Z" fill="#FF6B6F"/></svg>';
 
@@ -29,9 +32,10 @@ export async function storyImage(link, avatar = '') {
   c.textAlign = 'center'; c.textBaseline = 'middle';
   // the top and bottom 250 px stay free: story apps put their own buttons there
   try { await Promise.race([Promise.all([document.fonts.load(`700 60px "Hind Siliguri"`), document.fonts.load(`600 40px "Hind Siliguri"`)]), new Promise((r) => setTimeout(r, 1500))]); } catch (_) { /* the fallbacks draw it */ }   // never wait long for a font
-  const [logo, face] = await Promise.all([svgImage(LOGO), svgImage(avatar)]);
-  if (logo) c.drawImage(logo, W / 2 - 185, 292, 84, 84);
-  c.fillStyle = '#fff'; c.textAlign = 'left'; c.font = `700 64px ${FONT}`; c.fillText('Stranger', W / 2 - 86, 336); c.textAlign = 'center';
+  const [logo, face] = await Promise.all([svgImage(GM_LOGO), svgImage(avatar)]);
+  c.font = `800 66px ${FONT}`; const nw = c.measureText(GM_NAME).width, lx = W / 2 - (nw + 104) / 2;
+  if (logo) c.drawImage(logo, lx, 288, 90, 90);
+  c.fillStyle = '#fff'; c.textAlign = 'left'; c.fillText(GM_NAME, lx + 104, 336); c.textAlign = 'center';
   c.fillStyle = '#FFCF6E'; c.beginPath(); c.arc(W / 2, 590, 172, 0, Math.PI * 2); c.fill();   // the gold circle
   c.fillStyle = '#fff'; c.beginPath(); c.arc(W / 2, 590, 158, 0, Math.PI * 2); c.fill();
   if (face) { c.save(); c.beginPath(); c.arc(W / 2, 590, 146, 0, Math.PI * 2); c.clip(); c.drawImage(face, W / 2 - 146, 444, 292, 292); c.restore(); }

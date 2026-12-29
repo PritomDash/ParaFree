@@ -49,7 +49,7 @@ async function setup(ctx: BrowserContext, device: string, opts: { rulesAccepted?
       return route.fulfill({ contentType: 'application/json', body: JSON.stringify(opts.config || { proto: 1, configured: true, backend: 'cf', ws: `ws://127.0.0.1:${PORT}`, friendWs: `ws://127.0.0.1:${PORT}`,
         api: `http://127.0.0.1:${PORT}`, friendApi: `http://127.0.0.1:${PORT}`, online: 3, rooms: [{ room: 'everyone', online: 2 }], roomsOpen: true, full: false, vapid: null }) });
     }
-    if (/^\/(m|c|u)\/[^/]+\/?$/.test(u.pathname)) {   // /m/<code> (→ 301 / ?go=), /c/<id>, and /u/<handle> = chatwithme-anonymously.parafree.app/<handle>: api/stranger-share.js, backed by the local hub
+    if (/^\/(m|c|u)\/[^/]+\/?$/.test(u.pathname)) {   // /m/<code> (→ 301 / ?go=), /c/<id>, and /u/<handle> = guessme.parafree.app/<handle>: api/stranger-share.js, backed by the local hub
       process.env.STRANGER_CF_URL = `http://127.0.0.1:${PORT}`;
       process.env.STRANGER_LINK_BASE = ORIGIN + '/u/'; process.env.STRANGER_GO_BASE = ORIGIN + '/';
       const handler = require(path.join(ROOT, 'api', 'stranger-share.js'));
@@ -58,7 +58,7 @@ async function setup(ctx: BrowserContext, device: string, opts: { rulesAccepted?
         const res: any = { code: 200, h: {} as any, setHeader(k: string, v: string) { this.h[k] = v; return this; }, status(c: number) { this.code = c; return this; },
           send(b: string) { route.fulfill({ status: this.code, contentType: 'text/html; charset=utf-8', headers: this.h, body: b }).then(() => done()); },
           end() { const loc = this.h.Location; route.fulfill({ status: this.code, headers: { ...this.h, Location: loc ? (/^https?:/.test(loc) ? loc : ORIGIN + loc) : '' }, body: '' }).then(() => done()); } };
-        handler({ query: { kind, id, ...Object.fromEntries(u.searchParams) }, headers: { host: kind === 'h' ? 'chatwithme-anonymously.parafree.app' : 'stranger.parafree.app' } }, res);
+        handler({ query: { kind, id, ...Object.fromEntries(u.searchParams) }, headers: { host: kind === 'h' ? 'guessme.parafree.app' : 'stranger.parafree.app' } }, res);
       });
     }
     if (/^\/(g|j)\/[a-z0-9-]+\/?$/.test(u.pathname)) {   // a group's link page (Vercel function api/stranger-group.js), backed by the local hub
@@ -567,7 +567,7 @@ test('Mask ID: made on first visit (Name#1234), shown on the home screen; rename
   const A = await ca.newPage(), B = await cb.newPage();
   const errs = errorsOf(A);
   await A.goto(ORIGIN + '/app');
-  await toTab(A, '.tabs button:has-text("Me")');
+  await toTab(A, '.tabs button[data-tab="settings"]');
   await expect(A.locator('.mask-chip b')).toHaveText(/^[A-Za-z]+#\d{4}$/, { timeout: 10000 });
   await A.click('.me-av');
   const num = ((await A.locator('.row-in .num').textContent()) || '').trim();
@@ -1935,14 +1935,14 @@ test('My anonymous link (360 px): off → on in Me, 9:16 share picture; a visito
   await expect(toggle).not.toBeChecked();                                     // off until its owner turns it on
   await expect(card.locator('.link-on')).toBeHidden();
   const link = await card.locator('.link-chip b').textContent();
-  expect(link).toMatch(/^chatwithme-anonymously\.parafree\.app\/[a-hjkmnp-z2-9]{6}$/);   // the personal link: the code until a name is chosen
+  expect(link).toMatch(/^guessme\.parafree\.app\/[a-hjkmnp-z2-9]{6}$/);   // the personal link: the code until a name is chosen
   const HANDLE = link!.split('/')[1], PATH = '/u/' + HANDLE, name = HANDLE;
   // the link preview is in the HTML (crawlers don't run JS): the spec's title, the per-user picture, og:url = the link
   await W.goto(ORIGIN + PATH);
   await expect(W.locator('meta[property="og:title"]')).toHaveAttribute('content', HANDLE + '-এর সাথে বেনামে চ্যাট করো — গেস করো তো কে?');
   await expect(W.locator('meta[property="og:description"]')).toHaveAttribute('content', 'লাইভ বেনামি চ্যাট। অফলাইনে থাকলে মেসেজ রেখে যাও। নাম বা সাইন-আপ লাগবে না। Stranger Chat BD');
-  await expect(W.locator('meta[property="og:image"]')).toHaveAttribute('content', new RegExp('^https://chatwithme-anonymously\\.parafree\\.app/og/' + HANDLE + '\\.png\\?v='));
-  await expect(W.locator('meta[property="og:url"]')).toHaveAttribute('content', 'https://chatwithme-anonymously.parafree.app/' + HANDLE);
+  await expect(W.locator('meta[property="og:image"]')).toHaveAttribute('content', new RegExp('^https://guessme\\.parafree\\.app/og/' + HANDLE + '\\.png\\?v='));
+  await expect(W.locator('meta[property="og:url"]')).toHaveAttribute('content', 'https://guessme.parafree.app/' + HANDLE);
   await expect(W.locator('meta[name="twitter:card"]')).toHaveAttribute('content', 'summary_large_image');
   await expect(W.locator('meta[property="og:image:width"]')).toHaveAttribute('content', '1200');
   await expect(W.locator('meta[property="og:image"]')).toHaveCount(1);
@@ -1950,7 +1950,7 @@ test('My anonymous link (360 px): off → on in Me, 9:16 share picture; a visito
   // while it is off, a visitor gets a polite "off", and the owner hears nothing
   await W.goto(ORIGIN + PATH); await expect(W.locator('#lpTitle')).toContainText(name);
   await W.click('#askBtn');
-  await expect(W.locator('.knock-title')).toContainText("isn't active", { timeout: 15000 });
+  await expect(W.locator('.knock-title')).toContainText('isn’t active', { timeout: 15000 });
   await toggle.check(); await expect(card.locator('.link-on')).toBeVisible(); await noSideScroll(O);
   // the share sheet: a 1080 × 1920 picture
   await card.locator('.share-link-btn').click();
@@ -2454,7 +2454,7 @@ test('Phase 0 nav: 5 tabs লিংক · Chat · Groups · Confess · Me (Frien
   await setup(ca, 'deviceplaywrightemojiaaaaaaaaaaaa', { rulesAccepted: true }); await setup(cb, 'deviceplaywrightemojibbbbbbbbbbbb', { rulesAccepted: true });
   const A = await ca.newPage(), B = await cb.newPage();
   await A.goto(ORIGIN + '/app');
-  await expect(A.locator('.tabs > button')).toHaveText([/Link/, /Chat/, /Groups/, /Confess/, /Me/]);   // 🔗 the anonymous link first; 🌙 Midnight Confession
+  await expect(A.locator('.tabs > button')).toHaveText([/Chat/, /Guess Me/, /Groups/, /Me/]);   // Guess Me batch: Chat first, no Confess
   await expect(A.locator('.tabs .live-badge')).toBeHidden();
   await expect(A.locator('.rail-tools')).toBeHidden();                       // phone: only the 4 items
   await startBoth(A, B);
@@ -2550,227 +2550,24 @@ test('premium look: screenshots of home, landing and the search screen at 360 / 
   }
 });
 
-// ══════════ মাঝরাতের কনফেশন (Midnight Confession) ══════════
-// The local hub's confession clock is moved with /admin/confess-clock (STRANGER_TEST_CLOCK=1, tests only); the page takes
-// its time from the server, so the browser follows without a fake clock.
-const bdAt = (h: number, m: number, s = 0, day = 0) => { const now = Date.now(); const mid = now - ((now + 6 * 3600000) % 86400000); return mid + day * 86400000 + ((h * 60 + m) * 60 + s) * 1000; };
-async function confessClock(target: number) {
-  const r = await fetch(`http://127.0.0.1:${PORT}/admin/confess-clock`, { method: 'POST', headers: { authorization: 'Bearer pw-admin', 'content-type': 'application/json' }, body: JSON.stringify({ offset: target - Date.now() }) });
-  expect(r.status).toBe(200);
-}
-const cfApi = async (device: string, op: string, body: any = {}) => {
-  const r = await fetch(`http://127.0.0.1:${PORT}/api/confess${op}`, { method: 'POST', headers: { 'content-type': 'application/json', origin: ORIGIN }, body: JSON.stringify({ device, age: 18, ...body }) });
-  return { status: r.status, body: await r.json() as any };
-};
-const CF_SHOTS = path.join(ROOT, 'tests', 'screenshots', 'confess');
-
-test('confession timing (server): 12:29:59 BD posts, 12:30:01 BD is refused with 409 closed; nothing is ever posted automatically', async () => {
-  const d1 = 'deviceconfesstiming0000000000001', d2 = 'deviceconfesstiming0000000000002', d3 = 'deviceconfesstiming0000000000003';
-  await confessClock(bdAt(0, 29, 59, 1));
-  const ok = await cfApi(d1, '/post', { tpl: 'rain', size: 22, text: 'শেষ মুহূর্তের কনফেশন', now: true });
-  expect(ok.status).toBe(200); expect(ok.body.scheduled).toBe(false);
-  await confessClock(bdAt(0, 30, 1, 1));
-  const late = await cfApi(d2, '/post', { tpl: 'rain', size: 22, text: 'এক সেকেন্ড দেরি', now: true });
-  expect(late.status).toBe(409); expect(late.body.error).toBe('closed');
-  const ahead = await cfApi(d3, '/post', { tpl: 'dream', size: 22, text: 'আগে থেকে লিখে রাখলাম', schedule: true });
-  expect(ahead.status).toBe(409); expect(ahead.body.error).toBe('closed');   // no write-ahead queue on the server
-  await confessClock(bdAt(0, 0, 5, 2));
-  const w = await cfApi(d1, '/wall');
-  expect(w.body.posts.map((p: any) => p.text)).not.toContain('আগে থেকে লিখে রাখলাম');   // never auto-posted at 12
-  expect(JSON.stringify(w.body)).not.toMatch(/deviceconfess/);
-  await confessClock(Date.now());
-});
-
-test('Midnight Confession (photo-app feed): ← · title · ✏️ পোস্ট; slim line; no drafts; greyed ✏️ → "কনফেশন খুলবে রাত ১২টায় 🌙" + মনে করিয়ে দিও; writer pills (random / my Stranger name); header avatar · name · time; ♡ 💬 ➤ … ✉️; double-tap like; likes · আমিও · View all comments; comments ♡ + Reply (newest first); share sheet; message sheet; back goes home', async ({ browser }) => {
-  test.setTimeout(240000);
-  fs.mkdirSync(CF_SHOTS, { recursive: true });
-  // a fresh night far ahead so the wall is empty: closed state at 1 PM
-  await confessClock(bdAt(13, 0, 0, 9));
-  const ca = await browser.newContext({ viewport: { width: 375, height: 812 } });
-  await setup(ca, 'deviceconfessuiaaaaaaaaaaaaaaaaa');   // a first visit: no rules accepted yet
-  await ca.addInitScript(() => { try { localStorage.setItem('stranger_lang', 'bn'); localStorage.setItem('stranger_cf_draft', JSON.stringify({ text: 'old draft', tpl: 'rain', size: 22, at: Date.now() })); } catch (e) {} });
-  const A = await ca.newPage(); const errors = errorsOf(A);
-  await A.goto(ORIGIN + '/confess?ref=share');
-  await expect(A.locator('#rules')).toBeVisible({ timeout: 8000 });   // the usual 18+ check
-  await A.check('#agree'); await A.click('#agreeBtn');
-  await expect(A.locator('.cf')).toBeVisible({ timeout: 12000 });
-  expect(new URL(A.url()).pathname).toBe('/confess');
-  // drafts are gone: the old saved one is removed, no draft button anywhere
-  expect(await A.evaluate(() => localStorage.getItem('stranger_cf_draft'))).toBeNull();
-  await expect(A.locator('.cf-fab, .cf-sched, .cf-info, .cf-filters, .cf-pill')).toHaveCount(0);
-  await expect(A.locator('.cf')).not.toContainText('ড্রাফট');
-  // top bar: ← · মাঝরাতের কনফেশন · ✏️ পোস্ট (greyed outside the window); one slim line
-  await expect(A.locator('.cf-title')).toHaveText('মাঝরাতের কনফেশন');
-  await expect(A.locator('.cf-postbtn')).toHaveClass(/off/);
-  await expect(A.locator('.cf-postbtn .cf-pl')).toHaveText('পোস্ট');
-  await expect(A.locator('.cf-slim-t')).toHaveText(/^পরের কনফেশন রাত ১২টায় · \d+h \d+m$/);
-  // the title fits on one line (no "…", no clipping) at 320 / 360 / 375 / 414; ✏️ icon-only under 380 px
-  for (const w of [320, 360, 375, 414]) {
-    await A.setViewportSize({ width: w, height: 800 });
-    const fit = await A.locator('.cf-title').evaluate((e) => ({ over: e.scrollWidth - e.clientWidth, h: e.getBoundingClientRect().height, lh: parseFloat(getComputedStyle(e).lineHeight), fs: parseFloat(getComputedStyle(e).fontSize) }));
-    expect(fit.over, 'title clipped at ' + w).toBeLessThanOrEqual(0);
-    expect(fit.h).toBeLessThan(fit.lh * 1.5);
-    expect(fit.fs).toBeGreaterThanOrEqual(16); expect(fit.fs).toBeLessThanOrEqual(20);
-    await expect(A.locator('.cf-postbtn .cf-pl')).toBeVisible({ visible: w >= 380 });
-    await A.screenshot({ path: path.join(CF_SHOTS, `feed-top-${w}.png`) });
-  }
-  await A.setViewportSize({ width: 375, height: 812 });
-  // greyed ✏️ → when it opens + 🔔 মনে করিয়ে দিও
-  await A.click('.cf-postbtn');
-  await expect(A.locator('.cf-closed-p h3')).toHaveText('কনফেশন খুলবে রাত ১২টায় 🌙');
-  await expect(A.locator('.cf-cd')).toHaveText(/^[০-৯]{2}:[০-৯]{2}:[০-৯]{2}$/);
-  await expect(A.locator('.cf-closed-b .cf-post')).toHaveText('🔔 মনে করিয়ে দিও');
-  await A.screenshot({ path: path.join(CF_SHOTS, 'post-greyed-sheet-375.png') });
-  await A.click('.cf-panel .cf-x');
-  // examples: header avatar + "উদাহরণ", no category labels, ♡ 💬 ➤ … ✉️, আমিও
-  const ex = A.locator('.cf-card.is-ex').first();
-  await expect(A.locator('.cf-card.is-ex')).toHaveCount(7);
-  await expect(ex.locator('.cf-ex')).toHaveText('উদাহরণ');
-  await expect(ex.locator('.cf-who-b .cf-av svg')).toHaveCount(1);
-  await expect(ex.locator('.cf-acts .cf-ic')).toHaveCount(4);
-  await expect(A.locator('.cf-tag:not(.cf-ex), .cf-rx, .cf-deco')).toHaveCount(0);   // no category labels, no other reactions
-  await ex.locator('.cf-amio').click();
-  await expect(A.locator('.toast').last()).toContainText('উদাহরণ — আজ রাতে আসল কনফেশন আসবে');
-  await expect(A.locator('.cf-empty')).toContainText('আজ রাতে প্রথম কনফেশনটা তুমিই দাও');
-  await A.screenshot({ path: path.join(CF_SHOTS, 'feed-closed-375.png') });
-  // midnight: ✏️ is live → the writer sheet with the name pills
-  await confessClock(bdAt(0, 2, 0, 10));
-  await A.reload();
-  await expect(A.locator('.cf')).toBeVisible({ timeout: 12000 });
-  await expect(A.locator('.cf-slim-t')).toHaveText('এখন পোস্ট করা যাবে · ১২:৩০ পর্যন্ত', { timeout: 8000 });
-  await expect(A.locator('.cf-postbtn')).not.toHaveClass(/off/);
-  await A.click('.cf-postbtn');
-  await expect(A.locator('.cf-npill')).toHaveText(['🎭 র‍্যান্ডম নাম', '👤 আমার Stranger নাম']);
-  await expect(A.locator('.cf-npill.on')).toHaveText('🎭 র‍্যান্ডম নাম');   // the default
-  await A.click('.cf-npill[data-named="true"]');
-  await expect(A.locator('.cf-pill-note')).toHaveText('তোমার Stranger নাম দেখা যাবে — যারা তোমার লিংক দেখেছে, তারা চিনতে পারবে।');
-  await expect(A.locator('.cf-writer .cf-post')).toHaveText('পোস্ট করো');
-  await A.fill('.cf-tx', 'আমার নম্বর 01712345678');
-  await expect(A.locator('.cf-warn')).toContainText('ফোন নম্বর দেওয়া যাবে না');
-  await expect(A.locator('.cf-writer .cf-post')).toBeDisabled();
-  await A.fill('.cf-tx', 'মাঝে মাঝে মনে হয় আর বাঁচতে চাই না');
-  await expect(A.locator('.cf-help')).toContainText('কান পেতে রই');
-  await A.fill('.cf-tx', 'রাতে কাউকে বলি না, কিন্তু প্রতিদিন আকাশের দিকে তাকিয়ে একটা ইচ্ছা করি। 🌙');
-  await A.click('.cf-tpl-dot[data-t="dream"]');
-  await A.screenshot({ path: path.join(CF_SHOTS, 'writer-pills-375.png') });
-  await A.click('.cf-writer .cf-post');
-  await expect(A.locator('.toast').last()).toContainText('🌙 তোমার কনফেশন এখন সবার সামনে');
-  const myName = await A.evaluate(() => JSON.parse(localStorage.getItem('stranger_mask') || '{}').id as string);
-  const named = A.locator('.cf-card:not(.is-ex)').first();
-  await expect(named.locator('.cf-who-t b')).toHaveText(myName);   // my Stranger name
-  await expect(named.locator('.cf-who-t small')).toContainText('তোমার');
-  // a random-name one
-  await A.click('.cf-postbtn');
-  await A.fill('.cf-tx', 'ক্লাসের সবাই ভাবে আমি খুব সাহসী। আসলে প্রেজেন্টেশনের আগের রাতে ঘুমাতে পারি না 😅');
-  await A.click('.cf-writer .cf-post');
-  await expect(A.locator('.cf-card:not(.is-ex)')).toHaveCount(2);
-  const funnyA = A.locator('.cf-card:not(.is-ex)', { hasText: 'প্রেজেন্টেশনের' });
-  await expect(funnyA.locator('.cf-who-t b')).not.toHaveText(myName);
-  // another person: double-tap like, আমিও, comment (♡ + Reply), message sheet, share sheet
-  const cb = await browser.newContext({ viewport: { width: 414, height: 896 } });
-  await setup(cb, DEV.b, { rulesAccepted: true });
-  const B = await cb.newPage(); const errB = errorsOf(B);
-  await B.goto(ORIGIN + '/confess');
-  await expect(B.locator('.cf-card:not(.is-ex)')).toHaveCount(2, { timeout: 12000 });
-  const funny = B.locator('.cf-card:not(.is-ex)', { hasText: 'প্রেজেন্টেশনের' });
-  await funny.locator('.cf-poster').dblclick();
-  await expect(funny.locator('.cf-likes')).toHaveText('১ likes', { timeout: 8000 });
-  await expect(B.locator('.cf-card:not(.is-ex)', { hasText: 'প্রেজেন্টেশনের' }).locator('.cf-like')).toHaveClass(/on/);
-  await funny.locator('.cf-amio').click();
-  await expect(B.locator('.cf-card:not(.is-ex)', { hasText: 'প্রেজেন্টেশনের' }).locator('.cf-amio')).toHaveText('🤝 আমিও (১)');
-  await B.locator('.cf-card:not(.is-ex)', { hasText: 'প্রেজেন্টেশনের' }).locator('.cf-cmt').click();
-  await B.click('.cf-quick button:has-text("তোমার কথা বুঝলাম")'); await B.click('.cf-rf button');
-  await expect(B.locator('.cf-cmts .cf-msg .cf-mt')).toHaveText(['তোমার কথা বুঝলাম']);
-  await B.fill('.cf-ri', 'আরেকটা কথা'); await B.click('.cf-rf button');
-  await expect(B.locator('.cf-cmts .cf-msg .cf-mt')).toHaveText(['আরেকটা কথা', 'তোমার কথা বুঝলাম']);   // newest first
-  await B.locator('.cf-cmts .cf-msg', { hasText: 'তোমার কথা বুঝলাম' }).locator('.cf-clike').click();
-  await expect(B.locator('.cf-cmts .cf-msg', { hasText: 'তোমার কথা বুঝলাম' }).locator('.cf-clike')).toHaveClass(/on/);
-  await expect(B.locator('.cf-cmts .cf-msg', { hasText: 'তোমার কথা বুঝলাম' }).locator('.cf-clike small')).toHaveText('১');
-  await B.fill('.cf-ri', 'আমাকে 01812345678 নম্বরে কল দিও'); await B.click('.cf-rf button');
-  await expect(B.locator('.toast').last()).toContainText('ফোন নম্বর দেওয়া যাবে না');
-  await B.fill('.cf-ri', '');
-  await B.screenshot({ path: path.join(CF_SHOTS, 'comments-sheet-414.png') });
-  await B.click('.cf-sheet .cf-x');
-  await expect(B.locator('.cf-card:not(.is-ex)', { hasText: 'প্রেজেন্টেশনের' }).locator('.cf-viewc')).toHaveText('View all ২ comments');
-  // ✉️ → the message sheet; tapping the random name opens the same
-  await B.locator('.cf-card:not(.is-ex)', { hasText: 'প্রেজেন্টেশনের' }).locator('.cf-who-b').click();
-  await expect(B.locator('.cf-msgsheet')).toContainText('এই কনফেশনের লেখক');
-  await expect(B.locator('.cf-msgsheet .cf-post')).toHaveText('💬 মেসেজ');
-  await expect(B.locator('.cf-msgsheet .cf-av svg')).toHaveCount(1);
-  await B.screenshot({ path: path.join(CF_SHOTS, 'message-sheet-414.png') });
-  await B.click('.cf-sheet .cf-x');
-  // ➤ → story / copy / send to a friend / the phone's menu
-  await B.locator('.cf-card:not(.is-ex)', { hasText: 'প্রেজেন্টেশনের' }).locator('.cf-shr').click();
-  await expect(B.locator('.cf-s-story')).toContainText('স্টোরিতে শেয়ার');
-  await expect(B.locator('.cf-s-copy')).toContainText('লিংক কপি করো');
-  await expect(B.locator('.cf-s-friend')).toContainText('বন্ধুকে পাঠাও');
-  await B.screenshot({ path: path.join(CF_SHOTS, 'share-sheet-414.png') });
-  await B.click('.cf-s-story');
-  await expect(B.locator('.cf-shot-img')).toBeVisible({ timeout: 10000 });
-  expect(await B.evaluate(() => { const i = document.querySelector('.cf-shot-img') as HTMLImageElement; return [i.naturalWidth, i.naturalHeight]; })).toEqual([1080, 1920]);
-  await B.click('.cf-sheet:last-child .cf-x'); await B.click('.cf-sheet .cf-x');
-  // the writer sees it; ← goes home
-  await A.reload();
-  await expect(A.locator('.cf')).toBeVisible({ timeout: 12000 });
-  await expect(A.locator('.cf-card:not(.is-ex)', { hasText: 'প্রেজেন্টেশনের' }).locator('.cf-likes')).toHaveText('১ likes', { timeout: 8000 });
-  await A.evaluate(() => document.querySelector('.cf-scroll')!.scrollTo(0, 0));
-  await A.screenshot({ path: path.join(CF_SHOTS, 'feed-open-375.png') });
-  await A.click('.cf-back');
-  await expect(A.locator('.cf')).toHaveCount(0);
-  expect(new URL(A.url()).pathname).toBe('/');
-  await expect(A.locator('.hero-card')).toBeVisible();
-  await expect(A.locator('.cf-banner')).toHaveClass(/live/);
-  // the 🌙 tab opens it again; the phone's Back closes it and stays on the site
-  await A.click('.tabs [data-tab="confess"]');
-  await expect(A.locator('.cf')).toBeVisible({ timeout: 8000 });
-  await A.goBack();
-  await expect(A.locator('.cf')).toHaveCount(0);
-  expect(A.url().startsWith(ORIGIN)).toBe(true);
-  expect(errors).toEqual([]); expect(errB).toEqual([]);
-  await ca.close(); await cb.close();
-  await confessClock(Date.now());
-});
-
-test('Midnight Confession: home banner by day, 5 tabs fit at 360 px, group card 11:45 PM–12:30 AM (dismiss for tonight), owner switch', async ({ browser }) => {
-  test.setTimeout(120000);
-  fs.mkdirSync(CF_SHOTS, { recursive: true });
-  await confessClock(bdAt(14, 0, 0, 3));
-  const ctx = await browser.newContext({ viewport: { width: 360, height: 780 } });
-  await setup(ctx, DEV.c, { rulesAccepted: true });
-  const page = await ctx.newPage(); const errors = errorsOf(page);
-  await page.goto(ORIGIN + '/app');
-  await expect(page.locator('.cf-banner')).toBeVisible({ timeout: 10000 });
-  await expect(page.locator('.cf-banner')).not.toHaveClass(/live/);
-  await expect(page.locator('.cf-banner .cfb-d')).toHaveText(/^\d\d:\d\d:\d\d$|^[০-৯]{2}:[০-৯]{2}:[০-৯]{2}$/);
-  // 5 tabs evenly spaced, nothing cut off
-  const boxes = await page.locator('.tabs > button').evaluateAll((bs) => bs.map((b) => { const r = b.getBoundingClientRect(); return [r.left, r.width, b.scrollWidth <= b.clientWidth + 1]; }));
-  expect(boxes.length).toBe(5);
-  expect(Math.max(...boxes.map((b) => b[1] as number)) - Math.min(...boxes.map((b) => b[1] as number))).toBeLessThan(2);
-  expect(boxes.every((b) => b[2])).toBe(true);
-  await expect(page.locator('.tabs > button').nth(3)).toContainText('Confess');
-  await page.locator('.cf-banner').scrollIntoViewIfNeeded();
-  await page.screenshot({ path: path.join(CF_SHOTS, 'home-card-day-360.png') });
-  // a group (Everyone) at 2 PM: no card
-  await page.click('.tabs [data-tab="rooms"]');
-  await page.locator('.list .item').first().click();
-  await expect(page.locator('.chat-bar')).toBeVisible({ timeout: 8000 });
-  await expect(page.locator('.cf-gcard')).toBeHidden();
-  // 11:50 PM: the slim card under the header (not a message)
-  await confessClock(bdAt(23, 50, 0, 3));
-  await page.click('.chat-bar .back-btn');
-  await page.locator('.list .item').first().click();
-  await expect(page.locator('.cf-gcard')).toBeVisible({ timeout: 8000 });
-  await expect(page.locator('.cf-gcard')).toContainText('Midnight Confession starts at 12');
-  expect(await page.locator('.msgs .cf-gcard, .msg-list .cf-gcard').count()).toBe(0);
-  await page.screenshot({ path: path.join(CF_SHOTS, 'group-card-1150pm-360.png') });
-  await page.click('.cf-gcard .icon-btn');
-  await expect(page.locator('.cf-gcard')).toBeHidden();
+// ══════════ Confess is retired (Guess Me batch, Part 3) ══════════
+test('Confess is gone: no tab, no night card under Start (the 👀 Guess Me box is there instead), /api/confess answers 410', async ({ browser }) => {
+  const c = await browser.newContext({ viewport: { width: 360, height: 760 } });
+  await setup(c, 'deviceplaywrightnoconfessaaaaaaaa', { rulesAccepted: true });
+  const P = await c.newPage(), errors = errorsOf(P);
+  await P.goto(ORIGIN + '/app');
+  await expect(P.locator('#view .find-btn')).toBeVisible({ timeout: 15000 });
+  await expect(P.locator('.tabs [data-tab="confess"]')).toHaveCount(0);
+  await expect(P.locator('.cf-banner')).toHaveCount(0);
+  await expect(P.locator('#view .gm-card.gm-box')).toBeVisible();
+  expect(await P.locator('body').innerText()).not.toMatch(/Midnight Confession|মাঝরাতের কনফেশন/);
+  await noSideScroll(P);
+  const r = await fetch(`http://127.0.0.1:${PORT}/api/confess/post`, { method: 'POST', headers: { 'content-type': 'application/json', origin: ORIGIN }, body: JSON.stringify({ device: 'deviceplaywrightnoconfessaaaaaaaa', age: 18, tpl: 'rain', size: 22, text: 'হ্যালো', now: true }) });
+  expect(r.status).toBe(410);
   expect(errors).toEqual([]);
-  await ctx.close();
-  await confessClock(Date.now());
+  await c.close();
 });
 
-// ── 📲 Install app (landing nav pill + hero + app Me row): native dialog / iPhone steps / in-app browser help / hidden when installed ──
 test('Install app: green pill in the sticky header + hero button + "under 1 MB" line; native prompt, iPhone 3 steps, Facebook in-app "open in Chrome/Safari" + Copy link; hidden when installed; Me row; GA4 events', async ({ browser }) => {
   test.setTimeout(120000);
   const SHOTS = path.join(__dirname, 'screenshots', 'install'); fs.mkdirSync(SHOTS, { recursive: true });
@@ -2934,7 +2731,7 @@ test('Mobile fixes (390 px + 360×740): focus stays in the box after send (rando
   await H.goto(ORIGIN + '/app');
   await expect(H.locator('.find-btn')).toBeVisible(); await expect(H.locator('.tabs')).toBeVisible();
   await H.screenshot({ path: path.join(__dirname, 'screenshots', 'home-360x740.png') });
-  const fb = (await H.locator('#view .link-hero .lh-make').boundingBox())!, tabs = (await H.locator('.tabs').boundingBox())!;
+  const fb = (await H.locator('#view .find-btn').boundingBox())!, tabs = (await H.locator('.tabs').boundingBox())!;
   expect(fb.y + fb.height, 'the 🔗 link card (first) is above the bottom nav without scrolling').toBeLessThanOrEqual(tabs.y);
   expect((await H.locator('.hero-card').boundingBox())!.y, 'Start chatting is the next card').toBeLessThan(tabs.y);
   expect((await H.locator('.hero-card .hc-scene').boundingBox())!.height).toBeLessThanOrEqual(740 * 0.28 + 1);
@@ -3031,7 +2828,7 @@ test('Anonymous link upgrade (375 px, 3 sessions): two visitors wait at once ("W
   // switched off → "This link isn't active."
   await O.goto(ORIGIN + '/app'); await O.click('.tabs button[data-tab="settings"]'); await O.locator('.my-link input[type=checkbox]').uncheck(); await O.waitForTimeout(400);
   await other.goto(ORIGIN + PATH); await other.click('#askBtn');
-  await expect(other.locator('.knock-title')).toHaveText("This link isn't active.", { timeout: 15000 });
+  await expect(other.locator('.knock-title')).toHaveText('This Guess Me link isn’t active anymore — make your own ✨', { timeout: 15000 });
   await expect(other.locator('.knock-acts .btn-primary')).toHaveText('Go to the home page');
   expect(errors).toEqual([]);
   for (const c of [co, c1, c2]) await c.close();
@@ -3061,7 +2858,7 @@ test('Notifications first (375 px): the first "Copy link" shows "🔔 নোট�
   fs.mkdirSync(path.join(__dirname, 'screenshots', 'phase2'), { recursive: true });
   await p.screenshot({ path: path.join(__dirname, 'screenshots', 'phase2', 'notif-sheet-375.png') });
   await sheet.getByRole('button', { name: 'Later' }).click();
-  await expect.poll(() => p.evaluate(() => navigator.clipboard.readText())).toMatch(/^👀 আমার সাথে বেনামে চ্যাট করো 👇 chatwithme-anonymously\.parafree\.app\/|^chatwithme-anonymously\.parafree\.app\//);   // still copied (no https://)
+  await expect.poll(() => p.evaluate(() => navigator.clipboard.readText())).toMatch(/^👀 Guess Me — আমার সাথে বেনামে চ্যাট করো 👇 guessme\.parafree\.app\/|^guessme\.parafree\.app\//);   // still copied (no https://)
   await card.locator('.link-chip').click(); await expect(p.locator('.modal.notif-first')).toHaveCount(0);   // never twice
   await card.locator('.notif-off button').click();
   await expect.poll(() => p.evaluate(() => (window as any).__asked)).toBe(1);
@@ -3091,7 +2888,7 @@ test('Me wording (375 / 414): "🔗 আমার বেনামি লিংক
     await p.goto(ORIGIN + '/app'); await expect(p.locator('#view .who-line')).toBeVisible({ timeout: 15000 });
     await p.click('.tabs button[data-tab="settings"]');
     const card = p.locator('.my-link');
-    await expect(card.locator('.ml-title')).toHaveText('🔗 আমার বেনামি লিংক');
+    await expect(card.locator('.ml-title')).toHaveText(/👀 (আমার Guess Me লিংক|My Guess Me link)/);
     await expect(card.locator('.ml-sub')).toHaveText("Chat with me · I'll guess you 👀");
     const sub = await card.locator('.ml-sub').evaluate((e) => ({ d: getComputedStyle(e).display, c: getComputedStyle(e).color }));
     expect(sub.d).toBe('block');   // its own grey line on a phone
@@ -3124,23 +2921,23 @@ test('ME LINK final (375×812, Bangla, owner + 2 visitors): choose the link name
   await O.goto(ORIGIN + '/app'); await expect(O.locator('#view .who-line')).toBeVisible({ timeout: 15000 });
   await O.click('.tabs button[data-tab="settings"]');
   const card = O.locator('.my-link'); await card.locator('input[type=checkbox]').check(); await expect(card.locator('.link-on')).toBeVisible();
-  await expect(card.locator('.ml-title')).toHaveText('🔗 আমার বেনামি লিংক'); await expect(card.locator('.ml-sub')).toHaveText("Chat with me · I'll guess you 👀");
+  await expect(card.locator('.ml-title')).toHaveText(/👀 (আমার Guess Me লিংক|My Guess Me link)/); await expect(card.locator('.ml-sub')).toHaveText("Chat with me · I'll guess you 👀");
   // choose the link name: typed with capitals / spaces → cleaned; live preview of the full URL; availability; save
   const handle = 'rain.tea' + String(Date.now()).slice(-4);
   await card.locator('.hd-in').fill(''); await card.locator('.hd-in').pressSequentially(handle.replace('rain', 'Ra in'));
-  await expect(card.locator('.hd-prev')).toHaveText('chatwithme-anonymously.parafree.app/' + handle);
+  await expect(card.locator('.hd-prev')).toHaveText('guessme.parafree.app/' + handle);
   await expect(card.locator('.hd-st')).toHaveText('✓ পাওয়া যাচ্ছে', { timeout: 8000 });
   await card.locator('.hd-in').scrollIntoViewIfNeeded(); await O.screenshot({ path: path.join(SH, 'me-choose-name-375.png') });
   await card.locator('.hd-save').click();   // no name before → no warning; the new link with Share to story / Copy for bio
-  await expect(O.locator('.modal.own-ready .own-url')).toHaveText('chatwithme-anonymously.parafree.app/' + handle, { timeout: 8000 });
+  await expect(O.locator('.modal.own-ready .own-url')).toHaveText('guessme.parafree.app/' + handle, { timeout: 8000 });
   await O.locator('.modal.own-ready').getByRole('button', { name: /Back|পেছনে/ }).click();
-  await expect(O.locator('.my-link .ml-url')).toHaveText('chatwithme-anonymously.parafree.app/' + handle, { timeout: 8000 });
+  await expect(O.locator('.my-link .ml-url')).toHaveText('guessme.parafree.app/' + handle, { timeout: 8000 });
   await expect(O.locator('.my-link')).not.toContainText(/থেকে আবার বদলাতে পারবে|once a week|সপ্তাহে একবার/);
   // Copy for bio
   await O.locator('.my-link .ml-bio').click();
-  await expect.poll(() => O.evaluate(() => navigator.clipboard.readText())).toBe('👀 আমার সাথে বেনামে চ্যাট করো 👇 chatwithme-anonymously.parafree.app/' + handle);   // no https://
+  await expect.poll(() => O.evaluate(() => navigator.clipboard.readText())).toBe('👀 Guess Me — আমার সাথে বেনামে চ্যাট করো 👇 guessme.parafree.app/' + handle);   // no https://
   await O.locator('.my-link .ml-btns .link-chip').click();
-  await expect.poll(() => O.evaluate(() => navigator.clipboard.readText())).toBe('chatwithme-anonymously.parafree.app/' + handle);
+  await expect.poll(() => O.evaluate(() => navigator.clipboard.readText())).toBe('guessme.parafree.app/' + handle);
   await O.locator('.my-link').scrollIntoViewIfNeeded(); await O.screenshot({ path: path.join(SH, 'me-page-375.png') });
   const fit = await O.locator('.my-link .ml-btns .link-chip').evaluate((c) => { const b = c.getBoundingClientRect(), u = c.querySelector('.ml-url')!.getBoundingClientRect(); return u.left >= b.left - 1 && u.right <= b.right + 1; });
   expect(fit).toBe(true);   // the link stays inside the Copy link box
@@ -3151,7 +2948,7 @@ test('ME LINK final (375×812, Bangla, owner + 2 visitors): choose the link name
   const story = await img.evaluate(async (i: HTMLImageElement) => { const r = await fetch(i.src); const b = new Uint8Array(await r.arrayBuffer()); let s = ''; for (let k = 0; k < b.length; k += 32768) s += String.fromCharCode(...b.subarray(k, k + 32768)); return btoa(s); });
   fs.writeFileSync(path.join(SH, 'story-card.jpg'), Buffer.from(story, 'base64'));
   await O.getByRole('dialog').getByRole('button', { name: /Back|পেছনে/ }).click();
-  // the subdomain page (/u/<handle> here = chatwithme-anonymously.parafree.app/<handle>)
+  // the subdomain page (/u/<handle> here = guessme.parafree.app/<handle>)
   const PATH = '/u/' + handle;
   await V1.goto(ORIGIN + PATH);
   await expect(V1.locator('#lpTitle')).toHaveText(handle + '-এর সাথে বেনামে চ্যাট করো');
@@ -3161,7 +2958,7 @@ test('ME LINK final (375×812, Bangla, owner + 2 visitors): choose the link name
   await expect(V1.locator('#ownBtn')).toHaveText('✨ নিজের লিংক বানাও — বন্ধুরা তোমাকেও বেনামে মেসেজ করবে');
   expect(await V1.locator('body').innerText()).not.toMatch(/18\+|১৮\+/);   // nothing people see first says 18+
   await expect(V1.locator('meta[property="og:title"]')).toHaveAttribute('content', handle + '-এর সাথে বেনামে চ্যাট করো — গেস করো তো কে?');
-  await expect(V1.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://chatwithme-anonymously.parafree.app/' + handle);
+  await expect(V1.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://guessme.parafree.app/' + handle);
   await expect(V1.locator('.lp-av svg')).toBeVisible(); await noSideScroll(V1);
   await V1.screenshot({ path: path.join(SH, 'link-page-375.png') });
   // two visitors at once: each their own request; the owner sees a list (newest first)
@@ -3189,7 +2986,7 @@ test('ME LINK final (375×812, Bangla, owner + 2 visitors): choose the link name
   await expect(O.locator('.msg:not(.mine):not(.typing-row) .bubble').first()).toHaveText('হাই, কেমন আছো');
   await O.locator('.chat-bar .back-btn').click(); { const end = O.getByRole('dialog').getByRole('button').first(); if (await end.isVisible({ timeout: 1500 }).catch(() => false)) await O.getByRole('dialog').locator('.btn-primary, .btn-danger').first().click(); }
   // the chat is saved now (leaving doesn't end it): the visitor's "make your own link" is the slim pinned bar, never random matchmaking
-  await expect(V1.locator('.lc-pin')).toHaveText('✨ তুমিও নিজের লিংক বানাও — বন্ধুরা বেনামে চ্যাট করবে');
+  await expect(V1.locator('.lc-pin')).toHaveText('✨ তুমিও নিজের Guess Me লিংক বানাও — বন্ধুরা বেনামে চ্যাট করবে');
   await expect(V1.locator('#view')).not.toContainText(/নতুন কাউকে|Find someone new/);
   await V1.screenshot({ path: path.join(SH, 'chat-end-own-card-375.png') });
   // owner offline → "ও এখন অনলাইনে নেই…" + the message box at once → sent → success + make your own link (a new visitor)
@@ -3208,15 +3005,15 @@ test('ME LINK final (375×812, Bangla, owner + 2 visitors): choose the link name
   await V3.screenshot({ path: path.join(SH, 'message-sent-375.png') });
   // tap → their own link at once: Me → link (on), then Share to story / Copy for bio
   await V3.locator('.own-card .btn-own').click();
-  await expect(V3.locator('.modal.own-ready .own-url')).toHaveText(/^chatwithme-anonymously\.parafree\.app\/[a-z0-9._]{1,20}$/, { timeout: 15000 });
+  await expect(V3.locator('.modal.own-ready .own-url')).toHaveText(/^guessme\.parafree\.app\/[a-z0-9._]{1,20}$/, { timeout: 15000 });
   await expect(V3.locator('.modal.own-ready .own-story')).toBeVisible(); await expect(V3.locator('.modal.own-ready .own-bio')).toBeVisible();
   expect(await V3.evaluate(() => JSON.parse(localStorage.getItem('stranger_settings') || '{}').anonLink)).toBe(true);
   await V3.screenshot({ path: path.join(SH, 'own-link-ready-375.png') });
   await V3.locator('.modal.own-ready .own-bio').click();
-  await expect.poll(() => V3.evaluate(() => navigator.clipboard.readText())).toMatch(/^👀 আমার সাথে বেনামে চ্যাট করো 👇 chatwithme-anonymously\.parafree\.app\/[a-z0-9._]+$/);
-  await expect(V3.locator('.my-link .link-on')).toBeVisible();
+  await expect.poll(() => V3.evaluate(() => navigator.clipboard.readText())).toMatch(/^👀 Guess Me — আমার সাথে বেনামে চ্যাট করো 👇 guessme\.parafree\.app\/[a-z0-9._]+$/);
+  await expect(V3.locator('#view .gm-card.gm-hero.has')).toBeVisible();
   // the name is chosen in Me (the লিংক tab's compact card has ✏️ নাম বদলাও → Me)
-  await V3.locator('.lm-edit').click(); await expect(V3.locator('.tabs button[data-tab="settings"]')).toHaveAttribute('aria-current', 'page');
+  await V3.locator('.gm-edit').click(); await expect(V3.locator('.tabs button[data-tab="settings"]')).toHaveAttribute('aria-current', 'page');
   // a taken name → "এই নামটা নেওয়া হয়ে গেছে" + 4 one-word suggestions; 🔄 → a new set; tap = fill + save
   const hin = V3.locator('.my-link .hd-in');
   await hin.fill(handle);
@@ -3230,7 +3027,7 @@ test('ME LINK final (375×812, Bangla, owner + 2 visitors): choose the link name
   await expect.poll(async () => (await chips.allTextContents()).join()).not.toBe(set1.join());
   const pick = (await chips.first().textContent())!;
   await chips.first().click();
-  await expect(V3.locator('.modal.own-ready .own-url')).toHaveText('chatwithme-anonymously.parafree.app/' + pick, { timeout: 8000 });
+  await expect(V3.locator('.modal.own-ready .own-url')).toHaveText('guessme.parafree.app/' + pick, { timeout: 8000 });
   await V3.locator('.modal.own-ready').getByRole('button', { name: /Back|পেছনে/ }).click();
   // rename 3 times in a row: no limit; each time the warning first
   let old = pick;
@@ -3240,11 +3037,11 @@ test('ME LINK final (375×812, Bangla, owner + 2 visitors): choose the link name
     await expect(V3.locator('.my-link .hd-st')).toHaveText('✓ পাওয়া যাচ্ছে', { timeout: 8000 });
     await V3.locator('.my-link .hd-save').click();
     const warn = V3.locator('.modal.hd-confirm');
-    await expect(warn.locator('.hd-warn')).toHaveText('নাম বদলালে তোমার আগের লিংকটা (chatwithme-anonymously.parafree.app/' + old + ') আর কাজ করবে না। যাদের সাথে আগের লিংক শেয়ার করেছো, তারা আর তোমাকে মেসেজ পাঠাতে পারবে না। নতুন লিংকটা আবার শেয়ার করতে হবে।');
+    await expect(warn.locator('.hd-warn')).toHaveText('নাম বদলালে তোমার আগের লিংকটা (guessme.parafree.app/' + old + ') আর কাজ করবে না। যাদের সাথে আগের লিংক শেয়ার করেছো, তারা আর তোমাকে মেসেজ পাঠাতে পারবে না। নতুন লিংকটা আবার শেয়ার করতে হবে।');
     await expect(warn.locator('.hd-yes')).toHaveText('হ্যাঁ, বদলাও'); await expect(warn.locator('.hd-no')).toHaveText('বাতিল');
     if (n === 1) await V3.screenshot({ path: path.join(SH, 'rename-warning-375.png') });
     await warn.locator('.hd-yes').click();
-    await expect(V3.locator('.modal.own-ready .own-url')).toHaveText('chatwithme-anonymously.parafree.app/' + nm, { timeout: 8000 });
+    await expect(V3.locator('.modal.own-ready .own-url')).toHaveText('guessme.parafree.app/' + nm, { timeout: 8000 });
     if (n === 3) await V3.screenshot({ path: path.join(SH, 'renamed-link-ready-375.png') });
     await V3.locator('.modal.own-ready').getByRole('button', { name: /Back|পেছনে/ }).click();
     old = nm;
@@ -3267,7 +3064,7 @@ test('Phase 5 sweep (320 / 360 / 375 / 414 + 414×896): Start chatting above the
     const H = await ctx.newPage(); const errors = errorsOf(H);
     await H.goto(ORIGIN + '/app');
     await expect(H.locator('.find-btn')).toBeVisible(); await expect(H.locator('.tabs')).toBeVisible();
-    const fb = (await H.locator('#view .link-hero .lh-make').boundingBox())!, tabs = (await H.locator('.tabs').boundingBox())!;
+    const fb = (await H.locator('#view .find-btn').boundingBox())!, tabs = (await H.locator('.tabs').boundingBox())!;
     expect(fb.y + fb.height, `the 🔗 link card above the nav at ${w}×${hh}`).toBeLessThanOrEqual(tabs.y);
     expect((await H.locator('.hero-card .hc-scene').boundingBox())!.height).toBeLessThanOrEqual(hh * 0.28 + 1);
     await expect(H.locator('.hero-card .online')).toBeHidden();
@@ -3577,26 +3374,33 @@ test('LINK CHATS (375 px, Bangla): saved for both — leave / reload / come back
   let O = await co.newPage(), V = await cv.newPage();
   const errors = [...errorsOf(O), ...errorsOf(V)];
   const SH = path.join(__dirname, 'screenshots', 'link-chats'); fs.mkdirSync(SH, { recursive: true });
-  // the home: the link card is the first, biggest card; the bottom bar starts with 🔗 লিংক
+  // the home: opens on Chat; the bottom bar is Chat · Guess Me · Groups · Me; the 👀 Guess Me box sits under Start chatting
   await O.goto(ORIGIN + '/app'); await expect(O.locator('#view .who-line')).toBeVisible({ timeout: 15000 });
-  await expect(O.locator('.tabs button').first()).toHaveAttribute('data-tab', 'link');
-  expect(await O.locator('.tabs button[data-tab]').evaluateAll((b) => b.map((x) => (x as HTMLElement).dataset.tab))).toEqual(['link', 'chat', 'rooms', 'confess', 'settings']);
-  await expect(O.locator('.tabs button[data-tab="link"]')).toContainText('লিংক');
-  const hero = O.locator('#view .view-pad > section').first();
-  await expect(hero).toHaveClass(/link-hero/);
-  await expect(hero.locator('.lh-title')).toHaveText('🔗 আমার সাথে বেনামে চ্যাট করো — নিজের লিংক বানাও');
-  await expect(hero.locator('.lh-sub')).toHaveText('তোমার ফ্রেন্ডলিস্টের যে কেউ নাম না জানিয়ে চ্যাট করবে, তুমি গেস করবে কে 👀');
-  await expect(hero.locator('.lh-make')).toHaveText('লিংক বানাও'); await expect(hero.locator('.lh-story')).toContainText('Share to story');
+  await expect(O.locator('.tabs button').first()).toHaveAttribute('data-tab', 'chat');
+  expect(await O.locator('.tabs button[data-tab]').evaluateAll((b) => b.map((x) => (x as HTMLElement).dataset.tab))).toEqual(['chat', 'link', 'rooms', 'settings']);
+  await expect(O.locator('.tabs button[data-tab="link"]')).toContainText('Guess Me');
+  const hero = O.locator('#view .gm-card.gm-box');
+  await expect(hero).toHaveClass(/new/);
+  await expect(hero.locator('.gm-name')).toHaveText('👀 Guess Me');
+  await expect(hero.locator('.gm-line')).toHaveText('বন্ধুরা নাম না জানিয়ে তোমার সাথে চ্যাট করবে — তুমি গেস করবে কে 👀');
+  expect((await hero.boundingBox())!.y).toBeGreaterThan((await O.locator('#view .find-btn').boundingBox())!.y);   // under Start chatting
+  await expect(hero.locator('.gm-make')).toHaveText('✨ নিজের লিংক বানাও');
   await noSideScroll(O); await O.screenshot({ path: path.join(SH, '1-home-card.png') });
-  // লিংক বানাও: the link is made at once → the লিংক tab with my link + the inbox
-  await hero.locator('.lh-make').click();
+  // ✨ নিজের লিংক বানাও: the link is made at once → the box switches in place (no reload), still on Chat
+  await hero.locator('.gm-make').click();
   { const later = O.locator('.modal button', { hasText: /পরে|Later/ }).first(); if (await later.isVisible({ timeout: 3000 }).catch(() => false)) await later.click(); }
   { const back = O.locator('.own-ready .btn-ghost'); if (await back.isVisible({ timeout: 5000 }).catch(() => false)) await back.click(); }
+  await expect(O.locator('.tabs button[data-tab="chat"]')).toHaveAttribute('aria-current', 'page');
+  const box2 = O.locator('#view .gm-card.gm-box.has');
+  await expect(box2.locator('.gm-pill-url')).toContainText('guessme.parafree.app/');
+  await expect(box2.locator('.gm-acts button')).toHaveCount(4);
+  await noSideScroll(O);
+  await box2.locator('.gm-inbox').click();
   await expect(O.locator('.tabs button[data-tab="link"]')).toHaveAttribute('aria-current', 'page');
-  await expect(O.locator('.my-link .link-on')).toBeVisible();
+  await expect(O.locator('.gm-hero .gm-pill-url')).toBeVisible();
   await expect(O.locator('.lci-h')).toContainText('💌 বেনামি ইনবক্স');
   expect(await O.locator('.lci-tab > span:first-child').allTextContents()).toEqual(['চ্যাট', 'মেসেজ', 'রিকোয়েস্ট']);
-  const link = (await O.locator('.my-link .link-chip b').textContent())!, PATH = '/u/' + link.split('/')[1];
+  const link = (await O.locator('.gm-hero .gm-pill-url').textContent())!, PATH = '/u/' + link.split('/')[1];
   const ownerName = await O.evaluate(() => JSON.parse(localStorage.getItem('stranger_mask') || '{}').name as string);
   await O.waitForTimeout(400);
   // a visitor asks → রিকোয়েস্ট tab (badge) → Accept
@@ -3609,9 +3413,9 @@ test('LINK CHATS (375 px, Bangla): saved for both — leave / reload / come back
   await O.screenshot({ path: path.join(SH, '2-inbox-requests.png') });
   await O.click('.lc-req .lc-acc');
   for (const p of [O, V]) await expect(p.locator('.composer textarea')).toBeVisible({ timeout: 15000 });
-  await expect(O.locator('.chat-bar b').first()).toContainText(/🔗 বেনামি /);        // the visitor is anonymous to the owner
-  await expect(V.locator('.chat-bar b').first()).toHaveText('🔗 ' + ownerName);   // the owner's Mask
-  await expect(V.locator('.lc-pin')).toHaveText('✨ তুমিও নিজের লিংক বানাও — বন্ধুরা বেনামে চ্যাট করবে');
+  await expect(O.locator('.chat-bar b').first()).toContainText(/👀 বেনামি /);        // the visitor is anonymous to the owner
+  await expect(V.locator('.chat-bar b').first()).toHaveText('👀 ' + ownerName);   // the owner's Mask
+  await expect(V.locator('.lc-pin')).toHaveText('✨ তুমিও নিজের Guess Me লিংক বানাও — বন্ধুরা বেনামে চ্যাট করবে');
   await expect(O.locator('.lc-pin')).toBeHidden();
   await V.fill('.composer textarea', 'হাই! তোমার স্টোরি থেকে এলাম'); await V.keyboard.press('Enter');
   await expect(O.locator('.msg:not(.mine) .bubble')).toHaveText('হাই! তোমার স্টোরি থেকে এলাম', { timeout: 10000 });
@@ -3626,7 +3430,7 @@ test('LINK CHATS (375 px, Bangla): saved for both — leave / reload / come back
   V = await cv.newPage(); errors.push(...errorsOf(V));
   await V.goto(ORIGIN + '/app'); await expect(V.locator('#view .who-line')).toBeVisible({ timeout: 15000 });
   const vrow = V.locator('.chat-list .lc-in-chats .chat-row');   // the visitor's Chats list: "🔗 <owner name>"
-  await expect(vrow).toHaveCount(1, { timeout: 15000 }); await expect(vrow.locator('b')).toHaveText('🔗 ' + ownerName);
+  await expect(vrow).toHaveCount(1, { timeout: 15000 }); await expect(vrow.locator('b')).toHaveText('👀 ' + ownerName);
   await V.screenshot({ path: path.join(SH, '5-visitor-chats-row.png') });
   await vrow.click();
   await expect(V.locator('.msg .bubble')).toHaveText(['হাই! তোমার স্টোরি থেকে এলাম', 'কে তুমি? 👀'], { timeout: 15000 });   // the full history, on the other side's device too
@@ -3637,7 +3441,7 @@ test('LINK CHATS (375 px, Bangla): saved for both — leave / reload / come back
   O = await co.newPage(); errors.push(...errorsOf(O));
   await O.goto(ORIGIN + '/app'); await expect(O.locator('#view .who-line')).toBeVisible({ timeout: 15000 });
   await expect(O.locator('.tabs [data-tab="link"] .tab-badge')).toHaveText(/^(1|১)$/, { timeout: 15000 });
-  await expect(O.locator('.chat-list .lc-in-chats .chat-row b')).toContainText('🔗 বেনামি ');
+  await expect(O.locator('.chat-list .lc-in-chats .chat-row b')).toContainText('👀 বেনামি ');
   await O.click('.tabs button[data-tab="link"]');
   await expect(O.locator('.lci-tab[data-t="chat"]')).toHaveAttribute('aria-selected', 'true');
   await expect(O.locator('[data-lcbadge="chat"]')).toBeVisible();
@@ -3713,4 +3517,61 @@ test('GAMES G7 points + leaderboard (375×812): a finished game adds points (win
   expect(await sheet.locator('.lb-row').count()).toBeGreaterThanOrEqual(2); await expect(sheet.locator('.lb-row.me')).toHaveCount(1);
   expect(await A.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
   noErr(errs); for (const c of ctxs) await c.close();
+});
+
+test('GUESS ME SITE + chats on the phone (360 px): guessme.parafree.app mode = 👀 Guess Me · Me only, its own bar + 📲 Install; make link → a visitor chats → the messages are in this phone\'s storage; Export / Import chats', async ({ browser }) => {
+  test.setTimeout(240000);
+  const phone = { viewport: { width: 360, height: 780 } };
+  const co = await browser.newContext({ ...phone, acceptDownloads: true }), cv = await browser.newContext(phone);
+  await co.addInitScript(() => { (window as any).__STRANGER_SITE = 'gm'; try { if (!localStorage.getItem('stranger_lang')) localStorage.setItem('stranger_lang', 'bn'); } catch (e) {} });
+  await cv.addInitScript(() => { try { if (!localStorage.getItem('stranger_lang')) localStorage.setItem('stranger_lang', 'bn'); } catch (e) {} });
+  await setup(co, 'deviceplaywrightgmsiteownerxxxxx', { rulesAccepted: true });
+  await setup(cv, 'deviceplaywrightgmsitevisitxxxxx', { rulesAccepted: true });
+  const O = await co.newPage(), V = await cv.newPage();
+  const errors = [...errorsOf(O), ...errorsOf(V)];
+  const SH = path.join(__dirname, 'screenshots', 'guessme-site'); fs.mkdirSync(SH, { recursive: true });
+  await O.goto(ORIGIN + '/app');
+  await expect(O.locator('.gm-hero')).toBeVisible({ timeout: 15000 });
+  expect(await O.locator('.tabs button[data-tab]').evaluateAll((b) => b.map((x) => (x as HTMLElement).dataset.tab))).toEqual(['link', 'settings']);
+  await expect(O.locator('.gm-bar .brand-bar b')).toHaveText('Guess Me');
+  await expect(O.locator('.gm-bar .gm-install-pill')).toHaveText('📲 Install');
+  await noSideScroll(O); await O.screenshot({ path: path.join(SH, '1-guessme-app-new.png') });
+  await O.locator('.gm-hero .gm-make').click();
+  { const later = O.locator('.modal button', { hasText: /পরে|Later/ }).first(); if (await later.isVisible({ timeout: 3000 }).catch(() => false)) await later.click(); }
+  { const back = O.locator('.own-ready .btn-ghost'); if (await back.isVisible({ timeout: 5000 }).catch(() => false)) await back.click(); }
+  await expect(O.locator('.gm-hero.has .gm-pill-url')).toContainText('guessme.parafree.app/', { timeout: 15000 });
+  await noSideScroll(O); await O.screenshot({ path: path.join(SH, '2-guessme-app-link.png') });
+  const link = (await O.locator('.gm-hero .gm-pill-url').textContent())!, PATH = '/u/' + link.split('/')[1];
+  await O.waitForTimeout(400);
+  await V.goto(ORIGIN + PATH); await V.click('#askBtn');
+  await expect(V.locator('.knock-title')).toBeVisible({ timeout: 15000 });
+  await O.locator('.knock-bar .kb-no').evaluateAll((b) => b.forEach((x) => (x.closest('.knock-bar') as HTMLElement).style.display = 'none'));
+  await O.click('.lci-tab[data-t="req"]'); await O.click('.lc-req .lc-acc');
+  for (const p of [O, V]) await expect(p.locator('.composer textarea')).toBeVisible({ timeout: 15000 });
+  await V.waitForTimeout(10500);   // (a brand-new device waits 10 s before its first message — the safety rule stays)
+  await V.fill('.composer textarea', 'গেস করো তো কে? 😄'); await V.keyboard.press('Enter');
+  await expect(O.locator('.msg:not(.mine) .bubble')).toHaveText('গেস করো তো কে? 😄', { timeout: 10000 });
+  await O.fill('.composer textarea', 'রাফি? 👀'); await O.keyboard.press('Enter');
+  await expect(V.locator('.msg:not(.mine) .bubble')).toHaveText('রাফি? 👀', { timeout: 10000 });
+  // both messages are saved on the owner's phone (IndexedDB), decrypted, newest last
+  const saved = async (p: any) => p.evaluate(() => new Promise((res) => { const r = indexedDB.open('stranger_lchats', 1); r.onsuccess = () => { const db = r.result; const out: any[] = []; const c = db.transaction('c').objectStore('c').openCursor(); c.onsuccess = () => { const k = c.result; if (!k) return res(out); out.push(...k.value.msgs.map((m: any) => [m.mine, m.text])); k.continue(); }; }; r.onerror = () => res([]); }));
+  await expect.poll(() => saved(O), { timeout: 8000 }).toEqual([[false, 'গেস করো তো কে? 😄'], [true, 'রাফি? 👀']]);
+  await expect.poll(() => saved(V), { timeout: 8000 }).toEqual([[true, 'গেস করো তো কে? 😄'], [false, 'রাফি? 👀']]);
+  await O.screenshot({ path: path.join(SH, '3-guessme-chat.png') });
+  // Me → 💾 saved on this phone; Export → a file with the chat; Import it back
+  await O.click('.chat-bar .back-btn'); await expect(O.locator('.gm-hero')).toBeVisible({ timeout: 10000 });   // Back → the Guess Me inbox
+  await O.click('.tabs [data-tab="settings"]');
+  const store = O.locator('.gm-store'); await store.scrollIntoViewIfNeeded();
+  await expect(store.locator('b')).toHaveText('💾 চ্যাট এই ফোনেই সেভ থাকে');
+  await expect(store).toContainText('সর্বোচ্চ ৪ দিন'); await expect(store).toContainText('ব্রাউজারের ডেটা মুছলে');
+  const [dl] = await Promise.all([O.waitForEvent('download'), store.locator('.gm-export').click()]);
+  const file = path.join(SH, 'export.json'); await dl.saveAs(file);
+  const j = JSON.parse(fs.readFileSync(file, 'utf8')); expect(j.kind).toBe('guessme-chats');
+  expect(JSON.stringify(j)).toContain('গেস করো তো কে? 😄');
+  await store.locator('input[type=file]').setInputFiles(file);
+  await expect(O.locator('.toast')).toContainText('ইমপোর্ট হয়েছে: 1', { timeout: 5000 });
+  await O.screenshot({ path: path.join(SH, '4-guessme-me-storage.png') });
+  fs.unlinkSync(file);
+  expect(errors).toEqual([]);
+  await co.close(); await cv.close();
 });

@@ -73,7 +73,7 @@ describe('a saved link chat', () => {
     expect((await F2.next('lconv')).unread).toBe(0);   // opened = read
     O2.send({ t: 'lmsg', ...E(3) }); await O2.next('lack');
     const V3 = await connect('/ws/lchat/' + ma.lc, { device: d('vis') });
-    const hv = await V3.next('lc_open'); expect(hv.hist.map((m: any) => [m.id, m.mine])).toEqual([['msg1', true], ['msg2', true], ['msg3', false]]);
+    const hv = await V3.next('lc_open'); expect(hv.hist.map((m: any) => [m.id, m.mine])).toEqual([['msg3', false]]);   // (Part 5D: my own messages are on my device; the server only relays what I haven't got)
     // someone else can't get in
     const X = await connect('/ws/lchat/' + ma.lc, { device: d('evil') }); expect((await X.next()).t).toBe('lgone');
     // delete → gone for both, lists updated
