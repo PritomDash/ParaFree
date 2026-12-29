@@ -6,7 +6,7 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { env, SELF, runInDurableObject, runDurableObjectAlarm } from 'cloudflare:test';
 import { connect, sleep } from './helpers';
 import { _test } from '../src/index';
-import { LC, SERVER_RETENTION_DAYS, NAME_RELEASE_DAYS } from '../../stranger-core/linkchat.js';
+import { LC, SERVER_RETENTION_DAYS, NAME_RELEASE_DAYS, NAME_RELEASE_ON } from '../../stranger-core/linkchat.js';
 
 const d = (n: string) => ('device-lcq-' + n + '-xxxxxxxxxxxxxxx').slice(0, 30);
 const kid = (n: string) => ('lcqid' + n + '000000000').slice(0, 14);
@@ -76,7 +76,21 @@ describe('Guess Me storage: a temporary relay', () => {
     late.ws.close(); V.ws.close(); await sleep(150);
   });
 
-  it('a name released after 7 days without the owner: link inactive, the old thread closed, the name free for someone new', async () => {
+  // ⏸ name release is paused (2026-12-29): a long-away owner keeps the name, the link and the thread; nobody else can take it
+  it.runIf(!NAME_RELEASE_ON)('release paused: an owner away 8+ days keeps the name and the link; old threads stay open; the name is not free', async () => {
+    const { F, V, lc } = await start('o4', 'v4', 'c');
+    const card = (await (await SELF.fetch('https://stranger.test/api/mask', { method: 'POST', body: JSON.stringify({ device: d('o4'), age: 18 }) })).json() as any).mask;
+    F.ws.close(); await sleep(100);
+    _test.reset();
+    await (runInDurableObject as any)(mod(), async (inst: any) => { inst.sql.exec('UPDATE masks SET seen = ? WHERE device = ?', Date.now() - (NAME_RELEASE_DAYS + 1) * 86400000, d('o4')); });
+    const info: any = await (await SELF.fetch('https://stranger.test/mask-info?h=' + card.handle)).json();
+    expect(info.ok).toBe(true);
+    expect(await (runInDurableObject as any)(mod(), async (inst: any) => inst.ownerActive(d('o4')))).toBe(true);   // old visitor threads are not closed
+    const r = await (runInDurableObject as any)(mod(), async (inst: any) => { inst.mask(d('new4')); return inst.setHandle(d('new4'), card.handle); });
+    expect(r.ok).toBe(false);
+    V.ws.close(); await sleep(150);
+  });
+  it.runIf(NAME_RELEASE_ON)('a name released after 7 days without the owner: link inactive, the old thread closed, the name free for someone new', async () => {
     const { F, V, lc } = await start('o3', 'v3', 'c');
     const card = (await (await SELF.fetch('https://stranger.test/api/mask', { method: 'POST', body: JSON.stringify({ device: d('o3'), age: 18 }) })).json() as any).mask;
     F.ws.close(); await sleep(100);

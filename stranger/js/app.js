@@ -276,11 +276,11 @@ function loadTurnstile() {
   return turnstileScript;
 }
 /** one Turnstile token: invisible unless Cloudflare wants a tap (hard = always show the box) */
-async function turnstileToken(siteKey, hard) {
+async function turnstileToken(siteKey, hard, quiet = false) {
   let ts = null;
   for (let i = 0; i < 2 && !ts; i++) { try { ts = await loadTurnstile(); } catch (_) { await new Promise((r) => setTimeout(r, 1200)); } }   // one silent retry
   for (let attempt = 0; ; attempt++) {
-    if (!ts) { if (!(await retrySheet())) return null; try { ts = await loadTurnstile(); } catch (_) { ts = null; } continue; }
+    if (!ts) { if (quiet || !(await retrySheet())) return null; try { ts = await loadTurnstile(); } catch (_) { ts = null; } continue; }
     const tok = await new Promise((resolve) => {
       // the sheet exists from the start but stays invisible; it only appears if Cloudflare needs a tap (the tick box is inside)
       const holder = h('div', { class: 'ts-holder' });
@@ -296,7 +296,7 @@ async function turnstileToken(siteKey, hard) {
         callback: (v) => finish(v), 'error-callback': () => finish(undefined), 'timeout-callback': () => finish(undefined) });
     });
     if (tok !== undefined) return tok;            // a token, or null = Cancel
-    if (attempt >= 1 && !(await retrySheet())) return null;   // failed twice → "Couldn't verify — tap to try again"
+    if (attempt >= 1 && (quiet || !(await retrySheet()))) return null;   // failed twice → "Couldn't verify — tap to try again"
   }
 }
 function retrySheet() {
@@ -304,7 +304,7 @@ function retrySheet() {
     h('div', { class: 'row' }, h('button', { class: 'btn btn-ghost', text: t('cancel'), onclick: () => close(false) }), h('button', { class: 'btn btn-primary', text: t('tryAgain'), onclick: () => close(true) }))));
 }
 /** Make sure this device holds a valid human ticket (no-op when Turnstile is off). → true when it does. */
-function ensureHuman(force = false) {
+function ensureHuman(force = false, { quiet = false } = {}) {
   if (!config || !config.turnstile) return Promise.resolve(true);
   if (!force && humanTicket()) return Promise.resolve(true);
   if (humanP) return humanP;
@@ -317,7 +317,7 @@ function ensureHuman(force = false) {
     const preview = /\.vercel\.app$/.test(location.hostname);
     const siteKey = preview ? '1x00000000000000000000AA' : config.turnstile;   // Cloudflare's official test key on previews
     for (let tries = 0, hard = false; tries < 3; tries++) {
-      const token = await turnstileToken(siteKey, hard);
+      const token = await turnstileToken(siteKey, quiet ? false : hard, quiet);
       if (!token) return false;
       const r = await post({ token, preview, sig: humanSignals() });
       if (r.ok) { ga('stranger_human_ok'); return save(r); }
@@ -2227,10 +2227,22 @@ async function answerKnock(id) {
   sock.on('*', (f) => { const r = refusal(f); if (r || f.t === 'error') gone(r || t('connError')); });
   sock.on('close', () => gone(t('connError')));
 }
+/** a link visitor whose human check didn't go through (blocked script, cancelled): never a dead end — Try again, or
+ *  leave a message (that always works), right here on the link screen */
+function knockRetry(link, cpost, rmsg, handle) {
+  view = 'chat'; shell(); root.classList.add('in-convo');
+  const box = h('div', { class: 'waiting knock-wait knock-retry' },
+    h('h2', { class: 'knock-title', text: t('humanRetry') }),
+    h('div', { class: 'knock-acts' },
+      h('button', { type: 'button', class: 'btn btn-primary btn-big', text: t('tryAgain'), onclick: () => knockOn(link, cpost, rmsg, handle) }),
+      link && !cpost && !rmsg ? h('button', { type: 'button', class: 'btn btn-ghost knock-leave', text: L().leave, onclick: () => { box.replaceChildren(composeBox(link, { offline: false })); } }) : null));
+  viewEl().append(box);
+  ga('stranger_link_knock', { result: 'human_retry' });
+}
 /** a visitor opened someone's link (the 18+ rules are accepted by now): wait at the door */
 async function knockOn(link, cpost = '', rmsg = '', handle = '') {
   if (!secureOk()) return go('chat', { force: true });
-  if (config.turnstile && !(await ensureHuman())) return go('chat', { force: true });
+  if (config.turnstile && !(await ensureHuman().catch(() => false))) return knockRetry(link, cpost, rmsg, handle);
   const name = cpost ? t('confessWriter') : rmsg ? '🎭' : handle || String(link || '').replace(/-(\d{4})$/, '#$1');
   view = 'chat'; shell();
   root.classList.add('in-convo');
@@ -2426,7 +2438,9 @@ function composeBox(link, { offline = false, onSent } = {}) {
     const text = ta.value.trim(); if (!text) { note.hidden = false; note.textContent = S2['err.empty']; return; }
     if (contactMatch(text)) { note.hidden = false; note.textContent = S2.contact; return; }
     if (abuseReason(text)) { note.hidden = false; note.textContent = S2.abuse; return; }
-    if (config.turnstile && !(await ensureHuman())) return;
+    // a link message never fails on the human check: try it (silent), but the message goes either way (the server's own
+    // filters and limits apply to every message)
+    if (config.turnstile) await ensureHuman(false, { quiet: true }).catch(() => false);
     btn.disabled = true;
     const r = await amsgApi('/api/amsg/send', { link, text });
     btn.disabled = false;
@@ -2781,6 +2795,14 @@ function ensureFriendSocket() {
     for (const r of f.requests) notices.add('friend_request', { nick: r.nick, friend: r.friend }, 'fr:' + r.friend);
     for (const n of f.notices || []) notices.add(n.kind, n, 'nt:' + n.id);
     syncKnocks(f.knocks || []);
+    // one person, several copies of the app (stranger + guessme sites, installed apps, an old cached one): the server's
+    // link state is the truth — a copy that didn't know about the link learns it; a link the old bug switched off
+    // (a connect from another copy) comes back on; one switched off on purpose stays off here too
+    if (typeof f.link === 'boolean' && f.link !== !!settings.get('anonLink')) {
+      if (f.link) { settings.set('anonLink', true); if (view === 'link' && !current && !(rc && rc.mounted)) go('link', { force: true }); }
+      else if (f.linkOff === 'toggle') settings.set('anonLink', false);
+      else s.send({ t: 'settings', link: true });
+    }
     if (Array.isArray(f.lconvs)) { state.lconvs = f.lconvs; LS.set('stranger_lconvs', f.lconvs); syncLinkChats(); }
     state.amsgUnread = Number(f.amsgUnread) || 0; refreshBadges();
     if (state.onLinkChange) state.onLinkChange();

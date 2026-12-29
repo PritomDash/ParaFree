@@ -18,7 +18,7 @@ import { CALL, callPerm, setMine, setTheirs, dropPerm, bothAllow, inQuiet, attem
 import { ConfessEngine, bdMsOfDay } from '../../stranger-core/confess.js';
 import { GROUP, bdDayStart, inQuietHours, mentionsIn, TEMPLATES, cleanTitle, cleanEmoji, checkGroupText, inferTags, uniqueSlug, nameKey, pickMerges } from '../../stranger-core/groups.js';
 import { GameHost, GAMES } from '../../stranger-core/games.js';
-import { LC, cleanLcMsg, lcAlias, lcAliasIndex, okRep, pushFor, GM_NUDGE } from '../../stranger-core/linkchat.js';
+import { LC, cleanLcMsg, lcAlias, lcAliasIndex, okRep, pushFor, GM_NUDGE, linkSetting } from '../../stranger-core/linkchat.js';
 import { awardsFor } from '../../stranger-core/gamepoints.js';
 import { createHash, timingSafeEqual } from 'node:crypto';
 
@@ -152,6 +152,13 @@ export class Hub {
   }
   // ── "My anonymous link": visitors wait at one person's door (same rules as the worker's MatchmakerDO "knock:") ──
   linkOn(owner) { return this.store.kv(owner, 'link') === '1'; }
+  /** (worker: FriendBox.linkLive) a link the old bug switched off comes back on for a visitor — no deliberate off, a real owner */
+  linkLive(owner) {
+    if (this.linkOn(owner)) return true;
+    if (this.store.kv(owner, 'link_off') || !(this.store.kv(owner, 'link_made') === '1' || this.store.linkHistory(owner))) return false;
+    this.store.setKv(owner, 'link', '1'); this.store.setKv(owner, 'link_made', '1'); this.store.setKv(owner, 'link_restored', String(Date.now()));
+    return true;
+  }
   gmNudgeArm(owner) { if (!this.store.kv(owner, 'gm_nudge') && !this.linkOn(owner)) this.store.setKv(owner, 'gm_nudge', String(this.now() + GM_NUDGE.afterMs)); }
   gmNudgeFire(owner) { this.store.setKv(owner, 'gm_nudge', 'done'); if (!this.linkOn(owner)) this.pushTo(owner, { k: 'gmnudge' }, 86400, 'low').catch(() => {}); }
   knocks(owner) { return [...(this.doors.get(owner)?.socks || [])].map((s) => ({ id: s.meta.kid, pub: s.meta.who.pub, emoji: s.meta.who.emoji, hue: s.meta.who.hue, at: s.meta.since, ...(s.meta.src ? { src: s.meta.src } : {}), ...(s.meta.about ? { about: s.meta.about } : {}) })); }
@@ -180,7 +187,7 @@ export class Hub {
       const id = parseLinkMask(link), device = id ? this.store.resolveMask(id.name, id.num) : null;
       owner = device ? await friendKey(this.o.secret, device) : '';
       if (owner && owner === who.friend) return this.say(sock, 'error', { code: 'mask_is_you' });
-      if (!owner || !this.linkOn(owner) || this.store.lcBlocked(owner, who.pub)) return this.say(sock, 'knock_off');   // off or no such Mask: the same answer
+      if (!owner || !this.linkLive(owner) || this.store.lcBlocked(owner, who.pub)) return this.say(sock, 'knock_off');   // off or no such Mask: the same answer
       if (!this.knockHour) this.knockHour = new Map();
       const hl = this.knockHour.get(who.device) || [];
       if (!knockHourOk(hl, kid)) return this.say(sock, 'knock_wait', { ms: 3600000 }, 1000);   // 5 new chat requests an hour (same as the worker)
@@ -602,7 +609,7 @@ export class Hub {
     const friends = this.store.friends(who.friend), kv = this.kvOf(who.friend);
     const ring = JSON.parse(this.store.kv(who.friend, 'ring') || 'null');
     sock.send(frame('friends', { you: { friend: who.friend, nick: who.nick, emoji: who.emoji, hue: who.hue }, friends,
-      requests: this.store.requests(who.friend), notices, lconvs: this.store.lconvList(who.friend, LC.listMax), online: this.store.kv(who.friend, 'visible') !== '0', link: this.linkOn(who.friend), amsgUnread: this.store.amsgUnread(who.friend), knocks: this.linkOn(who.friend) ? this.knocks(who.friend) : [],
+      requests: this.store.requests(who.friend), notices, lconvs: this.store.lconvList(who.friend, LC.listMax), online: this.store.kv(who.friend, 'visible') !== '0', link: this.linkOn(who.friend), linkOff: this.store.kv(who.friend, 'link_off') ? 'toggle' : null, amsgUnread: this.store.amsgUnread(who.friend), knocks: this.linkOn(who.friend) ? this.knocks(who.friend) : [],
       ...callState(kv.get, friends.map((f) => f.friend)), ring: ring && ring.until > Date.now() && this.store.isFriend(who.friend, ring.from) ? { from: ring.from, call: ring.call } : null }));
   }
   /** one person's key/value store as the get/set pair the shared call rules use */
@@ -994,8 +1001,9 @@ export class Hub {
       return sock.send(frame('presence', { online, last }));
     }
     if (m.t === 'settings') { if (Array.isArray(m.gmute)) this.store.setKv(me.friend, 'gmute', JSON.stringify(m.gmute)); if (typeof m.online === 'boolean') this.store.setKv(me.friend, 'visible', m.online ? '1' : '0'); if (typeof m.invites === 'boolean') this.store.setKv(me.friend, 'invites', m.invites ? '1' : '0'); if (typeof m.metReq === 'boolean') this.store.setKv(me.friend, 'metReq', m.metReq ? '1' : '0');
-      if (typeof m.link === 'boolean' && m.link !== this.linkOn(me.friend)) {   // "My anonymous link" on / off; off sends everyone waiting away
-        this.store.setKv(me.friend, 'link', m.link ? '1' : null);
+      const ls = linkSetting(m, this.linkOn(me.friend));   // (a connect never switches a link off: stranger-core/linkchat.js)
+      if (ls !== null) {   // "My anonymous link" on / off; off sends everyone waiting away
+        m.link = ls; this.store.setKv(me.friend, 'link', ls ? '1' : null); this.store.setKv(me.friend, 'link_off', ls ? null : String(Date.now())); if (ls) this.store.setKv(me.friend, 'link_made', '1');
         if (!m.link) for (const s of [...(this.doors.get(me.friend)?.socks || [])]) this.endKnock(s, 'knock_off');
       }
       if (typeof m.idk === 'string' && m.idk !== this.store.kv(me.friend, 'idk')) {
@@ -1169,7 +1177,7 @@ export class Hub {
         const card = handleShape(code) ? this.store.maskByHandle(code) : null, idp = card || parseLinkMask(link);
         const dev = idp ? this.store.resolveMask(idp.name, idp.num) : null, owner = dev ? await friendKey(this.o.secret, dev) : '';
         if (owner && owner === who.friend) return { status: 400, body: { ok: false, error: 'mask_is_you' } };
-        if (!owner || !this.linkOn(owner)) return { status: 404, body: { ok: false, error: 'off' } };
+        if (!owner || !this.linkLive(owner)) return { status: 404, body: { ok: false, error: 'off' } };
         const c = checkAmsg(body.text);
         if (!c.ok) return { status: 400, body: { ok: false, error: c.error } };
         const lim = this.store.amsgGateMine(who.friend, owner);

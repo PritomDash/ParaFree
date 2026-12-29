@@ -16,6 +16,19 @@ export const GM_NUDGE = { afterMs: 20 * 3600000 };
 export const pushFor = (rep, kind) => !String(rep).startsWith('g') || GM_PUSH.includes(kind);
 // a Guess Me name whose owner hasn't opened the app for NAME_RELEASE_DAYS is released (lost browser data, an old phone)
 export const NAME_RELEASE_DAYS = 7;
+// ⏸ automatic name release is PAUSED (2026-12-29, after the "link not active" bug): no name is released and no link turns
+// inactive for being away, until the logic is proven again. Set back to true to resume.
+export const NAME_RELEASE_ON = false;
+
+/** "My anonymous link" from a settings frame → true (switch on) / false (switch off) / null (no change).
+ *  The app sends its settings on every connect ("online" is in that frame), but one person has several copies of the
+ *  app (stranger + guessme sites, an installed app, an old cached one) and only the copy that made the link knows about
+ *  it — so a connect may switch a link ON, never OFF. Only a deliberate toggle ({ t:'settings', link:false } alone) does. */
+export function linkSetting(m, on) {
+  if (!m || typeof m.link !== 'boolean' || m.link === !!on) return null;
+  if (!m.link && 'online' in m) return null;
+  return m.link;
+}
 /** one app origin on one phone: a random id it keeps in its own storage (8–40 chars) */
 export const okRep = (r) => typeof r === 'string' && /^[A-Za-z0-9_-]{8,40}$/.test(r);
 export const LC = {

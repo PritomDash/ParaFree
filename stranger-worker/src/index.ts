@@ -276,7 +276,7 @@ export default {
         const device: string | null = id ? await (moderation(env) as any).resolveMask(id.name, id.num) : null;
         const owner = device ? await friendKey(env.HMAC_SECRET, device) : '';
         if (owner && owner === who!.friend) return wsSay('error', { code: 'mask_is_you' });
-        if (!owner || !(await (env.FRIEND.get(env.FRIEND.idFromName(owner)) as any).linkOn())) return wsSay('knock_off');   // off or no such Mask: the same answer
+        if (!owner || !(await (env.FRIEND.get(env.FRIEND.idFromName(owner)) as any).linkLive())) return wsSay('knock_off');   // off or no such Mask: the same answer
         const hl = knockHour.get(who!.device) || [];
         if (!knockHourOk(hl, kid)) return wsSay('knock_wait', { ms: 3600000 });   // 5 new chat requests an hour: "try again later" + leave a message
         knockHour.set(who!.device, hl); if (knockHour.size > 20000) knockHour.clear();
@@ -386,7 +386,7 @@ export default {
         const owner = dev ? await friendKey(env.HMAC_SECRET, dev) : '';
         if (owner && owner === who!.friend) return json({ ok: false, error: 'mask_is_you' }, 400, h);
         const box: any = owner ? env.FRIEND.get(env.FRIEND.idFromName(owner)) : null;
-        if (!box || !(await box.linkOn())) return json({ ok: false, error: 'off' }, 404, h);
+        if (!box || !(await box.linkLive())) return json({ ok: false, error: 'off' }, 404, h);
         const c = checkAmsg(body.text, extraTerms(env));
         if (!c.ok) return json({ ok: false, error: c.error }, 400, h);
         const lim = await (env.FRIEND.get(env.FRIEND.idFromName(who!.friend)) as any).amsgGateMine(owner);   // the sender's own limits

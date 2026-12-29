@@ -3581,6 +3581,76 @@ test('GUESS ME SITE + chats on the phone (360 px): guessme.parafree.app mode = �
   await co.close(); await cv.close();
 });
 
+test('Guess Me link works right after it is made (bug 2026-12-29): a different visitor (desktop + phone) gets the visitor page and "Waiting…", never "not active" — also after another copy of the owner\'s app (same person, no local link flag) connects; that copy learns the link', async ({ browser }) => {
+  const co = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await co.addInitScript(() => { (window as any).__STRANGER_SITE = 'gm'; try { localStorage.setItem('stranger_lang', 'en'); } catch (e) {} });
+  await setup(co, 'deviceplaywrightlinkonownerxxxxx', { rulesAccepted: true });
+  const O = await co.newPage(); const errors = errorsOf(O);
+  await O.goto(ORIGIN + '/app');
+  await O.locator('.gm-hero .gm-make').click({ timeout: 15000 });
+  { const later = O.locator('.modal button', { hasText: /পরে|Later/ }).first(); if (await later.isVisible({ timeout: 3000 }).catch(() => false)) await later.click(); }
+  { const back = O.locator('.own-ready .btn-ghost'); if (await back.isVisible({ timeout: 5000 }).catch(() => false)) await back.click(); }
+  await expect(O.locator('.gm-hero.has .gm-pill-url')).toContainText('guessme.parafree.app/', { timeout: 15000 });
+  const PATH = '/u/' + (await O.locator('.gm-hero .gm-pill-url').textContent())!.split('/')[1];
+  const NOT_ACTIVE = /isn’t active|আর চালু নেই/;
+  const visit = async (vp: any, dev: string, tag: string) => {
+    const c = await browser.newContext(vp); await c.addInitScript(() => { try { localStorage.setItem('stranger_lang', 'en'); } catch (e) {} });
+    await setup(c, dev, { rulesAccepted: true }); const V = await c.newPage(); errors.push(...errorsOf(V));
+    await V.goto(ORIGIN + PATH);
+    await expect(V.locator('#askBtn')).toBeVisible(); await expect(V.locator('#leaveBtn')).toBeVisible(); await expect(V.locator('#bad')).toBeHidden();
+    await V.click('#askBtn');
+    await expect(V.locator('.knock-title')).toContainText('Waiting for', { timeout: 15000 });
+    await V.waitForTimeout(1500); await expect(V.locator('.knock-title')).not.toHaveText(NOT_ACTIVE);
+    await V.screenshot({ path: path.join(__dirname, 'screenshots', `guessme-link-visitor-${tag}.png`) });
+    // 💌 Message also works
+    await V.goto(ORIGIN + PATH); await V.click('#leaveBtn');
+    await expect(V.locator('.am-ta')).toBeVisible({ timeout: 15000 });
+    await c.close();
+  };
+  await visit({ viewport: { width: 1280, height: 800 } }, 'deviceplaywrightlinkonvisitdeskx', 'desktop');
+  // the same person opens another copy of the app (the other site / an installed app) that never saw the link being made
+  const c2 = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await setup(c2, 'deviceplaywrightlinkonownerxxxxx', { rulesAccepted: true });
+  const O2 = await c2.newPage(); errors.push(...errorsOf(O2));
+  await O2.goto(ORIGIN + '/app');
+  await expect.poll(() => O2.evaluate(() => !!JSON.parse(localStorage.getItem('stranger_settings') || '{}').anonLink), { timeout: 15000 }).toBe(true);   // it learns the link
+  await O2.reload(); await O2.waitForTimeout(2500);   // and connects again
+  await visit({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }, 'deviceplaywrightlinkonvisitphone', 'phone');   // still on
+  expect(errors).toEqual([]);
+  await c2.close(); await co.close();
+});
+
+test('Guess Me link never dead-ends on the human check: Cloudflare\'s script blocked → Live chat → "Try again" / "Message রেখে যাও" on the link screen; the message sends', async ({ browser }) => {
+  const co = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await co.addInitScript(() => { (window as any).__STRANGER_SITE = 'gm'; try { localStorage.setItem('stranger_lang', 'en'); } catch (e) {} });
+  await setup(co, 'deviceplaywrightlinkhcownerxxxxx', { rulesAccepted: true });
+  const O = await co.newPage(); const errors = errorsOf(O);
+  await O.goto(ORIGIN + '/app'); await O.locator('.gm-hero .gm-make').click({ timeout: 15000 });
+  { const later = O.locator('.modal button', { hasText: /পরে|Later/ }).first(); if (await later.isVisible({ timeout: 3000 }).catch(() => false)) await later.click(); }
+  { const back = O.locator('.own-ready .btn-ghost'); if (await back.isVisible({ timeout: 5000 }).catch(() => false)) await back.click(); }
+  await expect(O.locator('.gm-hero.has .gm-pill-url')).toContainText('guessme.parafree.app/', { timeout: 15000 });
+  const PATH = '/u/' + (await O.locator('.gm-hero .gm-pill-url').textContent())!.split('/')[1];
+  // the visitor: Turnstile on, but its script can't load (an ad blocker / a bad network)
+  const cfg = { proto: 1, configured: true, backend: 'cf', ws: `ws://127.0.0.1:${PORT}`, friendWs: `ws://127.0.0.1:${PORT}`, api: `http://127.0.0.1:${PORT}`, friendApi: `http://127.0.0.1:${PORT}`,
+    online: 3, rooms: [{ room: 'everyone', online: 2 }], roomsOpen: true, full: false, vapid: null, turnstile: 'test-site-key' };
+  const cv = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  await cv.addInitScript(() => { try { localStorage.setItem('stranger_lang', 'en'); } catch (e) {} });
+  await setup(cv, 'deviceplaywrightlinkhcvisitorxxx', { rulesAccepted: true, config: cfg });
+  await cv.route('https://challenges.cloudflare.com/**', (r) => r.abort());
+  const V = await cv.newPage(); errors.push(...errorsOf(V));
+  await V.goto(ORIGIN + PATH); await V.click('#askBtn');
+  const dlg = V.getByRole('dialog'); await expect(dlg).toContainText('Couldn’t verify', { timeout: 20000 });
+  await dlg.getByRole('button', { name: 'Cancel' }).click();
+  const box = V.locator('.knock-retry'); await expect(box).toBeVisible();   // still on the link screen — not thrown to random chat
+  await expect(box.getByRole('button', { name: 'Try again' })).toBeVisible();
+  await V.screenshot({ path: path.join(__dirname, 'screenshots', 'guessme-link-human-retry.png') });
+  await box.locator('.knock-leave').click();
+  await V.locator('.am-ta').fill('You were the kindest person in our class.'); await V.click('.am-send');
+  await expect(V.locator('.own-card .oc-done')).toBeVisible({ timeout: 20000 });   // the message went, check or no check
+  expect(errors).toEqual([]);
+  await cv.close(); await co.close();
+});
+
 test('Guess Me installed app (standalone, phone + desktop): a new user opens on ✨ Make my link; with a link it opens on the inbox; a browser tab is unchanged', async ({ browser }) => {
   const STANDALONE = () => { const real = window.matchMedia.bind(window); (window as any).matchMedia = (q: string) => (/display-mode:\s*standalone/.test(q) ? { matches: true, media: q, onchange: null, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}, dispatchEvent() { return false; } } : real(q)); };
   const SH = path.join(__dirname, 'screenshots', 'guessme-site'); fs.mkdirSync(SH, { recursive: true });
