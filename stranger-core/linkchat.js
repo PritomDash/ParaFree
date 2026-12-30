@@ -9,7 +9,7 @@
 // and guessme.parafree.app keep separate copies) and is deleted once all of them have it — or after SERVER_RETENTION_DAYS.
 export const SERVER_RETENTION_DAYS = 4;
 /** guessme.parafree.app's app ids start with "g": that site only shows Guess Me, so it only gets Guess Me pushes */
-export const GM_PUSH = ['knock', 'reply', 'lmsg', 'amsg', 'gmtest', 'gmnudge'];
+export const GM_PUSH = ['knock', 'knock_ok', 'reply', 'lmsg', 'amsg', 'gmtest', 'gmnudge'];
 // Part 5C viral loop: someone who messaged a Guess Me link (and has no link of their own) gets ONE gentle reminder about
 // a day later — only if they turned notifications on earlier, never twice, never if they made a link meanwhile
 export const GM_NUDGE = { afterMs: 20 * 3600000 };

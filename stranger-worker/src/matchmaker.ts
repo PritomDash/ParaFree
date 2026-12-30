@@ -11,7 +11,7 @@ import { frame, LIMITS, PING, PONG, parseClient } from '../../stranger-core/prot
 import { pickPartner, sweep } from '../../stranger-core/matching.js';
 import { chatToken, randomId } from '../../stranger-core/identity.js';
 import { AGAIN_WINDOW_MS } from '../../stranger-core/moderation.js';
-import { KNOCK, knockGate, knockDeclined } from '../../stranger-core/knock.js';
+import { KNOCK, knockGate, knockDeclined, visitorLeft, acceptAway } from '../../stranger-core/knock.js';
 import { whoFrom, type Env, type Who } from './env';
 
 interface Att extends Who { interests: string[]; since: number; blocked: string[]; last?: string; ready: boolean; region: string; again?: string }
@@ -60,47 +60,105 @@ export class MatchmakerDO extends DurableObject<Env> {
   endKnock(ws: WebSocket, t: string, data: Record<string, unknown> = {}) {
     try { const a = ws.deserializeAttachment() as any; a.taken = true; ws.serializeAttachment(a); ws.send(frame(t, data)); ws.close(1000, t); } catch (_) {}
   }
+  // the open requests (storage "pend"): one per visitor, kept when the visitor's page closes (stranger-core/knock.js) —
+  // { kid, owner, mem (to make the saved chat later), since, src, about, away, push, missAt }; "done": accepted while away → the chat
+  async pend(): Promise<Record<string, any>> { return (await this.ctx.storage.get('pend')) || {}; }
+  async savePend(p: Record<string, any>) { await this.ctx.storage.put('pend', p); }
+  memOf(a: any) { return { device: a.device, friend: a.friend, pub: a.pub, nick: a.nick, emoji: a.emoji, hue: a.hue, pk: a.pk || '' }; }
   async openKnock(who: Who, u: URL) {
     const now = Date.now(), side = u.searchParams.get('knock')!, kid = u.searchParams.get('kid') || '', owner = u.searchParams.get('owner') || '';
     const p = new WebSocketPair(), ws = p[1], done = () => new Response(null, { status: 101, webSocket: p[0] });
     const a: any = { ...who, interests: [], since: now, blocked: [], ready: false, region: 'world', pk: u.searchParams.get('pk') || '', knock: side, kid, owner, src: ['confess', 'reply'].includes(u.searchParams.get('src') || '') ? u.searchParams.get('src') : '' };
     this.ctx.acceptWebSocket(ws);
     ws.serializeAttachment(a);
-    if (side === 'answer') {
-      const ask = this.knocks().find((x) => x.a.kid === kid);
-      if (!ask || !(await this.pair({ ws, a }, ask, []))) this.endKnock(ws, 'knock_gone');
-      this.ctx.waitUntil(this.ownerOf(owner).knockGone(kid).catch(() => {}));
-      return done();
-    }
+    if (side === 'answer') { await this.answer(ws, a, kid, owner); return done(); }
+    const pend = await this.pend();
+    const saved: any = (await this.ctx.storage.get('done:' + kid)) || null;   // accepted while this page was away: straight to the saved chat
+    if (saved && saved.device === who.device) { this.endKnock(ws, 'knock_saved', { lc: saved.lc }); return done(); }
     for (const x of this.knocks()) if (x.a.device === who.device && x.ws !== ws) {   // the same visitor again (a reconnect): the newer socket wins, the clock keeps running
-      if (x.a.kid === kid) a.since = x.a.since;
-      else this.ctx.waitUntil(this.ownerOf(owner).knockGone(x.a.kid).catch(() => {}));
+      if (x.a.kid !== kid) { delete pend[x.a.kid]; this.ctx.waitUntil(this.ownerOf(owner).knockGone(x.a.kid).catch(() => {})); }
       this.endKnock(x.ws, 'replaced');
     }
+    for (const [k, e] of Object.entries(pend)) if (k !== kid && e.mem.device === who.device) { delete pend[k]; this.ctx.waitUntil(this.ownerOf(owner).knockGone(k).catch(() => {})); }   // an older request of theirs (page away)
+    if (pend[kid]) a.since = pend[kid].since;
     ws.serializeAttachment(a);
-    if (this.knocks().length > KNOCK.maxWaiting) { this.endKnock(ws, 'knock_busy'); return done(); }
+    const live = this.knocks(), liveKids = new Set(live.map((x) => x.a.kid));
+    if (live.length + Object.keys(pend).filter((k) => !liveKids.has(k)).length > KNOCK.maxWaiting) { this.endKnock(ws, 'knock_busy'); return done(); }   // on the page + away
     const book: any = (await this.ctx.storage.get('knockBook')) || {};
     const wait = knockGate(book, who.pub, kid, now);
     if (wait) { this.endKnock(ws, 'knock_wait', { ms: wait }); return done(); }
     await this.ctx.storage.put('knockBook', book);
+    const about = a.src === 'confess' ? String(u.searchParams.get('about') || '').slice(0, 40) : '';   // the confession's name ("…about your confession '<name>'")
+    pend[kid] = { kid, owner, mem: this.memOf(a), since: a.since, src: a.src, about, away: 0, push: false, missAt: 0 };
+    await this.savePend(pend);
     ws.send(frame('knock_waiting', { ms: Math.max(1000, a.since + KNOCK.waitMs - now) }));
     await this.scheduleSweep(a.since + KNOCK.waitMs);
-    const about = a.src === 'confess' ? String(u.searchParams.get('about') || '').slice(0, 40) : '';   // the confession's name ("…about your confession '<name>'")
     const res = await this.ownerOf(owner).knock({ id: kid, pub: who.pub, emoji: who.emoji, hue: who.hue, at: a.since, ...(a.src ? { src: a.src } : {}), ...(about ? { about } : {}) });
-    if (res === 'off') this.endKnock(ws, 'knock_off');
-    else if (res === 'waiting' && !a.src) { try { ws.send(frame('knock_offline', {})); } catch (_) { /* gone */ } }   // the owner isn't in the app: they get a push; the visitor can leave a message now
+    if (res === 'off') { const p2 = await this.pend(); delete p2[kid]; await this.savePend(p2); this.endKnock(ws, 'knock_off'); }
+    else if (res === 'waiting' && !a.src) { try { ws.send(frame('knock_offline', {})); } catch (_) { /* gone */ } }   // the owner isn't in the app: they get a push; the visitor keeps waiting (notifications / a message after a minute)
     return done();
+  }
+  /** the owner lets a visitor in: on the page → a live match; away with notifications → a saved chat + a push; else "gone" (missed) */
+  async answer(ws: WebSocket, a: any, kid: string, owner: string) {
+    const ask = this.knocks().find((x) => x.a.kid === kid);
+    const pend = await this.pend(), e = pend[kid];
+    if (ask && (await this.pair({ ws, a }, ask, []))) { delete pend[kid]; await this.savePend(pend); }
+    else if (!ask && acceptAway(e) === 'saved') {
+      const chat = randomId(12);
+      try { await (this.env.LINKCHAT.get(this.env.LINKCHAT.idFromName('l:' + chat)) as any).init(chat, this.memOf(a), e.mem, e.src || ''); }
+      catch (_) { this.endKnock(ws, 'knock_gone'); return; }
+      delete pend[kid]; await this.savePend(pend);
+      await this.ctx.storage.put('done:' + kid, { lc: chat, device: e.mem.device, at: Date.now() });
+      this.ctx.waitUntil((this.env.GUARD.get(this.env.GUARD.idFromName('global')) as any).count('lc_start').catch(() => {}));
+      this.endKnock(ws, 'knock_saved', { lc: chat });
+      this.ctx.waitUntil(this.ownerOf(e.mem.friend).pushTo({ k: 'knock_ok', f: chat, n: String(a.nick || '').slice(0, 40) }, 86400, 'high').catch(() => {}));   // "they accepted your chat request"
+    } else {
+      if (e && !ask) { delete pend[kid]; await this.savePend(pend); this.ctx.waitUntil(this.ownerOf(owner).knockGone(kid, true).catch(() => {})); this.endKnock(ws, 'knock_gone'); return; }
+      this.endKnock(ws, 'knock_gone');
+    }
+    this.ctx.waitUntil(this.ownerOf(owner).knockGone(kid).catch(() => {}));
   }
   /** RPC from the owner's FriendDO: "not now" (one visitor) / the link was turned off (all of them) */
   async declineKnock(kid: string) {
-    const x = this.knocks().find((k) => k.a.kid === kid);
-    if (!x) return;
+    const x = this.knocks().find((k) => k.a.kid === kid), pend = await this.pend(), e = pend[kid];
+    if (!x && !e) return;
     const book: any = (await this.ctx.storage.get('knockBook')) || {};
-    knockDeclined(book, x.a.pub, Date.now());
+    knockDeclined(book, x ? x.a.pub : e.mem.pub, Date.now());
     await this.ctx.storage.put('knockBook', book);
-    this.endKnock(x.ws, 'knock_no');
+    delete pend[kid]; await this.savePend(pend);
+    if (x) this.endKnock(x.ws, 'knock_no');
   }
-  closeKnocks() { for (const x of this.knocks()) this.endKnock(x.ws, 'knock_off'); }
+  async closeKnocks() { for (const x of this.knocks()) this.endKnock(x.ws, 'knock_off'); await this.savePend({}); }
+  /** the visitor's page closed (or "Cancel"): cancel = gone at once; else kept (notifications on) or missed after the grace time */
+  async visitorGone(a: any, cancel: boolean) {
+    const pend = await this.pend(), e = pend[a.kid];
+    if (!e) return;
+    if (this.knocks().some((x) => x.a.kid === a.kid)) return;   // a newer socket of theirs is here
+    if (cancel) { delete pend[a.kid]; await this.savePend(pend); await this.ownerOf(a.owner).knockGone(a.kid).catch(() => {}); return; }
+    const push = await this.ownerOf(e.mem.friend).hasPush('knock_ok').catch(() => false);
+    Object.assign(e, visitorLeft(push, Date.now()));
+    await this.savePend(pend);
+    if (e.missAt) await this.scheduleSweep(e.missAt);
+    await this.ownerOf(a.owner).knockAway(a.kid, push).catch(() => {});
+  }
+  /** the alarm: requests whose visitor left without notifications (grace over) → missed; a day old → closed */
+  async sweepKnocks(now: number) {
+    const pend = await this.pend(); let changed = false, next = 0;
+    const live = new Set(this.knocks().map((x) => x.a.kid));
+    for (const [k, e] of Object.entries(pend)) {
+      const end = e.since + KNOCK.waitMs;
+      if (now >= end - 50) {
+        for (const x of this.knocks()) if (x.a.kid === k) this.endKnock(x.ws, 'knock_timeout');
+        delete pend[k]; changed = true; this.ctx.waitUntil(this.ownerOf(e.owner).knockGone(k, true).catch(() => {})); continue;
+      }
+      if (!live.has(k) && e.missAt && now >= e.missAt - 50) { delete pend[k]; changed = true; this.ctx.waitUntil(this.ownerOf(e.owner).knockGone(k, true).catch(() => {})); continue; }
+      const at = !live.has(k) && e.missAt ? Math.min(e.missAt, end) : end;
+      next = next ? Math.min(next, at) : at;
+    }
+    if (changed) await this.savePend(pend);
+    if (next) await this.scheduleSweep(next);
+    for (const k of await this.ctx.storage.list({ prefix: 'done:' })) if (now - ((k[1] as any).at || 0) > KNOCK.doneMs) await this.ctx.storage.delete(k[0]);
+  }
 
   /** people searching right now. A socket we haven't heard from for 35 s (the app pings every 15 s) is a ghost — a phone
    *  that left while offline, so its goodbye never came: it is closed and never matched (someone would get an empty chat) */
@@ -126,6 +184,9 @@ export class MatchmakerDO extends DurableObject<Env> {
       a.blocked = m.blocked; a.ready = true;
       ws.serializeAttachment(a);
       await this.tryMatch(ws);
+    } else if (m.t === 'knock_cancel') {
+      const a = ws.deserializeAttachment() as any;
+      if (a && a.knock === 'ask' && !a.taken) { a.taken = true; ws.serializeAttachment(a); try { ws.send(frame('knock_cancelled')); ws.close(1000, 'cancelled'); } catch (_) {} await this.visitorGone(a, true); }
     } else if (m.t === 'leave' || m.t === 'skip') {
       ws.close(1000, 'left');
       this.reportCount();
@@ -159,12 +220,7 @@ export class MatchmakerDO extends DurableObject<Env> {
       else againNext = againNext ? Math.min(againNext, a.since + AGAIN_WINDOW_MS) : a.since + AGAIN_WINDOW_MS;
     }
     if (againNext) await this.scheduleSweep(againNext);
-    for (const x of this.knocks()) {   // visitors of an anonymous link: nobody answered in time
-      const until = x.a.since + KNOCK.waitMs;
-      if (now < until - 50) { await this.scheduleSweep(until); continue; }
-      this.endKnock(x.ws, 'knock_timeout');
-      this.ctx.waitUntil(this.ownerOf(x.a.owner).knockGone(x.a.kid, true).catch(() => {}));
-    }
+    if (this.shard === 'knock' || (await this.ctx.storage.get('pend'))) await this.sweepKnocks(now);   // anonymous-link requests (stranger-core/knock.js)
     const pool = this.waiting().map((x) => this.toW(x));
     for (const [a, b, common] of sweep(pool, now)) await this.pair(a as any, b as any, common);
     const left = this.waiting().map((x) => x.a).filter((a) => a.interests.length && now - a.since < LIMITS.randomAfterMs);
@@ -214,7 +270,7 @@ export class MatchmakerDO extends DurableObject<Env> {
   async webSocketError(ws: WebSocket) { this.gone(ws); }
   gone(ws: WebSocket) {
     const a = ws.deserializeAttachment() as any;
-    if (a && a.knock === 'ask' && !a.taken) { a.taken = true; try { ws.serializeAttachment(a); } catch (_) {} this.ctx.waitUntil(this.ownerOf(a.owner).knockGone(a.kid, true).catch(() => {})); }   // the visitor left
+    if (a && a.knock === 'ask' && !a.taken) { a.taken = true; try { ws.serializeAttachment(a); } catch (_) {} this.ctx.waitUntil(this.visitorGone(a, false).catch(() => {})); }   // the visitor's page closed: kept, or missed after the grace time
     this.reportCount();
   }
 

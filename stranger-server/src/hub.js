@@ -10,7 +10,7 @@ import { pickPartner, sweep, matchShard } from '../../stranger-core/matching.js'
 import { publicKey, friendKey, ipHash, chatToken, validDevice, randomId, refKey, isRefKey, pairGameId } from '../../stranger-core/identity.js';
 import { parseMaskId, validLinkCode, handleShape } from '../../stranger-core/masks.js';
 import { checkAmsg, okMsgId } from '../../stranger-core/amsg.js';
-import { KNOCK, okKnockId, parseLinkMask, knockGate, knockDeclined, knockHourOk } from '../../stranger-core/knock.js';
+import { KNOCK, okKnockId, parseLinkMask, knockGate, knockDeclined, knockHourOk, visitorLeft, acceptAway } from '../../stranger-core/knock.js';
 import { pushEmpty, pushKind, pushData, cleanSub } from '../../stranger-core/push.js';
 import { AGAIN_WINDOW_MS, RATE_AFTER_MS } from '../../stranger-core/moderation.js';
 import { HUMAN, TURNSTILE_TEST, issueTicket, verifyTicket, verifyTurnstile, automationReason, machineRhythm, noteSend } from '../../stranger-core/human.js';
@@ -163,12 +163,42 @@ export class Hub {
   }
   gmNudgeArm(owner) { if (!this.store.kv(owner, 'gm_nudge') && !this.linkOn(owner)) this.store.setKv(owner, 'gm_nudge', String(this.now() + GM_NUDGE.afterMs)); }
   gmNudgeFire(owner) { this.store.setKv(owner, 'gm_nudge', 'done'); if (!this.linkOn(owner)) this.pushTo(owner, { k: 'gmnudge' }, 86400, 'low').catch(() => {}); }
-  knocks(owner) { return [...(this.doors.get(owner)?.socks || [])].map((s) => ({ id: s.meta.kid, pub: s.meta.who.pub, emoji: s.meta.who.emoji, hue: s.meta.who.hue, at: s.meta.since, ...(s.meta.src ? { src: s.meta.src } : {}), ...(s.meta.about ? { about: s.meta.about } : {}) })); }
-  endKnock(sock, t, data = {}) { const o = sock.meta.key; this.doors.get(o)?.socks.delete(sock); clearTimeout(sock.meta.timer); sock.meta.kind = 'knocked'; this.say(sock, t, data, 1000); }
+  // the open requests (door.pend): kept when the visitor's page closes (stranger-core/knock.js; the worker's MatchmakerDO "pend")
+  door(owner) { if (!this.doors.has(owner)) this.doors.set(owner, { socks: new Set(), book: {}, pend: new Map(), done: new Map() }); return this.doors.get(owner); }
+  knocks(owner) { const d = this.doors.get(owner); return d ? [...d.pend.values()].map((e) => this.knockItem(e)) : []; }
+  knockItem(e) { return { id: e.kid, pub: e.mem.pub, emoji: e.mem.emoji, hue: e.mem.hue, at: e.since, ...(e.src ? { src: e.src } : {}), ...(e.about ? { about: e.about } : {}), ...(e.away ? { away: true, push: !!e.push } : {}) }; }
+  endKnock(sock, t, data = {}) { const o = sock.meta.key; this.doors.get(o)?.socks.delete(sock); sock.meta.kind = 'knocked'; this.say(sock, t, data, 1000); }
   knockGone(owner, id, missed = false) {
-    if (this.toFriend(owner, 'knock_gone', { id }) || !missed || !this.linkOn(owner)) return;
-    const list = JSON.parse(this.store.kv(owner, 'notices') || '[]').filter((n) => n.kind !== 'knock_missed');
-    this.store.setKv(owner, 'notices', JSON.stringify([...list, { id: 'km' + id, kind: 'knock_missed', at: this.now() }].slice(-50)));
+    const d = this.doors.get(owner), had = !!(d && d.pend.has(id)) || missed;
+    if (d) { const e = d.pend.get(id); if (e) clearTimeout(e.timer); d.pend.delete(id); }
+    this.toFriend(owner, 'knock_gone', missed ? { id, missed: true } : { id });
+    if (!missed || !had || !this.linkOn(owner)) return;
+    const list = JSON.parse(this.store.kv(owner, 'notices') || '[]').filter((n) => n.id !== 'km' + id);
+    const km = list.filter((n) => n.kind === 'knock_missed'), keep = new Set(km.slice(-19).map((n) => n.id));   // the last 20 missed requests
+    this.store.setKv(owner, 'notices', JSON.stringify([...list.filter((n) => n.kind !== 'knock_missed' || keep.has(n.id)), { id: 'km' + id, kind: 'knock_missed', at: this.now() }].slice(-50)));
+  }
+  /** a request's own clock: a day at most; a visitor who left without notifications → missed after the grace minute */
+  knockTimer(owner, e) {
+    clearTimeout(e.timer);
+    const at = e.missAt && ![...(this.doors.get(owner)?.socks || [])].some((s) => s.meta.kid === e.kid) ? Math.min(e.missAt, e.since + KNOCK.waitMs) : e.since + KNOCK.waitMs;
+    e.timer = setTimeout(() => {
+      const d = this.doors.get(owner); if (!d || d.pend.get(e.kid) !== e) return;
+      for (const s of [...d.socks]) if (s.meta.kid === e.kid) this.endKnock(s, 'knock_timeout');
+      this.knockGone(owner, e.kid, true);
+    }, Math.max(10, at - this.now()));
+    e.timer.unref?.();
+  }
+  /** the visitor's page closed (cancel = their own "Cancel": gone at once) */
+  visitorGone(sock, cancel) {
+    const { key: owner, kid } = sock.meta, d = this.doors.get(owner), e = d && d.pend.get(kid);
+    d?.socks.delete(sock); sock.meta.kind = 'knocked';
+    if (!e || [...d.socks].some((s) => s.meta.kid === kid)) return;
+    if (cancel) return this.knockGone(owner, kid);
+    const push = Object.keys(this.pushSubs(e.mem.friend)).some((k) => pushFor(k, 'knock_ok'));
+    Object.assign(e, visitorLeft(push, this.now()));
+    if (e.missAt && this.o.knockGraceMs) e.missAt = e.away + this.o.knockGraceMs;   // (tests only: STRANGER_TEST_CLOCK + STRANGER_KNOCK_GRACE_MS)
+    this.knockTimer(owner, e);
+    this.toFriend(owner, 'knock', this.knockItem(e));
   }
   async openKnock(sock, who, link, kid, cpost = '', rmsg = '') {
     if (!okKnockId(kid)) return this.say(sock, 'error', { code: 'bad_knock' });
@@ -195,37 +225,49 @@ export class Hub {
       if (!knockHourOk(hl, kid)) return this.say(sock, 'knock_wait', { ms: 3600000 }, 1000);   // 5 new chat requests an hour (same as the worker)
       this.knockHour.set(who.device, hl);
     }
-    if (!this.doors.has(owner)) this.doors.set(owner, { socks: new Set(), book: {} });
-    const door = this.doors.get(owner), now = this.now();
+    const door = this.door(owner), now = this.now();
+    const saved = door.done.get(kid);   // accepted while this page was away: straight to the saved chat
+    if (saved && saved.device === who.device && now - saved.at < KNOCK.doneMs) return this.say(sock, 'knock_saved', { lc: saved.lc }, 1000);
     let since = now;
     for (const o of [...door.socks]) if (o.meta.who.device === who.device) {   // the same visitor again: the newer socket wins, the clock keeps running
-      if (o.meta.kid === kid) since = o.meta.since; else this.knockGone(owner, o.meta.kid);
+      if (o.meta.kid !== kid) this.knockGone(owner, o.meta.kid);
       this.endKnock(o, 'replaced');
     }
-    if (door.socks.size >= KNOCK.maxWaiting) return this.say(sock, 'knock_busy', {}, 1000);
+    for (const e of [...door.pend.values()]) if (e.kid !== kid && e.mem.device === who.device) this.knockGone(owner, e.kid);   // an older request of theirs (page away)
+    const prev = door.pend.get(kid); if (prev) since = prev.since;
+    const liveKids = new Set([...door.socks].map((s) => s.meta.kid));
+    if (door.socks.size + [...door.pend.keys()].filter((k) => !liveKids.has(k) && k !== kid).length >= KNOCK.maxWaiting) return this.say(sock, 'knock_busy', {}, 1000);   // on the page + away
     const wait = knockGate(door.book, who.pub, kid, now);
     if (wait) return this.say(sock, 'knock_wait', { ms: wait }, 1000);
     const src = rmsg ? 'reply' : cpost ? 'confess' : '';
     Object.assign(sock.meta, { kind: 'knock', key: owner, kid, since, src, about });
     door.socks.add(sock);
-    const left = Math.max(1000, since + KNOCK.waitMs - now);
-    sock.send(frame('knock_waiting', { ms: left }));
-    sock.meta.timer = setTimeout(() => { if (door.socks.has(sock)) { this.endKnock(sock, 'knock_timeout'); this.knockGone(owner, kid, true); } }, left);
-    sock.meta.timer.unref?.();
-    if (this.toFriend(owner, 'knock', { id: kid, pub: who.pub, emoji: who.emoji, hue: who.hue, at: since, ...(src ? { src } : {}), ...(about ? { about } : {}) })) return;
-    if (!src) sock.send(frame('knock_offline', {}));   // the owner isn't in the app (same as the worker): a push, and the visitor can leave a message now
-    if (this.store.kv(owner, 'knock_push_id') === kid || now - Number(this.store.kv(owner, 'knock_push_at') || 0) < KNOCK.pushEveryMs) return;
-    this.store.setKv(owner, 'knock_push_id', kid); this.store.setKv(owner, 'knock_push_at', String(now));
-    await this.pushTo(owner, { k: src === 'reply' ? 'reply' : 'knock' }, KNOCK.waitMs / 1000, 'high');
+    const e = prev || { kid, owner };
+    Object.assign(e, { mem: { device: who.device, friend: who.friend, pub: who.pub, nick: who.nick, emoji: who.emoji, hue: who.hue, pk: sock.meta.pk || '' }, since, src, about, away: 0, push: false, missAt: 0 });
+    door.pend.set(kid, e); this.knockTimer(owner, e);
+    sock.send(frame('knock_waiting', { ms: Math.max(1000, since + KNOCK.waitMs - now) }));
+    if (this.toFriend(owner, 'knock', this.knockItem(e))) return;
+    if (!src) sock.send(frame('knock_offline', {}));   // the owner isn't in the app (same as the worker): a push; the visitor keeps waiting
+    const pushed = JSON.parse(this.store.kv(owner, 'knock_pushed') || '[]');   // one push per request (not one a minute)
+    if (pushed.includes(kid)) return;
+    this.store.setKv(owner, 'knock_pushed', JSON.stringify([...pushed, kid].slice(-KNOCK.pushedKeep)));
+    await this.pushTo(owner, { k: src === 'reply' ? 'reply' : 'knock' }, 86400, 'high');
   }
   /** the owner lets a visitor in (only ever their own door) → a normal match */
   answerKnock(sock, who, kid) {
-    const ask = [...(this.doors.get(who.friend)?.socks || [])].find((s) => s.meta.kid === kid);
-    this.toFriend(who.friend, 'knock_gone', { id: kid });
-    if (!ask) return this.say(sock, 'knock_gone', {}, 1000);
-    this.doors.get(who.friend).socks.delete(ask); clearTimeout(ask.meta.timer); ask.meta.kind = 'knocked';
-    sock.meta.kind = 'knocked';
-    return this.pair(sock, ask, [], false, true);
+    const d = this.doors.get(who.friend), ask = [...(d?.socks || [])].find((s) => s.meta.kid === kid), e = d?.pend.get(kid);
+    if (ask) { this.knockGone(who.friend, kid); ask.meta.kind = 'knocked'; d.socks.delete(ask); sock.meta.kind = 'knocked'; return this.pair(sock, ask, [], false, true); }
+    if (acceptAway(e) === 'saved') {   // the visitor's page is closed but they have notifications: a saved chat now, and a ping
+      const id = randomId(12);
+      this.lcInit(id, { device: who.device, friend: who.friend, pub: who.pub, nick: who.nick, emoji: who.emoji, hue: who.hue, pk: sock.meta.pk || '' }, e.mem, e.src || '');
+      d.done.set(kid, { lc: id, device: e.mem.device, at: this.now() });
+      this.knockGone(who.friend, kid);
+      this.say(sock, 'knock_saved', { lc: id }, 1000);
+      this.pushTo(e.mem.friend, { k: 'knock_ok', f: id, n: String(who.nick || '').slice(0, 40) }, 86400, 'high').catch(() => {});
+      return;
+    }
+    this.knockGone(who.friend, kid, !!e);   // they left without notifications: missed — never an empty chat
+    return this.say(sock, 'knock_gone', {}, 1000);
   }
   w(sock) { const m = sock.meta; return { id: m.who.device, key: m.who.pub, interests: m.interests, since: m.since, blocked: m.blocked, last: m.last, sock }; }
   tryMatch(sock) {
@@ -740,6 +782,7 @@ export class Hub {
       if (m.t === 'leave' || m.t === 'skip') return sock.close(1000, 'left');
       return;
     }
+    if (meta.kind === 'knock' && m.t === 'knock_cancel') { this.say(sock, 'knock_cancelled', {}, 1000); return this.visitorGone(sock, true); }   // the visitor's own Cancel
     if (meta.kind === 'again' || meta.kind === 'knock') return;
     if ((m.t === 'msg' || m.t === 'friend_msg') && m.hp) { try { sock.close(1000, 'bye'); } catch (_) {} return; }   // the honeypot (Part E)
     if (m.t === 'msg' && meta.kind !== 'friend') { const st = this.limits(sock); if (machineRhythm(noteSend(st.times || (st.times = []), this.now()))) { sock.send(frame('challenge', { why: 'rhythm' })); try { sock.close(4401, 'challenge'); } catch (_) {} return; } }
@@ -1021,7 +1064,7 @@ export class Hub {
       const ls = linkSetting(m, this.linkOn(me.friend));   // (a connect never switches a link off: stranger-core/linkchat.js)
       if (ls !== null) {   // "My anonymous link" on / off; off sends everyone waiting away
         m.link = ls; this.store.setKv(me.friend, 'link', ls ? '1' : null); this.store.setKv(me.friend, 'link_off', ls ? null : String(Date.now())); if (ls) this.store.setKv(me.friend, 'link_made', '1');
-        if (!m.link) for (const s of [...(this.doors.get(me.friend)?.socks || [])]) this.endKnock(s, 'knock_off');
+        if (!m.link) { const d = this.doors.get(me.friend); for (const s of [...(d?.socks || [])]) this.endKnock(s, 'knock_off'); if (d) { for (const e of d.pend.values()) clearTimeout(e.timer); d.pend.clear(); } }
       }
       if (typeof m.idk === 'string' && m.idk !== this.store.kv(me.friend, 'idk')) {
         const had = !!this.store.kv(me.friend, 'idk'); this.store.setKv(me.friend, 'idk', m.idk);
@@ -1039,8 +1082,9 @@ export class Hub {
       }
       return; }
     if (m.t === 'knock_decline') {   // "not now" to a visitor of my anonymous link
-      const door = this.doors.get(me.friend), ask = okKnockId(m.id) && [...(door?.socks || [])].find((s) => s.meta.kid === m.id);
-      if (ask) { knockDeclined(door.book, ask.meta.who.pub, this.now()); this.endKnock(ask, 'knock_no'); }
+      const door = this.doors.get(me.friend), ask = okKnockId(m.id) && [...(door?.socks || [])].find((s) => s.meta.kid === m.id), e = okKnockId(m.id) && door?.pend.get(m.id);
+      if (ask || e) knockDeclined(door.book, ask ? ask.meta.who.pub : e.mem.pub, this.now());
+      if (ask) this.endKnock(ask, 'knock_no');
       return this.knockGone(me.friend, String(m.id).slice(0, 24));
     }
     // ── friend voice calls: consent + signalling relay only (like FriendDO) ──
@@ -1100,7 +1144,7 @@ export class Hub {
     const meta = sock.meta;
     if (!meta || !meta.kind) return;
     if (meta.kind === 'match') this.pools.get(meta.key)?.delete(sock);
-    else if (meta.kind === 'knock') { clearTimeout(meta.timer); this.doors.get(meta.key)?.socks.delete(sock); this.knockGone(meta.key, meta.kid, true); }   // the visitor left
+    else if (meta.kind === 'knock') this.visitorGone(sock, false);   // the visitor's page closed: kept, or missed after the grace minute
     else if (meta.kind === 'again') { const set = this.again.get(meta.key); if (set) { set.delete(sock); if (!set.size) this.again.delete(meta.key); } }
     else if (meta.kind === 'chat') {
       const chat = this.chats.get(meta.key);

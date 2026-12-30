@@ -370,30 +370,41 @@ export class FriendDO extends DurableObject<Env> {
   }
   /** who is waiting right now: a knock id, an avatar and a block key — never a name */
   knocks(): any[] { return JSON.parse(this.kv('knocks') || '[]').filter((k: any) => k.at > Date.now() - KNOCK.waitMs); }
-  async knock(k: { id: string; pub: string; emoji: string; hue: number; at: number; src?: string; about?: string }) {
+  async knock(k: { id: string; pub: string; emoji: string; hue: number; at: number; src?: string; about?: string; away?: boolean; push?: boolean }) {
     if (!this.linkLive() && k.src !== 'confess' && k.src !== 'reply') return 'off';
     if (this.lcBlocked(k.pub)) return 'off';   // blocked in a saved link chat: the same answer as "off"   // a confession message: the writer's own "allow messages" switch decided; a reply: they wrote to that person first
     this.setKv('knocks', JSON.stringify([...this.knocks().filter((x) => x.id !== k.id), k].slice(-KNOCK.maxWaiting)));
     this.sql.exec("DELETE FROM notices WHERE id = ?", 'km' + k.id);   // (a reconnect: not missed after all)
     const socks = this.sockets();
-    if (socks.length) { for (const o of socks) o.send(frame('knock', k)); return 'delivered'; }
-    if (this.kv('knock_push_id') === k.id || Date.now() - Number(this.kv('knock_push_at') || 0) < KNOCK.pushEveryMs) return 'waiting';
-    this.setKv('knock_push_id', k.id); this.setKv('knock_push_at', String(Date.now()));
-    this.ctx.waitUntil(this.pushTo({ k: k.src === 'reply' ? 'reply' : 'knock' }, KNOCK.waitMs / 1000, 'high').catch(() => 'offline'));
-    return 'waiting';
+    for (const o of socks) o.send(frame('knock', k));
+    // one push per request (not one a minute): the owner sees every request even with the app closed
+    const pushed: string[] = JSON.parse(this.kv('knock_pushed') || '[]');
+    if (!socks.length && !pushed.includes(k.id)) {
+      this.setKv('knock_pushed', JSON.stringify([...pushed, k.id].slice(-KNOCK.pushedKeep)));
+      this.ctx.waitUntil(this.pushTo({ k: k.src === 'reply' ? 'reply' : 'knock' }, 86400, 'high').catch(() => 'offline'));
+    }
+    return socks.length ? 'delivered' : 'waiting';
   }
-  /** no longer waiting. missed = they left or gave up before an answer: noted once for the next visit (no identity) */
+  /** the visitor's page closed while waiting: the owner's list says so (push = they'll be told when accepted) */
+  knockAway(id: string, push: boolean) {
+    const l = this.knocks(), k = l.find((x) => x.id === id); if (!k) return;
+    k.away = true; k.push = push; this.setKv('knocks', JSON.stringify(l));
+    for (const o of this.sockets()) o.send(frame('knock', k));
+  }
+  /** no longer waiting. missed = they left before an answer (no notifications to tell them): kept as "missed" for the owner (no identity) */
   knockGone(id: string, missed = false) {
-    const had = this.knocks().some((k) => k.id === id) || missed;
+    const had = this.knocks().some((k) => k.id === id);
     this.setKv('knocks', JSON.stringify(this.knocks().filter((k) => k.id !== id)));
     const socks = this.sockets();
-    for (const o of socks) o.send(frame('knock_gone', { id }));
-    if (missed && had && !socks.length && this.linkOn()) {
-      this.sql.exec("DELETE FROM notices WHERE id LIKE 'km%'");
+    for (const o of socks) o.send(frame('knock_gone', missed ? { id, missed: true } : { id }));
+    if (missed && had && this.linkOn()) {
       const at = Date.now();
-      this.sql.exec('INSERT INTO notices (id, data, at) VALUES (?, ?, ?)', 'km' + id, JSON.stringify({ id: 'km' + id, kind: 'knock_missed', at }), at);
+      this.sql.exec('INSERT OR REPLACE INTO notices (id, data, at) VALUES (?, ?, ?)', 'km' + id, JSON.stringify({ id: 'km' + id, kind: 'knock_missed', at }), at);
+      this.sql.exec("DELETE FROM notices WHERE id LIKE 'km%' AND id NOT IN (SELECT id FROM notices WHERE id LIKE 'km%' ORDER BY at DESC LIMIT 20)");
     }
   }
+  /** can this person be pinged (a visitor whose request is accepted after their page closed)? */
+  hasPush(kind: string) { return Object.keys(this.subs()).some((k) => pushFor(k, kind)); }
   // ── 💌 Messages: anonymous messages left at my link (stranger-core/amsg.js). Kept 30 days; the sender is never shown. ──
   amsgTidy() { this.sql.exec('DELETE FROM amsg WHERE at < ?', Date.now() - AMSG.keepMs); }
   /** a visitor leaves a message (already filtered + rate-limited by the sender's own object) */

@@ -37,6 +37,7 @@ const NOTE = {
   greengage: (d) => ({ title: 'তোমার গ্রুপে কথা চলছে 👀', body: (d.n || 'Your group') + ' is talking — come say hi', tag: 'group-' + (d.f || ''), open: d.f ? 'app#group=' + d.f : 'app' }),
   knock: () => ({ title: '👀 Guess Me · Someone wants to chat with you anonymously', body: 'তোমার Guess Me link থেকে কেউ live chat করতে চায় — এখনই খোলো', tag: 'knock', open: 'app#notifications' }),
   // 🔗 a new message in a saved link chat: who (their Mask, or the anonymous alias) — never the text; opens that chat
+  knock_ok: (d) => ({ title: '✅ ' + (d.n || 'ও') + ' তোমার chat request accept করেছে 💬', body: 'Guess Me · They accepted your chat request — tap to open the chat', tag: 'knock_ok-' + (d.f || ''), open: d.f ? 'app#lchat=' + d.f : 'app#inbox', requireInteraction: true }),
   lmsg: (d) => ({ title: '👀 ' + (d.n || 'বেনামি') + ' · নতুন message', body: 'Guess Me · New message in your anonymous chat', tag: 'lmsg-' + (d.f || ''), open: d.f ? 'app#lchat=' + d.f : 'app#inbox' }),
   // 💌 a message left at my link / a reply to a message I left — never the text
   amsg: () => ({ title: '👀 Guess Me · You got a new anonymous message 💌', body: 'তোমার Guess Me link-এ নতুন anonymous message এসেছে 💌', tag: 'amsg', open: 'app#messages' }),

@@ -133,6 +133,7 @@ export async function linkKeys() {
   return {
     pub,
     adopt: (lc) => idbPut('lc:' + lc, { privateKey: kp.privateKey, pub }),
+    keep: () => idbPut('kp:' + pub, { privateKey: kp.privateKey, pub, at: Date.now() }),   // a link request: kept so a chat accepted after this page closed can use it
     async finish(peerPub, chat) {
       if (!okPub(peerPub) || peerPub === pub) throw new Error('bad_peer_key');
       const secret = await shared(kp.privateKey, peerPub), salt = enc.encode('stranger-random|' + chat);
@@ -150,6 +151,14 @@ async function lcSecret(lc, peerPub) {
   if (!k || !k.privateKey) throw new Error('no_key');
   const v = { pub: k.pub, peer: peerPub, secret: await shared(k.privateKey, peerPub) };
   lcBase.set(lc, v); return v;
+}
+/** a chat accepted while my request's page was closed: its key was kept under my public key (linkKeys().keep()) → true if adopted */
+export async function adoptPending(lc, myPk) {
+  if (!okPub(myPk)) return false;
+  const k = await idbGet('kp:' + myPk).catch(() => null);
+  if (!k || !k.privateKey) return false;
+  await idbPut('lc:' + lc, { privateKey: k.privateKey, pub: k.pub }); await idbDel('kp:' + myPk);
+  return true;
 }
 /** does this device hold the key for that conversation (and is it the one the server knows)? */
 export async function linkHasKey(lc, myPk) { const k = await idbGet('lc:' + lc).catch(() => null); return !!(k && k.privateKey && (!myPk || k.pub === myPk)); }

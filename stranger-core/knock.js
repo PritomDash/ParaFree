@@ -6,11 +6,13 @@
 import { parseMaskId } from './masks.js';
 
 export const KNOCK = {
-  waitMs: 10 * 60 * 1000,          // how long a visitor waits
+  waitMs: 24 * 3600 * 1000,        // a request stays open until the owner accepts / declines or the visitor cancels (at most a day)
+  graceMs: 60 * 1000,              // the visitor's page closed and they have no notifications: "missed" after this unless they come back
+  doneMs: 24 * 3600 * 1000,        // an accepted request remembers its saved chat this long (the visitor's page coming back is sent there)
   maxWaiting: 10,                  // visitors waiting for one person at the same time
   againMs: 2 * 60 * 1000,          // the same visitor may knock on the same door again after this long
   declinedMs: 24 * 3600 * 1000,    // … or after this long when the owner said no
-  pushEveryMs: 60 * 1000,          // at most one push a minute to the owner
+  pushedKeep: 30,                  // request ids remembered as already pushed to the owner (one push per request)
   perDevice10Min: 20,              // knock sockets one device may open in 10 minutes (reconnects included)
   perHour: 5,                      // new chat requests one visitor may send in an hour (any links; a reconnect isn't new)
 };
@@ -43,3 +45,13 @@ export function knockHourOk(log, kid, now = Date.now()) {
 }
 /** The owner said no: this visitor can't ask again for a day. */
 export function knockDeclined(book, pub, now) { book[pub] = { id: '', until: now + KNOCK.declinedMs, no: true }; }
+
+/**
+ * The visitor's page closed while their request was open (Dec 2026: requests no longer vanish with the page).
+ * With notifications on they are pinged when the owner accepts, so the request stays; without, it stays for
+ * KNOCK.graceMs (a locked phone, an app switch) and then the owner sees it as missed — never an empty chat.
+ * → { away, push, missAt } (missAt 0 = never by itself)
+ */
+export function visitorLeft(hasPush, now) { return { away: now, push: !!hasPush, missAt: hasPush ? 0 : now + KNOCK.graceMs }; }
+/** what the owner's "Accept" does with a request whose visitor isn't on the page: 'saved' (a saved chat + a push) or 'gone' (missed) */
+export const acceptAway = (p) => (p && p.away && p.push ? 'saved' : 'gone');
