@@ -77,6 +77,7 @@ const CLIENT = {
   transfer: ['target'],                          // owner: make another member the owner
   leave_group: [],                               // leave a private group for good (switching tabs never does)
   knock_decline: ['id'],                         // friend socket: "not now" to someone waiting at my anonymous link
+  knock_cancel: [],                              // a visitor's own "cancel my request" (the request socket)
   group_respond: ['group', 'id', 'join'],        // friend socket: answer a group invite                                    // group chats: who is here (avatar + Mask ID; online first)                            // group chats: older messages (scrolling up), before = a time
   // friend voice calls (friend socket only; signalling relay — audio is peer-to-peer and never reaches a server)
   call_allow: ['to', 'on'],                      // "📞 Allow calls from <friend>"

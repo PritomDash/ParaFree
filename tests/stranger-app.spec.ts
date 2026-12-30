@@ -30,7 +30,7 @@ test.beforeAll(async () => {
     db.close();`;
   execFileSync(process.execPath, ['--disable-warning=ExperimentalWarning', '-e', seed, DB, ...Object.values(DEV), ...SEEDED]);
   server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', path.join(ROOT, 'stranger-server', 'src', 'server.js')], {
-    env: { ...process.env, PORT: String(PORT), HMAC_SECRET: 'pw-secret', ADMIN_TOKEN: 'pw-admin', DB_FILE: DB, ALLOWED_ORIGINS: ORIGIN, IP_CONNECTS_PER_MIN: '2000', STRANGER_TEST_CLOCK: '1' },   // every test browser shares 127.0.0.1
+    env: { ...process.env, PORT: String(PORT), HMAC_SECRET: 'pw-secret', ADMIN_TOKEN: 'pw-admin', DB_FILE: DB, ALLOWED_ORIGINS: ORIGIN, IP_CONNECTS_PER_MIN: '2000', STRANGER_TEST_CLOCK: '1', STRANGER_KNOCK_GRACE_MS: '2500' },   // every test browser shares 127.0.0.1
     stdio: ['ignore', 'pipe', 'inherit'],
   });
   await new Promise<void>((resolve, reject) => {
@@ -2760,6 +2760,7 @@ test('Anonymous link upgrade (375 px, 3 sessions): two visitors wait at once ("W
   await setup(co, 'deviceplaywrightamsgownerxxxxxxx', { rulesAccepted: true });
   await setup(c1, 'deviceplaywrightamsgvisit1xxxxxxx', { rulesAccepted: true });
   await setup(c2, 'deviceplaywrightamsgvisit2xxxxxxx', { rulesAccepted: true });
+  for (const c of [c1, c2]) await c.addInitScript(() => { (window as any).__KNOCK_LEAVE_MS = 400; });   // ("a message instead" shows after a minute; shortened here)
   for (const c of [co, c1, c2]) await c.addInitScript(() => { try { if (!localStorage.getItem('stranger_lang')) localStorage.setItem('stranger_lang', 'en'); } catch (e) {} });   // these visitors picked English (the Guess Me page is Bangla first)
   const O = await co.newPage(), V1 = await c1.newPage(), V2 = await c2.newPage();
   const errors = [...errorsOf(O), ...errorsOf(V1), ...errorsOf(V2)];
@@ -3003,9 +3004,14 @@ test('ME LINK final (375×812, Bangla, owner + 2 visitors): choose the link name
   await c3.addInitScript(() => { try { localStorage.setItem('stranger_lang', 'bn'); } catch (e) {} });
   const V3 = await c3.newPage(); errors.push(...errorsOf(V3));
   await V3.waitForTimeout(800);
+  await c3.addInitScript(() => { (window as any).__KNOCK_LEAVE_MS = 600; });   // ("a message instead" after a minute; shortened here)
   await V3.goto(ORIGIN + PATH); await V3.click('#askBtn');
-  await expect(V3.locator('.am-compose h3')).toHaveText('ও এখন online নেই। একটা anonymous message রেখে যাও 💌', { timeout: 15000 });
-  await expect(V3.locator('.knock-wait .spinner')).toBeHidden(); await expect(V3.locator('.knock-title')).toBeHidden();   // offline: no "waiting…" over it
+  // Dec 2026: the owner being offline no longer replaces the request — "waiting…" stays (the request is kept), a message after a minute
+  await expect(V3.locator('.knock-title')).toHaveText(PATH.split('/').pop() + ' রাজি হওয়ার অপেক্ষা…', { timeout: 15000 });
+  await expect(V3.locator('.knock-away')).toHaveText('ও এখন অ্যাপে নেই — খুললেই তোমার request দেখবে।');
+  await expect(V3.locator('.knock-notify')).toHaveText('এই পেজটা খোলা রাখো — চলে গেলে এক মিনিট পর request শেষ হয়ে যাবে।');   // (no notifications possible here: honest)
+  await V3.locator('.knock-leave').click({ timeout: 5000 });
+  await expect(V3.locator('.am-compose h3')).toBeVisible();
   await V3.screenshot({ path: path.join(SH, 'offline-375.png') });
   await V3.fill('.am-ta', 'তোমার হাসিটা খুব সুন্দর'); await V3.click('.am-send');
   await expect(V3.locator('.own-card .oc-done')).toHaveText('✅ Message পাঠানো হয়েছে — anonymous-ভাবে!', { timeout: 10000 });
@@ -4272,4 +4278,94 @@ test('📲 in-app browsers (Instagram / Facebook / Messenger, Android + iPhone):
     await c.close();
   }
   await co.close();
+});
+
+// 👀 Dec 2026: link chat requests stayed 5–6 s (they ended with the visitor's page): 17 requests, 2 accepted. Now a request
+// stays until Accept / Decline / the visitor's Cancel; the visitor can turn on notifications and close the page (Accept →
+// a saved chat + a ping); without notifications a closed page becomes "missed" for the owner (never an empty chat).
+// Owner on desktop + visitor on a phone, then the other way round. (The grace minute is 2.5 s in this harness.)
+test('👀 link requests stay open: no auto-dismiss; Requests tab + badge; visitor notifications → closes the page → Accept = saved chat they open from the ping; Cancel; no notifications → "missed"; a message after a minute', async ({ browser }) => {
+  test.setTimeout(240000);
+  const cfg = { proto: 1, configured: true, backend: 'cf', ws: `ws://127.0.0.1:${PORT}`, friendWs: `ws://127.0.0.1:${PORT}`, api: `http://127.0.0.1:${PORT}`, friendApi: `http://127.0.0.1:${PORT}`,
+    online: 3, rooms: [{ room: 'everyone', online: 2 }], roomsOpen: true, full: false, vapid: 'BHdj5ow8v6gwkJlcSamIvMO6UnylCyWCUgn4fP_BiRbXV9hU-PuWmYFXjhCRjoV6k3JDE4gjke_mM5G3NexJUvQ' };
+  const stubPush = (ctx: BrowserContext) => ctx.addInitScript(() => {
+    let perm = 'default';
+    Object.defineProperty(Notification, 'permission', { get: () => perm });
+    (Notification as any).requestPermission = async () => { perm = 'granted'; return perm; };
+    (PushManager.prototype as any).subscribe = async () => ({ endpoint: 'https://push.example/knock1', toJSON: () => ({ endpoint: 'https://push.example/knock1', keys: { p256dh: 'BPUBKEYxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx', auth: 'AUTHxxxxxxxxxxxxxxxxxx' } }) });
+  });
+  const gm = (lang: string) => (l: string) => { (window as any).__STRANGER_SITE = 'gm'; (window as any).__KNOCK_LEAVE_MS = 3000; try { localStorage.setItem('stranger_lang', l); } catch (e) {} };
+  const SH = path.join(__dirname, 'screenshots', 'knock-stay'); fs.mkdirSync(SH, { recursive: true });
+  const makeLink = async (O: Page) => {
+    await O.goto(ORIGIN + '/app');
+    await O.locator('.gm-hero .gm-make').click({ timeout: 15000 });
+    { const later = O.locator('.modal button', { hasText: /পরে|Later/ }).first(); if (await later.isVisible({ timeout: 3000 }).catch(() => false)) await later.click(); }
+    { const back = O.locator('.own-ready .btn-ghost'); if (await back.isVisible({ timeout: 5000 }).catch(() => false)) await back.click(); }
+    await expect(O.locator('.gm-hero.has .gm-pill-url')).toContainText('guessme.parafree.app/', { timeout: 15000 });
+    return '/u/' + (await O.locator('.gm-hero .gm-pill-url').textContent())!.split('/')[1];
+  };
+  for (const [round, ownVp, visVp] of [['owner-desktop', { width: 1280, height: 800 }, { width: 390, height: 844 }], ['owner-phone', { width: 390, height: 844 }, { width: 1280, height: 800 }]] as const) {
+    const r = round === 'owner-desktop' ? 'a' : 'b';
+    const co = await browser.newContext({ viewport: ownVp }); await co.addInitScript(gm('en'), 'en');
+    await setup(co, ('deviceplaywrightkstayowner' + r + 'xxxxxxxxxx').slice(0, 33), { rulesAccepted: true });
+    const O = await co.newPage(); const errors = errorsOf(O);
+    const PATH = await makeLink(O);
+    // ── 1) a visitor with notifications: the request stays (no auto-dismiss), they close the page, Accept → a saved chat ──
+    const c1 = await browser.newContext({ viewport: visVp }); await c1.addInitScript(gm('en'), 'en'); await stubPush(c1);
+    await setup(c1, ('deviceplaywrightkstayvisit1' + r + 'xxxxxxxxx').slice(0, 33), { rulesAccepted: true, config: cfg });
+    const V = await c1.newPage(); errors.push(...errorsOf(V));
+    await V.goto(ORIGIN + PATH); await V.click('#askBtn');
+    await expect(V.locator('.knock-title')).toHaveText('Waiting for ' + PATH.split('/').pop() + ' to accept…', { timeout: 15000 });
+    await expect(V.locator('.knock-hint')).toHaveText('Your request stays open until they answer.');
+    await expect(V.locator('.knock-notify')).toContainText('Get a notification the moment they accept');
+    const bar = O.locator('.knock-bar'); await expect(bar).toHaveCount(1, { timeout: 15000 });
+    await O.waitForTimeout(8000); await expect(bar).toHaveCount(1); await expect(bar.locator('.kb-ok')).toBeVisible();   // no auto-dismiss (was gone after 5–6 s)
+    await expect(O.locator('[data-lcbadge="req"]').first()).toHaveText('1');   // the Requests tab's unread badge
+    await V.locator('.knock-notify-on').click();
+    await expect(V.locator('.knock-notify')).toHaveText('✅ Notifications on — we’ll ping you when they accept. You can close this page; your request stays open.');
+    await V.waitForTimeout(3200); await expect(V.locator('.knock-leave')).toHaveText('💌 Leave a message instead');   // after "a minute" (shortened)
+    await V.screenshot({ path: path.join(SH, `${round}-visitor-waiting.png`) });
+    await V.close();   // the visitor leaves the page
+    await expect(bar.locator('.kb-away')).toHaveText('👋 Left the page — Accept and they’ll get a notification', { timeout: 10000 });
+    await O.waitForTimeout(3500); await expect(bar).toHaveCount(1);   // still open after the grace time (they have notifications)
+    await O.screenshot({ path: path.join(SH, `${round}-owner-away-request.png`) });
+    await bar.locator('.kb-ok').click();
+    await expect(O.locator('.composer textarea')).toBeVisible({ timeout: 15000 });   // the saved chat opens for the owner
+    await expect(O.locator('.toast').last()).toContainText('your message waits for them');
+    await O.locator('.composer textarea').fill('Hi! Sorry I was away 🙂'); await O.locator('.composer .send').click();
+    await expect(O.locator('.msg.mine').last()).toContainText('Hi! Sorry I was away');
+    // the visitor comes back (the "they accepted" ping opens the app): the chat is in their inbox and the message reads fine
+    const V2 = await c1.newPage(); errors.push(...errorsOf(V2));
+    await V2.goto(ORIGIN + '/app');
+    await V2.locator('.lc-list .item').first().click({ timeout: 15000 });
+    await expect(V2.locator('.msg:not(.mine)').last()).toContainText('Hi! Sorry I was away', { timeout: 20000 });
+    await V2.screenshot({ path: path.join(SH, `${round}-visitor-opened-from-ping.png`) });
+    await O.locator('.chat-bar .back-btn').click().catch(() => {});
+    // ── 2) Cancel: gone for the owner, not missed ──
+    const c2 = await browser.newContext({ viewport: visVp }); await c2.addInitScript(gm('bn'), 'bn');
+    await setup(c2, ('deviceplaywrightkstayvisit2' + r + 'xxxxxxxxx').slice(0, 33), { rulesAccepted: true });
+    const W = await c2.newPage(); errors.push(...errorsOf(W));
+    await W.goto(ORIGIN + PATH); await W.click('#askBtn');
+    await expect(W.locator('.knock-title')).toBeVisible({ timeout: 15000 });
+    await expect(O.locator('.knock-bar')).toHaveCount(1, { timeout: 15000 });
+    await W.locator('.knock-cancel').click();
+    await expect(O.locator('.knock-bar')).toHaveCount(0, { timeout: 10000 });
+    // ── 3) no notifications: the page closes → after the grace time the owner's bar says "missed" and stays; Requests tab lists it ──
+    const c3 = await browser.newContext({ viewport: visVp }); await c3.addInitScript(gm('en'), 'en');
+    await setup(c3, ('deviceplaywrightkstayvisit3' + r + 'xxxxxxxxx').slice(0, 33), { rulesAccepted: true });
+    const X = await c3.newPage(); errors.push(...errorsOf(X));
+    await X.goto(ORIGIN + PATH); await X.click('#askBtn');
+    await expect(X.locator('.knock-title')).toBeVisible({ timeout: 15000 });
+    await expect(O.locator('.knock-bar')).toHaveCount(1, { timeout: 15000 });
+    await X.close();
+    await expect(O.locator('.knock-bar.kb-missed')).toContainText('⏰ Missed — they left before you answered', { timeout: 15000 });
+    await O.waitForTimeout(4000); await expect(O.locator('.knock-bar.kb-missed')).toHaveCount(1);   // stays until OK
+    await O.screenshot({ path: path.join(SH, `${round}-owner-missed.png`) });
+    await O.locator('.kb-missed-ok').click(); await expect(O.locator('.knock-bar')).toHaveCount(0);
+    await O.goto(ORIGIN + '/app'); await O.click('.lci-tab[data-t="req"]', { timeout: 15000 });
+    await expect(O.locator('.lc-missed')).toHaveCount(1); await expect(O.locator('.lc-missed b')).toHaveText('⏰ Missed — they left before you answered');
+    await expect(O.locator('.lc-req:not(.lc-missed)')).toHaveCount(0);
+    expect(errors).toEqual([]);
+    for (const c of [c1, c2, c3, co]) await c.close();
+  }
 });

@@ -1,4 +1,5 @@
 // Overflow server: the same protocol behaviour as the worker, on fake sockets (no network).
+import { KNOCK } from '../../stranger-core/knock.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Hub } from '../src/hub.js';
@@ -254,9 +255,40 @@ test('"My anonymous link" (same as the worker): off by default, accept → norma
   await msg(F, { t: 'settings', link: true });
   F.close(1000);
   const y = await ask(dev(84), 'knockid0007'); y.close(1000);
-  const back = (await open('/ws/friend', { device: O })).last('friends');
-  assert.equal(back.link, true); assert.deepEqual(back.knocks, []);
+  let back = (await open('/ws/friend', { device: O })).last('friends');
+  assert.equal(back.link, true);   // the page closed without notifications: kept for the grace minute (shown as away), then missed
+  assert.deepEqual(back.knocks.map((k) => [k.id, k.away, k.push]), [['knockid0007', true, false]]);
+  const e = hub.doors.get(back.you.friend).pend.get('knockid0007');
+  assert.equal(e.missAt - e.away, KNOCK.graceMs);
+  e.missAt = hub.now() - 1; hub.knockTimer(back.you.friend, e); await new Promise((r) => setTimeout(r, 60));
+  back = (await open('/ws/friend', { device: O })).last('friends');
+  assert.deepEqual(back.knocks, []);
   assert.deepEqual(back.notices.map((n) => n.kind), ['knock_missed']);
+});
+
+test('link requests stay open (Dec 2026): Cancel → gone, not missed; a visitor with notifications leaves → Accept makes a saved chat + pings them; their page coming back opens it', async () => {
+  const api = (path, body) => hub.http('POST', path, new URLSearchParams(), { age: 18, ...body }, {}, '8.8.4.6', 'h');
+  const PK = 'B' + 'a'.repeat(86), O = dev(90), V = dev(91), W = dev(92);
+  for (const d of [O, V, W]) old(d);
+  const mask = (await api('/api/mask', { device: O })).body.mask.id, link = mask.replace('#', '-');
+  const F = await open('/ws/friend', { device: O }); await msg(F, { t: 'settings', link: true });
+  const ask = (d, kid) => open('/ws/match', { device: d, knock: link, kid, pk: PK });
+  const c = await ask(W, 'knockid0101');
+  await msg(c, { t: 'knock_cancel' });
+  assert.ok(c.last('knock_cancelled'));
+  assert.equal(F.last('knock_gone').id, 'knockid0101'); assert.equal(F.last('knock_gone').missed, undefined);
+  const vs = (await open('/ws/friend', { device: V })).last('friends').you.friend;
+  hub.store.setKv(vs, 'pushes', JSON.stringify({ legacy: { endpoint: 'https://push.invalid/x', keys: { p256dh: 'x', auth: 'y' } } }));   // the visitor turned notifications on
+  const v = await ask(V, 'knockid0102'); assert.ok(v.last('knock_waiting'));
+  v.close(1000); await new Promise((r) => setTimeout(r, 30));
+  assert.deepEqual([F.last('knock').id, F.last('knock').away, F.last('knock').push], ['knockid0102', true, true]);
+  const a = await open('/ws/match', { device: O, answer: 'knockid0102', pk: PK });
+  const lc = a.last('knock_saved').lc; assert.match(lc, /^[a-z0-9]{24}$/);
+  assert.equal(F.last('knock_gone').id, 'knockid0102');
+  assert.ok((await open('/ws/friend', { device: V })).last('friends').lconvs.some((x) => x.id === lc));   // the visitor's saved chat
+  assert.equal((await ask(V, 'knockid0102')).last('knock_saved').lc, lc);   // their page comes back: that chat, not a new request
+  const back = (await open('/ws/friend', { device: O })).last('friends');
+  assert.deepEqual(back.knocks, []); assert.ok(!back.notices.some((n) => n.id === 'kmknockid0101'));
 });
 
 test('Groups 2.0 (same as the worker): public join without a code, /groups never lists private, name check, 5 a day, owner tools, 3 reports hide, admin restores, resting', async () => {

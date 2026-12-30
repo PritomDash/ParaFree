@@ -663,6 +663,7 @@ const notices = {
     else l.unshift({ key: k, kind, data, at: Date.now(), read: false, count: 1 });
     this.save(l);
   },
+  patch(key, data) { const l = this.list(), n = l.find((x) => x.key === key); if (n) { Object.assign(n.data, data); this.save(l); } },   // (no new alert: e.g. a request's visitor left the page)
   remove(key) { this.save(this.list().filter((n) => n.key !== key)); },
   read(key) { const l = this.list(); const n = l.find((x) => x.key === key); if (n) n.read = true; this.save(l); },
   readAll() { this.save(this.list().map((n) => ({ ...n, read: true }))); },
@@ -721,7 +722,7 @@ function openNotice(n) {
   if (n.kind === 'friend_request' || n.kind === 'friends_now') return go('friends');
   if (n.kind === 'report_action') return toast(t('nReportAction'), 4000);
   if (n.kind === 'knock') return answerKnock(d.id);
-  if (n.kind === 'knock_missed') return go('settings');
+  if (n.kind === 'knock_missed') return go('link', { tab: 'req' });
   if (n.kind === 'group_warning' && d.group) return openRoom({ group: d.group });
 }
 
@@ -2209,12 +2210,47 @@ async function copyBio(where) {
       ga('share_click', { via: 'bio', where, v: i }); copyText(bioText(i)); close(); } }, bioText(i)))),
     h('div', { class: 'row' }, h('button', { class: 'btn btn-ghost', text: t('back'), onclick: () => close() }))), 'sheet bio-sheet');
 }
+/** 👀 link requests stay open (Dec 2026): the visitor's "get notified" card, the owner's away / missed states (styles kept here, next to the code) */
+function knockCss() {
+  if (document.getElementById('knock-css')) return;
+  document.head.append(h('style', { id: 'knock-css', text: [
+    '.knock-notify { margin: 10px auto 4px; max-width: 420px; padding: 12px 14px; border-radius: 14px; background: var(--surface2); border: 1px solid var(--border); display: grid; gap: 8px; justify-items: center; text-align: center; }',
+    '.knock-notify p { margin: 0; line-height: 1.5; }',
+    '.knock-notify.on { border-color: color-mix(in srgb, var(--accent2) 60%, transparent); }',
+    'p.knock-notify { display: block; }',
+    '.knock-away { margin: 6px auto 0; max-width: 420px; }',
+    '.knock-bar .kb-t { display: block; }',
+    '.knock-bar .kb-away, .lc-req .lc-req-away { display: block; font-size: 12.5px; color: var(--text2); margin-top: 2px; }',
+    '.knock-bar .kb-away[hidden] { display: none; }',
+    '.knock-bar.kb-missed { opacity: .96; }',
+    '.knock-bar .kb-ic, .lc-missed .kb-ic { font-size: 22px; width: 36px; text-align: center; flex: none; }',
+    '.lc-missed-h { margin: 16px 0 6px; font-weight: 700; }',
+    '.lc-missed b { font-weight: 600; }'
+  ].join('\n') }));
+}
+/** a link request: "a message instead" shows after this long (tests shorten it) */
+const KNOCK_LEAVE_AFTER = Number(window.__KNOCK_LEAVE_MS) || 60000;
+/** the waiting screen: get pinged the moment they accept (then this page can close; the request stays open) */
+function notifyCard() {
+  knockCss(); const S2 = L();
+  if (!pushPossible() || (isIOS() && !standalone()) || Notification.permission === 'denied') return h('p', { class: 'small muted knock-notify', text: S2.notifyKeep });
+  if (notifReady()) return h('p', { class: 'small knock-notify on', text: S2.notifyAlready });
+  const card = h('div', { class: 'knock-notify' }, h('p', { class: 'small', text: S2.notifyAsk }));
+  const btn = h('button', { type: 'button', class: 'btn btn-primary btn-sm knock-notify-on', text: S2.notifyOn, onclick: async () => {
+    btn.disabled = true;
+    if ((await enablePush({ ready: false })) && notifReady()) { ga('stranger_knock_notify', {}); card.classList.add('on'); card.replaceChildren(h('p', { class: 'small', text: S2.notifyDone })); }
+    else btn.disabled = false;
+  } });
+  card.append(btn);
+  return card;
+}
 const newKnockId = () => Array.from(crypto.getRandomValues(new Uint8Array(14)), (b) => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('');
 function gotKnock(k, liveNow) {
   if (blocks.keys().includes(k.pub)) return declineKnock(k.id);   // someone I blocked: a quiet no
   const l = notices.list(), had = l.some((n) => n.key === 'kn:' + k.id);
-  if (had) return;
-  notices.add('knock', { id: k.id, emoji: k.emoji, hue: k.hue, ...(k.src ? { src: k.src } : {}) }, 'kn:' + k.id);
+  const st = { away: !!k.away, push: !!k.push };
+  if (had) { notices.patch('kn:' + k.id, st); knockBarState(k); return; }   // the same request again (the visitor's page left / came back)
+  notices.add('knock', { id: k.id, emoji: k.emoji, hue: k.hue, ...st, ...(k.src ? { src: k.src } : {}) }, 'kn:' + k.id);
   if (!liveNow) return;
   beep(); localNotify('knock', {});
   knockBar(k);
@@ -2226,17 +2262,36 @@ function syncKnocks(list) {
   for (const k of list) gotKnock(k, false);
   for (const k of list) knockBar(k);   // everyone waiting, newest on top
 }
-/** the pending requests: one bar each over whatever is open (newest on top) — Accept / Decline; each accepted one is its own chat */
+const knockLabel = (k) => k.src === 'confess' ? '🌙 ' + t('nKnockConfess') : k.src === 'reply' ? L().replied : t('nKnock');
+/** the pending requests: one bar each over whatever is open (newest on top) — Accept / Decline; each accepted one is its own chat.
+ *  A bar never goes away by itself: only Accept, Decline, the visitor's Cancel — or it turns into "missed" (they left, no notifications) */
 function knockBar(k) {
   if (blocks.keys().includes(k.pub)) return;
-  if (document.querySelector('.knock-bar[data-knock="' + k.id + '"]')) return;
+  knockCss();
+  if (document.querySelector('.knock-bar[data-knock="' + k.id + '"]')) return knockBarState(k);
   let stack = document.querySelector('.knock-stack');
   if (!stack) { stack = h('div', { class: 'knock-stack', role: 'region', 'aria-label': t('nKnock') }); document.body.append(stack); }
-  const kt = k.src === 'confess' ? '🌙 ' + t('nKnockConfess') : k.src === 'reply' ? L().replied : t('nKnock');
-  const bar = h('div', { class: 'knock-bar', role: 'alertdialog', 'aria-label': kt, 'data-knock': k.id }, avatar(k, 36), h('span', { class: 'grow', text: kt }),
-    h('button', { type: 'button', class: 'btn btn-primary btn-sm', text: t('accept'), onclick: () => { bar.remove(); answerKnock(k.id); } }),
+  const kt = knockLabel(k);
+  const bar = h('div', { class: 'knock-bar', role: 'alertdialog', 'aria-label': kt, 'data-knock': k.id }, avatar(k, 36),
+    h('span', { class: 'grow' }, h('span', { class: 'kb-t', text: kt }), h('small', { class: 'kb-away', hidden: true })),
+    h('button', { type: 'button', class: 'btn btn-primary btn-sm kb-ok', text: t('accept'), onclick: () => { bar.remove(); answerKnock(k.id); } }),
     h('button', { type: 'button', class: 'btn btn-ghost btn-sm kb-no', 'aria-label': t('decline'), text: t('decline'), onclick: () => { bar.remove(); declineKnock(k.id); } }));
   stack.prepend(bar);
+  knockBarState(k);
+}
+function knockBarState(k) {
+  const b = document.querySelector('.knock-bar[data-knock="' + k.id + '"] .kb-away'); if (!b) return;
+  b.hidden = !(k.away && k.push); b.textContent = L().reqAway;
+}
+/** the visitor left without notifications: the bar says "missed" and stays until the owner taps OK (never an empty chat) */
+function knockMissed(id) {
+  notices.remove('kn:' + id);
+  notices.add('knock_missed', { id: 'km' + id, kind: 'knock_missed', at: Date.now() }, 'nt:km' + id);
+  const bar = document.querySelector('.knock-bar[data-knock="' + id + '"]');
+  if (!bar) return;
+  bar.classList.add('kb-missed'); bar.setAttribute('aria-label', L().reqMissed);
+  bar.replaceChildren(h('span', { class: 'kb-ic', 'aria-hidden': 'true', text: '⏰' }), h('span', { class: 'grow', text: L().reqMissed }),
+    h('button', { type: 'button', class: 'btn btn-ghost btn-sm kb-missed-ok', text: L().reqMissedOk, onclick: () => { bar.remove(); notices.read('nt:km' + id); } }));
 }
 function declineKnock(id) { notices.remove('kn:' + id); friendSock()?.send({ t: 'knock_decline', id }); }
 /** the owner taps Chat: their key goes to the visitor through the same match as a random chat */
@@ -2257,7 +2312,11 @@ async function answerKnock(id) {
     if (f.lc) { try { await keys.adopt(f.lc); } catch (_) { return toast(t('secureFail'), 3500); } ga('stranger_link_chat', { side: 'owner' }); beep('match'); return openLinkChat(f.lc, { from: 'link', fresh: true }); }
     try { f.session = await keys.finish(f.peerPk, f.chat); } catch (_) { return toast(t('secureFail'), 3500); }
     ga('stranger_link_chat', { side: 'owner' }); f.knock = 'owner'; beep('match'); openChat(f); });
-  sock.on('knock_gone', () => gone(t('knockLeft')));
+  sock.on('knock_saved', async (f) => { if (done) return; done = true; sock.close();   // the visitor left the page but has notifications: a saved chat, they're pinged
+    if (!f || !/^[a-z0-9]{24}$/.test(f.lc || '')) return toast(t('connError'), 3000);
+    try { await keys.adopt(f.lc); } catch (_) { return toast(t('secureFail'), 3500); }
+    ga('stranger_link_chat', { side: 'owner', away: 'yes' }); toast(L().reqSaved, 5000); return openLinkChat(f.lc, { from: 'link', fresh: true }); });
+  sock.on('knock_gone', () => gone(t('knockLeft')));   // (missed: the friend socket's knock_gone says so)
   sock.on('*', (f) => { const r = refusal(f); if (r || f.t === 'error') gone(r || t('connError')); });
   sock.on('close', () => gone(t('connError')));
 }
@@ -2281,25 +2340,28 @@ async function knockOn(link, cpost = '', rmsg = '', handle = '') {
   view = 'chat'; shell();
   root.classList.add('in-convo');
   const v = viewEl(), kid = newKnockId(), keys = await E2E.linkKeys();
-  const title = h('h2', { class: 'knock-title', text: link && !cpost && !rmsg ? L().waitingFor(name) : t('knockWaiting', name) }), text = h('p', { class: 'muted', text: t('knockWaitHint') });
-  const spin = h('div', { class: 'spinner', role: 'progressbar', 'aria-label': title.textContent }), left = h('p', { class: 'small muted knock-left' });
-  const acts = h('div', { class: 'knock-acts' }), box = h('div', { class: 'waiting knock-wait' }, spin, title, text, left, tipCard(), acts);
-  const leave = () => { over = true; clearInterval(tick); sock.close(); current = null; go('chat', { force: true }); };
-  let over = false, until = 0;
-  const tick = setInterval(() => { if (over || !left.isConnected) return clearInterval(tick); if (until) left.textContent = t('knockMinutes', Math.max(1, Math.ceil((until - Date.now()) / 60000))); }, 1000);
-  acts.append(h('button', { type: 'button', class: 'btn btn-ghost', text: t('cancel'), onclick: leave }));
-  const canLeave = !!link && !cpost && !rmsg;   // a visitor of an anonymous link can always leave a message instead of waiting
-  if (canLeave) acts.append(h('button', { type: 'button', class: 'btn btn-ghost knock-leave', text: L().leave, onclick: () => leaveMessage(link) }));
+  keys.keep().catch(() => {});   // kept on this device: if they accept after this page closed, the saved chat uses this key
+  const canLeave = !!link && !cpost && !rmsg;   // a visitor of an anonymous link can leave a message instead of waiting
+  const S2 = L();
+  // "waiting for a reply…" until they accept or decline, or I cancel — the request no longer ends when this page closes
+  const title = h('h2', { class: 'knock-title', text: canLeave ? S2.waitingFor(name) : t('knockWaiting', name) }), text = h('p', { class: 'muted knock-hint', text: canLeave ? S2.waitHint : t('knockWaitHint') });
+  const spin = h('div', { class: 'spinner', role: 'progressbar', 'aria-label': title.textContent }), away = h('p', { class: 'small muted knock-away', hidden: true, text: S2.ownerAway });
+  const acts = h('div', { class: 'knock-acts' }), box = h('div', { class: 'waiting knock-wait' }, spin, title, text, away, notifyCard(), tipCard(), acts);
+  let over = false;
+  const leave = () => { over = true; sock.close(); current = null; go('chat', { force: true }); };   // Back: the request stays (notifications) or ends after a minute
+  const cancel = () => { if (over) return; over = true; try { sock.send({ t: 'knock_cancel' }); } catch (_) {} setTimeout(() => sock.close(), 400); ga('stranger_link_knock', { result: 'cancel' }); current = null; toast(S2.reqCancelled, 2500); go('chat', { force: true }); };
+  acts.append(h('button', { type: 'button', class: 'btn btn-ghost knock-cancel', text: canLeave ? S2.cancelReq : t('cancel'), onclick: cancel }));
+  if (canLeave) setTimeout(() => {   // after a minute: a message instead (the request stays open too)
+    if (over || !box.isConnected || box.querySelector('.knock-leave')) return;
+    acts.prepend(h('button', { type: 'button', class: 'btn btn-primary knock-leave', text: S2.leaveInstead, onclick: () => leaveMessage(link) }));
+  }, KNOCK_LEAVE_AFTER);
   v.append(box);
-  // not answered in 2 minutes (offline / busy): the message box comes up right here — the request keeps waiting too
-  const offlineBox = () => { if (!over && box.isConnected && !box.querySelector('.am-compose')) { box.querySelector('.knock-leave')?.remove(); [...box.children].forEach((c) => { if (c !== acts) c.hidden = true; }); box.classList.add('knock-offline'); box.prepend(composeBox(link, { offline: true })); } };   // offline: no spinner or "waiting…" — just the message box (the request stays open quietly)
-  if (canLeave) setTimeout(offlineBox, 120000);
   const sock = connect(wsUrl(config.ws, '/ws/match', rmsg ? { rknock: rmsg, kid, pk: keys.pub } : cpost ? { cknock: cpost, kid, pk: keys.pub } : { knock: link, kid, pk: keys.pub }), { reconnect: true });
-  current = { active: () => false, end: () => { over = true; clearInterval(tick); sock.close(); } };
+  current = { active: () => false, end: () => { over = true; sock.close(); } };
   pushNav({ onBack: leave });
   const end = (msg, how) => {   // an honest ending, and what to do instead
-    if (over) return; over = true; clearInterval(tick); sock.close(); ga('stranger_link_knock', { result: how });
-    spin.remove(); left.remove(); box.querySelector('.tip-card')?.remove();
+    if (over) return; over = true; sock.close(); ga('stranger_link_knock', { result: how });
+    spin.remove(); away.remove(); box.querySelector('.tip-card')?.remove(); box.querySelector('.knock-notify')?.remove();
     title.textContent = msg; text.textContent = cpost ? t('confessKnockInstead') : t('knockInstead'); acts.innerHTML = '';
     box.querySelector('.am-compose')?.remove();
     if (how === 'self') {   // my own link: what it's for + Share (no search)
@@ -2319,10 +2381,16 @@ async function knockOn(link, cpost = '', rmsg = '', handle = '') {
     acts.append(h('button', { type: 'button', class: 'btn btn-primary btn-big', text: '🔎 ' + t('findStrangerBig'), onclick: () => { current = null; startMatching(); } }),
       h('button', { type: 'button', class: 'btn btn-ghost', text: '👀 ' + t('getMyLink'), onclick: () => { current = null; go('settings', { force: true }); } }));
   };
-  sock.on('knock_waiting', (f) => { until = Date.now() + (f.ms || 0); });
-  sock.on('knock_offline', () => { if (canLeave) offlineBox(); });   // the owner isn't in the app: "ও এখন অনলাইনে নেই…" + the message box (the request keeps waiting)
-  sock.on('matched', async (f) => { over = true; clearInterval(tick); sock.close(); current = null;
-    if (f.lc) { try { await keys.adopt(f.lc); } catch (_) { toast(t('secureFail'), 3500); return go('chat', { force: true }); } ga('stranger_link_chat', { side: 'visitor' }); beep('match'); return openLinkChat(f.lc, { from: 'link', fresh: true }); }
+  sock.on('knock_offline', () => { if (canLeave && !over) away.hidden = false; });   // the owner isn't in the app: they get a push; the request stays open
+  const opened = async (lc) => {   // accepted (live, or after this page was away): the saved chat
+    over = true; sock.close(); current = null;
+    try { await keys.adopt(lc); } catch (_) { toast(t('secureFail'), 3500); return go('chat', { force: true }); }
+    ga('stranger_link_chat', { side: 'visitor' }); beep('match'); return openLinkChat(lc, { from: 'link', fresh: true });
+  };
+  sock.on('knock_saved', (f) => { if (f && /^[a-z0-9]{24}$/.test(f.lc || '')) { toast(S2.acceptedOpen, 3000); opened(f.lc); } });
+  sock.on('knock_cancelled', () => { over = true; });
+  sock.on('matched', async (f) => { over = true; sock.close(); current = null;
+    if (f.lc) return opened(f.lc);
     try { f.session = await keys.finish(f.peerPk, f.chat); } catch (_) { toast(t('secureFail'), 3500); return go('chat', { force: true }); }
     ga('stranger_link_chat', { side: 'visitor' }); f.knock = 'visitor'; beep('match'); openChat(f); });
   sock.on('knock_off', () => end(cpost ? t('confessKnockOff') : t('knockOff'), 'off'));
@@ -2561,14 +2629,22 @@ function linkView(opts = {}) {
     } else if (tab === 'msg') {
       const box = h('div', { class: 'am-list' }); body.append(box); amsgListInto(box);
     } else {
-      const reqs = knockReqs();
-      if (!reqs.length) body.append(emptyState(getLang(), 'req', share));
+      const reqs = knockReqs(), S2 = L(); knockCss();
+      const missed = notices.list().filter((n) => n.kind === 'knock_missed' && Date.now() - n.at < 7 * 86400000).slice(0, 20);   // the last week's missed requests
+      if (!reqs.length && !missed.length) body.append(emptyState(getLang(), 'req', share));
       for (const n of reqs) {
         const d = n.data || {};
         body.append(h('div', { class: 'item lc-req', 'data-knock': d.id }, avatar(d, 40),
-          h('span', { class: 'grow' }, h('b', { text: d.src === 'confess' ? X.reqConfess : d.src === 'reply' ? X.reqReply : X.reqLine }), h('small', { class: 'muted when', text: whenOf(n.at) })),
+          h('span', { class: 'grow' }, h('b', { text: d.src === 'confess' ? X.reqConfess : d.src === 'reply' ? X.reqReply : X.reqLine }), h('small', { class: 'muted when', text: whenOf(n.at) }),
+            d.away && d.push ? h('small', { class: 'lc-req-away', text: S2.reqAway }) : null),
           h('button', { type: 'button', class: 'btn btn-primary btn-sm lc-acc', text: X.accept, onclick: () => answerKnock(d.id) }),
           h('button', { type: 'button', class: 'btn btn-ghost btn-sm lc-dec', text: X.decline, onclick: () => { declineKnock(d.id); draw(); refreshBadges(); } })));
+      }
+      if (missed.length) {   // ⏰ they left before an answer (no notifications to tell them): shown, never an empty chat
+        body.append(h('h3', { class: 'lc-missed-h small muted', text: S2.reqMissedH }));
+        for (const n of missed) body.append(h('div', { class: 'item lc-req lc-missed' }, h('span', { class: 'kb-ic', 'aria-hidden': 'true', text: '⏰' }),
+          h('span', { class: 'grow' }, h('b', { text: S2.reqMissed }), h('small', { class: 'muted when', text: whenOf(n.at) }))));
+        if (missed.some((n) => !n.read)) { const l = notices.list(); for (const n of l) if (n.kind === 'knock_missed') n.read = true; notices.save(l); }   // seen here
       }
     }
     refreshBadges();
@@ -2834,6 +2910,7 @@ async function syncLinkChats() {
     for (const c of (state.lconvs || []).filter((x) => Number(x.unread) > 0 && x.id !== state.openLink).slice(0, 20)) {
       const r = await amsgApi('/api/lchat/pull', { id: c.id, rep: myRep() });
       if (!r || !r.ok || !r.hist || !r.hist.length) continue;
+      if (r.myPk && !(await E2E.linkHasKey(c.id, r.myPk))) await E2E.adoptPending(c.id, r.myPk).catch(() => false);   // accepted after my request's page closed: the kept key
       const out = []; let top = 0;
       for (const m of r.hist) { top = Math.max(top, m.seq); const b = await E2E.linkDecrypt(c.id, r.peerPk, m, m.mine).catch(() => null); out.push(b ? { id: m.id, mine: !!m.mine, text: b.text, sticker: b.sticker, re: b.re, at: m.at, seq: m.seq } : { id: m.id, mine: !!m.mine, at: m.at, seq: m.seq, x: 1 }); }   // x: can't be read on this device (the chat shows one grey line)
       await lcAdd(c.id, out);
@@ -2930,7 +3007,7 @@ async function openLinkChat(id, { from = 'link', fresh = false } = {}) {
     role = f.role; peer = f.peer; peerPk = f.peerPk || '';
     if (peer) avBox.replaceChildren(avatar(peer, 38));
     drawRole();
-    myOk = await E2E.linkHasKey(id, f.myPk);
+    myOk = (await E2E.linkHasKey(id, f.myPk)) || (await E2E.adoptPending(id, f.myPk).catch(() => false));   // accepted after my request's page closed: the kept key
     if (!myOk) await rekey().catch(() => {});
     if (!list.el.querySelector('.lc-role')) list.sys('🎭 ' + (role === 'o' ? X.ownerNote : X.visitorNote), null, 'lc-role');
     let top = 0;
@@ -3042,7 +3119,7 @@ function ensureFriendSocket() {
     if (view === 'friends' && !current) go('friends', { force: true }); });
   s.on('friend_request', (f) => { localNotify('req', { n: f.nick, f: f.friend }); state.requests = [...state.requests.filter((r) => r.friend !== f.friend), f]; { const c = document.querySelector('.req-chip'); if (c) { c.hidden = false; c.querySelector('.badge').textContent = String(state.requests.length); } } notices.add('friend_request', { nick: f.nick, friend: f.friend }, 'fr:' + f.friend); toast('🤝 ' + t('nFriendRequest', f.nick)); if (view === 'friends' && !current) go('friends', { force: true }); });
   s.on('knock', (k) => { gotKnock(k, true); if (state.onLinkChange) state.onLinkChange(); });
-  s.on('knock_gone', (f) => { notices.remove('kn:' + f.id); document.querySelectorAll('.knock-bar').forEach((b) => { if (b.dataset.knock === f.id) b.remove(); }); if (state.onLinkChange) state.onLinkChange(); });
+  s.on('knock_gone', (f) => { if (f.missed) knockMissed(f.id); else { notices.remove('kn:' + f.id); document.querySelectorAll('.knock-bar').forEach((b) => { if (b.dataset.knock === f.id) b.remove(); }); } if (state.onLinkChange) state.onLinkChange(); });
   // 🔗 a saved link chat changed (new / a message / read / deleted): the lists, badges, and a toast for a new message elsewhere
   s.on('lconv', (c) => {
     const old = (state.lconvs || []).find((x) => x.id === c.id);
@@ -3369,16 +3446,18 @@ function handleOpen(hash) {
 window.addEventListener('hashchange', () => { if (/^#(lchat|inbox|messages|own)=?/.test(location.hash)) handleOpen(location.hash); });   // (a notification opened while the app is already on screen)
 try { navigator.serviceWorker && navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.t === 'open') { try { handleOpen(new URL(e.data.url).hash); } catch (_) {} } }); } catch (_) {}
 
-async function enablePush() {
+async function enablePush({ ready = true } = {}) {   // ready: the "you're all set" test notification (worded for a link owner)
   try {
-    if ((await Notification.requestPermission()) !== 'granted') return;
+    if ((await Notification.requestPermission()) !== 'granted') return false;
     const reg = await navigator.serviceWorker.ready;
     const key = Uint8Array.from(atob(config.vapid.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((config.vapid.length + 3) % 4)), (c) => c.charCodeAt(0));
     const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
     await fetch((config.friendApi || config.api) + '/api/push/subscribe', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device: DEVICE, age: 18, rep: myRep(), subscription: (() => { const j = sub.toJSON(); return { endpoint: j.endpoint, keys: j.keys }; })() }) });
     toast('🔔 ✓');
+    if (!ready) return true;
     try { await reg.showNotification(getLang() === 'bn' ? 'সব রেডি 👀' : 'You’re all set 👀', { body: getLang() === 'bn' ? 'কেউ তোমার Guess Me লিংকে লিখলেই এখানে জানতে পারবে।' : 'You’ll hear here as soon as someone writes on your Guess Me link.', icon: SITE_MODE === 'gm' ? '/icons/gm-192.png' : '/icons/icon-192.png', tag: 'gm-test' }); } catch (_) {}   // the test notification
-  } catch (_) { toast(t('connError')); }
+    return true;
+  } catch (_) { toast(t('connError')); return false; }
 }
 
 // ══════════ install the app (PWA) ══════════
