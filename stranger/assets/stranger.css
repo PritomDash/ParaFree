@@ -1537,3 +1537,33 @@ input:autofill { background-color: var(--surface2); color: var(--text); }
 .nick-count.over { color: var(--err); }
 html[data-site="gm"] .gm-warn, :root[data-theme="dark"] .gm-store .gm-warn { color: #ffc58f; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .gm-store .gm-warn { color: #ffc58f; } }
+
+/* Small-screen layout guardrails: keep copy and flex/grid children inside the viewport. */
+html, body { max-width: 100%; }
+body { overflow-x: clip; }
+img, video, canvas, iframe { max-width: 100%; }
+h1, h2, h3, p, li, td, th, summary, label { overflow-wrap: anywhere; }
+.wrap, .card, .view, .view-pad, .panel, .modal, .lp-card, .lp-body,
+.app-bar, .chat-bar, .composer, .composer .field, .chat-row, .item,
+.hero-card, .hc-body, .gm-card { min-width: 0; }
+
+@media (max-width: 420px) {
+  .top .wrap { gap: 6px; padding-inline: 12px; }
+  .top .back-pf { display: none; }
+  .top .brand { min-width: 0; gap: 5px; }
+  .top .brand .lg-full { width: clamp(72px, 23vw, 90px); height: auto; }
+  .top .inst-pill { padding-inline: 9px; font-size: 12px; }
+  .top .menu-btn { flex: none; }
+  .lp-body { padding: 16px 14px 18px; }
+  .lp-body h1 { font-size: clamp(28px, 8.5vw, 36px); }
+  .lp-sec .btn { white-space: normal; overflow-wrap: anywhere; }
+  .view-pad { padding: 12px; }
+}
+
+@media (max-width: 350px) {
+  .top .brand small { display: none; }
+  .top .inst-pill { max-width: 92px; white-space: normal; line-height: 1.15; }
+  .app-bar { gap: 6px; padding-inline: 8px; }
+  .chat-bar { gap: 4px; }
+  .chat-bar .next-pill { padding-inline: 9px; }
+}

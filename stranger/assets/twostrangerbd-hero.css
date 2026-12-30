@@ -7,7 +7,7 @@
 .two-brand{display:inline-flex;align-items:center;text-decoration:none}
 .two-brand img{display:block;width:clamp(125px,9vw,155px);height:auto}
 .two-hero-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:clamp(1.5rem,4vw,5rem);min-height:clamp(470px,35vw,640px);padding:1rem 0 0}
-.two-copy{align-self:center;max-width:720px}
+.two-copy{align-self:center;max-width:720px;min-width:0}
 .two-new{display:inline-block;color:#2c1909;background:#ffa765;border-radius:999px;padding:.22rem .75rem;font-size:.85rem;font-weight:800;letter-spacing:.045em}
 .two-home .two-copy h1{color:#fff;font-size:clamp(3.1rem,4.4vw,5.1rem);line-height:1.03;letter-spacing:-.045em;font-weight:850;max-width:680px;margin:1rem 0 .85rem}
 .two-home .two-guess{color:#f3f8ef;font-size:clamp(1rem,1.35vw,1.35rem);line-height:1.5;max-width:680px;margin:0 0 1.15rem}
@@ -33,12 +33,28 @@
 .two-home a:focus-visible,.two-home button:focus-visible{outline:3px solid #ffb36f;outline-offset:4px}
 @media(max-width:760px){
  .two-shell{width:calc(100% - 2.5rem);padding:1.4rem 0 1.8rem}
- .two-hero-grid{grid-template-columns:1fr;gap:1.3rem;min-height:0;padding:1.3rem 0 0}
+ .two-hero-grid{grid-template-columns:minmax(0,1fr);gap:1.3rem;min-height:0;padding:1.3rem 0 0}
  .two-home .two-copy h1{font-size:clamp(2.7rem,10vw,4rem);max-width:550px}
  .two-map{max-width:500px;margin:0 auto}
- .two-map span{padding:.4rem .65rem}
+ .two-map span{padding:.4rem .65rem;max-width:calc(100% - 1rem);white-space:normal;overflow-wrap:anywhere;font-size:clamp(.72rem,3.2vw,.95rem)}
+ .two-map-hi{left:auto;right:6%}
 }
 @media(max-width:380px){.two-regions button{padding:.5rem .75rem}.two-shell{width:calc(100% - 2rem)}}
+
+@media(max-width:420px){
+ .two-shell{width:calc(100% - 2rem)}
+ .two-home .two-copy h1{font-size:clamp(2.35rem,11vw,2.8rem);letter-spacing:-.035em;overflow-wrap:anywhere}
+ .two-regions button{max-width:100%;padding:.55rem .8rem;white-space:normal}
+ .two-start{width:100%;padding-inline:1rem}
+ .two-actions{gap:.8rem}
+ .two-actions a,.two-actions button{max-width:100%;overflow-wrap:anywhere}
+ .two-guides{width:calc(100% - 1.5rem);padding:1rem}
+ .two-guide-links a{max-width:100%;overflow-wrap:anywhere}
+ .two-home .top .wrap{gap:6px;padding-inline:12px}
+ .two-home .top .back-pf{display:none}
+ .two-home .top .brand{min-width:0}
+ .two-home .top .inst-pill{padding-inline:9px;font-size:12px}
+}
 
 .two-home .top{background:#102a20;border-color:#ffffff18;color:#f4fff7}
 .two-home .top .brand{display:none}
