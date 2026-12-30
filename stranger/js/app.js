@@ -2490,7 +2490,9 @@ function leaveMessage(link) { return modal((box, close) => box.append(composeBox
 function ownCard(from, done = false) {
   const S2 = L();
   return h('div', { class: 'own-card' }, h('p', { class: 'oc-done', text: done ? S2.sentDone : S2.ownTitle2 }), h('p', { text: S2.ownHint }),
-    h('button', { type: 'button', class: 'btn btn-own', text: S2.ownBtn, onclick: () => makeOwnLink(from) }));
+    h('button', { type: 'button', class: 'btn btn-own', text: S2.ownBtn, onclick: () => makeOwnLink(from) }),
+    // 📲 after a message is sent: the install prompt again (in Facebook / Instagram / Messenger it opens the "open in Chrome / Safari" help)
+    done && installState() !== 'installed' ? h('button', { type: 'button', class: 'btn btn-ghost oc-install', 'data-install': '', style: 'margin-top:8px;width:100%', text: getLang() === 'bn' ? '📲 Guess Me অ্যাপ ইনস্টল করো' : '📲 Install the Guess Me app', onclick: () => installApp('after_send') }) : null);
 }
 /** one tap: the visitor's own link at once (no sign-up) → Me → link, the notification sheet, then Share to story / Copy for bio */
 async function makeOwnLink(from = 'link') {
