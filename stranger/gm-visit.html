@@ -51,16 +51,33 @@ h1 .nm{background:var(--warm);-webkit-background-clip:text;background-clip:text;
 .going{display:grid;place-items:center;min-height:50vh}.spin{width:40px;height:40px;border-radius:50%;border:3px solid var(--line);border-top-color:#ffb36b;animation:sp 1s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}
 footer{max-width:520px;width:100%;margin:0 auto;padding:10px 18px max(18px,env(safe-area-inset-bottom));text-align:center;font-size:13px;color:var(--mut)}
 footer a{color:var(--mut);display:inline-flex;min-height:44px;align-items:center;padding:0 8px}
+.hd-r{display:flex;align-items:center;gap:8px}
+.inst-pill{min-height:44px;padding:0 14px;border-radius:999px;border:1px solid rgba(255,207,110,.5);background:rgba(255,179,107,.12);color:var(--ink);font:inherit;font-size:14px;font-weight:750;cursor:pointer;white-space:nowrap}
+.inst-bg{position:fixed;inset:0;z-index:90;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center}
+.inst-sheet{position:relative;width:min(460px,100vw);background:#141b30;color:var(--ink);border:1px solid var(--line);border-bottom:0;border-radius:22px 22px 0 0;padding:20px 20px calc(18px + env(safe-area-inset-bottom));text-align:left;animation:instUp .2s ease-out}
+@keyframes instUp{from{transform:translateY(24px)}}
+@media (min-width:720px){.inst-bg{align-items:center}.inst-sheet{border-radius:22px;border-bottom:1px solid var(--line)}}
+.inst-sheet h3{margin:0 0 8px;font-size:18px}.inst-p{margin:0 0 10px;line-height:1.5}.inst-sheet .muted{color:var(--mut)}.inst-sheet .small{font-size:14px}
+.inst-steps{list-style:none;margin:6px 0 12px;padding:0;display:flex;flex-direction:column;gap:8px}
+.inst-steps li{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--line);border-radius:14px;font-weight:600}
+.inst-ic{display:inline-flex;width:42px;height:42px;align-items:center;justify-content:center;border-radius:12px;background:rgba(255,179,107,.14);color:#ffc58f;flex:none}
+.inst-n{width:22px;height:22px;border-radius:50%;background:#5fd39a;color:#0c1222;font-size:12px;font-weight:800;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.inst-row{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.inst-sheet .btn{min-height:46px;font-size:16px;padding:0 16px;border-radius:14px}
+.inst-sheet .btn-primary{background:var(--warm);color:#1b1020}.inst-sheet .btn-ghost{background:var(--glass);color:var(--ink);border:1px solid var(--line)}
+@media (max-width:380px){header{padding-inline:12px;gap:6px}.brand{font-size:1rem;gap:6px}.brand svg{width:30px;height:30px}.inst-pill{padding:0 10px;font-size:13px}.lang{padding:0 10px;font-size:13px}.hd-r{gap:6px}}
 [hidden]{display:none!important}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
+<script>/* install prompt (Android / desktop Chrome) for the 📲 Install pill */window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__strangerInstall=e;});</script>
 <script>try{var s=localStorage.getItem('stranger_lang');if(s==='en')document.documentElement.lang='en';}catch(e){}</script>
 <script>/* a tap here counts for the app page this tab opens next (no human-check box for people who just tapped) */['pointerdown','keydown','touchstart'].forEach(function(e){addEventListener(e,function(){try{sessionStorage.setItem('pf_it','1')}catch(_){}},{capture:true,passive:true,once:true})})</script></head>
 <body>
 <div class="aurora" aria-hidden="true"></div><div class="stars" aria-hidden="true"></div>
 <header>
   <a class="brand" href="/"><svg width="34" height="34" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="lgv" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5fd39a"/><stop offset="1" stop-color="#2d6a4f"/></linearGradient></defs><path d="M15 9h33a11 11 0 0 1 11 11v17a11 11 0 0 1-11 11H31l-12 10v-10h-4A11 11 0 0 1 4 37V20A11 11 0 0 1 15 9z" fill="url(#lgv)"/><ellipse cx="22.5" cy="28" rx="7" ry="8" fill="#fff"/><ellipse cx="40.5" cy="28" rx="7" ry="8" fill="#fff"/><circle cx="25.5" cy="29.5" r="3.6" fill="#13261e"/><circle cx="43.5" cy="29.5" r="3.6" fill="#13261e"/><circle cx="53" cy="12" r="10" fill="#f4845f" stroke="#fff" stroke-width="2.5"/><path d="M49.6 9.6a3.6 3.6 0 1 1 5.2 3.2c-1.1.6-1.6 1.2-1.6 2.3" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/><circle cx="53.2" cy="18.4" r="1.5" fill="#fff"/></svg>Guess Me</a>
-  <button type="button" class="lang" id="langBtn" aria-label="বাংলা / English">English</button>
+  <div class="hd-r"><button type="button" class="inst-pill" id="instBtn" data-install="" data-en="📲 Install">📲 ইনস্টল</button>
+  <button type="button" class="lang" id="langBtn" aria-label="বাংলা / English">English</button></div>
 </header>
 <main>
   <section id="ok" hidden>
@@ -117,12 +134,26 @@ footer a{color:var(--mut);display:inline-flex;min-height:44px;align-items:center
   function hit(k) { if (hitBase) { try { navigator.sendBeacon(hitBase + '/hit?k=' + k); } catch (_) {} } else hitQ.push(k); }
   fetch('/api/stranger-config', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (c) { hitBase = c.friendApi || c.api || null; if (hitBase) hitQ.splice(0).forEach(hit); }).catch(function () {});
   if (D) hit('gm_visit');
+  // 📲 Install (also in Facebook / Instagram / Messenger: there it opens "open in Chrome" (Android) / "open in Safari" (iPhone))
+  var standalone = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+  if (standalone || LS.get('stranger_installed') === '1') $('instBtn').hidden = true;
+  var instGa = function (n, p) { if (window.gtag) gtag('event', n, p); };
+  $('instBtn').addEventListener('click', function () {
+    var ev = window.__strangerInstall;
+    if (ev) {   // the native dialog, straight from the tap (waiting would spend the tap)
+      window.__strangerInstall = null; instGa('install_button_clicked', { where: 'gm_visit', state: 'prompt' });
+      try { ev.prompt(); ev.userChoice.then(function (r) { if (r && r.outcome === 'accepted') { LS.set('stranger_installed', '1'); $('instBtn').hidden = true; } }); return; } catch (e) { window.__strangerInstall = ev; }
+    }
+    import('/js/install.js').then(function (m) { m.openInstall('gm_visit', { lang: lang, ga: instGa, url: location.href.split('#')[0], name: 'Guess Me' }); });
+  });
+  window.addEventListener('appinstalled', function () { LS.set('stranger_installed', '1'); $('instBtn').hidden = true; });
   $('askBtn').addEventListener('click', function () { go('ask'); });
   $('leaveBtn').addEventListener('click', function () { go('leave'); });
   $('ownBtn').addEventListener('click', function () { hit('gm_own_tap'); go('own'); });
   window.addEventListener('pageshow', function (e) { if (e.persisted) { $('going').hidden = true; $('ok').hidden = !D; } });   // Back from the app
   var idle = window.requestIdleCallback || function (f) { return setTimeout(f, 1200); };
   window.addEventListener('load', function () { idle(function () {   // the name never goes to Analytics
+    try { if ('serviceWorker' in navigator && !(navigator.connection && navigator.connection.saveData)) navigator.serviceWorker.register('/sw.js').catch(function () {}); } catch (e) {}
     var s = document.createElement('script'); s.async = true; s.src = 'https://www.googletagmanager.com/gtag/js?id=G-0QEEGS0DZQ'; document.head.appendChild(s);
     window.dataLayer = window.dataLayer || []; window.gtag = function () { dataLayer.push(arguments); };
     gtag('js', new Date()); gtag('config', 'G-0QEEGS0DZQ', { page_location: 'https://guessme.parafree.app/', page_title: 'Guess Me link' });

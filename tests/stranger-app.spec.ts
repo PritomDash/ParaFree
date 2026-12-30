@@ -2618,7 +2618,8 @@ test('Install app: green pill in the sticky header + hero button + "under 1 MB" 
   const F = await c3.newPage();
   await F.goto(ORIGIN + '/');
   await F.click('#menuBtn'); await F.click('#langBtn'); await F.click('#installBtn');
-  await expect(F.locator('.inst-sheet h3')).toContainText('Chrome/Safari-তে খুলুন, তারপর ইনস্টল করুন');
+  await expect(F.locator('.inst-sheet h3')).toContainText('Chrome-এ খুলুন, তারপর ইনস্টল করুন');   // Android: one tap to Chrome, Copy link as the fallback
+  await expect(F.locator('.inst-chrome')).toHaveAttribute('href', /^intent:\/\/localhost:7799\/#Intent;scheme=https;package=com\.android\.chrome;/);
   await F.click('.inst-copy');
   await expect(F.locator('.inst-copy')).toContainText('কপি হয়েছে');
   expect(await F.evaluate(() => (window as any).__copied)).toBe(ORIGIN + "/");
@@ -4195,6 +4196,80 @@ test('✍️ every text field passes WCAG AA (text 4.5, placeholder 4.5, border 
     expect(r.bgLum).toBeLessThan(0.1); expect(r.text).toBeGreaterThanOrEqual(4.5); expect(r.ph).toBeGreaterThanOrEqual(4.5); expect(r.border).toBeGreaterThanOrEqual(3); expect(r.caret).toBe(true);
     await V.screenshot({ path: path.join(SH, `guessme-message-box-${w}-${lang}.png`) });
     expect(ve).toEqual([]); await c.close();
+  }
+  await co.close();
+});
+
+// 📲 2026-12-30: Guess Me in Instagram / Facebook / Messenger in-app browsers. The visitor page keeps its 📲 Install pill;
+// in an in-app browser it opens: Android → one tap "Chrome-এ খুলুন" (an intent URL to the same page) + "লিংক কপি করুন";
+// iPhone → ••• → Open in Safari steps with an arrow at the menu + Copy link. Sending a message and live chat are never
+// blocked, and after sending, the "make your own link" card asks to install again. (Chromium with each app's user agent.)
+test('📲 in-app browsers (Instagram / Facebook / Messenger, Android + iPhone): visitor page Install → Chrome intent / Safari steps; message + live chat work; install asked again after sending', async ({ browser }) => {
+  test.setTimeout(300000);
+  const co = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await co.addInitScript(() => { (window as any).__STRANGER_SITE = 'gm'; try { localStorage.setItem('stranger_lang', 'bn'); } catch (e) {} });
+  await setup(co, 'deviceplaywrightinappownerxxxxxx', { rulesAccepted: true });
+  const O = await co.newPage(); await O.goto(ORIGIN + '/app');
+  await O.locator('.gm-hero .gm-make').click({ timeout: 15000 });
+  { const later = O.locator('.modal button', { hasText: /পরে|Later/ }).first(); if (await later.isVisible({ timeout: 3000 }).catch(() => false)) await later.click(); }
+  { const back = O.locator('.own-ready .btn-ghost'); if (await back.isVisible({ timeout: 5000 }).catch(() => false)) await back.click(); }
+  await expect(O.locator('.gm-hero.has .gm-pill-url')).toContainText('guessme.parafree.app/', { timeout: 15000 });
+  const PATH = '/u/' + (await O.locator('.gm-hero .gm-pill-url').textContent())!.split('/')[1];
+  const SH = path.join(__dirname, 'screenshots', 'inapp'); fs.mkdirSync(SH, { recursive: true });
+  const A = 'Mozilla/5.0 (Linux; Android 13; SM-A515F Build/TP1A.220624.014; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/120.0.6099.230 Mobile Safari/537.36';
+  const I = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148';
+  const apps: [string, string, 'android' | 'ios'][] = [
+    ['instagram-android', A + ' Instagram 312.0.0.32.112 Android (33/13; 420dpi; 1080x2186; samsung; SM-A515F; a51; exynos9611; en_US; 548323757)', 'android'],
+    ['facebook-android', A + ' [FB_IAB/FB4A;FBAV/446.0.0.31.110;]', 'android'],
+    ['messenger-android', A + ' [FB_IAB/Orca-Android;FBAV/440.0.0.29.109;]', 'android'],
+    ['instagram-iphone', I + ' Instagram 312.0.0.24.110 (iPhone14,5; iOS 17_2; en_US; en; scale=3.00; 1170x2532; 548323757)', 'ios'],
+    ['facebook-iphone', I + ' [FBAN/FBIOS;FBAV/446.0.0.40.108;FBBV/123;FBDV/iPhone14,5;FBMD/iPhone;FBSN/iOS;FBSV/17.2;FBSS/3;FBID/phone;FBLC/en_US;FBOP/5]', 'ios'],
+    ['messenger-iphone', I + ' [FBAN/MessengerForiOS;FBAV/440.0.0.34.111;FBBV/123;FBDV/iPhone14,5;FBMD/iPhone;FBSN/iOS;FBSV/17.2;FBSS/3;FBCR/;FBID/phone;FBLC/en_US;FBOP/0]', 'ios'],
+  ];
+  let n = 0;
+  for (const [tag, ua, os] of apps) {
+    n++;
+    const c = await browser.newContext({ viewport: os === 'ios' ? { width: 390, height: 844 } : { width: 360, height: 780 }, userAgent: ua, isMobile: true, hasTouch: true });
+    await c.addInitScript(() => { (window as any).__STRANGER_SITE = 'gm'; try { localStorage.setItem('stranger_lang', 'bn'); (navigator as any).clipboard.writeText = async (t: string) => { (window as any).__copied = t; }; } catch (e) {} });
+    await setup(c, ('deviceplaywrightinapp' + tag.replace(/[^a-z]/g, '') + 'xxxxxxxxxxxx').slice(0, 33), { rulesAccepted: true });
+    const V = await c.newPage(); const errors = errorsOf(V);
+    // the visitor page keeps 📲 Install inside the in-app browser
+    await V.goto(ORIGIN + PATH);
+    await expect(V.locator('#askBtn')).toBeVisible(); await expect(V.locator('#instBtn')).toBeVisible(); await expect(V.locator('#instBtn')).toHaveText('📲 ইনস্টল');
+    expect(await V.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await V.click('#instBtn');
+    await expect(V.locator('.inst-sheet')).toBeVisible();
+    if (os === 'android') {
+      await expect(V.locator('.inst-sheet h3')).toHaveText('📲 Chrome-এ খুলুন, তারপর ইনস্টল করুন');
+      const a = V.locator('.inst-chrome'); await expect(a).toHaveText('🌐 Chrome-এ খুলুন');
+      expect(await a.getAttribute('href')).toBe('intent://localhost:7799' + PATH + '#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=' + encodeURIComponent('http://localhost:7799' + PATH) + ';end');
+      await expect(V.locator('.inst-arrow')).toHaveCount(0);
+    } else {
+      await expect(V.locator('.inst-sheet h3')).toHaveText('📲 Safari-তে খুলুন, তারপর ইনস্টল করুন');
+      await expect(V.locator('.inst-chrome')).toHaveCount(0);
+      await expect(V.locator('.inst-steps li')).toHaveCount(3); await expect(V.locator('.inst-steps')).toContainText('•••');
+      const arrow = V.locator('.inst-arrow'); await expect(arrow).toBeVisible();
+      const box = (await arrow.boundingBox())!; expect(box.y).toBeLessThan(40); expect(box.x + box.width).toBeGreaterThan(390 - 40);   // top right, at the ••• menu
+    }
+    await V.click('.inst-copy'); await expect(V.locator('.inst-copy')).toContainText('কপি হয়েছে');
+    expect(await V.evaluate(() => (window as any).__copied)).toBe(ORIGIN + PATH);
+    await V.screenshot({ path: path.join(SH, `${tag}-visitor-install.png`) });
+    await V.locator('.inst-sheet .btn-ghost', { hasText: 'বন্ধ' }).click(); await expect(V.locator('.inst-sheet')).toHaveCount(0);
+    // 💌 a message goes through inside the in-app browser, then the "make your own link" card asks to install again
+    await V.click('#leaveBtn');
+    const ta = V.locator('.am-ta'); await expect(ta).toBeVisible({ timeout: 15000 });
+    await ta.fill('তোমার হাসিটা খুব সুন্দর ' + n); await V.click('.am-send');
+    await expect(V.locator('.own-card .oc-done')).toBeVisible({ timeout: 15000 });
+    const again = V.locator('.own-card .oc-install'); await expect(again).toHaveText('📲 Guess Me অ্যাপ ইনস্টল করো');
+    await again.click(); await expect(V.locator('.inst-sheet')).toBeVisible();
+    await expect(V.locator(os === 'android' ? '.inst-chrome' : '.inst-arrow')).toBeVisible();
+    if (os === 'android') expect(await V.locator('.inst-chrome').getAttribute('href')).toMatch(/^intent:\/\/localhost:7799\/app#Intent;scheme=https;package=com\.android\.chrome;/);   // the app's own address, not a one-time message link
+    await V.screenshot({ path: path.join(SH, `${tag}-after-send.png`) });
+    // 💬 live chat is never blocked either
+    await V.goto(ORIGIN + PATH); await V.click('#askBtn');
+    await expect(V.locator('.knock-title')).toContainText(/অপেক্ষা|Waiting/, { timeout: 15000 });
+    expect(errors).toEqual([]);
+    await c.close();
   }
   await co.close();
 });
