@@ -4109,3 +4109,92 @@ test('✏️ Rename a Stranger 1-to-1 → the same name stays when you become fr
   expect(errors).toEqual([]);
   await ca.close(); await cb.close();
 });
+
+// ✍️ bug 2026-12-30: the "💌 Leave a message" box was white with near-white text on the Guess Me night look. Every text field
+// (message box, live chat, rename, move code, password, handle, searches, name/bio) must pass WCAG AA in light, dark, system dark
+// and the Guess Me night look, Bangla + English, phone + desktop
+const CONTRAST_JS = () => {
+  const rgb = (s: string) => { const m = s.match(/[\d.]+/g)!.map(Number); return { r: m[0], g: m[1], b: m[2], a: m.length > 3 ? m[3] : 1 }; };
+  const lum = (c: any) => { const f = (v: number) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); };
+  const over = (top: any, bot: any) => ({ r: top.r * top.a + bot.r * (1 - top.a), g: top.g * top.a + bot.g * (1 - top.a), b: top.b * top.a + bot.b * (1 - top.a), a: 1 });
+  const bgOf = (el: Element | null): any => { const stack: any[] = []; for (let e = el; e; e = e.parentElement) { const c = rgb(getComputedStyle(e).backgroundColor); if (c.a > 0) { stack.push(c); if (c.a >= 1) break; } }
+    let out = { r: 255, g: 255, b: 255, a: 1 }; if (stack.length && stack[stack.length - 1].a >= 1) out = stack.pop(); while (stack.length) out = over(stack.pop(), out); return out; };
+  const cr = (a: any, b: any) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  (window as any).__fieldReport = (el: HTMLElement) => {
+    const cs = getComputedStyle(el), bg = bgOf(el), around = bgOf(el.parentElement);
+    const ph = rgb(getComputedStyle(el, '::placeholder').color), text = rgb(cs.color), border = rgb(cs.borderTopColor), caret = cs.caretColor;
+    return { bgLum: lum(bg), text: cr(text, bg), ph: cr(over(ph, bg), bg), border: parseFloat(cs.borderTopWidth) ? Math.max(cr(over(border, around), around), cr(bg, around)) : 99,
+      caret: caret !== 'transparent' && !/rgba\([^)]*,\s*0\)/.test(caret) };
+  };
+};
+test('✍️ every text field passes WCAG AA (text 4.5, placeholder 4.5, border 3) in light / dark / system dark / Guess Me night, Bangla + English; the 💌 box is dark on the night look (phone + desktop); autofill can\'t bring white back', async ({ browser }) => {
+  test.setTimeout(180000);
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await ctx.addInitScript(CONTRAST_JS); await setup(ctx, 'deviceplaywrightfieldsaaaaaaaaaa', { rulesAccepted: true });
+  const P = await ctx.newPage(); const errors = errorsOf(P);
+  await P.goto(ORIGIN + '/app'); await expect(P.locator('.tabs')).toBeVisible({ timeout: 15000 });
+  // the same fields the app makes, in a sheet and in the chat composer (the stylesheet is the real one)
+  await P.evaluate(() => {
+    const wrap = document.createElement('div'); wrap.className = 'modal-bg test-fields'; wrap.innerHTML = `<div class="modal sheet"><div class="am-compose"><textarea class="am-ta" placeholder="তোমার মেসেজ লেখো… / Write your message…"></textarea></div>
+      <input type="text" class="am-reply-in" placeholder="Reply"><input type="text" class="nick-in" placeholder="যেমন: Rafi"><input type="text" class="mv-in" placeholder="ABCD EFGH">
+      <input type="password" class="pw-in" placeholder="পাসওয়ার্ড"><div class="my-link"><input class="hd-in" placeholder="handle"></div><input type="search" class="g-search" placeholder="Search groups">
+      <input type="search" class="ep-search" placeholder="Search emoji"><input type="search" class="friend-search" placeholder="Search friends"><input type="text" class="bio-in" placeholder="Bio">
+      <input type="text" maxlength="20" placeholder="নাম"><div class="composer"><div class="field"><textarea rows="1" placeholder="মেসেজ লেখো…"></textarea></div></div></div>`;
+    document.body.append(wrap);
+  });
+  const looks: [string, () => Promise<void>][] = [
+    ['light', async () => { await P.emulateMedia({ colorScheme: 'light' }); await P.evaluate(() => { const d = document.documentElement; d.dataset.theme = 'light'; delete d.dataset.site; }); }],
+    ['dark', async () => { await P.emulateMedia({ colorScheme: 'light' }); await P.evaluate(() => { const d = document.documentElement; d.dataset.theme = 'dark'; delete d.dataset.site; }); }],
+    ['system-dark', async () => { await P.emulateMedia({ colorScheme: 'dark' }); await P.evaluate(() => { const d = document.documentElement; delete d.dataset.theme; delete d.dataset.site; }); }],
+    ['gm-night (system light)', async () => { await P.emulateMedia({ colorScheme: 'light' }); await P.evaluate(() => { const d = document.documentElement; d.dataset.theme = 'light'; d.dataset.site = 'gm'; }); }],
+    ['gm-night (system dark)', async () => { await P.emulateMedia({ colorScheme: 'dark' }); await P.evaluate(() => { const d = document.documentElement; delete d.dataset.theme; d.dataset.site = 'gm'; }); }],
+  ];
+  const bad: string[] = [];
+  for (const [name, apply] of looks) for (const lang of ['bn', 'en']) {
+    await apply(); await P.evaluate((l) => { document.documentElement.lang = l; }, lang);
+    const rows = await P.locator('.test-fields input, .test-fields textarea').evaluateAll((els) => els.map((e) => ({ cls: e.className || e.getAttribute('type') || 'input', ...(window as any).__fieldReport(e) })));
+    for (const r of rows) {
+      if (r.text < 4.5) bad.push(`${name}/${lang} ${r.cls}: text ${r.text.toFixed(2)}`);
+      if (r.ph < 4.5) bad.push(`${name}/${lang} ${r.cls}: placeholder ${r.ph.toFixed(2)}`);
+      if (r.border < 3) bad.push(`${name}/${lang} ${r.cls}: border ${r.border.toFixed(2)}`);
+      if (!r.caret) bad.push(`${name}/${lang} ${r.cls}: caret hidden`);
+      if (name.startsWith('gm') && r.bgLum > 0.1) bad.push(`${name}/${lang} ${r.cls}: light background on the night look`);
+    }
+  }
+  expect(bad).toEqual([]);
+  // a visible focus ring on the 💌 box
+  await P.locator('.test-fields .am-ta').focus();
+  expect(await P.locator('.test-fields .am-ta').evaluate((e) => { const s = getComputedStyle(e); return parseFloat(s.outlineWidth) >= 2 && s.outlineStyle !== 'none'; })).toBe(true);
+  // autofill: the browser's own white/yellow box is painted over with the field colour
+  expect(await P.evaluate(() => [...document.styleSheets].some((s) => { try { return [...s.cssRules].some((r) => /-webkit-autofill/.test((r as CSSStyleRule).selectorText || '') && /inset/.test((r as CSSStyleRule).style.boxShadow)); } catch (e) { return false; } }))).toBe(true);
+  // Chrome on Android won't auto-darken (invert) the pages: they say which colour schemes they support
+  for (const f of ['index.html', 'm.html', 'gm-visit.html']) expect(fs.readFileSync(path.join(ROOT, 'stranger', f), 'utf8')).toMatch(/<meta name="color-scheme" content="(light dark|dark)">/);
+  expect(errors).toEqual([]);
+  await ctx.close();
+
+  // the real flow on the Guess Me night look: owner makes a link, a visitor (phone 360 + desktop 1280, Bangla + English) opens 💌
+  const co = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await co.addInitScript(() => { (window as any).__STRANGER_SITE = 'gm'; try { localStorage.setItem('stranger_lang', 'en'); } catch (e) {} });
+  await setup(co, 'deviceplaywrightfieldsownerxxxxx', { rulesAccepted: true });
+  const O = await co.newPage(); await O.goto(ORIGIN + '/app');
+  await O.locator('.gm-hero .gm-make').click({ timeout: 15000 });
+  { const later = O.locator('.modal button', { hasText: /পরে|Later/ }).first(); if (await later.isVisible({ timeout: 3000 }).catch(() => false)) await later.click(); }
+  { const back = O.locator('.own-ready .btn-ghost'); if (await back.isVisible({ timeout: 5000 }).catch(() => false)) await back.click(); }
+  await expect(O.locator('.gm-hero.has .gm-pill-url')).toContainText('guessme.parafree.app/', { timeout: 15000 });
+  const PATH = '/u/' + (await O.locator('.gm-hero .gm-pill-url').textContent())!.split('/')[1];
+  const SH = path.join(__dirname, 'screenshots', 'fields'); fs.mkdirSync(SH, { recursive: true });
+  for (const [w, h, lang, dev] of [[360, 780, 'bn', 'deviceplaywrightfieldsvisitphonex'], [1280, 800, 'en', 'deviceplaywrightfieldsvisitdeskxx']] as const) {
+    const c = await browser.newContext({ viewport: { width: w, height: h } });
+    await c.addInitScript((l) => { try { localStorage.setItem('stranger_lang', l); } catch (e) {} const set = () => { document.documentElement.dataset.site = 'gm'; }; if (document.documentElement) set(); document.addEventListener('DOMContentLoaded', set); }, lang);
+    await c.addInitScript(CONTRAST_JS); await setup(c, dev, { rulesAccepted: true });
+    const V = await c.newPage(); const ve = errorsOf(V);
+    await V.goto(ORIGIN + PATH); await V.click('#leaveBtn');
+    const ta = V.locator('.am-ta'); await expect(ta).toBeVisible({ timeout: 15000 });
+    await ta.fill(lang === 'bn' ? 'তোমার হাসিটা খুব সুন্দর 😊' : 'You were the kindest person in our class.');
+    const r = await ta.evaluate((e) => (window as any).__fieldReport(e));
+    expect(r.bgLum).toBeLessThan(0.1); expect(r.text).toBeGreaterThanOrEqual(4.5); expect(r.ph).toBeGreaterThanOrEqual(4.5); expect(r.border).toBeGreaterThanOrEqual(3); expect(r.caret).toBe(true);
+    await V.screenshot({ path: path.join(SH, `guessme-message-box-${w}-${lang}.png`) });
+    expect(ve).toEqual([]); await c.close();
+  }
+  await co.close();
+});
