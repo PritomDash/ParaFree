@@ -2290,7 +2290,7 @@ function knockMissed(id) {
   const bar = document.querySelector('.knock-bar[data-knock="' + id + '"]');
   if (!bar) return;
   bar.classList.add('kb-missed'); bar.setAttribute('aria-label', L().reqMissed);
-  bar.replaceChildren(h('span', { class: 'kb-ic', 'aria-hidden': 'true', text: '⏰' }), h('span', { class: 'grow', text: L().reqMissed }),
+  bar.replaceChildren(h('span', { class: 'grow', text: L().reqMissed }),
     h('button', { type: 'button', class: 'btn btn-ghost btn-sm kb-missed-ok', text: L().reqMissedOk, onclick: () => { bar.remove(); notices.read('nt:km' + id); } }));
 }
 function declineKnock(id) { notices.remove('kn:' + id); friendSock()?.send({ t: 'knock_decline', id }); }
@@ -2642,7 +2642,7 @@ function linkView(opts = {}) {
       }
       if (missed.length) {   // ⏰ they left before an answer (no notifications to tell them): shown, never an empty chat
         body.append(h('h3', { class: 'lc-missed-h small muted', text: S2.reqMissedH }));
-        for (const n of missed) body.append(h('div', { class: 'item lc-req lc-missed' }, h('span', { class: 'kb-ic', 'aria-hidden': 'true', text: '⏰' }),
+        for (const n of missed) body.append(h('div', { class: 'item lc-req lc-missed' },
           h('span', { class: 'grow' }, h('b', { text: S2.reqMissed }), h('small', { class: 'muted when', text: whenOf(n.at) }))));
         if (missed.some((n) => !n.read)) { const l = notices.list(); for (const n of l) if (n.kind === 'knock_missed') n.read = true; notices.save(l); }   // seen here
       }
