@@ -7,7 +7,7 @@
 import { t, getLang, setLang } from './i18n.js';
 import { STICKERS, stickerSvg } from './stickers.js';
 import { icebreaker } from './icebreakers.js';
-import { installState as instState, openInstall, wireInstall } from './install.js';
+import { installState as instState, openInstall, wireInstall, isInApp, isAndroid, chromeIntent } from './install.js';
 import { emojiPanel } from './emojipanel.js';
 import { openGamesSheet, createGameUI } from './games.js';
 import { amsgCard, amsgStory, str as amsgStr } from './amsg.js';
@@ -16,7 +16,7 @@ import { GM, gmStr, gmCard, howItWorks, segTabs, emptyState, gmLogo } from './gu
 import { myRep, lcLoad, lcAdd, lcDrop, lcExport, lcImport } from './lcstore.js';
 import { selfHarm } from './confess-core.js';
 import { LS, deviceId, settings, blocks, met, friendChats, savedChats, deleteEverythingOnDevice, claimStorage, shareIdentity, storeNewIdentity, cookieSet, cookieGet, switchIdentity } from './store.js';
-import { cleanMoveCode, okMoveCode, newMoveCode, NICK, cleanNickname } from './account.js';
+import { cleanMoveCode, okMoveCode, newMoveCode, NICK, cleanNickname, nagOk, missedCount } from './account.js';
 import * as Vault from './vault.js';
 import * as Nicks from './nicks.js';
 import { qrMatrix } from './qr.js';
@@ -489,6 +489,9 @@ function refusal(f) {
 
 // ── app shell ──
 const root = $('#app');
+// 👀 someone's link page → "Live chat" / "Leave a message": a visitor needs no account. While VISITOR is set the app shows
+// only that: no tabs, no 🔔, no "your link" / inbox — the way back to their page, and "Make my own link" (which ends it)
+let VISITOR = null;   // { link, handle } of the link being visited
 let view = 'chat', current = null;   // current = a session that ends when you leave the screen (queue, group chat)
 let rc = null;                        // the random 1-to-1 chat: keeps running while you look at other tabs
 const state = { friendSock: null, friends: [], requests: [], you: null, presence: {}, openFriend: null, amsgUnread: 0, lconvs: LS.get('stranger_lconvs', []) || [], openLink: null };
@@ -527,6 +530,7 @@ function shell() {
     h('button', { type: 'button', class: 'rail-btn', 'aria-label': t('settingsShortcut'), title: t('settingsShortcut'), text: '⚙️', onclick: () => go('settings') })));
   if (SITE_MODE === 'gm') root.classList.add('gm-site');
   tabs.querySelector('[data-tab="chat"]')?.append(h('span', { class: 'live-badge', text: t('liveBadge'), hidden: true }));
+  if (VISITOR) { root.classList.add('gm-visitor'); root.append(h('div', { class: 'view', id: 'view' })); document.body.style.overflow = 'hidden'; return; }   // a visitor: no tabs
   root.append(h('div', { class: 'view', id: 'view' }), tabs);
   document.body.style.overflow = 'hidden';
   refreshBadges();
@@ -559,6 +563,7 @@ async function go(v, opts = {}) {
   state.openFriend = null; state.openLink = null;
   view = v; current = null;
   shell();
+  if (VISITOR) return visitorHome();
   ({ link: linkView, chat: inbox, rooms: roomsView, friends: friendsView, settings: settingsView }[v] || inbox)(opts);
 }
 const viewEl = () => $('#view');
@@ -576,14 +581,14 @@ function topBar(title, extra = []) {
   if (SITE_MODE === 'gm') {   // guessme.parafree.app: the Guess Me logo + name, the permanent 📲 Install pill, 🔔
     const el = h('div', { class: 'app-bar top-bar gm-bar' },
       h('div', { class: 'brand-bar', role: 'heading', 'aria-level': '1', 'aria-label': GM.name + ' · ' + title }, h('span', { class: 'logo', svg: gmLogo(30) }), h('div', { class: 'bt' }, h('b', { text: GM.name }))),
-      ...extra, installState() === 'installed' ? null : h('button', { type: 'button', class: 'gm-install-pill', 'data-install': '', text: '📲 Install', onclick: () => installApp('gm_top') }), bellBtn());
+      ...extra, installState() === 'installed' ? null : h('button', { type: 'button', class: 'gm-install-pill', 'data-install': '', text: '📲 Install', onclick: () => installApp('gm_top') }), VISITOR ? null : bellBtn());
     return el;
   }
   const el = h('div', { class: 'app-bar top-bar' },
     h('div', { class: 'brand-bar', role: 'heading', 'aria-level': '1', 'aria-label': 'Stranger · ' + title },
       h('span', { class: 'logo', svg: LOGO }),
       h('div', { class: 'bt' }, h('b', { text: 'Stranger' }), h('small', { class: 'live-count' }, h('span', { class: 'pulse', 'aria-hidden': 'true' }), h('span', { class: 'n', text: liveCount() })))),
-    ...extra, bellBtn());
+    ...extra, VISITOR ? null : bellBtn());
   setTimeout(refreshBadges);
   return el;
 }
@@ -2235,7 +2240,38 @@ function knockCss() {
     '.am-locked-note { margin: 0 0 10px; padding: 10px 12px; border-radius: 12px; background: var(--surface2); border: 1px solid var(--border); line-height: 1.45; }',
     '.am-card-locked { padding: 16px; border-radius: 16px; background: var(--surface2); border: 1px dashed var(--border); }',
     '.am-card-locked .am-text { margin: 0 0 6px; font-weight: 600; }',
-    '.am-hidden { margin: 6px 0 0; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }'
+    '.am-hidden { margin: 6px 0 0; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }',
+    /* 🔔 notifications (Guess Me owners): the big ask, the missed banner, on + test, blocked help */
+    '.nf-sheet { text-align: center; }',
+    '.nf-sheet .nf-big-ic { font-size: 44px; line-height: 1; margin: 4px 0 8px; }',
+    '.nf-sheet .nf-title { font-size: 18px; line-height: 1.45; margin: 0 0 12px; }',
+    '.nf-sheet .nf-body { text-align: left; }',
+    '.nf-sheet .inst-steps, .rb-sheet .inst-steps { text-align: left; margin: 8px 0 12px; padding-left: 22px; display: grid; gap: 6px; line-height: 1.45; }',
+    '.nf-acts { display: grid; gap: 8px; margin-top: 12px; }',
+    '.nf-acts .nf-on { width: 100%; }',
+    '.nf-panel { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 12px 0; padding: 12px 14px; border-radius: 14px; background: var(--surface2); border: 1px solid var(--border); }',
+    '.nf-panel .grow { flex: 1 1 180px; line-height: 1.45; }',
+    '.nf-banner.nf-missed { border-color: #F2545B; background: color-mix(in srgb, #F2545B 12%, var(--surface2)); font-weight: 600; }',
+    '.nf-on-row { border-color: color-mix(in srgb, var(--accent2) 50%, transparent); }',
+    '.nf-blocked p { margin: 0 0 4px; }',
+    /* 👀 a link born in a real browser; the visitor screen; "Continue with Google" */
+    '.rb-sheet .rb-chrome { display: block; width: 100%; text-align: center; margin: 12px 0 4px; text-decoration: none; }',
+    '.rb-sheet .rb-copy { width: 100%; }',
+    '.rb-sheet .rb-row { justify-content: space-between; margin-top: 12px; }',
+    '.gm-visitor .view { padding-bottom: 0; }',
+    '.vh-card { display: grid; gap: 8px; text-align: center; }',
+    '.vh-card .vh-t { font-size: 18px; font-weight: 700; margin: 0; }',
+    '.vh-acts { display: grid; gap: 8px; margin-top: 6px; }',
+    '.vh-acts .vh-back { text-decoration: none; text-align: center; }',
+    '.vh-own { display: grid; gap: 8px; margin-top: 12px; text-align: center; }',
+    '.vh-own .vh-own-btn { width: 100%; font-weight: 700; border-radius: 14px; background: #F2545B; border-color: #F2545B; color: #fff; }',
+    '.g-row { display: grid; justify-items: center; gap: 6px; margin: 12px 0 6px; min-height: 44px; }',
+    '.g-sheet { text-align: center; }',
+    '.g-sheet .g-skip { margin-top: 4px; }',
+    '.g-choose { display: grid; gap: 8px; margin-top: 12px; }',
+    '.g-card { display: grid; gap: 4px; margin: 12px 0; }',
+    '.g-code { margin-top: 8px; }',
+    '.g-code summary { cursor: pointer; color: var(--text2); }'
   ].join('\n') }));
 }
 /** a link request: "a message instead" shows after this long (tests shorten it) */
@@ -2478,7 +2514,7 @@ function myLinkCard() {
       h('button', { type: 'button', class: 'btn btn-ghost link-chip', 'aria-label': t('copyLink'), onclick: async () => { await notifFirst(); ga('share_click', { via: 'copy', where: 'my_link' }); copyText(myLink()); } },
         h('span', { class: 'lc-t', text: '🔗 Copy link' }), h('b', { class: 'ml-url', text: myLinkShown() })),
       h('button', { type: 'button', class: 'btn btn-ghost ml-bio', onclick: async () => { await notifFirst(); copyBio('my_link'); } }, h('span', { class: 'lc-t', text: '📝 Copy for bio' }))),
-    notifOffLine(),
+    notifPanel(),
     h('p', { class: 'small muted', text: t('myLinkOnHint') }));
   const more = h('p', { class: 'ml-text', text: 'লিংকটা তোমার Facebook / Insta স্টোরিতে বা বায়োতে দাও। তোমার ফ্রেন্ডলিস্টের যে কেউ বেনামে তোমার সাথে চ্যাট করতে পারবে — তুমি গেস করবে সে কে 👀 যে কথা সামনাসামনি বলা যায় না, সেটা এখানে বলা যাবে।',
     onclick: (e) => e.currentTarget.classList.toggle('open') });
@@ -2518,8 +2554,8 @@ const notifReady = () => pushPossible() && Notification.permission === 'granted'
 const iosSteps = () => h('div', { class: 'ios-first' }, h('p', { class: 'small', text: L().iosFirst }), h('ol', { class: 'inst-steps' }, ...L().iosSteps.map((s) => h('li', { text: s }))));
 /** the first "Copy link" / "Share to story": ask for notifications first (else a message would arrive unseen), then go on */
 async function notifFirst(force = false) {
-  if ((!force && LS.get('stranger_notif_first')) || notifReady()) return;
-  LS.set('stranger_notif_first', Date.now());
+  if ((!force && LS.get('stranger_notif_first')) || notifReady() || !nagFree()) return;   // (never more than one ask a day)
+  LS.set('stranger_notif_first', Date.now()); nagMark();
   const ios = isIOS() && !standalone();
   if (!ios && (!pushPossible() || Notification.permission === 'denied')) return;
   ga('stranger_notif_sheet', { where: 'my_link', ios: ios ? 'yes' : 'no' });
@@ -2527,18 +2563,223 @@ async function notifFirst(force = false) {
     h('div', { class: 'row' }, h('button', { class: 'btn btn-ghost', text: L().later, onclick: () => { ga('stranger_notif_sheet_choice', { choice: 'later' }); close(); } }),
       ios ? null : h('button', { class: 'btn btn-primary', text: L().notifOn, onclick: async () => { ga('stranger_notif_sheet_choice', { choice: 'on' }); await enablePush(); close(); } }))].filter(Boolean)), 'sheet notif-first');
 }
-/** the anonymous-link card: "🔕 Notifications off — you may miss messages" [Turn on] */
-function notifOffLine() {
-  if (notifReady()) return null;
-  const ios = isIOS() && !standalone();
-  if (!ios && (!pushPossible())) return null;
-  const line = h('div', { class: 'notif-off' }, h('span', { class: 'grow', text: L().notifOff }),
-    h('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: L().turnOn, onclick: async () => {
-      if (ios) return modal((box, close) => box.append(iosSteps(), h('div', { class: 'row' }, h('button', { class: 'btn btn-primary', text: 'OK', onclick: () => close() }))), 'sheet');
-      if (Notification.permission === 'denied') return toast(t('pushBlocked') === 'pushBlocked' ? '🔕' : t('pushBlocked'), 4000);
-      await enablePush(); if (notifReady()) line.remove();
+// ══════════ 🔔 Guess Me notifications: asked at the right moment, what's being missed, a test, help when blocked ══════════
+// A sheet that ASKS (notifications, saving with Google) appears at most once a day (account.js nagOk). The dashboard banner
+// with the real number of missed live-chat requests is not a pop-up: it stays until notifications are on.
+const NAG_KEY = 'gm_nag_at';
+const nagFree = () => nagOk(LS.get(NAG_KEY));
+const nagMark = () => LS.set(NAG_KEY, Date.now());
+const bnNum = (n) => (getLang() === 'bn' ? Number(n).toLocaleString('bn-BD') : String(n));
+const appName = () => (SITE_MODE === 'gm' ? 'Guess Me' : 'Stranger');
+/** where notifications stand here: 'on' | 'ios' (iPhone Safari: only the Home Screen app) | 'inapp' | 'blocked' | 'ask' | 'none' */
+function notifState() {
+  if (notifReady()) return 'on';
+  if (isIOS() && !standalone() && !isInApp()) return 'ios';
+  if (isInApp()) return 'inapp';
+  if (!pushPossible()) return 'none';
+  return Notification.permission === 'denied' ? 'blocked' : 'ask';
+}
+/** iPhone, Safari: notifications need the Home Screen app — these steps first */
+function iosAddSteps() {
+  const bn = getLang() === 'bn';
+  return h('div', { class: 'ios-first nf-ios' },
+    h('p', { class: 'small', text: bn ? 'iPhone-এ notification শুধু Home Screen-এ রাখা ' + appName() + ' app-এ কাজ করে। আগে app-টা যোগ করো:' : 'On iPhone, notifications only work in the ' + appName() + ' app on your Home Screen. Add it first:' }),
+    h('ol', { class: 'inst-steps' }, ...(bn ? ['Safari-র নিচে Share ⬆️ চাপো', '“Add to Home Screen” চাপো', 'Home Screen থেকে ' + appName() + ' খুলে “Notification চালু করো” চাপো'] : ['Tap Share ⬆️ at the bottom of Safari', 'Tap “Add to Home Screen”', 'Open ' + appName() + ' from your Home Screen and tap “Turn on notifications”']).map((s) => h('li', { text: s }))));
+}
+/** notifications were blocked: how to allow them again, for this browser */
+function blockedSteps() {
+  const bn = getLang() === 'bn', ua = navigator.userAgent;
+  const safari = /Safari/.test(ua) && !/Chrome|Chromium|CriOS|Edg|Firefox|FxiOS/.test(ua);
+  let steps;
+  if (isIOS()) steps = bn ? ['iPhone-এর Settings খোলো', 'Notifications → ' + appName(), '“Allow Notifications” চালু করো'] : ['Open your iPhone Settings', 'Notifications → ' + appName(), 'Turn on “Allow Notifications”'];
+  else if (isAndroid() && standalone()) steps = bn ? ['Phone-এর Settings → Apps → ' + appName() + ' (বা Chrome)', 'Notifications → চালু করো', 'App-টা আবার খোলো'] : ['Phone Settings → Apps → ' + appName() + ' (or Chrome)', 'Notifications → turn on', 'Open the app again'];
+  else if (isAndroid()) steps = bn ? ['Chrome-এ ঠিকানার পাশের 🔒 বা ⋮ চাপো', 'Permissions / Site settings → Notifications', '“Allow” বেছে নাও, তারপর page reload করো'] : ['In Chrome, tap 🔒 or ⋮ next to the address', 'Permissions / Site settings → Notifications', 'Choose “Allow”, then reload the page'];
+  else if (safari) steps = bn ? ['Safari → Settings → Websites', 'Notifications → এই site → “Allow”', 'Page reload করো'] : ['Safari → Settings → Websites', 'Notifications → this site → “Allow”', 'Reload the page'];
+  else steps = bn ? ['ঠিকানার বাম পাশের 🔒 (বা ⓘ) চাপো', 'Notifications → “Allow”', 'Page reload করো'] : ['Click 🔒 (or ⓘ) left of the address', 'Notifications → “Allow”', 'Reload the page'];
+  return h('div', { class: 'nf-blocked' }, h('p', { class: 'small', text: bn ? 'এই browser-এ notification বন্ধ (block) করা আছে। আবার চালু করতে:' : 'Notifications are blocked in this browser. To allow them again:' }),
+    h('ol', { class: 'inst-steps' }, ...steps.map((s) => h('li', { text: s }))));
+}
+/** the big ask (right after "Make my own link", or a tap on the banner). force: the person tapped — not a nag */
+async function notifAsk(where, { force = false } = {}) {
+  const st = notifState();
+  if (st === 'on' || st === 'none') return st === 'on';
+  if (st === 'inapp') return force ? inAppNotifSheet() : false;
+  if (!force && !nagFree()) return false;
+  nagMark(); LS.set('stranger_notif_first', Date.now());
+  const bn = getLang() === 'bn';
+  knockCss(); ga('stranger_notif_sheet', { where, state: st });
+  const ok = await modal((box, close) => {
+    const body = h('div', { class: 'nf-body' });
+    const row = h('div', { class: 'nf-acts' });
+    box.append(h('div', { class: 'nf-big-ic', 'aria-hidden': 'true', text: '🔔' }),
+      h('h3', { class: 'nf-title notif-first-t', text: bn ? 'কেউ live chat করতে চাইলে সাথে সাথে জানতে notification চালু করো — নাহলে request মিস হবে' : 'Turn on notifications to know the moment someone wants to live chat — otherwise you’ll miss the request' }), body, row);
+    if (st === 'ios') body.append(iosAddSteps());
+    if (st === 'blocked') body.append(blockedSteps());
+    if (st === 'ask') row.append(h('button', { type: 'button', class: 'btn btn-primary btn-big nf-on', text: bn ? '🔔 Notification চালু করো' : '🔔 Turn on notifications', onclick: async (e) => {
+      const b = e.currentTarget; b.disabled = true; ga('stranger_notif_sheet_choice', { choice: 'on', where });
+      const done = await enablePush();
+      if (done && notifReady()) return close(true);
+      b.disabled = false;
+      if (pushPossible() && Notification.permission === 'denied') { body.replaceChildren(blockedSteps()); b.remove(); }
     } }));
-  return line;
+    row.append(h('button', { type: 'button', class: 'btn btn-ghost nf-later', text: st === 'ask' ? (bn ? 'পরে' : 'Later') : 'OK', onclick: () => { ga('stranger_notif_sheet_choice', { choice: 'later', where }); close(false); } }));
+  }, 'sheet notif-first nf-sheet');
+  refreshNotifPanels();
+  return !!ok;
+}
+/** Facebook / Instagram / Messenger's browser can't get notifications: say so, and how to take the link to a real browser */
+function inAppNotifSheet() {
+  const bn = getLang() === 'bn';
+  return modal((box, close) => box.append(h('div', { class: 'nf-big-ic', 'aria-hidden': 'true', text: '🔔' }),
+    h('h3', { class: 'nf-title', text: bn ? 'Instagram / Facebook-এর ভেতরের browser-এ notification হয় না' : 'Instagram / Facebook’s built-in browser can’t show notifications' }),
+    h('p', { class: 'small', text: bn ? 'Chrome বা Safari-তে তোমার একই লিংক চালাতে: ' + (googleOn() ? 'নিচে Google দিয়ে সেভ করো, তারপর Chrome/Safari-তে Google দিয়ে চালিয়ে যাও। অথবা ' : '') + 'Me → “অন্য app বা ফোনে একই account” থেকে কোড বানিয়ে Chrome/Safari-তে লেখো।' : 'To use the same link in Chrome or Safari: ' + (googleOn() ? 'save it with Google below, then continue with Google there. Or ' : '') + 'make a code in Me → “The same account in another app or phone” and enter it in Chrome/Safari.' }),
+    googleOn() ? googleRow('inapp') : null,
+    h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn btn-ghost', text: 'OK', onclick: () => close(false) }),
+      h('button', { type: 'button', class: 'btn btn-primary', text: bn ? 'কোড বানাও' : 'Make a code', onclick: () => { close(false); go('settings', { force: true }).then(() => document.querySelector('#view .mv-card')?.scrollIntoView({ block: 'center' })); } }))), 'sheet nf-sheet');
+}
+/** 🔔 "Send a test notification": a real push through the server, the same path a live-chat request takes */
+function testNotifBtn() {
+  const bn = getLang() === 'bn';
+  return h('button', { type: 'button', class: 'btn btn-ghost btn-sm nf-test', text: bn ? '🔔 Test notification পাঠাও' : '🔔 Send a test notification', onclick: async (e) => {
+    const b = e.currentTarget; b.disabled = true; ga('stranger_notif_test', {});
+    let r = null;
+    try { r = await (await fetch((config.friendApi || config.api) + '/api/push/test', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device: DEVICE, age: 18 }) })).json(); } catch (_) {}
+    b.disabled = false;
+    if (r && r.ok) return toast(bn ? 'পাঠানো হয়েছে 🔔 — কয়েক সেকেন্ডের মধ্যে আসবে' : 'Sent 🔔 — it should arrive in a few seconds', 4500);
+    if (r && r.result === 'slow_down') return toast(bn ? 'একটু পরে আবার চেষ্টা করো' : 'Try again in a few seconds');
+    toast(bn ? 'এই phone-এ পৌঁছায়নি — notification আবার চালু করা হচ্ছে…' : 'It didn’t reach this phone — turning notifications on again…', 4500);
+    if (pushPossible() && Notification.permission === 'granted') { await enablePush({ ready: false }); refreshNotifPanels(); }
+  } });
+}
+/** the dashboard line: on (+ test) · off · "you missed N live chat requests 😢" — until notifications are on */
+function notifPanel() {
+  const st = notifState(), bn = getLang() === 'bn', n = missedCount(notices.list());
+  knockCss();
+  if (st === 'on') return h('div', { class: 'nf-panel nf-on-row' }, h('span', { class: 'grow small', text: bn ? '🔔 Notification চালু আছে' : '🔔 Notifications are on' }), testNotifBtn());
+  if (st === 'none') return null;
+  const text = n ? (bn ? 'তুমি ' + bnNum(n) + 'টা live chat request মিস করেছো 😢 — notification চালু করো' : 'You missed ' + n + ' live chat request' + (n === 1 ? '' : 's') + ' 😢 — turn on notifications')
+    : st === 'blocked' ? (bn ? '🔕 Notification block করা — request মিস হবে' : '🔕 Notifications are blocked — you’ll miss requests') : L().notifOff;
+  return h('div', { class: 'nf-panel notif-off nf-banner' + (n ? ' nf-missed' : ''), role: n ? 'status' : null }, h('span', { class: 'grow', text }),
+    h('button', { type: 'button', class: 'btn btn-primary btn-sm nf-banner-on', text: st === 'blocked' ? (bn ? 'কীভাবে?' : 'How?') : L().turnOn, onclick: async () => { ga('stranger_notif_banner', { missed: n ? 'yes' : 'no', state: st });
+      if (st === 'ask') { await enablePush(); return refreshNotifPanels(); }   // (they tapped Turn on: straight to the browser's prompt)
+      notifAsk('banner', { force: true }); } }));
+}
+function refreshNotifPanels() { document.querySelectorAll('.nf-panel').forEach((p) => { const n = notifPanel(); if (n) p.replaceWith(n); else p.remove(); }); }
+
+// ══════════ 👀 one identity per person: visitors need no account; a link is born where it will be used ══════════
+/** Facebook / Instagram / Messenger's browser: make the link in Chrome (Android, one tap) / Safari (iPhone steps) instead —
+ *  a link made in there can be lost when that browser forgets this page. → 'here' (make it here anyway) | null */
+function realBrowserSheet(where) {
+  const bn = getLang() === 'bn', ios = isIOS(), url = location.origin + '/app?own=link';
+  ga('gm_real_browser_sheet', { where, os: isAndroid() ? 'android' : ios ? 'ios' : 'other' });
+  knockCss();
+  return modal((box, close) => {
+    const copied = h('span', { class: 'small muted rb-copied', hidden: true, text: bn ? 'কপি হয়েছে ✓' : 'Copied ✓' });
+    box.append(h('h3', { class: 'rb-title', text: ios ? (bn ? '🧭 Safari-তে খুলে লিংক বানাও' : '🧭 Make your link in Safari') : (bn ? '🌐 Chrome-এ খুলে লিংক বানাও' : '🌐 Make your link in Chrome') }),
+      h('p', { class: 'small rb-why', text: bn ? 'Instagram / Facebook / Messenger-এর ভেতরের browser-এ বানানো লিংক পরে হারিয়ে যেতে পারে। ' + (ios ? 'Safari' : 'Chrome') + '-এ বানালে লিংক, inbox আর notification সব এক জায়গায় থাকবে।' : 'A link made inside Instagram / Facebook / Messenger can get lost later. Made in ' + (ios ? 'Safari' : 'Chrome') + ', your link, inbox and notifications stay in one place.' }));
+    if (isAndroid()) box.append(h('a', { class: 'btn btn-primary btn-big rb-chrome', href: chromeIntent(url), onclick: () => ga('gm_real_browser_go', { where }) }, bn ? '🌐 Chrome-এ খোলো' : '🌐 Open in Chrome'));
+    else box.append(h('ol', { class: 'inst-steps rb-steps' }, ...(bn ? ['ওপরে ডান কোণে ••• (বা ⋯) চাপো', '“Open in Safari” / “Open in external browser” বেছে নাও', 'Safari-তে “নিজের লিংক বানাও” চাপো'] : ['Tap ••• (or ⋯) at the top right', 'Choose “Open in Safari” / “Open in external browser”', 'In Safari, tap “Make my own link”']).map((s) => h('li', { text: s }))),
+      h('button', { type: 'button', class: 'btn btn-primary rb-copy', text: bn ? '🔗 লিংক কপি করো' : '🔗 Copy the link', onclick: async () => { try { await navigator.clipboard.writeText(url); copied.hidden = false; } catch (_) { toast(url, 6000); } } }), copied);
+    box.append(h('div', { class: 'row rb-row' }, h('button', { type: 'button', class: 'btn btn-ghost btn-sm rb-here', text: bn ? 'এখানেই বানাও' : 'Make it here anyway', onclick: () => { ga('gm_real_browser_here', { where }); close('here'); } }),
+      h('button', { type: 'button', class: 'btn btn-ghost btn-sm rb-close', text: bn ? 'বন্ধ' : 'Close', onclick: () => close(null) })));
+  }, 'sheet rb-sheet');
+}
+/** a visitor's live chat: the Mask behind the short link first (the same as arriving from the link page) */
+async function visitorKnock() {
+  const V = VISITOR; if (!V) return;
+  if (V.mask) return knockOn(V.mask, '', '', V.handle);
+  const r = await fetch((config.api || '') + '/api/mask/peek', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device: DEVICE, age: 18, code: V.code || V.link }) }).then((x) => x.json()).catch(() => null);
+  if (!r || !r.ok || !r.card) return toast(t('linkGone'));
+  V.mask = r.card.id.replace('#', '-');
+  return knockOn(V.mask, '', '', V.handle || r.card.handle || '');
+}
+/** a visitor of someone's link, after the chat / message: back to their page, again, or make my own (no account screens) */
+function visitorHome() {
+  const bn = getLang() === 'bn', V = VISITOR, name = V.handle || String(V.link).replace(/-(\d{4})$/, '#$1');
+  const page = 'https://' + LINK_HOST + '/' + encodeURIComponent(V.handle || V.link);
+  knockCss();
+  viewEl().append(topBar('👀 ' + GM.name), h('div', { class: 'view-pad gm-view vh-view' },
+    h('div', { class: 'card vh-card' },
+      h('p', { class: 'vh-t', text: bn ? name + '-কে আবার লিখবে?' : 'Write to ' + name + ' again?' }),
+      h('p', { class: 'small muted', text: bn ? 'ও জানবে না তুমি কে। কোনো account লাগবে না।' : 'They won’t know who you are. No account needed.' }),
+      h('div', { class: 'vh-acts' },
+        h('button', { type: 'button', class: 'btn btn-primary vh-ask', text: bn ? '💬 Live chat শুরু করো' : '💬 Start a live chat', onclick: () => visitorKnock() }),
+        h('button', { type: 'button', class: 'btn btn-ghost vh-leave', text: bn ? '💌 Message রেখে যাও' : '💌 Leave a message', onclick: () => leaveMessage(V.link) }),
+        h('a', { class: 'btn btn-ghost vh-back', href: page, text: bn ? '← ' + name + '-এর page-এ ফিরে যাও' : '← Back to ' + name + '’s page' }))),
+    h('div', { class: 'card vh-own' }, h('p', { class: 'small', text: L().ownHint }),
+      h('button', { type: 'button', class: 'btn btn-own vh-own-btn', text: L().ownBtn, onclick: () => makeOwnLink('visitor') }))));
+}
+
+// ══════════ "Continue with Google" (optional): one link on every browser, the installed app and a new phone ══════════
+// Off until the worker has GOOGLE_CLIENT_ID (config.google). Only an HMAC of Google's account number is kept on the server.
+const googleOn = () => !!(config && config.google);
+let gisLoad = null;
+function loadGis() {
+  if (window.__pfGoogleTest) return Promise.resolve(null);   // (tests: a local token, no Google script)
+  if (!gisLoad) gisLoad = new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://accounts.google.com/gsi/client'; s.async = true; s.onload = () => ok(window.google); s.onerror = () => { gisLoad = null; no(new Error('gis')); }; document.head.append(s); });
+  return gisLoad;
+}
+/** the "Continue with Google" button (Google's own button, or the test stand-in) */
+function googleRow(where, onDone) {
+  knockCss();
+  const bn = getLang() === 'bn', slot = h('div', { class: 'g-slot' }), err = h('p', { class: 'small gm-warn g-err', hidden: true });
+  const done = async (credential) => { const r = await googleSignIn(credential, where); if (r && onDone) onDone(r); if (!r) { err.hidden = false; err.textContent = bn ? 'হয়নি — আবার চেষ্টা করো' : 'That didn’t work — try again'; } };
+  if (window.__pfGoogleTest) slot.append(h('button', { type: 'button', class: 'btn btn-ghost g-test-btn', text: 'Continue with Google', onclick: async () => done(await window.__pfGoogleTest()) }));
+  else loadGis().then((g) => {
+    if (!g || !g.accounts) throw new Error('gis');
+    g.accounts.id.initialize({ client_id: config.google, callback: (resp) => done(resp && resp.credential), ux_mode: 'popup', auto_select: false, itp_support: true });
+    g.accounts.id.renderButton(slot, { theme: document.documentElement.getAttribute('data-theme') === 'dark' ? 'filled_black' : 'outline', size: 'large', shape: 'pill', text: 'continue_with', locale: bn ? 'bn' : 'en', width: 280 });
+  }).catch(() => { err.hidden = false; err.textContent = bn ? 'Google এখন লোড হচ্ছে না — পরে চেষ্টা করো' : 'Google isn’t loading right now — try later'; });
+  return h('div', { class: 'g-row' }, slot, err);
+}
+async function googleCall(body) { try { return await (await fetch((config.friendApi || config.api) + '/api/id/google', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device: DEVICE, age: 18, ...body }) })).json(); } catch (_) { return null; } }
+/** the token → the server: saved under this Google · this browser continues as the Google account · or, two links: choose */
+async function googleSignIn(credential, where) {
+  if (typeof credential !== 'string' || !credential) return null;
+  const bn = getLang() === 'bn';
+  let r = await googleCall({ credential });
+  if (r && r.ok && r.act === 'choose') {
+    const keep = await modal((box, close) => box.append(h('h3', { text: bn ? 'তোমার দুটো লিংক আছে — কোনটা রাখবে?' : 'You have two links — which one do you keep?' }),
+      h('p', { class: 'small muted', text: bn ? 'অন্যটার message এটাতে চলে আসবে। পুরনো লিংকে কেউ এলে এটাতেই পৌঁছাবে। কিছু মুছবে না।' : 'The other one’s messages move into it. Anyone opening the old link reaches this one. Nothing is deleted.' }),
+      h('div', { class: 'g-choose' },
+        h('button', { type: 'button', class: 'btn btn-primary g-keep-this', text: (bn ? 'এই browser-এর লিংক' : 'This browser’s link') + ' · 💌 ' + bnNum(r.here.amsg || 0), onclick: () => close('this') }),
+        h('button', { type: 'button', class: 'btn btn-ghost g-keep-google', text: (bn ? 'Google-এ সেভ করা লিংক' : 'The link saved with Google') + ' · 💌 ' + bnNum(r.google.amsg || 0), onclick: () => close('google') }))), 'sheet g-sheet');
+    if (!keep) return null;
+    r = await googleCall({ credential, keep });
+  }
+  if (!r || !r.ok) return null;
+  ga('gm_google', { act: r.act, where });
+  LS.set('gm_google_saved', '1');
+  if (r.device && r.device !== DEVICE) {   // this browser continues as the Google account: same link, inbox and chats
+    let prev = null; try { prev = await cookieGet(); } catch (_) {}
+    switchIdentity(r.device); await cookieSet(r.device, prev || undefined);
+    toast(bn ? 'তোমার লিংক আর inbox এসে গেছে ✅' : 'Your link and inbox are here ✅', 3000);
+    setTimeout(() => location.replace(location.pathname.replace(/[^/]*$/, '') + 'app'), 700);
+    return r;
+  }
+  toast(bn ? 'Google দিয়ে সেভ হয়েছে ✅ — লিংক আর হারাবে না' : 'Saved with Google ✅ — your link won’t get lost', 3500);
+  return r;
+}
+/** after the link is made: "লিংক হারিয়ে যাবে না — Google দিয়ে সেভ করো" + Skip (once a day at most; never when already saved) */
+async function googleSaveSheet(where, { made = false } = {}) {   // made: part of making the link (asked once, then), not a nag
+  if (!googleOn() || LS.get('gm_google_saved') === '1' || (!made && !nagFree())) return;
+  const st = await googleCall({ status: true });
+  if (st && st.saved) { LS.set('gm_google_saved', '1'); return; }
+  nagMark();
+  const bn = getLang() === 'bn';
+  ga('gm_google_sheet', { where });
+  await modal((box, close) => box.append(h('h3', { class: 'g-title', text: bn ? 'লিংক হারিয়ে যাবে না — Google দিয়ে সেভ করো' : 'Don’t lose your link — save it with Google' }),
+    h('p', { class: 'small muted', text: bn ? 'একই Google দিয়ে যেকোনো browser, installed app বা নতুন phone-এ একই লিংক আর inbox। আমরা তোমার email বা নাম রাখি না।' : 'The same Google account = the same link and inbox in any browser, the installed app or a new phone. We don’t keep your email or name.' }),
+    googleRow(where, () => close(true)),
+    h('button', { type: 'button', class: 'btn btn-ghost g-skip', text: bn ? 'এখন না' : 'Skip', onclick: () => { ga('gm_google_skip', { where }); close(false); } })), 'sheet g-sheet');
+}
+/** the card version (the লিংক tab, Me): the same save, whenever the person wants it */
+function googleCard(where) {
+  const bn = getLang() === 'bn';
+  const card = h('div', { class: 'card g-card' }, h('b', { class: 'g-title', text: bn ? '🔐 লিংক হারিয়ে যাবে না — Google দিয়ে সেভ করো' : '🔐 Don’t lose your link — save it with Google' }),
+    h('p', { class: 'small muted', text: bn ? 'অন্য browser, installed app বা নতুন phone-এ Google দিয়ে চালিয়ে গেলেই একই লিংক আর inbox।' : 'Continue with Google in another browser, the installed app or a new phone: the same link and inbox.' }),
+    googleRow(where, () => card.remove()));
+  return card;
 }
 /** 💌 the account inbox key: made on this device if it has none, and its PUBLIC key added to the account (once per
  *  session) so senders can seal messages for it. A device without the account key never blocks: it adds its own. */
@@ -2604,8 +2845,11 @@ function ownCard(from, done = false) {
     done && installState() !== 'installed' ? h('button', { type: 'button', class: 'btn btn-ghost oc-install', 'data-install': '', style: 'margin-top:8px;width:100%', text: getLang() === 'bn' ? '📲 Guess Me অ্যাপ ইনস্টল করো' : '📲 Install the Guess Me app', onclick: () => installApp('after_send') }) : null);
 }
 /** one tap: the visitor's own link at once (no sign-up) → Me → link, the notification sheet, then Share to story / Copy for bio */
-async function makeOwnLink(from = 'link') {
+async function makeOwnLink(from = 'link', { here = false } = {}) {
   document.querySelectorAll('.modal-bg').forEach((x) => x.remove()); clearNav();
+  // Facebook / Instagram / Messenger: the link is made in Chrome / Safari instead (where it will be kept and used)
+  if (!here && isInApp() && !(settings.get('anonLink') && MASK && MASK.code)) { if ((await realBrowserSheet(from)) !== 'here') return; }
+  VISITOR = null;   // from here on: their own account
   if (current) { try { current.end(); } catch (_) {} current = null; }
   ga('stranger_own_link', { from }); amsgApi('/api/link/own', { from });   // counted: own links made from someone else's link
   if (!MASK || !MASK.code) await ensureMask();
@@ -2619,7 +2863,8 @@ async function makeOwnLink(from = 'link') {
     await go('link', { force: true });
     const card = document.querySelector('#view .gm-card.gm-hero'); if (card) { card.scrollIntoView({ block: 'start' }); card.classList.add('flash'); }
   }
-  await notifFirst(true);
+  await notifAsk('made', { force: true });   // right after "Make my own link": the reason, a big button
+  await googleSaveSheet('made', { made: true });   // (only when "Continue with Google" is on; Skip is always there)
   await linkReadySheet();
 }
 /** Me → 💌 Messages: the inbox (newest first), each a poster card with Reply / Share to story / Delete / Report / Block */
@@ -2721,7 +2966,7 @@ function linkView(opts = {}) {
   // new users — and every browser tab — keep ✨ Make my link / the link card at the top
   const pwaInbox = SITE_MODE === 'gm' && has && standalone();
   v.append(topBar('👀 ' + GM.name), h('div', { class: 'view-pad link-view gm-view' + (pwaInbox ? ' pwa-inbox' : '') },
-    ...(pwaInbox ? [inboxSec, hero, notifOffLine()] : [!has && standalone() ? moveOfferCard() : null, hero, has ? notifOffLine() : null, howItWorks(getLang(), { open: !has }), inboxSec])));
+    ...(pwaInbox ? [notifPanel(), inboxSec, hero] : [!has && standalone() ? moveOfferCard() : null, hero, has ? notifPanel() : null, has && googleOn() && LS.get('gm_google_saved') !== '1' ? googleCard('link_tab') : null, howItWorks(getLang(), { open: !has }), inboxSec])));
   draw();
 }
 /** a progress bar + a line of text (the move, the backup) */
@@ -2796,12 +3041,28 @@ function moveCodeEntry() {
 /** the installed app's first screen (no link yet): bring everything from the browser instead of a second link */
 function moveOfferCard() {
   const bn = getLang() === 'bn';
+  if (googleOn()) return h('div', { class: 'card mv-card mv-offer g-offer' },   // the installed app, first open: Google first, the code as the fallback
+    h('b', { text: bn ? '👋 আগে লিংক বানিয়েছো? Google দিয়ে চালিয়ে যাও' : '👋 Made a link before? Continue with Google' }),
+    h('p', { class: 'small muted', text: bn ? 'Browser-এ Google দিয়ে সেভ করে থাকলে একই লিংক, inbox আর chat এখানে চলে আসবে।' : 'If you saved it with Google in the browser, the same link, inbox and chats come here.' }),
+    googleRow('pwa_first'),
+    h('details', { class: 'g-code' }, h('summary', { class: 'small', text: bn ? 'Google দিয়ে সেভ করোনি? কোড দিয়ে আনো' : 'Didn’t save with Google? Use a code' }),
+      h('p', { class: 'small muted', text: bn ? 'Browser-এ Guess Me খোলো → Me → “অন্য app বা ফোনে একই account” → কোড বানাও। তারপর এখানে লেখো।' : 'In the browser open Guess Me → Me → “The same account in another app or phone” → make a code. Then enter it here.' }),
+      moveCodeEntry()));
   return h('div', { class: 'card mv-card mv-offer' },
     h('b', { text: bn ? '📲 Browser-এ আগে link বানিয়েছ? কোড দিয়ে সব নিয়ে আসো' : '📲 Made your link in the browser? Bring everything with a code' }),
     h('p', { class: 'small muted', text: bn ? 'Browser-এ Guess Me খোলো → Me → “অন্য app বা ফোনে একই account” → কোড বানাও। তারপর এখানে লেখো।' : 'In the browser open Guess Me → Me → “The same account in another app or phone” → Get a code. Then type it here.' }),
     moveCodeEntry());
 }
 let claiming = false;
+/** one person, two links in use: keep one — the other's 💌 messages move into it, its address keeps working. → 'this' | 'other' */
+function keepWhichSheet(here, other) {
+  const bn = getLang() === 'bn'; knockCss();
+  return modal((box, close) => box.append(h('h3', { text: bn ? 'তোমার দুটো লিংক আছে — কোনটা রাখবে?' : 'You have two links — which one do you keep?' }),
+    h('p', { class: 'small muted', text: bn ? 'অন্যটার message এটাতে চলে আসবে। পুরনো লিংকে কেউ এলে এটাতেই পৌঁছাবে। কিছু মুছবে না।' : 'The other one’s messages move into it. Anyone opening the old link reaches this one. Nothing is deleted.' }),
+    h('div', { class: 'g-choose' },
+      h('button', { type: 'button', class: 'btn btn-primary keep-other', text: (bn ? 'যে লিংকটা আনছো' : 'The link you’re bringing') + ' · 💌 ' + bnNum((other && other.amsg) || 0), onclick: () => close('other') }),
+      h('button', { type: 'button', class: 'btn btn-ghost keep-this', text: (bn ? 'এখানকার লিংক' : 'The link here') + ' · 💌 ' + bnNum((here && here.amsg) || 0), onclick: () => close('this') }))), 'sheet g-sheet').then((v) => v || 'other');
+}
 /** bring everything here with a move code: download (resumable), open on this phone, merge, switch, reload */
 async function claimMove(raw, resume = null) {
   const bn = getLang() === 'bn', code = cleanMoveCode(raw);
@@ -2831,7 +3092,12 @@ async function claimMove(raw, resume = null) {
     prog.set(0.92, bn ? 'এই ফোনে খোলা হচ্ছে…' : 'Opening on this phone…');
     const bundle = await Vault.openChunks(chunks, key);
     let keep = bundle.device;
-    if (bundle.device !== DEVICE) { const m = await amsgApi('/api/id/merge', { other: bundle.device }); if (m && m.ok && m.keep) keep = m.keep; }   // (a link already used here is never lost)
+    if (bundle.device !== DEVICE) {   // (a link already used here is never lost) — two links in use: the person chooses
+      const c = await amsgApi('/api/id/merge', { other: bundle.device, check: true });
+      let pick = null;
+      if (c && c.ok && c.both) { close(); pick = await keepWhichSheet(c.here, c.other); modal((box, c2) => { close = c2; box.classList.add('mv-modal'); box.append(h('h3', { text: '📲 ' + (bn ? 'তোমার account আসছে…' : 'Bringing your account…') }), prog.el); }); }
+      const m = await amsgApi('/api/id/merge', { other: bundle.device, ...(pick ? { keep: pick } : {}) }); if (m && m.ok && m.keep) keep = m.keep;
+    }
     await Vault.apply(bundle, keep);
     await amsgApi('/api/id/move/done', { lookup, claim });   // the encrypted copy is deleted from the relay
     LS.del('stranger_mv_pending');
@@ -2950,7 +3216,7 @@ function linkMiniCard() {
         h('button', { type: 'button', class: 'btn btn-ghost link-chip', 'aria-label': t('copyLink'), onclick: async () => { await notifFirst(); ga('share_click', { via: 'copy', where: 'link_tab' }); copyText(myLink()); } },
           h('span', { class: 'lc-t', text: '🔗 Copy link' }), h('b', { class: 'ml-url', text: myLinkShown() })),
         h('button', { type: 'button', class: 'btn btn-ghost ml-bio', onclick: async () => { await notifFirst(); copyBio('link_tab'); } }, h('span', { class: 'lc-t', text: '📝 Copy for bio' }))),
-      notifOffLine()));
+      notifPanel()));
 }
 /** the first, biggest card on the home + the লিংক tab before a link exists: make it / Share to story */
 function linkHomeCard(where = 'home') {
@@ -3651,6 +3917,7 @@ function settingsView() {
     profile,
     myLinkCard(),
     gmStorageCard(),
+    googleOn() && LS.get('gm_google_saved') !== '1' ? googleCard('me') : null,
     moveCard(),
     h('button', { type: 'button', class: 'me-row am-row-me', onclick: () => go('link', { tab: inboxTab() }) }, h('span', { class: 'ic', text: '💌' }), h('span', { class: 'grow', text: LCX().inbox.replace('💌 ', '') }), h('span', { class: 'inbox-badge tab-badge', hidden: !inboxBadge(), text: String(inboxBadge() || '') }), h('span', { class: 'chev', text: '›' })),
     group(t('meChat'),
@@ -3773,6 +4040,7 @@ export async function start(opts = {}) {
   const cfQ = new URLSearchParams(location.search), cfSource = cfQ.get('ref') === 'share' ? 'share' : cfQ.get('from') === 'remind' ? 'remind' : opts.source || 'link';
   if (cfStart) try { history.replaceState(null, '', homePath()); } catch (_) {}
   navInit();   // the back button / gesture stays inside the app
+  if ((opts.view === 'knock' || opts.view === 'leave') && (opts.link || opts.code || opts.mask)) VISITOR = { link: opts.link || opts.mask || opts.code, mask: opts.mask || '', code: opts.code || '', handle: opts.handle || '' };
   view = opts.view === 'home' || opts.view === 'confess' ? 'chat' : opts.view || 'chat';
   shell();
   viewEl().append(h('div', { class: 'waiting' }, h('div', { class: 'spinner' }), h('p', { class: 'muted', text: t('connecting') })));
@@ -3801,8 +4069,10 @@ export async function start(opts = {}) {
   booted = true; clearTimeout(dog);
   // the Mask (made on the first visit) — in the background; the header / Me / "You are …" update when it arrives
   const hadMask = !!MASK;
-  ensureMask().then(() => { refreshMeTab(); if (!hadMask && MASK && view === 'chat' && !current && !(rc && rc.mounted) && !state.openFriend) go('chat', { force: true }); });
-  ensureFriendSocket();   // friend requests, messages and notices arrive live
+  // (a visitor: the Mask is made quietly — a live-chat request needs it — but no account screens and no friend socket)
+  const maskReady = ensureMask().then(() => { if (VISITOR) return; refreshMeTab(); if (!hadMask && MASK && view === 'chat' && !current && !(rc && rc.mounted) && !state.openFriend) go('chat', { force: true }); });
+  if (!VISITOR) ensureFriendSocket();   // friend requests, messages and notices arrive live
+  else if (!hadMask) await limit(maskReady, 6000);
   const hash = new URLSearchParams(location.hash.slice(1));
   if (hash.get('group')) {   // from a /g/ or /j/ page (or an older #group= link): straight into the group
     const [gid, code] = hash.get('group').split('.');

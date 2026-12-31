@@ -223,6 +223,19 @@ export class ModerationDO extends DurableObject<Env> {
     this.sql.exec('DELETE FROM mv_chunk WHERE lookup = ?', lookup); this.sql.exec('DELETE FROM mv_blob WHERE lookup = ?', lookup);
     return { ok: true };
   }
+  /** "Continue with Google": an HMAC of Google's account number → the device id of the account it keeps (nothing else) */
+  gidGet(k: string) {
+    this.sql.exec('CREATE TABLE IF NOT EXISTS gid (k TEXT PRIMARY KEY, device TEXT NOT NULL, at INTEGER NOT NULL)');
+    return (this.sql.exec('SELECT device FROM gid WHERE k = ?', k).toArray()[0]?.device as string) || null;
+  }
+  gidSet(k: string, device: string) {
+    this.sql.exec('CREATE TABLE IF NOT EXISTS gid (k TEXT PRIMARY KEY, device TEXT NOT NULL, at INTEGER NOT NULL)');
+    this.sql.exec('INSERT INTO gid (k, device, at) VALUES (?, ?, ?) ON CONFLICT(k) DO UPDATE SET device = excluded.device, at = excluded.at', k, device, Date.now());
+  }
+  gidOf(device: string) {
+    this.sql.exec('CREATE TABLE IF NOT EXISTS gid (k TEXT PRIMARY KEY, device TEXT NOT NULL, at INTEGER NOT NULL)');
+    return this.sql.exec('SELECT 1 FROM gid WHERE device = ?', device).toArray().length > 0;
+  }
   moveClaim(code: string) {   // one time: the code is gone after this, used or not
     const r = this.sql.exec('SELECT device FROM moves WHERE code = ? AND exp >= ?', code, Date.now()).toArray()[0] as any;
     this.sql.exec('DELETE FROM moves WHERE code = ?', code);

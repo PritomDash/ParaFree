@@ -19,6 +19,7 @@ async function hmac(secret, data, len = 16) {
 }
 export const publicKey = (secret, device) => hmac(secret, 'pub:' + device, 10);
 export const friendKey = (secret, device) => hmac(secret, 'friend:' + device, 12);
+export const googleKey = (secret, sub) => hmac(secret, 'google:' + sub, 16);   // "Continue with Google": never the Google id itself
 export const ipHash = (secret, ip) => hmac(secret, 'ip:' + (ip || ''), 12);
 /** this device's invite code for ?ref= ("r" + 12 hex): stable, not linkable to the other keys, never the device id */
 export const refKey = async (secret, device) => 'r' + (await hmac(secret, 'ref:' + device, 6));

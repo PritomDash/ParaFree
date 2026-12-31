@@ -42,6 +42,8 @@ const NOTE = {
   // 💌 a message left at my link / a reply to a message I left — never the text
   amsg: () => ({ title: '👀 Guess Me · You got a new anonymous message 💌', body: 'তোমার Guess Me link-এ নতুন anonymous message এসেছে 💌', tag: 'amsg', open: 'app#messages' }),
   // Part 5C: the one opt-in reminder for someone who messaged a Guess Me link
+  // 🔔 the owner's own "test notification" button: proof that requests will reach this phone
+  gmtest: () => ({ title: '🔔 Guess Me · Test notification ✅', body: 'Notification কাজ করছে — কেউ live chat চাইলে বা message দিলে এভাবেই জানবে', tag: 'gmtest', open: 'app' }),
   gmnudge: () => ({ title: '👀 Want to know what your friends think of you?', body: 'নিজের Guess Me link বানাও — বন্ধুরা তোমাকে anonymous message করবে', tag: 'gmnudge', open: 'app#own' }),
   reply: () => ({ title: 'They replied to your message 💬', body: 'তোমার বেনামি মেসেজের উত্তর এসেছে — চ্যাট করতে ট্যাপ করো', tag: 'reply', open: 'app#notifications' }),
   call_ask: (d) => ({ title: (d.n || 'A friend') + ' wants to turn on calls 📞', body: 'কল চালু করার অনুরোধ', tag: 'ask-' + (d.f || ''), open: d.f ? 'app#friend=' + d.f : 'app' }),

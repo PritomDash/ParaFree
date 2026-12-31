@@ -22,6 +22,7 @@ export interface Env {
   VAPID_PRIVATE_JWK?: string;   // secret — web push ("New message" only, never content)
   VAPID_PUBLIC_KEY?: string;
   VAPID_SUBJECT?: string;
+  GOOGLE_CLIENT_ID?: string;   // public — "Continue with Google" (optional; unset = off). An OAuth Web client id, no secret
   DAILY_REQUEST_LIMIT: string;
   MATCH_BUCKETS: string;
   ALLOWED_ORIGINS: string;

@@ -60,3 +60,10 @@ export function mergeNicks(a, b) {
   }
   return out;
 }
+
+// 🔔 Asking for notifications (Guess Me): a sheet or a pop-up asks at most once a day — never more. The dashboard banner
+// that shows the real number of missed live-chat requests is not a pop-up: it stays until notifications are on.
+export const NAG = { dayMs: 24 * 3600 * 1000, missedDays: 7 };
+export const nagOk = (lastAt, now = Date.now()) => !(Number(lastAt) > 0) || now - Number(lastAt) >= NAG.dayMs || Number(lastAt) > now;
+/** the real number of live-chat requests missed in the last week (from the owner's own "missed" notices) */
+export const missedCount = (notices, now = Date.now()) => (Array.isArray(notices) ? notices : []).filter((n) => n && n.kind === 'knock_missed' && typeof n.at === 'number' && now - n.at < NAG.missedDays * NAG.dayMs).length;

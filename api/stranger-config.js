@@ -73,6 +73,7 @@ async function config(now = Date.now()) {
     full: decided.full,
     vapid: (cfCfg && cfCfg.vapid) || null,
     turnstile: (cfCfg && cfCfg.turnstile) || null,   // Part E: Turnstile's public site key while it is on (null = off)
+    google: (cfCfg && cfCfg.google) || null,          // "Continue with Google": the PUBLIC OAuth client id while it is on (null = off)
     switchedAt: decided.state.switchedAt || null,
     at: now,
   };

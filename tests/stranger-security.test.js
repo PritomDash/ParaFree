@@ -20,8 +20,9 @@ for (const [name, r] of [['host stranger.parafree.app', cfg.routes[iHost] || {}]
   ok(name + ': CSP no eval', !/unsafe-eval/.test(csp));
   ok(name + ': CSP frame-ancestors none', /frame-ancestors 'none'/.test(csp));
   ok(name + ': CSP object-src none', /object-src 'none'/.test(csp));
-  ok(name + ': CSP Turnstile + GA only as third-party scripts', /script-src 'self' 'unsafe-inline' https:\/\/www\.googletagmanager\.com https:\/\/challenges\.cloudflare\.com(;|$)/.test(csp));
-  ok(name + ': CSP frames: Turnstile only', /frame-src https:\/\/challenges\.cloudflare\.com(;|$)/.test(csp));
+  // third-party scripts: Turnstile, GA and Google's sign-in script only (the exact /gsi/client file — "Continue with Google", optional)
+  ok(name + ': CSP Turnstile + GA + Google sign-in only as third-party scripts', /script-src 'self' 'unsafe-inline' https:\/\/www\.googletagmanager\.com https:\/\/challenges\.cloudflare\.com https:\/\/accounts\.google\.com\/gsi\/client(;|$)/.test(csp));
+  ok(name + ': CSP frames: Turnstile + Google sign-in (/gsi/) only', /frame-src https:\/\/challenges\.cloudflare\.com https:\/\/accounts\.google\.com\/gsi\/(;|$)/.test(csp));
   ok(name + ': nosniff', H['X-Content-Type-Options'] === 'nosniff');
   ok(name + ': Referrer-Policy', H['Referrer-Policy'] === 'strict-origin-when-cross-origin');
   ok(name + ': Permissions-Policy mic for self only', /microphone=\(self\)/.test(H['Permissions-Policy'] || '') && /camera=\(\)/.test(H['Permissions-Policy'] || ''));
