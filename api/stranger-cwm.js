@@ -13,9 +13,10 @@ const SITE = 'https://stranger.parafree.app';
 const URL_ = `https://${HOST}/`;
 const MAKE = '/app?own=landing';
 const GM_NAME = 'Guess Me';   // the feature's name, one place (two words)
-const TITLE = `${GM_NAME} — Anonymous Chat Link · বেনামে চ্যাট লিংক | ${BRAND}`;
-const DESC = 'নিজের বেনামি চ্যাট লিংক বানাও, FB / Insta স্টোরি বা বায়োতে দাও। বন্ধুরা নাম না জানিয়ে লাইভ চ্যাট করবে বা মেসেজ রেখে যাবে — তুমি গেস করবে কে 👀 ফ্রি, সাইন-আপ ছাড়া।';
-const OG = `https://${HOST}/og/chat-with-me.png`;
+const GM_BD = 'Guess Me BD';   // the site's brand in Bangladesh (Bangla: গেস মি)
+const TITLE = `${GM_BD} — বেনামে মেসেজ ও চ্যাট লিংক | Anonymous Message Bangladesh`;
+const DESC = 'বাংলাদেশে ফ্রি বেনামে মেসেজ ও চ্যাট লিংক, লগইন ছাড়া — স্টোরি বা বায়োতে দাও, বন্ধুরা নাম না জানিয়ে লিখবে। Free anonymous message link in Bangladesh, no login.';
+const OG = `https://${HOST}/og/guessme-bd.png`;   // the Bangla share card (stranger/gm/og, 1200×630)
 const FAQ = [
   ['কেউ কি জানবে আমি কে?', 'না। তোমার link-এ যে chat করে, তুমি তার নাম বা নম্বর দেখবে না — শুধু একটা anonymous নাম (যেমন "বেনামি প্যাঁচা")। ওরা শুধু তোমার link-এর নামটা দেখে।'],
   ['অফলাইনে থাকলে কী হবে?', 'Live chat-এর message তোমার জন্য অপেক্ষা করে (server-এ সর্বোচ্চ ৪ দিন, তোমার phone পেয়ে গেলেই মুছে যায়)। 💌 রেখে যাওয়া message তোমার inbox-এ ৩০ দিন পর্যন্ত থাকে। Notification on থাকলে সাথে সাথে জানতে পারবে।'],
@@ -52,8 +53,9 @@ const PHONES = [
 
 function page() {
   const ld = [
-    { '@context': 'https://schema.org', '@type': 'WebPage', name: TITLE, description: DESC, url: URL_, inLanguage: 'bn-BD', isPartOf: { '@type': 'WebSite', name: BRAND, url: SITE + '/' } },
-    { '@context': 'https://schema.org', '@type': 'WebApplication', name: GM_NAME, url: URL_, applicationCategory: 'SocialNetworkingApplication', operatingSystem: 'Any (web browser)', offers: { '@type': 'Offer', price: '0', priceCurrency: 'BDT' }, inLanguage: ['bn', 'en'] },
+    { '@context': 'https://schema.org', '@type': 'WebPage', name: TITLE, description: DESC, url: URL_, inLanguage: 'bn-BD', isPartOf: { '@type': 'WebSite', '@id': URL_ + '#website', name: GM_BD, alternateName: 'গেস মি', url: URL_ } },
+    { '@context': 'https://schema.org', '@type': 'WebApplication', '@id': URL_ + '#app', name: GM_BD, alternateName: ['গেস মি', GM_NAME], url: URL_, image: URL_ + 'icons/gm-512.png', applicationCategory: 'SocialNetworkingApplication', operatingSystem: 'Any (web browser)', offers: { '@type': 'Offer', price: '0', priceCurrency: 'BDT' }, isAccessibleForFree: true, inLanguage: 'bn', areaServed: { '@type': 'Country', name: 'Bangladesh' }, publisher: { '@id': URL_ + '#org' } },
+    { '@context': 'https://schema.org', '@type': 'Organization', '@id': URL_ + '#org', name: GM_BD, alternateName: ['গেস মি', GM_NAME], url: URL_, logo: URL_ + 'icons/gm-512.png', areaServed: { '@type': 'Country', name: 'Bangladesh' }, knowsLanguage: ['bn', 'en'], parentOrganization: { '@type': 'Organization', name: 'ParaFree', url: 'https://parafree.app/' } },
     { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: FAQ.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })) },
   ];
   const ex = EXAMPLES.map((m) => `<li>${esc(m)}</li>`).join('');
@@ -66,14 +68,15 @@ function page() {
 <meta name="description" content="${esc(DESC)}">
 <meta name="robots" content="index, follow, max-image-preview:large">
 <link rel="canonical" href="${URL_}">
+<link rel="alternate" hreflang="bn-BD" href="${URL_}"><link rel="alternate" hreflang="en-BD" href="${URL_}"><link rel="alternate" hreflang="x-default" href="${URL_}">
 <meta name="theme-color" content="#0c1222">
 <link rel="manifest" href="/gm.webmanifest">
 <script>addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__gmInstall=e})</script>
 <link rel="apple-touch-icon" href="/icons/gm-192.png">
-<meta property="og:type" content="website"><meta property="og:site_name" content="${esc(GM_NAME)}"><meta property="og:locale" content="bn_BD">
+<meta property="og:type" content="website"><meta property="og:site_name" content="${esc(GM_BD)}"><meta property="og:locale" content="bn_BD">
 <meta property="og:title" content="${esc(TITLE)}"><meta property="og:description" content="${esc(DESC)}"><meta property="og:url" content="${URL_}">
 <meta property="og:image" content="${OG}"><meta property="og:image:type" content="image/png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="${GM_NAME} — আমার সাথে বেনামে চ্যাট করো">
+<meta property="og:image:alt" content="${GM_BD} — বেনামে মেসেজ ও চ্যাট লিংক, guessme.parafree.app">
 <meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${esc(TITLE)}"><meta name="twitter:description" content="${esc(DESC)}"><meta name="twitter:image" content="${OG}">
 <link rel="icon" href="/icons/gm.svg" type="image/svg+xml">
 <script>/* the installed app (standalone) never shows this marketing page: straight to the app (Make my link, or the inbox) */try{var mm=function(q){return window.matchMedia&&matchMedia(q).matches};if(mm('(display-mode: standalone)')||mm('(display-mode: fullscreen)')||mm('(display-mode: minimal-ui)')||navigator.standalone===true){location.replace('/app?source=pwa')}else{var s=JSON.parse(localStorage.getItem('stranger_settings')||'{}');if(s&&s.anonLink&&!/[?&]home=1/.test(location.search))location.replace('/app')}}catch(e){}</script>
@@ -228,8 +231,8 @@ footer a{font-weight:700;color:var(--ink)}
 <div class="hero"><div class="aurora" aria-hidden="true"></div><div class="stars" aria-hidden="true"></div>
 <div class="wrap hgrid">
   <div>
-    <p class="kick"><i></i>Anonymous chat link · বেনামে chat</p>
-    <h1>Guess Me 👀 — আমার সাথে বেনামে চ্যাট করো</h1>
+    <p class="kick"><i></i>গেস মি · Anonymous message Bangladesh</p>
+    <h1>Guess Me BD 👀 — বেনামে মেসেজ ও চ্যাট লিংক</h1>
     <p class="lead">তোমার link বানাও, bio বা story-তে দাও 👀 বন্ধুরা anonymous message পাঠাবে বা live chat করবে — তুমি guess করবে কে। Free, sign-up ছাড়া।</p>
     <a class="make" id="make" href="${MAKE}">✨ নিজের link বানাও</a>
     <p class="free">Free · Sign-up লাগবে না · Email / নম্বর লাগবে না</p>
@@ -285,7 +288,7 @@ ${FAQ.map(([q, a]) => `  <details><summary>${esc(q)}</summary><p>${esc(a)}</p></
   <div class="final">${LOGO(64)}<h2>তোমার link-টা বানাও</h2><p class="sub" style="margin:0">বন্ধুরা কী বলে, দেখো 👀</p><a class="make" href="${MAKE}">✨ নিজের link বানাও</a></div>
 </div></section>
 </main>
-<footer class="wrap"><nav class="guides" aria-label="গাইড"><a href="/anonymous-message-link">বেনামি মেসেজ লিংক</a> · <a href="/send-anonymous-messages">বেনামে মেসেজ পাঠাও</a> · <a href="/anonymous-story-link">স্টোরিতে লিংক</a> · <a href="/anonymous-link-for-instagram-bio">ইনস্টা বায়োতে লিংক</a> · <a href="/anonymous-link-for-facebook">ফেসবুকে লিংক</a></nav><a href="${SITE}/">অচেনা মানুষের সাথেও চ্যাট করো → stranger.parafree.app</a><br><small>${GM_NAME} · ${esc(BRAND)} · <a href="${SITE}/privacy" style="font-weight:400;color:inherit">Privacy</a></small></footer>
+<footer class="wrap"><nav class="guides" aria-label="গাইড"><a href="/bangla">বাংলায় বেনামে মেসেজ</a> · <a href="/how-it-works">কীভাবে কাজ করে</a> · <a href="/facebook-story-link">ফেসবুক স্টোরি লিংক</a> · <a href="/instagram-bio-link">ইনস্টাগ্রাম বায়ো লিংক</a> · <a href="/anonymous-message-link">বেনামি মেসেজ লিংক</a> · <a href="/send-anonymous-messages">বেনামে মেসেজ পাঠাও</a> · <a href="/anonymous-story-link">স্টোরি লিংক</a> · <a href="/anonymous-link-for-facebook">ফেসবুকে লিংক</a> · <a href="/faq">প্রশ্ন ও উত্তর</a> · <a href="/safety">নিরাপত্তা</a></nav><a href="${SITE}/">অচেনা মানুষের সাথেও চ্যাট করো → stranger.parafree.app</a><br><small>${GM_BD} (গেস মি) · ${esc(BRAND)} · <a href="/safety" style="font-weight:400;color:inherit">নিরাপত্তা</a> · <a href="${SITE}/privacy" style="font-weight:400;color:inherit">Privacy</a></small></footer>
 <script>
 (function(){
   // hero chat: typing dots → a bubble → a reply, forever (a demo, labelled); a notification card slides in now and then

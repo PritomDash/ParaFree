@@ -179,7 +179,7 @@
       }
     },
     {
-      "src": "/(privacy|terms|safety)/?",
+      "src": "/(privacy|terms)/?",
       "has": [
         {
           "type": "host",
@@ -190,6 +190,45 @@
         "Location": "https://stranger.parafree.app/$1"
       },
       "status": 302
+    },
+    {
+      "src": "/anonymous-link-for-instagram-bio/?",
+      "has": [
+        {
+          "type": "host",
+          "value": "guessme.parafree.app"
+        }
+      ],
+      "headers": {
+        "Location": "https://guessme.parafree.app/instagram-bio-link"
+      },
+      "status": 308
+    },
+    {
+      "src": "/og/guessme-bd\\.png",
+      "has": [
+        {
+          "type": "host",
+          "value": "guessme.parafree.app"
+        }
+      ],
+      "dest": "/stranger/gm/og/guessme-bd.png",
+      "headers": {
+        "Cache-Control": "public, max-age=86400"
+      }
+    },
+    {
+      "src": "/img/(gm-[a-z-]+\\.webp)",
+      "has": [
+        {
+          "type": "host",
+          "value": "guessme.parafree.app"
+        }
+      ],
+      "dest": "/stranger/gm/img/$1",
+      "headers": {
+        "Cache-Control": "public, max-age=604800"
+      }
     },
     {
       "src": "/og/chat-with-me\\.png",
@@ -212,7 +251,7 @@
       "dest": "/api/stranger-og?h=$1"
     },
     {
-      "src": "/(anonymous-message-link|send-anonymous-messages|anonymous-story-link|anonymous-link-for-instagram-bio|anonymous-link-for-facebook)/?",
+      "src": "/(anonymous-message-link|send-anonymous-messages|anonymous-story-link|instagram-bio-link|anonymous-link-for-facebook|how-it-works|facebook-story-link|faq|bangla|safety)/?",
       "has": [
         {
           "type": "host",

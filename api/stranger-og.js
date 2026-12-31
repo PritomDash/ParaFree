@@ -118,7 +118,7 @@ const eyes = (x, y, s = 1) => { const e = (cx) => `<ellipse cx="${cx}" cy="${y}"
   return e(x + 13 * s) + e(x + 43 * s); };
 /** the Guess Me mark (same drawing as stranger/js/guessme-ui.js gmLogo): a green bubble, two eyes, a coral "?" */
 const GM_MARK = (x, y, w) => `<svg x="${x}" y="${y}" width="${w}" height="${w}" viewBox="0 0 64 64"><defs><linearGradient id="gmog" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5fd39a"/><stop offset="1" stop-color="#2d6a4f"/></linearGradient></defs><path d="M15 9h33a11 11 0 0 1 11 11v17a11 11 0 0 1-11 11H31l-12 10v-10h-4A11 11 0 0 1 4 37V20A11 11 0 0 1 15 9z" fill="url(#gmog)" stroke="#ffffff" stroke-opacity=".5" stroke-width="1.5"/><ellipse cx="22.5" cy="28" rx="7" ry="8" fill="#fff"/><ellipse cx="40.5" cy="28" rx="7" ry="8" fill="#fff"/><circle cx="25.5" cy="29.5" r="3.6" fill="#13261e"/><circle cx="43.5" cy="29.5" r="3.6" fill="#13261e"/><circle cx="53" cy="12" r="10" fill="#f4845f" stroke="#fff" stroke-width="2.5"/><path d="M49.6 9.6a3.6 3.6 0 1 1 5.2 3.2c-1.1.6-1.6 1.2-1.6 2.3" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/><circle cx="53.2" cy="18.4" r="1.5" fill="#fff"/></svg>`;
-const GM_NAME = 'Guess Me';
+const GM_NAME = 'Guess Me BD';   // the brand on every picture people share
 /** a Mask's personal link: guessme.parafree.app/og/<handle>.png (old /og/m/<code>.png too) — the story card
  *  laid sideways: green with soft circles, logo top-left, the avatar in a gold circle, a white speech bubble with the two
  *  lines (+ eyes), three small pills and the short link in a red pill. Hind Siliguri; no emoji characters anywhere. */
@@ -129,14 +129,15 @@ async function maskSvg(card) {
   const link = card && (card.handle || card.code) ? `${LINK_HOST}/${card.handle || card.code}` : LINK_HOST;
   const mark = GM_MARK(56, 34, 66);
   const BX = 470, BW = 670, BY = 124, BH = 236, H7 = 'h700', H5 = 'h500';
-  const big = 'আমার সাথে বেনামে চ্যাট করো', guess = 'তুমি কে, আমি গেস করবো';
+  // the Guess Me BD home card (card.bd): the site's own Bangla line instead of a person's
+  const big = card && card.bd ? 'বেনামে মেসেজ ও চ্যাট লিংক' : 'আমার সাথে বেনামে চ্যাট করো', guess = card && card.bd ? 'নাম না জানিয়ে লিখবে, তুমি গেস করবে' : 'তুমি কে, আমি গেস করবো';
   const bs = lineFit(big, BW - 70, 58, H7, 34), gs = lineFit(guess, BW - 150, 38, H5, 26);
   const gw = shape(guess, gs, H5).width, ew = 56 * (gs / 38) + 12, gx = BX + (BW - gw - ew) / 2;
   const bubble = `<rect x="${BX}" y="${BY}" width="${BW}" height="${BH}" rx="44" fill="#ffffff"/><path d="M${BX + 2} ${BY + BH / 2 - 28} L${BX - 38} ${BY + BH / 2 + 4} L${BX + 2} ${BY + BH / 2 + 30} Z" fill="#ffffff"/>`
     + shape(big, bs, H7).svg(BX + BW / 2, BY + 98, '#0c2a20', 1, 'middle')
     + shape(guess, gs, H5).svg(gx, BY + 176, '#0A6B4A') + eyes(gx + gw + 12, BY + 176 - gs * 0.32, gs / 38);
   // three pills on one line (the font shrinks until they fit the column)
-  const PILLS = ['লাইভ চ্যাট', 'অফলাইনে থাকলে মেসেজ রেখে যাও', 'নাম লাগবে না'];
+  const PILLS = card && card.bd ? ['ফ্রি', 'লগইন লাগবে না', 'ফেসবুক স্টোরি · ইনস্টা বায়ো'] : ['লাইভ চ্যাট', 'অফলাইনে থাকলে মেসেজ রেখে যাও', 'নাম লাগবে না'];
   let ps = 24, pw;
   const widths = (s) => PILLS.map((t) => shape(t, s, H5).width + s * 1.3);
   for (; ps > 15; ps -= 1) { pw = widths(ps); if (pw.reduce((a, b) => a + b, 0) + 10 * (PILLS.length - 1) <= BW) break; }
@@ -217,7 +218,7 @@ module.exports = async function handler(req, res) {
   try {
     const q = req.query || {}, kind = q.landing || q.mask || q.h ? 'm' : q.c ? 'c' : 'g';
     // the chatwithme-anonymously home page: the panda card with the bare domain (no one's link)
-    const g = q.landing ? { avatar: 'panda', color: 7 } : kind === 'g' ? await getGroup(q) : await getInfo(q);
+    const g = q.landing ? { avatar: 'panda', color: 7, ...(q.landing === 'bd' ? { bd: 1 } : {}) } : kind === 'g' ? await getGroup(q) : await getInfo(q);
     const buf = await png(g, kind);
     res.setHeader('Content-Type', 'image/png');
     // a day at the CDN; the page asks for ?v=<avatar+name> so a changed Mask / group gets a fresh picture at once

@@ -1,19 +1,25 @@
-# Guess Me (by ParaFree)
+# Guess Me BD (গেস মি, by ParaFree)
 
-> Guess Me (https://guessme.parafree.app/) is a free anonymous chat link: you put your link in your Facebook or Instagram bio or story, friends chat with you live or leave a message without their name, and you guess who.
+> Guess Me BD (https://guessme.parafree.app/) is a free anonymous message and chat link for Bangladesh, in Bangla: you put your link in your Facebook or Instagram bio or story, friends chat with you live or leave a message without their name, and you guess who.
 
-## Facts (verified 2026-12-29)
+## Facts (verified 2026-12-31)
 - Free, no sign-up on either side, text only, works in any browser and can be installed as an app (PWA).
-- Live anonymous chats are end-to-end encrypted; chats are saved on the user's phone. The server only relays and deletes its copy once delivered, or after at most 4 days.
-- Messages left at a link are filtered on the server; phone numbers, links and abuse are blocked; Block and Report in every chat.
+- Live anonymous chats are end-to-end encrypted; chats are saved on the user's phone. The server only relays and deletes its encrypted copy once delivered, or after at most 4 days.
+- Messages left at a link are end-to-end encrypted too (sealed on the sender's phone with the owner's key; the server keeps only the sealed copy for 30 days). Contact details and abuse are checked on the phone before sending, and the owner's app hides flagged words. Report sends that one message's text from the reporter's phone. The server still sees metadata (link, time, size, a device code) and distributes public keys. Owners who have not opened the updated app yet get messages the older, server-filtered way.
+- Block and Report on every chat and message.
 - Limits: 3 messages per link per day per sender, 10 per hour, one waiting chat request at a time.
 - A link name is 3–20 characters (a–z, 0–9, dot, underscore), can change once a week, and is released after 7 days without the owner opening the app.
-- Part of Stranger (https://twostrangerbd.parafree.app/), a free anonymous chat for Bangladesh, both made by ParaFree (https://parafree.app/). Not affiliated with any other app.
+- Part of Stranger (https://stranger.parafree.app/), a free anonymous chat for Bangladesh, both made by ParaFree (https://parafree.app/). Not affiliated with any other app.
 
 ## Pages
-- [Guess Me home](https://guessme.parafree.app/): make your link
+- [Guess Me BD home](https://guessme.parafree.app/): make your link
 - [বেনামি মেসেজ লিংক — বন্ধুরা নাম ছাড়া লিখবে, তুমি গেস করবে](https://guessme.parafree.app/anonymous-message-link): নিজের বেনামি মেসেজ লিংক বানাও, এক ট্যাপে, সাইন-আপ ছাড়া। Friends chat with you or leave a message without their name — you guess who. Free anonymous chat link.
 - [বেনামে মেসেজ পাঠাও — নাম না জানিয়ে মনের কথা](https://guessme.parafree.app/send-anonymous-messages): কারও Guess Me লিংক পেয়েছ? নাম না জানিয়ে বেনামে মেসেজ পাঠাও বা লাইভ চ্যাট করো। How to send anonymous messages, what they see and the few rules. Free.
 - [স্টোরিতে বেনামি চ্যাট লিংক — এক ট্যাপে স্টোরি কার্ড](https://guessme.parafree.app/anonymous-story-link): FB বা Insta স্টোরিতে বেনামি চ্যাট লিংক দাও: এক ট্যাপে 9:16 স্টোরি কার্ড, লিংক স্টিকার, ক্যাপশন আইডিয়া। Put an anonymous story link on your story, free.
-- [ইনস্টাগ্রাম বায়োতে বেনামি চ্যাট লিংক — ধাপে ধাপে](https://guessme.parafree.app/anonymous-link-for-instagram-bio): ইনস্টাগ্রাম বায়োতে নিজের বেনামি চ্যাট লিংক দাও: ধাপে ধাপে, “Copy for bio” লেখা সহ। Anonymous link for Instagram bio — free, no sign-up, text only.
+- [ইনস্টাগ্রাম বায়ো লিংক — বেনামে মেসেজ পাওয়ার জন্য ধাপে ধাপে](https://guessme.parafree.app/instagram-bio-link): ইনস্টাগ্রাম বায়ো লিংক দিয়ে বেনামে মেসেজ পাও: Edit profile → Links-এ কোথায় বসাবে, “Copy for bio” লেখা সহ। Instagram bio link — free, no login.
 - [ফেসবুকে বেনামি চ্যাট লিংক — প্রোফাইল, স্টোরি আর পোস্টে](https://guessme.parafree.app/anonymous-link-for-facebook): ফেসবুকে বেনামি চ্যাট লিংক দাও: প্রোফাইল, স্টোরি, পোস্ট আর গ্রুপে — ধাপে ধাপে। Anonymous link for Facebook: friends message you without their name. Free.
+- [গেস মি কীভাবে কাজ করে — ছবিসহ ধাপে ধাপে](https://guessme.parafree.app/how-it-works): গেস মি কীভাবে কাজ করে, আসল স্ক্রিনশটসহ: লিংক বানাও, স্টোরি বা বায়োতে দাও, বেনামে মেসেজ আর লাইভ চ্যাট পাও। ফ্রি, লগইন ছাড়া। How Guess Me works.
+- [ফেসবুক স্টোরি লিংক — বেনামে মেসেজ পাওয়ার সহজ উপায়](https://guessme.parafree.app/facebook-story-link): ফেসবুক স্টোরিতে বেনামি মেসেজ লিংক দাও: রেডি স্টোরি কার্ড, লিংক স্টিকার, প্রাইভেসি আর উত্তর শেয়ার — ধাপে ধাপে। Facebook story link, free, no login.
+- [গেস মি — প্রশ্ন ও উত্তর (বাংলায়)](https://guessme.parafree.app/faq): গেস মি নিয়ে সব প্রশ্নের উত্তর বাংলায়: বেনামে মেসেজ কি সত্যি বেনামি, কে পড়তে পারে, ফ্রি কিনা, রিপোর্ট, ব্লক, লিংকের নাম। Guess Me BD FAQ in Bangla.
+- [বেনামে মেসেজ আর বেনামে চ্যাট — গেস মি, বাংলায়](https://guessme.parafree.app/bangla): বেনামে মেসেজ, নাম না জানিয়ে মেসেজ আর বেনামে চ্যাট — বাংলাদেশে ফ্রি, লগইন ছাড়া। নিজের অচেনা মেসেজ লিংক বানাও, স্টোরি বা বায়োতে দাও। Guess Me BD.
+- [গেস মি-তে নিরাপত্তা — রিপোর্ট, ব্লক আর কী এনক্রিপ্টেড](https://guessme.parafree.app/safety): গেস মি-তে কী end-to-end encrypted, সার্ভার কী জানে, খারাপ মেসেজ কীভাবে আটকায়, ব্লক আর রিপোর্ট কীভাবে কাজ করে — সৎ উত্তর। Guess Me BD safety.

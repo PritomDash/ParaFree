@@ -234,7 +234,7 @@ const hubs = [
 const GM = [
   ['https://guessme.parafree.app/anonymous-message-link', 'বেনামি মেসেজ লিংক — কীভাবে কাজ করে'],
   ['https://guessme.parafree.app/anonymous-link-for-facebook', 'ফেসবুকে বেনামি চ্যাট লিংক'],
-  ['https://guessme.parafree.app/anonymous-link-for-instagram-bio', 'ইনস্টাগ্রাম বায়োতে বেনামি লিংক'],
+  ['https://guessme.parafree.app/instagram-bio-link', 'ইনস্টাগ্রাম বায়োতে বেনামি লিংক'],
   ['https://guessme.parafree.app/anonymous-story-link', 'স্টোরিতে বেনামি লিংক'],
   ['https://guessme.parafree.app/send-anonymous-messages', 'বেনামে মেসেজ পাঠাও'],
 ];

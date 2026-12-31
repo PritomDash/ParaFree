@@ -7,10 +7,11 @@ const UL = (...a) => '<ul>' + a.map((x) => `<li>${x}</li>`).join('') + '</ul>';
 const OL = (...a) => '<ol>' + a.map((x) => `<li>${x}</li>`).join('') + '</ol>';
 const EN = (html) => `<div lang="en">${html}</div>`;
 
-module.exports = [
+const GUIDES = [
   {
     slug: 'anonymous-message-link',
-    title: 'Anonymous message link — বেনামি মেসেজ লিংক, free | Guess Me',
+    nav: 'বেনামি মেসেজ লিংক',
+    title: 'Anonymous message link — বেনামি মেসেজ লিংক, free | Guess Me BD',
     description: 'নিজের বেনামি মেসেজ লিংক বানাও, এক ট্যাপে, সাইন-আপ ছাড়া। Friends chat with you or leave a message without their name — you guess who. Free anonymous chat link.',
     h1: 'বেনামি মেসেজ লিংক — বন্ধুরা নাম ছাড়া লিখবে, তুমি গেস করবে',
     intro: P(
@@ -30,7 +31,7 @@ module.exports = [
         '<strong>Requests</strong> — এই মুহূর্তে কেউ চ্যাট করতে চাইলে Accept বা Decline।',
         'প্রতিটা ট্যাবে না-পড়া সংখ্যা, আর নোটিফিকেশন চালু থাকলে ফোনে খবর — মেসেজের লেখা কখনো নোটিফিকেশনে দেখায় না।')],
       ['মেসেজ কোথায় থাকে — সৎ উত্তর', P(
-        'চ্যাটগুলো সেভ থাকে <strong>তোমার ফোনেই</strong>। সার্ভার শুধু পৌঁছে দেওয়ার কাজ করে: তোমার ফোন মেসেজটা পেয়ে গেলে সার্ভারের কপি মুছে যায়, আর না পেলেও সর্বোচ্চ ৪ দিন পর মুছে যায়। লাইভ চ্যাট এন্ড-টু-এন্ড এনক্রিপ্টেড — আমরাও পড়তে পারি না। রেখে যাওয়া 💌 মেসেজ নিরাপত্তার জন্য সার্ভারে ফিল্টার হয়ে যায়।',
+        'চ্যাটগুলো সেভ থাকে <strong>তোমার ফোনেই</strong>। সার্ভার শুধু পৌঁছে দেওয়ার কাজ করে: তোমার ফোন মেসেজটা পেয়ে গেলে সার্ভারের কপি মুছে যায়, আর না পেলেও সর্বোচ্চ ৪ দিন পর মুছে যায়। চ্যাট এন্ড-টু-এন্ড এনক্রিপ্টেড — চাবি থাকে তোমাদের ফোনে, আমাদের সার্ভার পড়তে পারে না। রেখে যাওয়া 💌 মেসেজও এন্ড-টু-এন্ড এনক্রিপ্টেড: যে লেখে তার ফোনেই মেসেজটা লিংকের মালিকের চাবি দিয়ে লক হয়, সার্ভারে শুধু লক করা মেসেজ থাকে (৩০ দিন)। খারাপ শব্দ আর নম্বর/লিংক ফোনেই চেক হয়। রিপোর্ট করলে শুধু সেই মেসেজের লেখাটা তোমার ফোন আমাদের পাঠায়।',
         'ব্রাউজারের ডেটা মুছলে ফোনে রাখা চ্যাটও মুছে যায় — তাই Me থেকে মাঝে মাঝে <strong>⬇ Export chats</strong> করে রাখা ভালো। ৭ দিন অ্যাপ না খুললে লিংকের নাম ছেড়ে দেওয়া হয়, যাতে পুরোনো লিংক অন্য কারও হাতে না যায়।')],
       ['বাজে মেসেজ আটকানোর ব্যবস্থা', UL(
         'ফোন নম্বর, লিংক, ইমেইল আর সোশ্যাল আইডি পাঠানো যায় না।',
@@ -52,11 +53,12 @@ module.exports = [
       ['How do I get an anonymous message link?', 'Tap “Make my link” on guessme.parafree.app, choose a name and copy it to your bio or story. No account needed.'],
       ['Can I change my link name?', 'Yes, once a week from ✏️ Change name. Old links stop working after a change.'],
     ],
-    related: ['send-anonymous-messages', 'anonymous-story-link', 'anonymous-link-for-instagram-bio', 'anonymous-link-for-facebook'],
+    related: ['send-anonymous-messages', 'anonymous-story-link', 'instagram-bio-link', 'anonymous-link-for-facebook'],
   },
   {
     slug: 'send-anonymous-messages',
-    title: 'Send anonymous messages — বেনামে মেসেজ পাঠাও, নাম ছাড়া | Guess Me',
+    nav: 'বেনামে মেসেজ পাঠাও',
+    title: 'Send anonymous messages — বেনামে মেসেজ পাঠাও, নাম ছাড়া | Guess Me BD',
     description: 'কারও Guess Me লিংক পেয়েছ? নাম না জানিয়ে বেনামে মেসেজ পাঠাও বা লাইভ চ্যাট করো। How to send anonymous messages, what they see and the few rules. Free.',
     h1: 'বেনামে মেসেজ পাঠাও — নাম না জানিয়ে মনের কথা',
     intro: P(
@@ -94,11 +96,12 @@ module.exports = [
       ['How many anonymous messages can I send?', 'Up to 3 per link per day and 10 per hour in total.'],
       ['Can I send photos?', 'No. Guess Me is text only.'],
     ],
-    related: ['anonymous-message-link', 'anonymous-story-link', 'anonymous-link-for-facebook', 'anonymous-link-for-instagram-bio'],
+    related: ['anonymous-message-link', 'anonymous-story-link', 'anonymous-link-for-facebook', 'instagram-bio-link'],
   },
   {
     slug: 'anonymous-story-link',
-    title: 'Anonymous story link — স্টোরিতে বেনামি চ্যাট লিংক | Guess Me',
+    nav: 'স্টোরি লিংক',
+    title: 'Anonymous story link — স্টোরিতে বেনামি চ্যাট লিংক | Guess Me BD',
     description: 'FB বা Insta স্টোরিতে বেনামি চ্যাট লিংক দাও: এক ট্যাপে 9:16 স্টোরি কার্ড, লিংক স্টিকার, ক্যাপশন আইডিয়া। Put an anonymous story link on your story, free.',
     h1: 'স্টোরিতে বেনামি চ্যাট লিংক — এক ট্যাপে স্টোরি কার্ড',
     intro: P(
@@ -132,20 +135,21 @@ module.exports = [
       ['Does the story card work on Instagram and Facebook?', 'Yes. It is a normal 9:16 image, so any story app can use it.'],
       ['Will my link change if I post a new story?', 'No. Your link stays the same until you change its name.'],
     ],
-    related: ['anonymous-link-for-instagram-bio', 'anonymous-link-for-facebook', 'anonymous-message-link', 'send-anonymous-messages'],
+    related: ['instagram-bio-link', 'anonymous-link-for-facebook', 'anonymous-message-link', 'send-anonymous-messages'],
   },
   {
-    slug: 'anonymous-link-for-instagram-bio',
-    title: 'Anonymous link for Instagram bio — ইনস্টা বায়োতে বেনামি লিংক | Guess Me',
-    description: 'ইনস্টাগ্রাম বায়োতে নিজের বেনামি চ্যাট লিংক দাও: ধাপে ধাপে, “Copy for bio” লেখা সহ। Anonymous link for Instagram bio — free, no sign-up, text only.',
-    h1: 'ইনস্টাগ্রাম বায়োতে বেনামি চ্যাট লিংক — ধাপে ধাপে',
+    slug: 'instagram-bio-link',   // (was /anonymous-link-for-instagram-bio: 308 → here)
+    nav: 'ইনস্টাগ্রাম বায়ো লিংক',
+    title: 'Instagram bio link — ইনস্টাগ্রাম বায়ো লিংকে বেনামে মেসেজ | Guess Me BD',
+    description: 'ইনস্টাগ্রাম বায়ো লিংক দিয়ে বেনামে মেসেজ পাও: Edit profile → Links-এ কোথায় বসাবে, “Copy for bio” লেখা সহ। Instagram bio link — free, no login.',
+    h1: 'ইনস্টাগ্রাম বায়ো লিংক — বেনামে মেসেজ পাওয়ার জন্য ধাপে ধাপে',
     intro: P(
       'স্টোরি ২৪ ঘণ্টা পর চলে যায়, কিন্তু <strong>বায়োর লিংক</strong> থেকে যায় — যে-ই তোমার প্রোফাইলে আসে, সে-ই দেখে। তাই Guess Me লিংকটা একবার ইনস্টাগ্রাম বায়োতে রেখে দিলে মাসের পর মাস বেনামি মেসেজ আসতে থাকে।'),
     sections: [
       ['প্রথমে লিংক আর বায়োর লেখা কপি করো', OL(
         '<a href="/app?own=guide">✨ নিজের লিংক বানাও</a> — নাম বেছে নাও, এক ট্যাপে।',
         '<strong>Copy for bio</strong> চাপো — কপি হয়: “👀 আমার সাথে বেনামে চ্যাট করো 👇” আর তোমার লিংক।',
-        'শুধু লিংক লাগলে <strong>Copy</strong> চাপো।')],
+        'শুধু লিংক লাগলে <strong>Copy</strong> চাপো।') + '<figure class="shot"><img src="/img/gm-link-ready.webp" width="540" height="1169" loading="lazy" decoding="async" alt="লিংক তৈরির পর Copy for bio বোতাম"><figcaption>লিংক তৈরি: “Copy for bio” এক ট্যাপে</figcaption></figure>'],
       ['ইনস্টাগ্রামে কোথায় বসাবে', OL(
         'ইনস্টাগ্রাম খুলে নিজের প্রোফাইলে যাও → <strong>Edit profile</strong>।',
         '<strong>Links</strong> → <strong>Add external link</strong> — এখানে শুধু লিংকটা পেস্ট করো, টাইটেলে লিখতে পারো “Guess Me 👀”।',
@@ -175,7 +179,8 @@ module.exports = [
   },
   {
     slug: 'anonymous-link-for-facebook',
-    title: 'Anonymous link for Facebook — ফেসবুকে বেনামি চ্যাট লিংক | Guess Me',
+    nav: 'ফেসবুকে লিংক',
+    title: 'Anonymous link for Facebook — ফেসবুকে বেনামি চ্যাট লিংক | Guess Me BD',
     description: 'ফেসবুকে বেনামি চ্যাট লিংক দাও: প্রোফাইল, স্টোরি, পোস্ট আর গ্রুপে — ধাপে ধাপে। Anonymous link for Facebook: friends message you without their name. Free.',
     h1: 'ফেসবুকে বেনামি চ্যাট লিংক — প্রোফাইল, স্টোরি আর পোস্টে',
     intro: P(
@@ -205,6 +210,8 @@ module.exports = [
       ['Does the link show a preview on Facebook?', 'Yes — a card that says “আমার সাথে বেনামে চ্যাট করো” with your link.'],
       ['Will my Facebook friends see who messaged me?', 'No. Messages arrive with an alias only; nobody’s Facebook account is shown.'],
     ],
-    related: ['anonymous-story-link', 'anonymous-link-for-instagram-bio', 'send-anonymous-messages', 'anonymous-message-link'],
+    related: ['anonymous-story-link', 'instagram-bio-link', 'send-anonymous-messages', 'anonymous-message-link'],
   },
 ];
+// + the Bangladesh pages (how it works, Facebook story link, FAQ, Bangla landing, safety)
+module.exports = [...GUIDES, ...require('./guessme-pages-bd.js')];

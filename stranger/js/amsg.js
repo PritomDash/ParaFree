@@ -113,6 +113,7 @@ function rr(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w
 const svgImg = (svg) => new Promise((res) => { const u = URL.createObjectURL(new Blob([svg.includes('xmlns=') ? svg : svg.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"')], { type: 'image/svg+xml' })), i = new Image(); i.onload = () => { URL.revokeObjectURL(u); res(i); }; i.onerror = () => { URL.revokeObjectURL(u); res(null); }; i.src = u; });
 
 /** → a PNG File, 1080 × 1920: the message card on top, my reply under it (optional), my link at the bottom */
+const STORY_FOOT = 'আমাকেও বেনামে মেসেজ করো 👉';
 export async function amsgStory(m, reply, linkShown, lang) {
   try { await document.fonts.load('700 60px "Hind Siliguri"', 'অআ'); } catch (_) {}
   const W = 1080, H = 1920, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
@@ -121,7 +122,7 @@ export async function amsgStory(m, reply, linkShown, lang) {
   c.fillStyle = bg; c.fillRect(0, 0, W, H);
   c.fillStyle = 'rgba(255,255,255,.06)'; for (const [x, y, r] of [[120, 300, 230], [1000, 760, 300], [90, 1600, 260]]) { c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); }
   const logo = await svgImg(LOGO); if (logo) c.drawImage(logo, 90, 270, 72, 72);
-  c.fillStyle = '#fff'; c.font = `800 54px ${FONT}`; c.textBaseline = 'middle'; c.fillText('Stranger', 180, 308);
+  c.fillStyle = '#fff'; c.font = `800 54px ${FONT}`; c.textBaseline = 'middle'; c.fillText('Guess Me BD', 180, 308);
   // the message card
   const x = 90, w = W - 180, y = 400;
   let fs = 64; c.font = `700 ${fs}px ${FONT}`; let lines = wrap(c, m.text, w - 120);
@@ -143,7 +144,7 @@ export async function amsgStory(m, reply, linkShown, lang) {
   }
   // the link, at the bottom (above the story apps' own buttons)
   c.textAlign = 'center'; c.textBaseline = 'middle';
-  c.fillStyle = 'rgba(255,255,255,.92)'; c.font = `600 44px ${FONT}`; c.fillText(L.storyFoot, W / 2, 1500);
+  c.fillStyle = 'rgba(255,255,255,.92)'; c.font = `600 44px ${FONT}`; c.fillText(STORY_FOOT, W / 2, 1500);   // (always Bangla, above the guessme.parafree.app link)
   c.fillStyle = '#F2545B'; rr(c, 110, 1550, W - 220, 116, 58); c.fill();
   c.fillStyle = '#fff'; let ls = 50; c.font = `700 ${ls}px ${FONT}`; while (c.measureText(linkShown).width > W - 300 && ls > 28) { ls -= 2; c.font = `700 ${ls}px ${FONT}`; }
   c.fillText(linkShown, W / 2, 1609);
