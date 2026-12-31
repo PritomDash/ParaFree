@@ -4,13 +4,13 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { env, SELF, runInDurableObject } from 'cloudflare:test';
 import { connect, sleep } from './helpers';
 import { _test } from '../src/index';
-import { AMSG, checkAmsg, amsgGate } from '../../stranger-core/amsg.js';
+import { AMSG, checkAmsg, amsgGate, okSealed, addInboxKey, keyId } from '../../stranger-core/amsg.js';
 
 const d = (n: string) => ('device-amsg-' + n + '-xxxxxxxxxxxxxx').slice(0, 30);
 const PK = 'B' + 'a'.repeat(86);
 beforeAll(async () => {
   const stub = env.MODERATION.get(env.MODERATION.idFromName('global'));
-  await (runInDurableObject as any)(stub, async (inst: any) => { for (const n of ['own', 'v1', 'v2', 'off']) inst.sql.exec('INSERT OR REPLACE INTO devices (device, first_seen) VALUES (?, ?)', d(n), Date.now() - 86400000 * 3); });
+  await (runInDurableObject as any)(stub, async (inst: any) => { for (const n of ['own', 'v1', 'v2', 'off', 'eown', 'ev1']) inst.sql.exec('INSERT OR REPLACE INTO devices (device, first_seen) VALUES (?, ?)', d(n), Date.now() - 86400000 * 3); });
   _test.reset();
 });
 const api = (path: string, body: any) => SELF.fetch('https://stranger.test' + path, { method: 'POST', body: JSON.stringify({ age: 18, ...body }) });
@@ -77,5 +77,56 @@ describe('leave a message → inbox', () => {
     // my own link: no
     expect(((await (await api('/api/amsg/send', { device: d('own'), link: m.code, text: 'me' })).json()) as any).error).toBe('mask_is_you');
     F.ws.close(); V.ws.close();
+  });
+});
+
+// 🔒 Jan 2027: end-to-end encrypted messages — the server stores only the sealed blob; filters run on the devices
+const pubN = (n: number) => 'B' + String(n).padStart(3, '0') + 'k'.repeat(83);
+const sealedFor = (kids: string[], ct = 'c'.repeat(120)) => JSON.stringify({ v: 1, epk: pubN(999), ct, w: Object.fromEntries(kids.map((k) => [k, 'w'.repeat(80)])) });
+describe('end-to-end encrypted 💌', () => {
+  it('shape check + the account key list (≤ 5, newest kept, one entry per key)', () => {
+    expect(okSealed(sealedFor([keyId(pubN(1))]))).toBe(true);
+    expect(okSealed('{"text":"hello"}')).toBe(false);
+    expect(okSealed(sealedFor([]))).toBe(false);
+    expect(okSealed(sealedFor(['a', 'b']))).toBe(false);
+    expect(okSealed(sealedFor([keyId(pubN(1))], 'c'.repeat(5000)))).toBe(false);
+    let l: any[] = [];
+    for (let i = 1; i <= 7; i++) l = addInboxKey(l, pubN(i), i);
+    l = addInboxKey(l, pubN(5), 99);
+    expect(l.map((k) => k.pub)).toEqual([pubN(3), pubN(4), pubN(6), pubN(7), pubN(5)]);
+  });
+  it('the owner adds a key → senders get it → a sealed message is stored as is (no text); a plain one is sealed later; report carries the device text', async () => {
+    const m = await maskOf(d('eown'));
+    const F = await connect('/ws/friend', { device: d('eown') }); await F.next('friends');
+    F.send({ t: 'settings', link: true }); await sleep(100);
+    expect(((await (await api('/api/amsg/to', { device: d('ev1'), link: m.code })).json()) as any).keys).toEqual([]);
+    const plain = await (await api('/api/amsg/send', { device: d('ev1'), link: m.code, text: 'old app message' })).json() as any;   // the old app: filtered here
+    expect(plain.ok).toBe(true);
+    expect(((await (await api('/api/amsg/key', { device: d('eown'), pub: 'nope' })).json()) as any).ok).toBe(false);
+    const k = await (await api('/api/amsg/key', { device: d('eown'), pub: pubN(1) })).json() as any;
+    expect(k.keys.map((x: any) => x.pub)).toEqual([pubN(1)]);
+    await api('/api/amsg/key', { device: d('eown'), pub: pubN(1) });   // again: no duplicate
+    expect(((await (await api('/api/amsg/to', { device: d('ev1'), link: m.code })).json()) as any).keys).toEqual([pubN(1)]);
+    expect(((await (await api('/api/amsg/send', { device: d('ev1'), link: m.code, e: '{"v":1}' })).json()) as any).error).toBe('bad');
+    const e = sealedFor([keyId(pubN(1))]);
+    // (a sealed message isn't filtered here — the server can't read it; the sender's device checked it)
+    expect(((await (await api('/api/amsg/send', { device: d('ev1'), link: m.code, e })).json()) as any).ok).toBe(true);
+    const list = await (await api('/api/amsg/list', { device: d('eown') })).json() as any;
+    expect(list.keys.map((x: any) => x.pub)).toEqual([pubN(1)]);
+    const sealed = list.messages.find((x: any) => x.e), old = list.messages.find((x: any) => x.text === 'old app message');
+    expect(sealed.e).toBe(e); expect(sealed.text).toBeUndefined();
+    // the old plain-text one: the owner's app seals it → the text is gone from the server
+    expect(((await (await api('/api/amsg/act', { device: d('eown'), id: old.id, action: 'seal', e: 'x' })).json()) as any).error).toBe('bad');
+    expect(((await (await api('/api/amsg/act', { device: d('eown'), id: old.id, action: 'seal', e: sealedFor([keyId(pubN(1))], 'd'.repeat(120)) })).json()) as any).ok).toBe(true);
+    const list2 = await (await api('/api/amsg/list', { device: d('eown') })).json() as any;
+    expect(list2.messages.every((x: any) => x.e && x.text === undefined)).toBe(true);
+    expect(JSON.stringify(list2)).not.toContain('old app message');
+    // report: the owner's device sends that one message's text — the only time the server sees it
+    expect(((await (await api('/api/amsg/act', { device: d('eown'), id: sealed.id, action: 'report', reason: 'harass', text: 'the decrypted rude words' })).json()) as any).ok).toBe(true);
+    await sleep(50);
+    const { reports } = await (await SELF.fetch('https://stranger.test/admin/reports', { headers: { authorization: 'Bearer test-admin-token' } })).json() as any;
+    const rep = reports.find((r: any) => r.transcript.some((l: any) => l.text === 'the decrypted rude words'));
+    expect(rep).toBeTruthy(); expect(rep.transcript[0].sentBy).toBe('reporter device');
+    F.ws.close();
   });
 });

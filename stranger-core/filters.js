@@ -97,6 +97,27 @@ export function abuseReason(text, extraTerms) {
   return null;
 }
 
+/** 💌 the owner's app hides flagged words (encrypted messages are filtered on the devices): each flagged word, or the
+ *  words of a flagged phrase, becomes •••. → { text, hidden } (hidden: how many words were covered; the whole message is
+ *  covered when it is flagged but no word on its own is — e.g. "f u c k" split over many words) */
+export function maskAbuse(text, extraTerms) {
+  const s = String(text == null ? '' : text);
+  if (!abuseReason(s, extraTerms)) return { text: s, hidden: 0 };
+  const parts = s.split(/(\s+)/), idx = [];
+  for (let i = 0; i < parts.length; i += 2) if (parts[i]) idx.push(i);
+  const hide = new Set();
+  for (let len = 1; len <= 3; len++) {   // single words first, then the shortest phrase that is flagged on its own
+    for (let a = 0; a + len <= idx.length; a++) {
+      const span = idx.slice(a, a + len);
+      if (span.some((i) => hide.has(i))) continue;
+      if (abuseReason(span.map((i) => parts[i]).join(' '), extraTerms)) span.forEach((i) => hide.add(i));
+    }
+  }
+  if (!hide.size) return { text: '•••', hidden: idx.length };
+  for (const i of hide) parts[i] = '•'.repeat(Math.min(Math.max([...parts[i]].length, 3), 8));
+  return { text: parts.join(''), hidden: hide.size };
+}
+
 /**
  * The verdict for one message: null = fine, else the reason it was blocked
  * ('link' | 'email' | 'phone' | 'handle' | 'language' | 'repeat').

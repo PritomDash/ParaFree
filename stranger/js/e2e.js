@@ -11,6 +11,10 @@
 //   secret with a fresh random salt (sent with the message), plus the same counter rule. A 12-digit safety code lets
 //   two friends check that nobody is in the middle.
 // The server only ever relays { e: ciphertext, n: counter, s: salt } plus routing metadata.
+// 💌 Anonymous messages (Jan 2027): the owner's ACCOUNT inbox key pair (made on their device, travels only inside the
+//   move code / password backup bundle). The sender's browser makes a one-off key pair, derives a key per inbox public
+//   key (ECDH + HKDF), wraps one random AES-256-GCM message key for each, and seals the text with it. The server stores
+//   only that. An app/device of the account without the key adds its own (new messages open there; older ones don't).
 
 const subtle = () => (globalThis.crypto && globalThis.crypto.subtle) || null;
 export const supported = () => !!(subtle() && globalThis.crypto.getRandomValues && typeof TextEncoder !== 'undefined');
@@ -197,13 +201,15 @@ export async function upgradeKeys(publish) {
   }
   return { lc, identity: ident };
 }
-/** → { identity: { pub, jwk } | null, lc: { id: { pub, jwk } } } (only exportable keys — run upgradeKeys first) */
+/** → { identity: { pub, jwk } | null, lc: { id: { pub, jwk } }, inbox: [{ pub, jwk, primary }] } (only exportable keys — run upgradeKeys first) */
 export async function exportKeys() {
-  const out = { identity: null, lc: {} };
+  const out = { identity: null, lc: {}, inbox: [] };
+  const prim = await idbGet('inbox').catch(() => null);
   for (const [k, v] of await idbEntries().catch(() => [])) {
     if (!v || !v.privateKey || !v.privateKey.extractable) continue;
     const jwk = await subtle().exportKey('jwk', v.privateKey);
     if (k === 'identity') out.identity = { pub: v.pub, jwk }; else if (String(k).startsWith('lc:')) out.lc[String(k).slice(3)] = { pub: v.pub, jwk };
+    else if (String(k).startsWith('ibx:')) out.inbox.push({ pub: v.pub, jwk, primary: !!(prim && prim.kid === kidOf(v.pub)) });   // 💌 the account inbox key(s)
   }
   return out;
 }
@@ -212,6 +218,10 @@ export async function importKeys(keys, withIdentity = true) {
   const imp = (jwk) => subtle().importKey('jwk', jwk, ECDH, true, ['deriveBits']);
   let n = 0;
   if (withIdentity && keys && keys.identity && okPub(keys.identity.pub)) { await idbPut('identity', { privateKey: await imp(keys.identity.jwk), pub: keys.identity.pub }); identityP = null; friendBase.clear(); n++; }
+  for (const v of Array.isArray(keys && keys.inbox) ? keys.inbox.slice(0, 8) : []) {   // 💌 every inbox key opens its messages; the account's own becomes this device's when the account moves here
+    if (!v || !okPub(v.pub)) continue;
+    try { await idbPut('ibx:' + kidOf(v.pub), { privateKey: await imp(v.jwk), pub: v.pub }); if (v.primary && withIdentity) await idbPut('inbox', { kid: kidOf(v.pub) }); n++; } catch (_) {}
+  }
   for (const [id, v] of Object.entries((keys && keys.lc) || {})) {
     if (!/^[a-z0-9]{24}$/.test(id) || !v || !okPub(v.pub)) continue;
     try { await idbPut('lc:' + id, { privateKey: await imp(v.jwk), pub: v.pub }); lcBase.delete(id); n++; } catch (_) {}
@@ -219,6 +229,59 @@ export async function importKeys(keys, withIdentity = true) {
   return n;
 }
 export async function linkForget(lc) { lcBase.delete(lc); await idbDel('lc:' + lc).catch(() => {}); }
+// ── 💌 the account inbox key(s) ──
+const kidOf = (pub) => String(pub).slice(1, 17);   // (stranger-core/amsg.js keyId)
+async function sealRaw(key, aad, bytes) {
+  const iv = globalThis.crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await subtle().encrypt({ name: 'AES-GCM', iv, additionalData: enc.encode(aad) }, key, bytes));
+  const out = new Uint8Array(12 + ct.length); out.set(iv); out.set(ct, 12); return b64(out);
+}
+async function openRaw(key, aad, e) { const raw = unb64(e); return new Uint8Array(await subtle().decrypt({ name: 'AES-GCM', iv: raw.slice(0, 12), additionalData: enc.encode(aad) }, key, raw.slice(12))); }
+/** this device's inbox keys → [{ kid, pub, privateKey, primary }] */
+async function inboxAll() {
+  const prim = await idbGet('inbox').catch(() => null), out = [];
+  for (const [k, v] of await idbEntries().catch(() => [])) if (String(k).startsWith('ibx:') && v && v.privateKey && okPub(v.pub)) out.push({ kid: kidOf(v.pub), pub: v.pub, privateKey: v.privateKey, primary: !!(prim && prim.kid === kidOf(v.pub)) });
+  return out;
+}
+/** the account inbox key on this device (made here if it has none) → { pub, kid, made } */
+export async function inboxKey() {
+  const all = await inboxAll(), p = all.find((k) => k.primary) || all[all.length - 1];
+  if (p) { if (!p.primary) await idbPut('inbox', { kid: p.kid }); return { pub: p.pub, kid: p.kid, made: false }; }
+  const kp = await subtle().generateKey(ECDH, true, ['deriveBits']), pub = b64(await subtle().exportKey('raw', kp.publicKey));
+  await idbPut('ibx:' + kidOf(pub), { privateKey: kp.privateKey, pub }); await idbPut('inbox', { kid: kidOf(pub) });
+  return { pub, kid: kidOf(pub), made: true };
+}
+/** the kids this device can open */
+export async function inboxKids() { return (await inboxAll()).map((k) => k.kid); }
+/** seal one message for an account's inbox public keys → the string the server stores */
+export async function amsgSeal(pubs, obj) {
+  const list = [...new Set((pubs || []).filter(okPub))].slice(0, 5);
+  if (!list.length) throw new Error('no_key');
+  const mk = globalThis.crypto.getRandomValues(new Uint8Array(32)), mKey = await subtle().importKey('raw', mk, 'AES-GCM', false, ['encrypt']);
+  const eph = await subtle().generateKey(ECDH, true, ['deriveBits']), epk = b64(await subtle().exportKey('raw', eph.publicKey));
+  const w = {};
+  for (const pub of list) {
+    const bits = await shared(eph.privateKey, pub), kid = kidOf(pub);
+    w[kid] = await sealRaw(await hkdfKey(bits, unb64(epk), 'amsg1|' + kid), 'amsg1w|' + kid, mk); bits.fill(0);
+  }
+  const ct = await seal(mKey, 'amsg1|' + epk, obj); mk.fill(0);
+  return JSON.stringify({ v: 1, epk, ct, w });
+}
+/** → the message ({ text }) or null (not for a key on this device / tampered) */
+export async function amsgOpen(e) {
+  let o; try { o = JSON.parse(e); } catch (_) { return null; }
+  if (!o || o.v !== 1 || !okPub(o.epk) || !o.w) return null;
+  for (const k of await inboxAll()) {
+    const wrapped = o.w[k.kid]; if (!wrapped) continue;
+    try {
+      const bits = await shared(k.privateKey, o.epk);
+      const mk = await openRaw(await hkdfKey(bits, unb64(o.epk), 'amsg1|' + k.kid), 'amsg1w|' + k.kid, wrapped); bits.fill(0);
+      const m = await open(await subtle().importKey('raw', mk, 'AES-GCM', false, ['decrypt']), 'amsg1|' + o.epk, o.ct); mk.fill(0);
+      if (m && typeof m.text === 'string') return m;
+    } catch (_) {}
+  }
+  return null;
+}
 /** The 12-digit safety code two friends compare (the same on both phones): SHA-256 over both public keys, in order. */
 export async function safetyCode(pubA, pubB) {
   const [x, y] = [pubA, pubB].sort();

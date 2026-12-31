@@ -19,9 +19,9 @@ const OG = `https://${HOST}/og/chat-with-me.png`;
 const FAQ = [
   ['কেউ কি জানবে আমি কে?', 'না। তোমার link-এ যে chat করে, তুমি তার নাম বা নম্বর দেখবে না — শুধু একটা anonymous নাম (যেমন "বেনামি প্যাঁচা")। ওরা শুধু তোমার link-এর নামটা দেখে।'],
   ['অফলাইনে থাকলে কী হবে?', 'Live chat-এর message তোমার জন্য অপেক্ষা করে (server-এ সর্বোচ্চ ৪ দিন, তোমার phone পেয়ে গেলেই মুছে যায়)। 💌 রেখে যাওয়া message তোমার inbox-এ ৩০ দিন পর্যন্ত থাকে। Notification on থাকলে সাথে সাথে জানতে পারবে।'],
-  ['Message কি কেউ পড়তে পারে?', 'Live chat end-to-end encrypted — শুধু তোমরা দুজন পড়তে পারো, আমরাও না। 💌 রেখে যাওয়া message encrypted নয়: safety-র জন্য server-এ filter হয় আর তোমার inbox-এ ৩০ দিন পর্যন্ত থাকে।'],
+  ['Message কি কেউ পড়তে পারে?', 'Chat আর 💌 message দুটোই end-to-end encrypted — তোমার ফোনেই lock হয়, খুলতে পারে শুধু তোমাদের app; আমাদের server শুধু lock করা message রাখে আর পৌঁছে দেয়, পড়তে পারে না। খারাপ শব্দ আর নম্বর/লিংক ফোনেই চেক হয়। কেউ Report করলে শুধু তখন তার ফোন সেই message আমাদের পাঠায়। 💌 message server-এ lock করা অবস্থায় ৩০ দিন থাকে।'],
   ['Free?', 'হ্যাঁ, পুরোপুরি free। Sign-up, email বা phone নম্বর লাগবে না।'],
-  ['খারাপ message এলে?', 'Phone নম্বর, link আর গালিগালাজ আটকে দেওয়া হয়। এক tap-এ block বা report করতে পারো — block করলে ও আর তোমার link-এ লিখতে পারবে না।'],
+  ['খারাপ message এলে?', 'Phone নম্বর, link আর গালিগালাজ পাঠানোর আগেই ফোনে আটকে যায়, আর তোমার app খারাপ শব্দ লুকিয়ে রাখে। এক tap-এ block বা report করতে পারো — block করলে ও আর তোমার link-এ লিখতে পারবে না।'],
   ['Link-এর নাম বদলানো যায়?', 'হ্যাঁ — ✏️ নাম বদলাও থেকে, সপ্তাহে একবার। ৭ দিন app না খুললে নামটা ছেড়ে দেওয়া হয়, তখন অন্য কেউ নিতে পারে।'],
   ['App নামাতে হবে?', 'না, browser-এই চলে। চাইলে 📲 Install করে home screen-এ রাখো — তখন app-এর মতো খোলে আর WhatsApp-এর মতো সাথে সাথে message-এর notification আসে।'],
 ];
@@ -37,7 +37,7 @@ const FEATURES = [
   ['💬', 'Live anonymous chat', 'তুমি online থাকলে request আসে — Accept করলেই chat।'],
   ['💌', 'Offline-এও message', 'তুমি না থাকলে message অপেক্ষা করে, notification আসে।'],
   ['📸', 'Story card', 'এক tap-এ 9:16 ছবি — সোজা FB / Insta story-তে।'],
-  ['🔒', 'Live chat encrypted', 'Live chat end-to-end encrypted, phone-এ save থাকে · server-এ সর্বোচ্চ ৪ দিন। 💌 message server-এ filter হয়।'],
+  ['🔒', 'End-to-end encrypted', 'Chat আর 💌 message দুটোই end-to-end encrypted। Chat phone-এ save থাকে · server-এ encrypted কপি সর্বোচ্চ ৪ দিন। খারাপ শব্দ ফোনেই চেক হয়।'],
 ];
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const LOGO = (s) => `<svg width="${s}" height="${s}" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="lg${s}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5fd39a"/><stop offset="1" stop-color="#2d6a4f"/></linearGradient></defs><path d="M15 9h33a11 11 0 0 1 11 11v17a11 11 0 0 1-11 11H31l-12 10v-10h-4A11 11 0 0 1 4 37V20A11 11 0 0 1 15 9z" fill="url(#lg${s})"/><ellipse cx="22.5" cy="28" rx="7" ry="8" fill="#fff"/><ellipse cx="40.5" cy="28" rx="7" ry="8" fill="#fff"/><circle class="eye" cx="25.5" cy="29.5" r="3.6" fill="#13261e"/><circle class="eye" cx="43.5" cy="29.5" r="3.6" fill="#13261e"/><circle cx="53" cy="12" r="10" fill="#f4845f" stroke="#fff" stroke-width="2.5"/><path d="M49.6 9.6a3.6 3.6 0 1 1 5.2 3.2c-1.1.6-1.6 1.2-1.6 2.3" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/><circle cx="53.2" cy="18.4" r="1.5" fill="#fff"/></svg>`;

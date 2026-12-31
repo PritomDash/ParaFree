@@ -25,7 +25,7 @@ import { createCalls } from './call.js';
 import { contactMatch, feedbackPattern } from './contact-filter.js';
 import { TIPS, TIP_MS, tipOrder } from './tips.js';
 import * as E2E from './e2e.js';
-import { abuseReason } from './filters.js';
+import { abuseReason, maskAbuse } from './filters.js';
 import { GROUP, TAGS, TEMPLATES, QUICK_EMOJI, inviteBadge, cleanTitle, cleanEmoji, checkGroupText, searchGroups, filterGroups, trending, newest, trendScore } from './groups.js';
 // for tests: how many random-chat key sessions are alive right now (a count only — never keys)
 try { window.__strangerE2E = { live: () => E2E.liveSessions() }; } catch (_) {}
@@ -2225,7 +2225,17 @@ function knockCss() {
     '.knock-bar.kb-missed { opacity: .96; }',
     '.knock-bar .kb-ic, .lc-missed .kb-ic { font-size: 22px; width: 36px; text-align: center; flex: none; }',
     '.lc-missed-h { margin: 16px 0 6px; font-weight: 700; }',
-    '.lc-missed b { font-weight: 600; }'
+    '.lc-missed b { font-weight: 600; }',
+    '.lc-e2e-row { display: flex; justify-content: center; padding: 6px 12px 0; }',
+    '.lc-e2e { font: inherit; font-size: 12px; font-weight: 600; color: var(--text2); background: var(--surface2); border: 1px solid var(--border); border-radius: 999px; padding: 3px 10px; cursor: pointer; }',
+    '.lc-e2e:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }',
+    '.am-e2e { margin: 8px 0 0; color: var(--text2); line-height: 1.45; }',
+    '.am-e2e.on { color: var(--text); }',
+    '.am-note b { font-weight: 700; }',
+    '.am-locked-note { margin: 0 0 10px; padding: 10px 12px; border-radius: 12px; background: var(--surface2); border: 1px solid var(--border); line-height: 1.45; }',
+    '.am-card-locked { padding: 16px; border-radius: 16px; background: var(--surface2); border: 1px dashed var(--border); }',
+    '.am-card-locked .am-text { margin: 0 0 6px; font-weight: 600; }',
+    '.am-hidden { margin: 6px 0 0; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }'
   ].join('\n') }));
 }
 /** a link request: "a message instead" shows after this long (tests shorten it) */
@@ -2530,27 +2540,58 @@ function notifOffLine() {
     } }));
   return line;
 }
-/** "💌 Leave a message": a box (300 characters), the chat filters on this device first, then the server's */
+/** 💌 the account inbox key: made on this device if it has none, and its PUBLIC key added to the account (once per
+ *  session) so senders can seal messages for it. A device without the account key never blocks: it adds its own. */
+let inboxReg = null;
+function registerInbox(force = false) {
+  if (!config || !secureOk() || !E2E.supported()) return Promise.resolve(null);
+  if (!inboxReg || force) inboxReg = (async () => {
+    const k = await E2E.inboxKey(), r = await amsgApi('/api/amsg/key', { pub: k.pub });
+    if (!r || !r.ok) { inboxReg = null; return null; }
+    return r.keys || [];
+  })().catch(() => { inboxReg = null; return null; });
+  return inboxReg;
+}
+/** "💌 Leave a message": a box (300 characters). The filters run HERE (the message is end-to-end encrypted: the server
+ *  can't read it) — a warning before sending; then it's sealed for the link owner's inbox key(s) and sent. */
 function composeBox(link, { offline = false, onSent } = {}) {
   const S2 = L(), ta = h('textarea', { class: 'am-ta', maxlength: '300', rows: '4', placeholder: S2.ph, 'aria-label': S2.leaveTitle });
-  const count = h('span', { class: 'small muted am-count', text: S2.left(300) }), note = h('p', { class: 'small am-note', hidden: true });
+  const count = h('span', { class: 'small muted am-count', text: S2.left(300) }), note = h('p', { class: 'small am-note', hidden: true, role: 'alert' });
+  const lock = h('p', { class: 'small am-e2e', hidden: true });
   const btn = h('button', { type: 'button', class: 'btn btn-primary am-send', text: S2.send });
+  let toP = null;
+  const keysFor = () => (toP = toP || amsgApi('/api/amsg/to', { link }).then((r) => r || { ok: false, error: 'conn' }));
+  keysFor().then((r) => { if (!r.ok) return; lock.hidden = false; const on = !!(r.keys && r.keys.length && E2E.supported()); lock.classList.toggle('on', on); lock.textContent = on ? S2.e2eSend : S2.e2eLegacy; });
   ta.addEventListener('input', () => { count.textContent = S2.left(300 - [...ta.value].length); note.hidden = true; });
+  const warn = (why) => { note.hidden = false; note.replaceChildren(h('b', { text: '⚠️ ' + S2.warnSend }), h('span', { text: ' — ' + why + ' ' }), h('span', { class: 'muted', text: S2.warnBody })); };
   btn.onclick = async () => {
     const text = ta.value.trim(); if (!text) { note.hidden = false; note.textContent = S2['err.empty']; return; }
-    if (contactMatch(text)) { note.hidden = false; note.textContent = S2.contact; return; }
-    if (abuseReason(text)) { note.hidden = false; note.textContent = S2.abuse; return; }
-    // a link message never fails on the human check: try it (silent), but the message goes either way (the server's own
-    // filters and limits apply to every message)
+    if (contactMatch(text)) return warn(S2.contact);   // checked on this device (the server can't read an encrypted message)
+    if (abuseReason(text)) return warn(S2.abuse);
+    // a link message never fails on the human check: try it (silent), but the message goes either way (limits apply to every message)
     if (config.turnstile) await ensureHuman(false, { quiet: true }).catch(() => false);
     btn.disabled = true;
-    const r = await amsgApi('/api/amsg/send', { link, text });
+    let r;
+    try {
+      const to = await keysFor();
+      if (to.ok && to.keys && to.keys.length && E2E.supported()) r = await amsgApi('/api/amsg/send', { link, e: await E2E.amsgSeal(to.keys, { text }) });   // 🔒 sealed here
+      else if (to.ok) r = await amsgApi('/api/amsg/send', { link, text });   // the owner has no inbox key yet (their app wasn't opened since): the old way, filtered on the server too
+      else r = to;
+    } catch (_) { r = null; }
     btn.disabled = false;
-    if (r && r.ok) { ga('stranger_amsg_sent', { offline: offline ? 'yes' : 'no' }); box.parentElement?.querySelectorAll(':scope > .own-card').forEach((x) => x.remove()); box.replaceChildren(ownCard('sent', true)); if (onSent) onSent(); return; }   // one card: "sent" replaces the plain one
+    if (r && r.ok) {
+      ga('stranger_amsg_sent', { offline: offline ? 'yes' : 'no', e2e: to2(r) });
+      const sh = selfHarm(text);
+      box.parentElement?.querySelectorAll(':scope > .own-card').forEach((x) => x.remove()); box.replaceChildren(ownCard('sent', true));   // one card: "sent" replaces the plain one
+      if (sh) box.prepend(h('p', { class: 'small am-help', text: '💚 ' + S2.selfharm }));
+      if (onSent) onSent(); return;
+    }
     const e = r && r.error;
     note.hidden = false; note.textContent = S2['err.' + e] || (['link', 'email', 'phone', 'handle'].includes(e) ? S2.contact : e === 'language' ? S2.abuse : t('connError'));
   };
-  const box = h('div', { class: 'am-compose' }, h('h3', { text: offline ? S2.offline : S2.leaveTitle }), ta, h('div', { class: 'am-row' }, count, btn), note, h('p', { class: 'small muted am-keep', text: S2.keep }));
+  const to2 = () => (lock.classList.contains('on') ? 'yes' : 'no');
+  const box = h('div', { class: 'am-compose' }, h('h3', { text: offline ? S2.offline : S2.leaveTitle }), ta, h('div', { class: 'am-row' }, count, btn), note, lock, h('p', { class: 'small muted am-keep', text: S2.keep }));
+  knockCss();
   return box;
 }
 function leaveMessage(link) { return modal((box, close) => box.append(composeBox(link), h('div', { class: 'row' }, h('button', { class: 'btn btn-ghost', text: t('back'), onclick: () => close() }))), 'sheet'); }
@@ -2569,6 +2610,7 @@ async function makeOwnLink(from = 'link') {
   ga('stranger_own_link', { from }); amsgApi('/api/link/own', { from });   // counted: own links made from someone else's link
   if (!MASK || !MASK.code) await ensureMask();
   settings.set('anonLink', true);
+  registerInbox();
   const fs = ensureFriendSocket(); if (fs) fs.send({ t: 'settings', link: true });
   else ensureHuman().then((ok) => { if (ok) ensureFriendSocket(); });   // (its first frame carries the setting)
   const box = from === 'home' && view === 'chat' && document.querySelector('#view .gm-card.gm-box');   // (#view: the landing page has its own box)
@@ -2584,24 +2626,46 @@ async function makeOwnLink(from = 'link') {
 function openInbox() { return go('link', { tab: 'msg' }); }
 /** which inbox tab opens first: requests waiting → রিকোয়েস্ট; unread chats → চ্যাট; unread messages → মেসেজ; else চ্যাট */
 const inboxTab = () => (knockReqs().length ? 'req' : lcUnread() ? 'chat' : state.amsgUnread ? 'msg' : 'chat');
-/** 💌 the messages left at my link, into a box (the মেসেজ tab) */
+/** 💌 the messages left at my link, into a box (the মেসেজ tab). Each is opened HERE (end-to-end encrypted); flagged words
+ *  are hidden on this device; one this device has no key for says so (never blocks the rest). */
 async function amsgListInto(list) {
   const S2 = L();
+  knockCss();
   list.replaceChildren(h('div', { class: 'spinner' }));
-  const r = await amsgApi('/api/amsg/list', {});
+  await registerInbox();
+  let r = await amsgApi('/api/amsg/list', {});
+  if (!r || !r.ok) { await new Promise((ok) => setTimeout(ok, 900)); r = await amsgApi('/api/amsg/list', {}); }   // one retry (a dropped request)
   list.textContent = '';
   if (!r || !r.ok) return list.append(h('p', { class: 'muted', text: t('connError') }));
   if (!r.messages.length) return list.append(h('p', { class: 'muted am-empty', text: S2.empty }));
-  for (const m of r.messages) {
-    const item = h('div', { class: 'am-item' });
-    const act = async (action, ok) => { const x = await amsgApi('/api/amsg/act', { id: m.id, action }); if (x && x.ok) { item.remove(); state.amsgUnread = x.unread || 0; refreshBadges(); toast(ok); } else toast(t('connError')); };
-    item.append(...[amsgCard(h, m, getLang()),
-      m.selfharm ? h('p', { class: 'small am-help', text: '💚 ' + S2.selfharm }) : null,
+  const pubs = (r.keys || []).map((k) => k.pub);
+  let lockedNote = null;
+  for (const m0 of r.messages) {
+    const m = { ...m0 };
+    if (m.e) { const b = await E2E.amsgOpen(m.e).catch(() => null); if (b) m.text = b.text; else m.locked = true; }
+    else if (m.text && pubs.length && E2E.supported()) {   // an old plain-text message: encrypted here, and the server's copy replaced by the ciphertext
+      E2E.amsgSeal(pubs, { text: m.text }).then((e) => amsgApi('/api/amsg/act', { id: m.id, action: 'seal', e })).catch(() => {});
+    }
+    const item = h('div', { class: 'am-item' + (m.locked ? ' am-locked' : '') });
+    const act = async (action, ok, extra = {}) => { const x = await amsgApi('/api/amsg/act', { id: m.id, action, ...extra }); if (x && x.ok) { item.remove(); state.amsgUnread = x.unread || 0; refreshBadges(); toast(ok); } else toast(t('connError')); };
+    if (m.locked) {
+      if (!lockedNote) { lockedNote = h('p', { class: 'small muted am-locked-note', text: S2.lockedOld }); list.prepend(lockedNote); }
+      item.append(h('div', { class: 'am-card am-card-locked' }, h('p', { class: 'am-text', text: S2.locked }), h('small', { class: 'muted', text: whenOf(m.at) })),
+        h('div', { class: 'am-acts' }, h('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: S2.del, onclick: async () => { if (await confirmBox(S2.delAsk, '', S2.del, t('cancel'))) act('delete', S2.deleted); } })));
+      list.append(item); continue;
+    }
+    const masked = maskAbuse(m.text || ''), shown = { ...m, text: masked.text };
+    let card = amsgCard(h, shown, getLang()), open = false;
+    const toggle = masked.hidden ? h('button', { type: 'button', class: 'btn btn-ghost btn-sm am-show', text: S2.showWords, onclick: () => { open = !open; const c2 = amsgCard(h, open ? m : shown, getLang()); card.replaceWith(c2); card = c2; toggle.textContent = open ? S2.hideWords : S2.showWords; } }) : null;
+    item.append(...[card,
+      masked.hidden ? h('p', { class: 'small muted am-hidden' }, h('span', { text: S2.hiddenWords + ' ' }), toggle) : null,
+      selfHarm(m.text) || m.selfharm ? h('p', { class: 'small am-help', text: '💚 ' + S2.selfharm }) : null,
       h('div', { class: 'am-acts' },
         m.reply ? h('button', { type: 'button', class: 'btn btn-primary btn-sm', text: S2.reply, onclick: () => { ga('stranger_amsg_reply'); document.querySelector('.modal-bg')?.remove(); clearNav(); knockOn('', '', m.id); } }) : null,
-        h('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: S2.story, onclick: () => amsgStorySheet(m) }),
+        h('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: S2.story, onclick: () => amsgStorySheet(open || !masked.hidden ? m : shown) }),
         h('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: S2.del, onclick: async () => { if (await confirmBox(S2.delAsk, '', S2.del, t('cancel'))) act('delete', S2.deleted); } }),
-        h('button', { type: 'button', class: 'btn btn-ghost btn-sm danger', text: S2.report, onclick: () => act('report', S2.reported) }),
+        // Report: the ONE time the server sees a message — this one's text, sent by this device, after saying so
+        h('button', { type: 'button', class: 'btn btn-ghost btn-sm danger', text: S2.report, onclick: async () => { if (await confirmBox(S2.repTitle, S2.repBody, S2.repYes, S2.repNo)) act('report', S2.reported, { text: m.text }); } }),
         h('button', { type: 'button', class: 'btn btn-ghost btn-sm danger', text: S2.block, onclick: async () => { if (await confirmBox(S2.block, S2.blockAsk, S2.block, t('cancel'))) act('block', S2.blocked); } }))].filter(Boolean));
     list.append(item);
   }
@@ -2846,7 +2910,7 @@ function gmStorageCard() {
   } });
   return h('div', { class: 'card gm-store' },
     h('b', { text: '💾 ' + (bn ? 'চ্যাট এই ফোনেই সেভ থাকে' : 'Chats are saved on this phone only') }),
-    h('p', { class: 'small muted', text: bn ? 'Guess Me চ্যাট আর মেসেজ তোমার ফোনে থাকে। আমাদের সার্ভার শুধু পৌঁছে দেওয়া পর্যন্ত রাখে (সর্বোচ্চ ৪ দিন)।' : 'Guess Me chats and messages live on your phone. Our server keeps them only until delivered (max 4 days).' }),
+    h('p', { class: 'small muted', text: bn ? 'Guess Me চ্যাট তোমার ফোনে থাকে; সার্ভার encrypted কপি শুধু পৌঁছে দেওয়া পর্যন্ত রাখে (সর্বোচ্চ ৪ দিন)। 💌 মেসেজ সার্ভারে লক করা অবস্থায় ৩০ দিন থাকে — খুলতে পারে শুধু তোমার অ্যাপ।' : 'Guess Me chats live on your phone; the server keeps an encrypted copy only until it’s delivered (max 4 days). 💌 Messages wait on the server locked for 30 days — only your app can open them.' }),
     h('p', { class: 'small gm-warn', text: bn ? '⚠️ ব্রাউজারের ডেটা মুছলে এই ফোনের পুরনো চ্যাট হারাবে — পাসওয়ার্ড দিয়ে ব্যাকআপ রাখো (চাবিসহ, তাই ফেরত আনলে পুরনো চ্যাট আবার পড়া যায়)।' : '⚠️ Clearing browser data loses the old chats on this phone — keep a password backup (keys included, so restored chats are readable).' }),
     h('div', { class: 'row' },
       h('button', { type: 'button', class: 'btn btn-ghost btn-sm gm-export', text: bn ? '⬇ ব্যাকআপ (পাসওয়ার্ড)' : '⬇ Backup (password)', onclick: async () => {
@@ -2996,7 +3060,9 @@ async function openLinkChat(id, { from = 'link', fresh = false } = {}) {
   // the visitor: a slim pinned bar — one tap makes their own link (then Share to story / Copy for bio)
   const pin = h('button', { type: 'button', class: 'lc-pin', hidden: true, text: X.pin, onclick: () => { ga('stranger_own_link', { from: 'link_chat_pin' }); makeOwnLink('link_chat'); } });
   const note = h('p', { class: 'lc-note small muted' });
-  v.append(header.el, pin, list.el, comp.el);
+  const e2eTag = h('button', { type: 'button', class: 'lc-e2e', 'aria-label': X.e2e, text: X.e2e, onclick: () => modal((box, close) => box.append(h('h3', { text: X.e2e }), h('p', { text: X.e2eWhy }), h('div', { class: 'row' }, h('button', { class: 'btn btn-primary', text: 'OK', onclick: () => close() }))), 'sheet') });   // 🔒 what it means, on a tap
+  knockCss();
+  v.append(header.el, pin, h('div', { class: 'lc-e2e-row' }, e2eTag), list.el, comp.el);
   v.style.display = 'flex'; v.style.flexDirection = 'column';
   activeComposer = comp;
   list.note(X.savedNote);
@@ -3088,6 +3154,7 @@ function ensureFriendSocket() {
   s.on('call_incoming', (m) => localNotify('call', { n: (state.friends.find((x) => x.friend === m.from) || {}).nick || '', f: m.from, c: m.call }));
   s.on('call_ask_sent', () => toast('📞 ' + t('callAskSent')));
   s.on('friends', (f) => {
+    if (f.link) registerInbox();   // 💌 senders seal messages for this account's inbox key(s)
     const first = LS.get('stranger_known_friends') === null;
     const known = knownFriends.get();
     state.you = f.you; state.friends = f.friends; state.requests = f.requests;

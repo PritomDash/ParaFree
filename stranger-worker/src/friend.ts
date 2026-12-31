@@ -11,7 +11,7 @@ import { parseMaskId } from '../../stranger-core/masks.js';
 import { pushEmpty, pushKind, pushData } from './push';
 import { CALL, callPerm, setMine, setTheirs, dropPerm, bothAllow, inQuiet, attemptOk, askOk, okCallId, cleanSignal, cleanQuiet, callState, END_REASONS } from '../../stranger-core/calls.js';
 import { KNOCK, okKnockId } from '../../stranger-core/knock.js';
-import { AMSG, okMsgId } from '../../stranger-core/amsg.js';
+import { AMSG, okMsgId, okSealed, okPub, addInboxKey } from '../../stranger-core/amsg.js';
 import { LC, lcAlias, pushFor, GM_NUDGE, linkSetting } from '../../stranger-core/linkchat.js';
 import { GROUP, inQuietHours } from '../../stranger-core/groups.js';
 import { NICK, mergeNicks } from '../../stranger-core/account.js';
@@ -35,6 +35,7 @@ export class FriendDO extends DurableObject<Env> {
       CREATE TABLE IF NOT EXISTS amsg (id TEXT PRIMARY KEY, at INTEGER NOT NULL, text TEXT NOT NULL, theme INTEGER NOT NULL, sender TEXT NOT NULL, read INTEGER NOT NULL DEFAULT 0, selfharm INTEGER NOT NULL DEFAULT 0, sender_dev TEXT NOT NULL DEFAULT '', sender_iph TEXT NOT NULL DEFAULT '');
       CREATE TABLE IF NOT EXISTS amsg_block (sender TEXT PRIMARY KEY, at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS amsg_log (to_link TEXT NOT NULL, at INTEGER NOT NULL);`);
+    try { this.sql.exec("ALTER TABLE amsg ADD COLUMN e TEXT NOT NULL DEFAULT ''"); } catch (_) {}   // 💌 end-to-end encrypted (Jan 2027): the sealed message; text is then ''
     // saved anonymous-link chats (LinkChatDO): my list entries — no message content, only who (Mask / alias), when, unread
     this.sql.exec(`CREATE TABLE IF NOT EXISTS lconv (id TEXT PRIMARY KEY, role TEXT NOT NULL, peer TEXT NOT NULL, src TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL, last INTEGER NOT NULL, unread INTEGER NOT NULL DEFAULT 0);
       CREATE TABLE IF NOT EXISTS lc_block (pub TEXT PRIMARY KEY, at INTEGER NOT NULL);`);
@@ -349,9 +350,9 @@ export class FriendDO extends DurableObject<Env> {
     const n = (q: string) => Number((this.sql.exec(q).toArray()[0] as any)?.n) || 0;
     return { link: this.linkOn(), amsg: n('SELECT COUNT(*) AS n FROM amsg'), lco: n("SELECT COUNT(*) AS n FROM lconv WHERE role = 'o'"), friends: n('SELECT COUNT(*) AS n FROM friends'), off: !!this.kv('link_off'), merged: !!this.kv('merged_into') };
   }
-  amsgExport() { return this.sql.exec('SELECT id, at, text, theme, sender, read, selfharm, sender_dev, sender_iph FROM amsg').toArray(); }
+  amsgExport() { return this.sql.exec('SELECT id, at, text, e, theme, sender, read, selfharm, sender_dev, sender_iph FROM amsg').toArray(); }
   amsgImport(rows: any[]) {   // 💌 messages of the other id: copied in (the originals stay where they were)
-    for (const r of rows || []) this.sql.exec('INSERT OR IGNORE INTO amsg (id, at, text, theme, sender, read, selfharm, sender_dev, sender_iph) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', r.id, r.at, r.text, r.theme, r.sender, r.read, r.selfharm, r.sender_dev || '', r.sender_iph || '');
+    for (const r of rows || []) this.sql.exec('INSERT OR IGNORE INTO amsg (id, at, text, e, theme, sender, read, selfharm, sender_dev, sender_iph) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', r.id, r.at, r.text || '', r.e || '', r.theme, r.sender, r.read, r.selfharm, r.sender_dev || '', r.sender_iph || '');
     const unread = this.amsgUnread(); for (const o of this.sockets()) o.send(frame('amsg', { unread }));
   }
   linkAdopt() { if (!this.linkOn()) { this.setKv('link', '1'); this.setKv('link_made', '1'); this.setKv('link_off', null); } }
@@ -408,12 +409,12 @@ export class FriendDO extends DurableObject<Env> {
   // ── 💌 Messages: anonymous messages left at my link (stranger-core/amsg.js). Kept 30 days; the sender is never shown. ──
   amsgTidy() { this.sql.exec('DELETE FROM amsg WHERE at < ?', Date.now() - AMSG.keepMs); }
   /** a visitor leaves a message (already filtered + rate-limited by the sender's own object) */
-  async amsgAdd(m: { id: string; text: string; sender: string; selfharm: boolean; dev: string; iph: string }) {
+  async amsgAdd(m: { id: string; text: string; e?: string; sender: string; selfharm: boolean; dev: string; iph: string }) {
     if (!this.linkLive()) return { ok: false, error: 'off' };
     if (this.sql.exec('SELECT 1 FROM amsg_block WHERE sender = ?', m.sender).toArray().length) return { ok: true };   // blocked: looks sent, goes nowhere
     this.amsgTidy();
     const now = Date.now();
-    this.sql.exec('INSERT OR IGNORE INTO amsg (id, at, text, theme, sender, selfharm, sender_dev, sender_iph) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', m.id, now, m.text, Math.floor(Math.random() * AMSG.themes), m.sender, m.selfharm ? 1 : 0, m.dev, m.iph);   // device + network: only for a report (bans), never shown
+    this.sql.exec('INSERT OR IGNORE INTO amsg (id, at, text, e, theme, sender, selfharm, sender_dev, sender_iph) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', m.id, now, m.e ? '' : m.text, m.e || '', Math.floor(Math.random() * AMSG.themes), m.sender, m.selfharm ? 1 : 0, m.dev, m.iph);   // sealed: only the ciphertext is kept   // device + network: only for a report (bans), never shown
     this.sql.exec('DELETE FROM amsg WHERE id NOT IN (SELECT id FROM amsg ORDER BY at DESC LIMIT ?)', AMSG.inboxMax);
     const unread = this.amsgUnread(), socks = this.sockets();
     for (const o of socks) o.send(frame('amsg', { unread }));
@@ -433,18 +434,33 @@ export class FriendDO extends DurableObject<Env> {
   }
   amsgList() {
     this.amsgTidy();
-    return { ok: true, unread: this.amsgUnread(), messages: this.sql.exec('SELECT id, at, text, theme, read, selfharm FROM amsg ORDER BY at DESC').toArray().map((r: any) => ({ id: r.id, at: r.at, text: r.text, theme: r.theme, read: !!r.read, selfharm: !!r.selfharm, reply: true })) };
+    return { ok: true, unread: this.amsgUnread(), keys: this.inboxKeys(), messages: this.sql.exec('SELECT id, at, text, e, theme, read, selfharm FROM amsg ORDER BY at DESC').toArray().map((r: any) => ({ id: r.id, at: r.at, ...(r.e ? { e: r.e } : { text: r.text, selfharm: !!r.selfharm }), theme: r.theme, read: !!r.read, reply: true })) };
   }
+  // 💌 the account's inbox public keys (senders seal to all of them; each app/device holds one of the private keys)
+  inboxKeys(): { pub: string; kid: string; at: number }[] { try { return JSON.parse(this.kv('inbox_keys') || '[]'); } catch (_) { return []; } }
+  inboxAdd(pub: string) {
+    if (!okPub(pub)) return { ok: false, error: 'bad_key' };
+    const l = this.inboxKeys();
+    if (!l.some((k) => k.pub === pub)) this.setKv('inbox_keys', JSON.stringify(addInboxKey(l, pub)));
+    return { ok: true, keys: this.inboxKeys() };
+  }
+  /** what a sender needs: the link is on + its public keys */
+  amsgTo() { return { ok: true, live: this.linkLive(), keys: this.inboxKeys().map((k) => k.pub) }; }
   amsgSender(id: string) { return okMsgId(id) ? ((this.sql.exec('SELECT sender FROM amsg WHERE id = ?', id).toArray()[0]?.sender as string) || null) : null; }
-  amsgAct(id: string, action: string) {
+  amsgAct(id: string, action: string, e = '') {
     if (action === 'read_all') { this.sql.exec('UPDATE amsg SET read = 1'); return { ok: true, unread: 0 }; }
     if (!okMsgId(id)) return { ok: false, error: 'bad_id' };
-    const r = this.sql.exec('SELECT id, text, sender, at, sender_dev, sender_iph FROM amsg WHERE id = ?', id).toArray()[0] as any;
+    const r = this.sql.exec('SELECT id, text, e, sender, at, sender_dev, sender_iph FROM amsg WHERE id = ?', id).toArray()[0] as any;
     if (!r) return { ok: false, error: 'gone' };
+    if (action === 'seal') {   // an old plain-text message, encrypted by the owner's app: the text is replaced by the ciphertext
+      if (r.e) return { ok: true, unread: this.amsgUnread() };
+      if (!okSealed(e)) return { ok: false, error: 'bad' };
+      this.sql.exec("UPDATE amsg SET e = ?, text = '', selfharm = 0 WHERE id = ?", e, id); return { ok: true, unread: this.amsgUnread() };
+    }
     if (action === 'read') this.sql.exec('UPDATE amsg SET read = 1 WHERE id = ?', id);
     else if (action === 'delete') this.sql.exec('DELETE FROM amsg WHERE id = ?', id);
     else if (action === 'block') { this.sql.exec('INSERT OR REPLACE INTO amsg_block (sender, at) VALUES (?, ?)', r.sender, Date.now()); this.sql.exec('DELETE FROM amsg WHERE sender = ?', r.sender); }
-    else if (action === 'report') { this.sql.exec('DELETE FROM amsg WHERE id = ?', id); return { ok: true, unread: this.amsgUnread(), report: { text: r.text, dev: r.sender_dev, iph: r.sender_iph, at: r.at } }; }
+    else if (action === 'report') { this.sql.exec('DELETE FROM amsg WHERE id = ?', id); return { ok: true, unread: this.amsgUnread(), report: { text: r.text, sealed: !!r.e, dev: r.sender_dev, iph: r.sender_iph, at: r.at } }; }   // sealed: the text comes from the owner's device
     else return { ok: false, error: 'bad_action' };
     return { ok: true, unread: this.amsgUnread() };
   }
