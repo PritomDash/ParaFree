@@ -4,7 +4,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { LC, NAME_RELEASE_DAYS, NAME_RELEASE_ON } from '../../stranger-core/linkchat.js';
 import { randomMask, randomMaskNumber, maskKey, maskId, cleanMaskName, cleanBio, renamesLeft, validAvatar, validColor, newLinkCode, cleanHandle, handleShape, handleNextAt, handleIdeas } from '../../stranger-core/masks.js';
-import { AMSG, okMsgId } from '../../stranger-core/amsg.js';
+import { AMSG, okMsgId, okSealed, okPub, addInboxKey } from '../../stranger-core/amsg.js';
 import { applyAwards, rankOf, nextRank, bdWeek, isGameNight, gameNightLeft, GP } from '../../stranger-core/gamepoints.js';
 import { shouldSuspend, banActive, shouldFlagRatings, REPORT_KEEP_MS, AUTO_SUSPEND_MS, AUTO_SUSPEND_WINDOW_MS, BAN_DURATIONS, RATING_WINDOW_MS } from '../../stranger-core/moderation.js';
 
@@ -34,6 +34,7 @@ export function openStore(file = ':memory:') {
       selfharm INTEGER NOT NULL DEFAULT 0, sender_dev TEXT NOT NULL DEFAULT '', sender_iph TEXT NOT NULL DEFAULT '', PRIMARY KEY (owner, id));
     CREATE TABLE IF NOT EXISTS amsg_block (owner TEXT NOT NULL, sender TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (owner, sender));
     CREATE TABLE IF NOT EXISTS amsg_log (sender TEXT NOT NULL, to_link TEXT NOT NULL, at INTEGER NOT NULL);`);
+  try { db.exec("ALTER TABLE amsg ADD COLUMN e TEXT NOT NULL DEFAULT ''"); } catch (_) {}   // 💌 end-to-end encrypted (Jan 2027): the sealed message
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS masks_code ON masks (code)');
   try { db.exec('ALTER TABLE masks ADD COLUMN handle TEXT'); } catch (_) { /* already there */ }
   try { db.exec('ALTER TABLE masks ADD COLUMN handle_at INTEGER'); } catch (_) { /* already there */ }
@@ -268,11 +269,17 @@ export function openStore(file = ':memory:') {
     amsgAdd(owner, m) {
       if (q('SELECT 1 FROM amsg_block WHERE owner = ? AND sender = ?').get(owner, m.sender)) return false;
       S.amsgTidy();
-      q('INSERT OR IGNORE INTO amsg (owner, id, at, text, theme, sender, selfharm, sender_dev, sender_iph) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(owner, m.id, Date.now(), m.text, Math.floor(Math.random() * AMSG.themes), m.sender, m.selfharm ? 1 : 0, m.dev || '', m.iph || '');
+      q('INSERT OR IGNORE INTO amsg (owner, id, at, text, e, theme, sender, selfharm, sender_dev, sender_iph) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(owner, m.id, Date.now(), m.e ? '' : m.text, m.e || '', Math.floor(Math.random() * AMSG.themes), m.sender, m.selfharm ? 1 : 0, m.dev || '', m.iph || '');
       return true;
     },
     amsgUnread(owner) { return Number(q('SELECT COUNT(*) AS n FROM amsg WHERE owner = ? AND read = 0').get(owner).n); },
-    amsgList(owner) { S.amsgTidy(); return { ok: true, unread: S.amsgUnread(owner), messages: q('SELECT id, at, text, theme, read, selfharm FROM amsg WHERE owner = ? ORDER BY at DESC LIMIT ?').all(owner, AMSG.inboxMax).map((r) => ({ id: r.id, at: r.at, text: r.text, theme: r.theme, read: !!r.read, selfharm: !!r.selfharm, reply: true })) }; },
+    amsgList(owner) { S.amsgTidy(); return { ok: true, unread: S.amsgUnread(owner), keys: S.inboxKeys(owner), messages: q('SELECT id, at, text, e, theme, read, selfharm FROM amsg WHERE owner = ? ORDER BY at DESC LIMIT ?').all(owner, AMSG.inboxMax).map((r) => ({ id: r.id, at: r.at, ...(r.e ? { e: r.e } : { text: r.text, selfharm: !!r.selfharm }), theme: r.theme, read: !!r.read, reply: true })) }; },
+    inboxKeys(owner) { try { return JSON.parse(S.kv(owner, 'inbox_keys') || '[]'); } catch (_) { return []; } },
+    inboxAdd(owner, pub) {
+      if (!okPub(pub)) return { ok: false, error: 'bad_key' };
+      const l = S.inboxKeys(owner); if (!l.some((k) => k.pub === pub)) S.setKv(owner, 'inbox_keys', JSON.stringify(addInboxKey(l, pub)));
+      return { ok: true, keys: S.inboxKeys(owner) };
+    },
     amsgSender(owner, id) { const r = okMsgId(id) ? q('SELECT sender FROM amsg WHERE owner = ? AND id = ?').get(owner, id) : null; return r ? r.sender : null; },
     // ── saved link chats ──
     lcMeta(id) { const r = q('SELECT meta, last, read_o, read_v FROM lchat WHERE id = ?').get(id); return r ? { ...JSON.parse(r.meta), last: r.last, read_o: r.read_o, read_v: r.read_v } : null; },
@@ -311,7 +318,7 @@ export function openStore(file = ':memory:') {
     lconvList(owner, n) { return q('SELECT id, role, peer, src, created, last, unread FROM lconv WHERE owner = ? ORDER BY last DESC LIMIT ?').all(owner, n).map((r) => ({ ...r, peer: JSON.parse(r.peer) })); },
     // one identity per device (worker: FriendBox.accountInfo / amsgImport, ModerationDO.knownDevice / named)
     accountInfo(owner) { const n = (sql) => Number(q(sql).get(owner)?.n) || 0; return { amsg: n('SELECT COUNT(*) AS n FROM amsg WHERE owner = ?'), lco: n("SELECT COUNT(*) AS n FROM lconv WHERE owner = ? AND role = 'o'"), friends: n('SELECT COUNT(*) AS n FROM friends WHERE owner = ?') }; },
-    amsgCopy(from, to) { q('INSERT OR IGNORE INTO amsg (owner, id, at, text, theme, sender, read, selfharm) SELECT ?, id, at, text, theme, sender, read, selfharm FROM amsg WHERE owner = ?').run(to, from); },
+    amsgCopy(from, to) { q('INSERT OR IGNORE INTO amsg (owner, id, at, text, e, theme, sender, read, selfharm) SELECT ?, id, at, text, e, theme, sender, read, selfharm FROM amsg WHERE owner = ?').run(to, from); },
     knownDevice(device) { return !!(q('SELECT 1 FROM devices WHERE device = ?').get(device) || q('SELECT 1 FROM masks WHERE device = ?').get(device)); },
     named(device) { const r = q('SELECT handle, code FROM masks WHERE device = ?').get(device); return !!(r && r.handle && r.handle !== r.code); },
     linkHistory(owner) { return !!(q("SELECT 1 FROM lconv WHERE owner = ? AND role = 'o' LIMIT 1").get(owner) || q('SELECT 1 FROM amsg WHERE owner = ? LIMIT 1').get(owner)); },
@@ -323,15 +330,20 @@ export function openStore(file = ':memory:') {
     lcBlock(owner, pub) { q('INSERT OR IGNORE INTO lc_block (owner, pub, at) VALUES (?, ?, ?)').run(owner, pub, Date.now()); },
     lcBlocked(owner, pub) { return !!q('SELECT 1 FROM lc_block WHERE owner = ? AND pub = ?').get(owner, pub); },
     amsgBlocked(owner, sender) { return !!q('SELECT 1 FROM amsg_block WHERE owner = ? AND sender = ?').get(owner, sender); },
-    amsgAct(owner, id, action) {
+    amsgAct(owner, id, action, e = '') {
       if (action === 'read_all') { q('UPDATE amsg SET read = 1 WHERE owner = ?').run(owner); return { ok: true, unread: 0 }; }
       if (!okMsgId(id)) return { ok: false, error: 'bad_id' };
       const r = q('SELECT * FROM amsg WHERE owner = ? AND id = ?').get(owner, id);
       if (!r) return { ok: false, error: 'gone' };
+      if (action === 'seal') {   // an old plain-text message, encrypted by the owner's app
+        if (r.e) return { ok: true, unread: S.amsgUnread(owner) };
+        if (!okSealed(e)) return { ok: false, error: 'bad' };
+        q("UPDATE amsg SET e = ?, text = '', selfharm = 0 WHERE owner = ? AND id = ?").run(e, owner, id); return { ok: true, unread: S.amsgUnread(owner) };
+      }
       if (action === 'read') q('UPDATE amsg SET read = 1 WHERE owner = ? AND id = ?').run(owner, id);
       else if (action === 'delete') q('DELETE FROM amsg WHERE owner = ? AND id = ?').run(owner, id);
       else if (action === 'block') { q('INSERT OR REPLACE INTO amsg_block (owner, sender, at) VALUES (?, ?, ?)').run(owner, r.sender, Date.now()); q('DELETE FROM amsg WHERE owner = ? AND sender = ?').run(owner, r.sender); }
-      else if (action === 'report') { q('DELETE FROM amsg WHERE owner = ? AND id = ?').run(owner, id); return { ok: true, unread: S.amsgUnread(owner), report: { text: r.text, dev: r.sender_dev, iph: r.sender_iph, at: r.at } }; }
+      else if (action === 'report') { q('DELETE FROM amsg WHERE owner = ? AND id = ?').run(owner, id); return { ok: true, unread: S.amsgUnread(owner), report: { text: r.text, sealed: !!r.e, dev: r.sender_dev, iph: r.sender_iph, at: r.at } }; }
       else return { ok: false, error: 'bad_action' };
       return { ok: true, unread: S.amsgUnread(owner) };
     },

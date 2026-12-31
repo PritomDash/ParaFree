@@ -9,7 +9,7 @@ import { allowMessage, messageBucket, Bucket, Window, NEW_DEVICE_MS } from '../.
 import { pickPartner, sweep, matchShard } from '../../stranger-core/matching.js';
 import { publicKey, friendKey, ipHash, chatToken, validDevice, randomId, refKey, isRefKey, pairGameId } from '../../stranger-core/identity.js';
 import { parseMaskId, validLinkCode, handleShape } from '../../stranger-core/masks.js';
-import { checkAmsg, okMsgId } from '../../stranger-core/amsg.js';
+import { checkAmsg, okMsgId, okSealed, reportText } from '../../stranger-core/amsg.js';
 import { KNOCK, okKnockId, parseLinkMask, knockGate, knockDeclined, knockHourOk, visitorLeft, acceptAway } from '../../stranger-core/knock.js';
 import { pushEmpty, pushKind, pushData, cleanSub } from '../../stranger-core/push.js';
 import { AGAIN_WINDOW_MS, RATE_AFTER_MS } from '../../stranger-core/moderation.js';
@@ -50,7 +50,7 @@ export class Hub {
     this.deviceKnocks = new Window(KNOCK.perDevice10Min, 600000);
     this.again = new Map();       // chat id → Set<sock> ("Talk again": both within 60 s)
     this.ipConnects = new Window(o.ipConnectsPerMin || 60, 60000);   // like the worker: 60 new sockets per IP per minute
-    this.ipApi = new Window(60, 60000);
+    this.ipApi = new Window(600, 60000);   // same as the worker: Bangladeshi mobile networks put many people behind ONE address (CGNAT)
     this.deviceMatches = new Window(HUMAN.matchesPer10Min, 600000);
     this.deviceJoins = new Window(30, 600000);   // group chat joins per device in 10 minutes   // Part E: > 20 matches per device in 10 min → refused
     this.turnstile = o.turnstile || { enabled: false };              // { enabled, siteKey, secret, preview, testSecret, verify? }
@@ -1291,17 +1291,21 @@ export class Hub {
         return { status: 200, body: { ok: true, device: v.device } };
       }
       if (path === '/api/games/board') return { status: 200, body: { ok: true, ...this.store.gameBoard(who.device, this.cnow()) } };
-      if (path === '/api/amsg/send') {   // same as the worker
+      if (path === '/api/amsg/key') return { status: 200, body: this.store.inboxAdd(who.friend, String(body.pub || '')) };
+      if (path === '/api/amsg/send' || path === '/api/amsg/to') {   // same as the worker
         const link = String(body.link || ''), code = link.toLowerCase();
         const card = handleShape(code) ? this.store.maskByHandle(code) : null, idp = card || parseLinkMask(link);
         const dev = idp ? this.store.resolveMask(idp.name, idp.num) : null, owner = dev ? this.liveOwner(await friendKey(this.o.secret, dev)) : '';
         if (owner && owner === who.friend) return { status: 400, body: { ok: false, error: 'mask_is_you' } };
         if (!owner || !this.linkLive(owner)) return { status: 404, body: { ok: false, error: 'off' } };
-        const c = checkAmsg(body.text);
+        if (path === '/api/amsg/to') return { status: 200, body: { ok: true, keys: this.store.inboxKeys(owner).map((k) => k.pub) } };
+        const sealed = body.e !== undefined;   // end-to-end encrypted: filtered on the sender's device
+        if (sealed && !okSealed(body.e)) return { status: 400, body: { ok: false, error: 'bad' } };
+        const c = sealed ? { ok: true, text: '', selfharm: false } : checkAmsg(body.text);
         if (!c.ok) return { status: 400, body: { ok: false, error: c.error } };
         const lim = this.store.amsgGateMine(who.friend, owner);
         if (lim) return { status: 429, body: { ok: false, error: lim } };
-        if (this.store.amsgAdd(owner, { id: randomId(9).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 16).padEnd(10, '0'), text: c.text, sender: who.friend, selfharm: c.selfharm, dev: who.device, iph: who.iph })
+        if (this.store.amsgAdd(owner, { id: randomId(9).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 16).padEnd(10, '0'), text: c.text, ...(sealed ? { e: body.e } : {}), sender: who.friend, selfharm: c.selfharm, dev: who.device, iph: who.iph })
           && !this.toFriend(owner, 'amsg', { unread: this.store.amsgUnread(owner) })) await this.pushTo(owner, { k: 'amsg' }, 86400);
         this.gmNudgeArm(who.friend);
         return { status: 200, body: { ok: true, selfharm: c.selfharm } };
@@ -1329,8 +1333,8 @@ export class Hub {
       }
       if (path === '/api/amsg/list') return { status: 200, body: this.store.amsgList(who.friend) };
       if (path === '/api/amsg/act') {
-        const r = this.store.amsgAct(who.friend, String(body.id || ''), String(body.action || ''));
-        if (r.ok && r.report) { this.store.report({ reporter: who.device, target: r.report.dev || 'amsg', targetPub: '', targetIph: r.report.iph || '', targetMask: 'anonymous message', context: 'anonymous link message', reason: 'other', transcript: [{ from: 'them', text: r.report.text, at: r.report.at }] }); delete r.report; }
+        const r = this.store.amsgAct(who.friend, String(body.id || ''), String(body.action || ''), typeof body.e === 'string' ? body.e : '');
+        if (r.ok && r.report) { this.store.report({ reporter: who.device, target: r.report.dev || 'amsg', targetPub: '', targetIph: r.report.iph || '', targetMask: 'anonymous message', context: 'anonymous link message', reason: 'other', transcript: [{ from: 'them', text: r.report.sealed ? reportText(body.text) : r.report.text, at: r.report.at }] }); delete r.report; }
         return { status: r.ok ? 200 : 400, body: r };
       }
       if (path === '/api/mask/peek') {

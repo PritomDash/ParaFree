@@ -484,3 +484,26 @@ test('✏️ private nicknames (same rules as the worker): my own account only, 
   assert.equal((await P(dev(901), { op: 'set', key, name: 'x'.repeat(31) })).body.error, 'bad');
   assert.equal((await P(dev(901), { op: 'set', key: 'nope', name: 'Rafi' })).body.error, 'bad');
 });
+
+test('🔒 end-to-end encrypted 💌 (same as the worker): owner key → sender gets it → only the sealed blob is stored; old plain text sealed later; report = the device text', async () => {
+  const api = (path, body) => hub.http('POST', path, new URLSearchParams(), { age: 18, ...body }, {}, '8.8.4.9', 'h');
+  const O = dev(95), V = dev(96); for (const d of [O, V]) old(d);
+  const code = (await api('/api/mask', { device: O })).body.mask.code;
+  const F = await open('/ws/friend', { device: O }); await msg(F, { t: 'settings', link: true });
+  const pub = 'B' + 'q'.repeat(86), kid = pub.slice(1, 17);
+  const sealed = (ct) => JSON.stringify({ v: 1, epk: 'B' + 'e'.repeat(86), ct: ct.repeat(60), w: { [kid]: 'w'.repeat(80) } });
+  assert.deepEqual((await api('/api/amsg/to', { device: V, link: code })).body.keys, []);
+  assert.equal((await api('/api/amsg/send', { device: V, link: code, text: 'old app hello' })).body.ok, true);
+  assert.deepEqual((await api('/api/amsg/key', { device: O, pub })).body.keys.map((k) => k.pub), [pub]);
+  assert.deepEqual((await api('/api/amsg/to', { device: V, link: code })).body.keys, [pub]);
+  assert.equal((await api('/api/amsg/send', { device: V, link: code, e: '{"v":1}' })).body.error, 'bad');
+  assert.equal((await api('/api/amsg/send', { device: V, link: code, e: sealed('ab') })).body.ok, true);
+  const list = (await api('/api/amsg/list', { device: O })).body;
+  const s = list.messages.find((m) => m.e), p = list.messages.find((m) => m.text === 'old app hello');
+  assert.equal(s.e, sealed('ab')); assert.equal(s.text, undefined);
+  assert.equal((await api('/api/amsg/act', { device: O, id: p.id, action: 'seal', e: sealed('cd') })).body.ok, true);
+  assert.ok(!JSON.stringify((await api('/api/amsg/list', { device: O })).body).includes('old app hello'));
+  assert.equal((await api('/api/amsg/act', { device: O, id: s.id, action: 'report', text: 'device sent words' })).body.ok, true);
+  const adm = await hub.http('GET', '/admin/reports', new URLSearchParams(), {}, { authorization: 'Bearer admin-x' }, '1.1.1.1', 'h');
+  assert.ok(JSON.stringify(adm.body).includes('device sent words'));
+});

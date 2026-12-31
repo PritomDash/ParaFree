@@ -3927,7 +3927,7 @@ test('Guess Me chat NEVER blocks on a missing key: keys wiped on the owner\'s ph
   const O2 = await co.newPage(); errors.push(...errorsOf(O2));
   await O2.goto(ORIGIN + '/app'); await openGmChat(O2);
   await expect(O2.locator('.lc-key')).toContainText('🔐 Security key বদলেছে — নতুন মেসেজ encrypted', { timeout: 15000 });
-  await expect(O2.locator('.lc-old')).toHaveCount(1); await expect(O2.locator('.lc-old')).toContainText('আগের কিছু মেসেজ এই ডিভাইসে পড়া যাচ্ছে না');
+  await expect(O2.locator('.lc-old')).toHaveCount(1); await expect(O2.locator('.lc-old')).toContainText('পুরনো মেসেজ এই ডিভাইসে খোলা যাচ্ছে না — নতুন মেসেজ ঠিকঠাক আসবে');
   await expect(O2.locator('.composer textarea')).toBeEnabled();
   await expect(O2.locator('#view')).not.toContainText('পাঠানো যাবে না');
   await expect(V.locator('.lc-key')).toContainText('🔐 Security key বদলেছে', { timeout: 15000 });   // the visitor is told too
@@ -4368,4 +4368,104 @@ test('👀 link requests stay open: no auto-dismiss; Requests tab + badge; visit
     expect(errors).toEqual([]);
     for (const c of [c1, c2, c3, co]) await c.close();
   }
+});
+
+
+// 🔒 Jan 2027: 💌 anonymous messages are end-to-end encrypted. Owner (desktop) + visitor (phone): the visitor's browser
+// seals the message (the request carries no text); a warning before sending; the owner's app opens it and hides flagged
+// words; Report says it sends that one text, and does; the move code brings the key (old messages readable on the new
+// device); a device whose key is gone shows "older messages can't be opened" and new messages still work everywhere.
+test('🔒 💌 end-to-end encrypted: sealed in the sender\'s browser, warning before sending, flagged words hidden, Report sends only that text (and says so), move code carries the key, a missing key never blocks; 🔒 label in the chat', async ({ browser }) => {
+  test.setTimeout(240000);
+  const en = () => { (window as any).__STRANGER_SITE = 'gm'; try { localStorage.setItem('stranger_lang', 'en'); } catch (e) {} };
+  const co = await browser.newContext({ viewport: { width: 1280, height: 800 } }); await co.addInitScript(en);
+  const VDEV = 'deviceplaywrighte2emsgvisitxxxxx';
+  const cv = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }); await cv.addInitScript(en);
+  await setup(co, 'deviceplaywrighte2emsgownerxxxxx', { rulesAccepted: true }); await setup(cv, VDEV, { rulesAccepted: true });
+  const O = await co.newPage(), V = await cv.newPage(); const errors = [...errorsOf(O), ...errorsOf(V)];
+  await O.goto(ORIGIN + '/app'); await O.locator('.gm-hero .gm-make').click({ timeout: 15000 });
+  { const later = O.locator('.modal button', { hasText: /পরে|Later/ }).first(); if (await later.isVisible({ timeout: 3000 }).catch(() => false)) await later.click(); }
+  { const back = O.locator('.own-ready .btn-ghost'); if (await back.isVisible({ timeout: 5000 }).catch(() => false)) await back.click(); }
+  await expect(O.locator('.gm-hero.has .gm-pill-url')).toContainText('guessme.parafree.app/', { timeout: 15000 });
+  const handle = (await O.locator('.gm-hero .gm-pill-url').textContent())!.trim().split('/')[1];
+  await O.waitForTimeout(800);   // (the account's inbox key is registered once the link is on)
+  // ── the visitor: 🔒 line, a warning before sending, then the sealed message (no text in the request) ──
+  const sent: any[] = []; V.on('request', (r) => { if (r.url().endsWith('/api/amsg/send')) sent.push(JSON.parse(r.postData() || '{}')); });
+  await V.goto(ORIGIN + '/u/' + handle); await V.click('#leaveBtn');
+  await expect(V.locator('.am-e2e')).toHaveText('🔒 End-to-end encrypted — locked on your phone; only the link owner’s app can open it. We can’t read it.', { timeout: 15000 });
+  await V.fill('.am-ta', 'you harami'); await V.click('.am-send');
+  await expect(V.locator('.am-note')).toContainText('⚠️ Check your message before sending — Please keep it kind.');
+  await expect(V.locator('.am-note')).toContainText('We check messages on your phone');
+  expect(sent.length).toBe(0);   // not sent
+  await V.screenshot({ path: path.join(__dirname, 'screenshots', 'gm-e2e-warning.png') });
+  await V.fill('.am-ta', 'You were the kindest person in our class 🌟'); await V.click('.am-send');
+  await expect(V.locator('.own-card .oc-done')).toBeVisible({ timeout: 15000 });
+  expect(sent.length).toBe(1); expect(sent[0].text).toBeUndefined(); expect(typeof sent[0].e).toBe('string');
+  expect(JSON.stringify(sent[0])).not.toContain('kindest');
+  // a modified app could skip the warning: the owner's app hides flagged words
+  await V.evaluate(async ({ port, dev, h }) => {
+    const E2E = await import('/js/e2e.js');
+    const api = (p: string, b: any) => fetch(`http://127.0.0.1:${port}${p}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device: dev, age: 18, ...b }) }).then((r) => r.json());
+    const to = await api('/api/amsg/to', { link: h });
+    await api('/api/amsg/send', { link: h, e: await E2E.amsgSeal(to.keys, { text: 'you are a harami person' }) });
+  }, { port: PORT, dev: VDEV, h: handle });
+  // ── the owner: opened here; flagged words hidden (Show / Hide); Report says what it sends, and sends only that ──
+  await O.goto(ORIGIN + '/app'); await O.click('.lci-tab[data-t="msg"]', { timeout: 15000 });
+  await expect(O.locator('.am-item')).toHaveCount(2, { timeout: 15000 });
+  await expect(O.locator('.am-card .am-text', { hasText: 'You were the kindest person in our class 🌟' })).toHaveCount(1);
+  const flagged = O.locator('.am-item', { has: O.locator('.am-hidden') });
+  await expect(flagged.locator('.am-text')).toHaveText('you are a •••••• person');
+  await expect(flagged.locator('.am-hidden')).toContainText('Some words were hidden 🙈');
+  await flagged.locator('.am-show').click(); await expect(flagged.locator('.am-text')).toHaveText('you are a harami person');
+  await flagged.locator('.am-show').click(); await expect(flagged.locator('.am-text')).toHaveText('you are a •••••• person');
+  await O.screenshot({ path: path.join(__dirname, 'screenshots', 'gm-e2e-inbox-desktop.png') });
+  const acts: any[] = []; O.on('request', (r) => { if (r.url().endsWith('/api/amsg/act')) acts.push(JSON.parse(r.postData() || '{}')); });
+  await flagged.locator('.am-acts button', { hasText: 'Report' }).click();
+  const dlg = O.locator('.modal').last();
+  await expect(dlg).toContainText('Report this message?');
+  await expect(dlg).toContainText('your phone sends THIS message’s text to our safety team with the report. That is the only time we see a message.');
+  await O.screenshot({ path: path.join(__dirname, 'screenshots', 'gm-e2e-report.png') });
+  await dlg.getByRole('button', { name: 'Report and send this message' }).click();
+  await expect(O.locator('.am-item')).toHaveCount(1, { timeout: 10000 });
+  const rep = acts.find((a) => a.action === 'report'); expect(rep.text).toBe('you are a harami person');
+  expect(acts.filter((a) => a.text !== undefined).length).toBe(1);   // no other request carries a message's text
+  // ── move code → a new device: the key came along, the old message opens there ──
+  await O.click('.tabs button[data-tab="settings"]', { timeout: 15000 }).catch(() => O.click('.side button[data-tab="settings"]'));
+  await O.locator('.mv-card .mv-start').click();
+  await expect(O.locator('.mv-code')).toHaveText(/^[A-HJ-NP-Z2-9]{4} [A-HJ-NP-Z2-9]{4}$/, { timeout: 30000 });
+  const code = (await O.locator('.mv-code').textContent())!;
+  const cb = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }); await cb.addInitScript(en);
+  await cb.addInitScript(() => { (window as any).__prevDev = localStorage.getItem('stranger_device'); });
+  await setup(cb, 'deviceplaywrighte2emsgnewphonexx', { rulesAccepted: true });
+  await cb.addInitScript(() => { const p = (window as any).__prevDev; if (p) localStorage.setItem('stranger_device', p); });
+  const B = await cb.newPage(); errors.push(...errorsOf(B));
+  await B.goto(ORIGIN + '/app'); await B.click('.tabs button[data-tab="settings"]', { timeout: 15000 });
+  await B.locator('.mv-card .mv-in').fill(code); await B.locator('.mv-card .mv-use').click();
+  await B.waitForTimeout(1500); await B.waitForLoadState('load');
+  await B.goto(ORIGIN + '/app'); await B.click('.lci-tab[data-t="msg"]', { timeout: 20000 });
+  await expect(B.locator('.am-card .am-text', { hasText: 'You were the kindest person in our class 🌟' })).toHaveCount(1, { timeout: 15000 });
+  await expect(B.locator('.am-locked-note')).toHaveCount(0);
+  await B.screenshot({ path: path.join(__dirname, 'screenshots', 'gm-e2e-moved-phone.png') });
+  // ── the owner's key is wiped on the old device: never blocks — old ones say so, new ones open on BOTH devices ──
+  await O.evaluate(async () => { await new Promise((r) => { const q = indexedDB.deleteDatabase('stranger_keys'); q.onsuccess = q.onerror = q.onblocked = () => r(null); }); });
+  await O.goto(ORIGIN + '/app'); await O.click('.lci-tab[data-t="msg"]', { timeout: 15000 });
+  await expect(O.locator('.am-locked-note')).toHaveText('Older messages can’t be opened on this device — new messages work. To bring them here, make a code under “The same account in another app or phone” (Me) on the device that can read them.', { timeout: 15000 });
+  await expect(O.locator('.am-card-locked .am-text')).toHaveText('🔒 This message can’t be opened on this device.');
+  await O.screenshot({ path: path.join(__dirname, 'screenshots', 'gm-e2e-locked-desktop.png') });
+  await V.goto(ORIGIN + '/u/' + handle); await V.click('#leaveBtn'); await expect(V.locator('.am-e2e.on')).toBeVisible({ timeout: 15000 });
+  await V.fill('.am-ta', 'a new one after the key change'); await V.click('.am-send'); await expect(V.locator('.own-card .oc-done')).toBeVisible({ timeout: 15000 });
+  for (const P of [O, B]) { await P.goto(ORIGIN + '/app'); await P.click('.lci-tab[data-t="msg"]', { timeout: 15000 }); await expect(P.locator('.am-card .am-text', { hasText: 'a new one after the key change' })).toHaveCount(1, { timeout: 15000 }); }
+  // ── the 🔒 label in a Guess Me chat ──
+  expect(errors).toEqual([]);
+  for (const c of [co, cv, cb]) await c.close();
+});
+
+test('🔒 the Guess Me chat shows "🔒 End-to-end encrypted" — a tap says what it means', async ({ browser }) => {
+  test.setTimeout(120000);
+  const { co, cv, O } = await gmChat(browser, 'e2etag');
+  await expect(O.locator('.lc-e2e')).toHaveText('🔒 End-to-end encrypted');
+  await O.locator('.lc-e2e').click();
+  await expect(O.locator('.modal').last()).toContainText('আমাদের সার্ভার শুধু encrypted মেসেজ পৌঁছে দেয় — পড়তে পারে না');
+  await O.screenshot({ path: path.join(__dirname, 'screenshots', 'gm-e2e-chat-label.png') });
+  await co.close(); await cv.close();
 });

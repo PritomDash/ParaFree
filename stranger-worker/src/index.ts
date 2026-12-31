@@ -20,7 +20,10 @@
 //   POST /api/friend/redeem {device,to,code,nick}      → friend invite link
 //   POST /api/push/subscribe {device,subscription}     → web push ("New message" only)
 //   POST /api/mask {device,lang}                       → this device's Mask ID (made on first visit)
-//   POST /api/amsg/send {device,link,text}             → 💌 leave an anonymous message at someone's link (filtered; 3/day/link, 10/h)
+//   POST /api/amsg/send {device,link,e}                → 💌 leave an anonymous message at someone's link: e = sealed in the browser
+//                                                        (end-to-end encrypted; filtered on the devices). {text}: the old app (filtered here)
+//   POST /api/amsg/to {device,link}                    → that link's inbox public keys (to seal for)
+//   POST /api/amsg/key {device,pub}                    → add this app's inbox public key to my account
 //   POST /api/amsg/list|act {device[,id,action]}       → my 💌 Messages (read / delete / block / report)
 //   GET  /ws/match?device&rknock=<msg id>&kid          → "Reply" to a 💌 message: a chat request back to its sender
 //   POST /api/mask/update {device,name?,avatar?,color?} → change name (3/day, number kept) / avatar + colour
@@ -35,7 +38,7 @@ import { abuseReason } from '../../stranger-core/filters.js';
 import { Window } from '../../stranger-core/limits.js';
 import { usageStage, RATE_AFTER_MS } from '../../stranger-core/moderation.js';
 import { parseMaskId, validLinkCode, handleShape } from '../../stranger-core/masks.js';
-import { checkAmsg, okMsgId } from '../../stranger-core/amsg.js';
+import { checkAmsg, okMsgId, okSealed, reportText } from '../../stranger-core/amsg.js';
 import { KNOCK, okKnockId, parseLinkMask, knockHourOk } from '../../stranger-core/knock.js';
 import { HUMAN, TURNSTILE_TEST, issueTicket, verifyTicket, verifyTurnstile, automationReason } from '../../stranger-core/human.js';
 import { CONTACT_RULES } from '../../stranger-core/contact-filter.js';
@@ -442,7 +445,8 @@ export default {
         return json({ ok: true, device: dev }, 200, h);
       }
       if (path === '/api/games/board') return json({ ok: true, ...(await (moderation(env) as any).gameBoard(who!.device)) }, 200, h);   // G7: weekly + all-time boards, my points / rank
-      if (path === '/api/amsg/send') {   // 💌 a visitor leaves a message at someone's anonymous link
+      if (path === '/api/amsg/key') return json(await (env.FRIEND.get(env.FRIEND.idFromName(who!.friend)) as any).inboxAdd(String(body.pub || '')), 200, h);
+      if (path === '/api/amsg/send' || path === '/api/amsg/to') {   // 💌 a visitor leaves a message at someone's anonymous link (/to: the keys to seal it for)
         const link = String(body.link || ''), code = link.toLowerCase();
         const m: any = moderation(env);
         const card = handleShape(code) ? await m.maskByHandle(code) : null, idp = card ? card : parseLinkMask(link);
@@ -451,11 +455,14 @@ export default {
         if (owner && owner === who!.friend) return json({ ok: false, error: 'mask_is_you' }, 400, h);
         const box: any = owner ? env.FRIEND.get(env.FRIEND.idFromName(owner)) : null;
         if (!box || !(await box.linkLive())) return json({ ok: false, error: 'off' }, 404, h);
-        const c = checkAmsg(body.text, extraTerms(env));
+        if (path === '/api/amsg/to') { const t: any = await box.amsgTo(); return json({ ok: true, keys: t.keys }, 200, h); }
+        const sealed = body.e !== undefined;   // end-to-end encrypted: the server can't read (or filter) it — the sender's device did
+        if (sealed && !okSealed(body.e)) return json({ ok: false, error: 'bad' }, 400, h);
+        const c: any = sealed ? { ok: true, text: '', selfharm: false } : checkAmsg(body.text, extraTerms(env));
         if (!c.ok) return json({ ok: false, error: c.error }, 400, h);
         const lim = await (env.FRIEND.get(env.FRIEND.idFromName(who!.friend)) as any).amsgGateMine(owner);   // the sender's own limits
         if (lim) return json({ ok: false, error: lim }, 429, h);
-        const r = await box.amsgAdd({ id: randomId(9).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 16).padEnd(10, '0'), text: c.text, sender: who!.friend, selfharm: c.selfharm, dev: who!.device, iph: who!.iph });
+        const r = await box.amsgAdd({ id: randomId(9).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 16).padEnd(10, '0'), text: c.text, ...(sealed ? { e: body.e } : {}), sender: who!.friend, selfharm: c.selfharm, dev: who!.device, iph: who!.iph });
         ctx.waitUntil(guard(env).count('amsg'));
         if (r.ok) ctx.waitUntil((env.FRIEND.get(env.FRIEND.idFromName(who!.friend)) as any).gmNudgeArm().catch(() => {}));
         return json({ ...r, selfharm: c.selfharm }, r.ok ? 200 : 404, h);
@@ -481,10 +488,10 @@ export default {
       }
       if (path === '/api/amsg/list') return json(await (env.FRIEND.get(env.FRIEND.idFromName(who!.friend)) as any).amsgList(), 200, h);
       if (path === '/api/amsg/act') {
-        const r: any = await (env.FRIEND.get(env.FRIEND.idFromName(who!.friend)) as any).amsgAct(String(body.id || ''), String(body.action || ''));
+        const r: any = await (env.FRIEND.get(env.FRIEND.idFromName(who!.friend)) as any).amsgAct(String(body.id || ''), String(body.action || ''), typeof body.e === 'string' ? body.e : '');
         if (r.ok && r.report) {   // the owner reported it: to the moderation queue like any chat report (the message is gone from the inbox)
           await (moderation(env) as any).report({ reporter: who!.device, reporterIph: who!.iph, target: r.report.dev || 'amsg', targetPub: '', targetIph: r.report.iph || '', targetMask: 'anonymous message',
-            context: 'anonymous link message', reason: ['harass', 'sexual', 'spam', 'other', 'threat', 'hate', 'minor'].includes(body.reason) ? body.reason : 'other', transcript: [{ from: 'them', text: r.report.text, at: r.report.at }] });
+            context: 'anonymous link message', reason: ['harass', 'sexual', 'spam', 'other', 'threat', 'hate', 'minor'].includes(body.reason) ? body.reason : 'other', transcript: [{ from: 'them', text: r.report.sealed ? reportText(body.text) : r.report.text, at: r.report.at, ...(r.report.sealed ? { sentBy: 'reporter device' } : {}) }] });   // encrypted: the owner's device sent this one message's text with the report
           delete r.report;
         }
         return json(r, r.ok ? 200 : 400, h);
