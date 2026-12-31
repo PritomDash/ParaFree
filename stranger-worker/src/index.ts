@@ -384,6 +384,12 @@ export default {
         const why = automationReason(body.sig);
         const preview = body.preview === true && env.TURNSTILE_PREVIEW === '1';
         const token = typeof body.token === 'string' ? body.token : '';
+        // A missing production secret makes every valid checkbox token look rejected. Report the
+        // configuration failure once so clients can stop asking people to repeat the same check.
+        if (!turnstileVerify && !(preview ? TURNSTILE_TEST.secret : env.TURNSTILE_SECRET)) {
+          console.error(JSON.stringify({ ev: 'human_verify_unconfigured', preview }));
+          return json({ ok: false, error: 'human_unavailable' }, 503, h);
+        }
         const ok = turnstileVerify ? turnstileVerify(token) : await verifyTurnstile(preview ? TURNSTILE_TEST.secret : env.TURNSTILE_SECRET || '', token, ip);
         if (ok === null && !why) { ctx.waitUntil(guard(env).count('human_outage')); const ticket = await issueTicket(env.HMAC_SECRET, who!.device, Date.now(), HUMAN.outageTicketMs); return json({ ok: true, ticket, exp: Date.now() + HUMAN.outageTicketMs }, 200, h); }
         if (!ok) { ctx.waitUntil(guard(env).count('human_fail')); return json({ ok: false, error: why ? 'challenge_hard' : 'challenge' }, 403, h); }

@@ -329,7 +329,8 @@ function ensureHuman(force = false, { quiet = false } = {}) {
   if (humanP) return humanP;
   humanP = (async () => {
     const post = (body) => fetch((config.api || '') + '/api/human', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device: DEVICE, age: 18, lang: getLang(), ...body }) })
-      .then((r) => r.json()).catch(() => ({ ok: false, error: 'net' }));
+      .then(async (r) => ({ ...(await r.json().catch(() => ({}))), status: r.status }))
+      .catch(() => ({ ok: false, error: 'net' }));
     const save = (r) => { LS.set(HUMAN_KEY, { device: DEVICE, ticket: r.ticket, exp: r.exp }); setTimeout(() => { try { ensureFriendSocket(); } catch (_) {} }, 0); return true; };
     const test = LS.get('stranger_test_key');   // our own automated tests only (a private value; never in the page)
     if (test) { const r = await post({ test }); if (r.ok) return save(r); }
@@ -342,6 +343,10 @@ function ensureHuman(force = false, { quiet = false } = {}) {
       const r = await post({ token, preview, sig: humanSignals() });
       if (r.ok) { ga('stranger_human_ok'); return save(r); }
       if (r.error === 'automation' || r.error === 'not_allowed') { toast(t('humanFailed'), 4000); return false; }
+      // A server rejection means this token cannot be used. Reopening Turnstile automatically just
+      // gives the person the same failing loop; let them retry from Start after showing the failure.
+      if (r.error === 'challenge' || r.error === 'challenge_hard') { toast(t('humanRetry'), 4000); return false; }
+      if (r.error === 'human_unavailable' || r.error === 'net' || r.status >= 500) { toast(t('connError'), 5000); return false; }
       hard = true;
     }
     return false;
@@ -1258,7 +1263,7 @@ function secureOk() {
 }
 async function startMatching(last) {
   if (!secureOk()) return go('chat', { force: true });
-  if (config && config.turnstile && !(await ensureHuman())) return go('chat', { force: true });
+  if (config && config.turnstile && !(await ensureHuman())) return;
   if (!config || !config.ws) return toast(t('connError'));
   if (config.full) { ga('stranger_full'); return toast(t('full'), 4000); }
   if (rc && !rc.active()) rc = null;
