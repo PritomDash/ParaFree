@@ -31,7 +31,8 @@
 //   /admin/*  (Authorization: Bearer ADMIN_TOKEN)      → reports, bans, usage, online (admin.html)
 // Every new socket: valid device id, per-IP connection limit, ban check, new-device first-seen, quota stage.
 import { PROTO, TOPIC_ROOMS, REGIONS, frame, cleanNick, cleanInterests } from '../../stranger-core/protocol.js';
-import { publicKey, friendKey, ipHash, chatToken, validDevice, randomId } from '../../stranger-core/identity.js';
+import { publicKey, friendKey, ipHash, chatToken, validDevice, randomId, googleKey } from '../../stranger-core/identity.js';
+import { verifyIdToken, googleKeys, googleAction } from '../../stranger-core/google.js';
 import { matchShard } from '../../stranger-core/matching.js';
 import { cleanSub } from '../../stranger-core/push.js';
 import { abuseReason } from '../../stranger-core/filters.js';
@@ -61,6 +62,14 @@ const ipApi = new Window(600, 60000);              // 600 API calls per IP per m
 const deviceMatches = new Window(HUMAN.matchesPer10Min, 600000);
 const deviceJoins = new Window(30, 600000);   // group chat joins (public + private) per device in 10 minutes   // > 20 matches from one device in 10 minutes → refused (a bot)
 const deviceKnocks = new Window(KNOCK.perDevice10Min, 600000);
+const gKeys = googleKeys();   // Google's public keys (cached per isolate) for "Continue with Google"
+/** one person, two accounts: the loser's 💌 messages are copied into the kept one, its link keeps working (visitors are sent
+ *  to the kept account) and it is marked merged. Nothing is deleted. */
+async function mergeAccounts(W: any, L: any, keepFriend: string, li: any) {
+  if (li.amsg) await W.amsgImport(await L.amsgExport());
+  if (li.link && !li.off) await W.linkAdopt();
+  await L.mergeInto(keepFriend);
+}
 const idMerges = new Window(20, 3600000), idMoves = new Window(10, 3600000), idClaims = new Window(10, 3600000), mvPuts = new Window(400, 3600000), mvGets = new Window(400, 3600000), nickSets = new Window(120, 3600000);   // one identity per device: merges / move codes / code tries, per IP per hour
 /** a link owner whose account was merged into another (one identity per device): visitors reach the kept account */
 async function liveOwner(env: Env, owner: string) { if (!owner) return owner; const into = await (env.FRIEND.get(env.FRIEND.idFromName(owner)) as any).mergedInto(); return into || owner; }   // anonymous links: knocks per device in 10 minutes
@@ -187,7 +196,7 @@ export default {
       const base = `wss://${url.host}`;
       return json({ proto: PROTO, backend: 'cf', ws: base, online: s.online.total, rooms: TOPIC_ROOMS.map((r) => ({ room: r, online: s.online.rooms[r] || 0 })),
         regions: REGIONS, roomsOpen: s.stage.roomsOpen, full: !s.stage.newSessions, newSessions: s.stage.newSessions, usagePct: s.pct, overflow: !!env.ORACLE_WS_URL, vapid: env.VAPID_PUBLIC_KEY || null,
-        turnstile: turnstileOn(env) ? (env.TURNSTILE_SITE_KEY || null) : null },
+        turnstile: turnstileOn(env) ? (env.TURNSTILE_SITE_KEY || null) : null, google: env.GOOGLE_CLIENT_ID || null },
         200, { ...h, 'cache-control': 'public, max-age=30' });
     }
 
@@ -394,13 +403,45 @@ export default {
         const ofr = await friendKey(env.HMAC_SECRET, other);
         const A: any = env.FRIEND.get(env.FRIEND.idFromName(who!.friend)), B: any = env.FRIEND.get(env.FRIEND.idFromName(ofr));
         const [ia, ib, na, nb] = await Promise.all([A.accountInfo(), B.accountInfo(), mod.named(who!.device), mod.named(other)]);
-        const local = keepLocal({ ...ia, named: na }, { ...ib, named: nb });   // a tie keeps the shared one
+        const used = (a: any) => !!(a && a.link && !a.merged && (Number(a.amsg) || 0) + (Number(a.lco) || 0) > 0);
+        if (body.check === true) return json({ ok: true, both: used(ia) && used(ib), here: { amsg: ia.amsg, lco: ia.lco }, other: { amsg: ib.amsg, lco: ib.lco } }, 200, h);   // (nothing merged yet: two links in use → the person chooses)
+        // the person's own choice (two links: "keep this one / keep the other"), else the server decides; a tie keeps the shared one
+        const local = body.keep === 'this' ? true : body.keep === 'other' ? false : keepLocal({ ...ia, named: na }, { ...ib, named: nb });
         const [W, Lb, wf, li, keep] = local ? [A, B, who!.friend, ib, who!.device] : [B, A, ofr, ia, other];
-        if (li.amsg) await W.amsgImport(await Lb.amsgExport());   // 💌 copied in; nothing deleted
-        if (li.link && !li.off) await W.linkAdopt();             // its link keeps working: visitors are sent to the kept account
-        await Lb.mergeInto(wf);
+        await mergeAccounts(W, Lb, wf, li);   // 💌 copied in, the link keeps working; nothing deleted
         ctx.waitUntil(guard(env).count('id_merge'));
         return json({ ok: true, keep }, 200, h);
+      }
+      // "Continue with Google" (optional): the same Google account = the same Guess Me link, inbox and chats on any browser,
+      // the installed app or a new phone. Only an HMAC of Google's account number is kept — no email, no name.
+      if (path === '/api/id/google') {
+        const mod: any = moderation(env);
+        if (body.status === true) return json({ ok: true, on: !!env.GOOGLE_CLIENT_ID, saved: env.GOOGLE_CLIENT_ID ? await mod.gidOf(who!.device) : false }, 200, h);
+        if (!env.GOOGLE_CLIENT_ID) return json({ ok: false, error: 'off' }, 503, h);
+        if (!idClaims.hit(ip)) return json({ ok: false, error: 'slow_down' }, 429, h);
+        const sub = await verifyIdToken(String(body.credential || ''), env.GOOGLE_CLIENT_ID, gKeys);
+        if (!sub) return json({ ok: false, error: 'bad_token' }, 401, h);
+        const k = await googleKey(env.HMAC_SECRET, sub);
+        let mapped: string | null = await mod.gidGet(k);
+        const A: any = env.FRIEND.get(env.FRIEND.idFromName(who!.friend));
+        const ofr = mapped && mapped !== who!.device ? await friendKey(env.HMAC_SECRET, mapped) : '';
+        const B: any = ofr ? env.FRIEND.get(env.FRIEND.idFromName(ofr)) : null;
+        const ib = B ? await B.accountInfo() : null;
+        if (ib && ib.merged) mapped = null;   // that account was merged away earlier: this one is saved instead
+        const ia = await A.accountInfo();
+        const act = googleAction(mapped, who!.device, ia);
+        if (act === 'save' || act === 'same') { await mod.gidSet(k, who!.device); ctx.waitUntil(guard(env).count('gm_google_' + act).catch(() => {})); return json({ ok: true, act, device: who!.device }, 200, h); }
+        if (act === 'switch') {   // nothing in use here: this browser continues as the Google account (an unused link here forwards to it)
+          if (ia.link || ia.amsg) await mergeAccounts(B, A, ofr, ia);
+          ctx.waitUntil(guard(env).count('gm_google_switch').catch(() => {}));
+          return json({ ok: true, act, device: mapped }, 200, h);
+        }
+        // two links in use: the person chooses which to keep; the other's messages move into it
+        if (body.keep !== 'this' && body.keep !== 'google') return json({ ok: true, act: 'choose', here: { amsg: ia.amsg, lco: ia.lco }, google: { amsg: ib.amsg, lco: ib.lco } }, 200, h);
+        if (body.keep === 'this') { await mergeAccounts(A, B, who!.friend, ib); await mod.gidSet(k, who!.device); }
+        else await mergeAccounts(B, A, ofr, ia);
+        ctx.waitUntil(guard(env).count('id_merge').catch(() => {}));
+        return json({ ok: true, act: 'merged', device: body.keep === 'this' ? who!.device : mapped }, 200, h);
       }
       if (path === '/api/id/move/start') {   // "Move my account": a one-time code (10 min) for another app / phone
         if (!idMoves.hit(ip)) return json({ ok: false, error: 'slow_down' }, 429, h);
@@ -588,6 +629,10 @@ export default {
         else return json({ ok: false, error: 'not_found' }, 404, h);
         const code = r.ok ? 200 : r.error === 'slow_down' || r.error === 'limit' ? 429 : r.error === 'closed' ? 409 : r.error === 'gone' ? 404 : 400;
         return json(r, code, h);
+      }
+      if (path === '/api/push/test') {   // 🔔 "Test notification": a real push to my own apps (the same path a live-chat request takes)
+        const r = await (env.FRIEND.get(env.FRIEND.idFromName(who!.friend)) as any).pushTest();
+        return json({ ok: r === 'pushed', result: r }, r === 'slow_down' ? 429 : 200, h);
       }
       if (path === '/api/push/subscribe') {
         const sub = body.subscription;

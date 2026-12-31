@@ -5,6 +5,7 @@ import { test, expect, Page, BrowserContext } from '@playwright/test';
 import { spawn, execFileSync, ChildProcess } from 'child_process';
 import fs from 'fs';
 import os from 'os';
+import crypto from 'crypto';
 import path from 'path';
 
 const ROOT = process.cwd();
@@ -15,6 +16,15 @@ const DB = path.join(os.tmpdir(), `stranger-pw-${process.pid}.db`);
 const SEEDED = ['deviceplaywrightemojiaaaaaaaaaaaa', 'deviceplaywrightemojibbbbbbbbbbbb', 'deviceplaywrightautoconnaaaaaaaaa', 'deviceplaywrightautoconnbbbbbbbbb', 'deviceplaywrightuniqmemaaaaaaaaa', 'deviceplaywrightuniqmembbbbbbbbb', 'deviceplaywrightgnotifyaaaaaaaaa', 'deviceplaywrightgnotifybbbbbbbbb', 'deviceplaywrightstayaaaaaaaaaaaa', 'deviceplaywrightstaybbbbbbbbbbbb', 'deviceplaywrightstaycccccccccccc', 'deviceplaywrightstaydddddddddddd', 'deviceplaywrightstayeeeeeeeeeeee', 'deviceplaywrightinviteaaaaaaaaaa', 'deviceplaywrightinvitebbbbbbbbbb', 'deviceplaywrightinvitecccccccccc', 'deviceplaywrightglinkaaaaaaaaaaa', 'deviceplaywrightglinkbbbbbbbbbbb', 'deviceplaywrightgroupsaaaaaaaaaa', 'deviceplaywrightgroupsbbbbbbbbbb', 'deviceplaywrightlinkaaaaaaaaaaaa', 'deviceplaywrightlinkbbbbbbbbbbbb', 'deviceplaywrightlinkcccccccccccc', 'deviceplaywrighttopicaaaaaaaaaaa', 'deviceplaywrightreactaaaaaaaaaaa', 'deviceplaywrightreactbbbbbbbbbbb', 'deviceplaywrighttypingaaaaaaaaaa', 'deviceplaywrighttypingbbbbbbbbbb', 'deviceplaywrightnavaaaaaaaaaaaaa', 'deviceplaywrightnavbbbbbbbbbbbbb', 'deviceplaywrightinstallaaaaaaaaa', 'deviceplaywrightinstallbbbbbbbbb', 'deviceplaywrightcardaaaaaaaaaaaa', 'deviceplaywrightcardbbbbbbbbbbbb', 'deviceplaywrightgroupaaaaaaaaaaa', 'deviceplaywrightgroupbbbbbbbbbbb', 'deviceplaywrightmetaaaaaaaaaaaaa', 'deviceplaywrightmetbbbbbbbbbbbbb', 'deviceplaywrightbootaaaaaaaaaaaa', 'deviceplaywrightbootbbbbbbbbbbbb', 'deviceplaywrightbootcccccccccccc', 'deviceplaywrightactiveaaaaaaaaaa', 'deviceplaywrightactivebbbbbbbbbb', 'deviceplaywrightaddbtnaaaaaaaaaa', 'deviceplaywrightaddbtnbbbbbbbbbb', 'deviceplaywrightbackaaaaaaaaaaaa', 'deviceplaywrightbackbbbbbbbbbbbb', 'deviceplaywrightfastbootaaaaaaaa', 'deviceplaywrightleftaaaaaaaaaaaa', 'deviceplaywrightleftbbbbbbbbbbbb', 'deviceplaywrightnexttapaaaaaaaaa', 'deviceplaywrightnexttapbbbbbbbbb', 'deviceplaywrightprivaaaaaaaaaaaa', 'deviceplaywrightprivbbbbbbbbbbbb', 'deviceplaywrightfriendsaaaaaaaax', 'deviceplaywrightfriendsbbbbbbbbx', 'deviceplaywrightfriendsaaaaaaaay', 'deviceplaywrightfriendsbbbbbbbby', 'deviceplaywrightpolishaaaaaaaaax', 'deviceplaywrightpolishbbbbbbbbbx', 'deviceplaywrightpolishaaaaaaaaay', 'deviceplaywrightpolishbbbbbbbbby', 'deviceplaywrightdesktopaaaaaaaaa', 'deviceplaywrightdesktopbbbbbbbbb', 'deviceplaywrightbubbleaaaaaaaaaa', 'deviceplaywrightbubblebbbbbbbbbb', 'deviceplaywrightcallaaaaaaaaaaaa', 'deviceplaywrightcallbbbbbbbbbbbb', 'deviceplaywrightfilteraaaaaaaaaa', 'deviceplaywrightfilterbbbbbbbbbb', 'deviceplaywrighttipsaaaaaaaaaaaa', 'deviceplaywrighttipsbbbbbbbbbbbb', 'deviceplaywrighthumanaaaaaaaaaaa', 'deviceplaywrighthumanbbbbbbbbbbb', 'deviceplaywrightxssaaaaaaaaaaaaa', 'deviceplaywrightxssbbbbbbbbbbbbb', 'deviceplaywrighte2eaaaaaaaaaaaaa', 'deviceplaywrighte2ebbbbbbbbbbbbb', 'deviceplaywrighte2ecccccccccccccc', 'deviceplaywrighte2edddddddddddddd', 'deviceplaywrighte2eeeeeeeeeeeeeee', 'deviceplaywrighte2effffffffffffff', 'deviceplaywrightfixaaaaaaaaaaaaaa', 'deviceplaywrightfixbbbbbbbbbbbbbb', 'deviceplaywrightfixcccccccccccccc', 'deviceplaywrightpushaaaaaaaaaaaaa', 'deviceplaywrightpushbbbbbbbbbbbbb'];   // more devices without the new-device wait
 const DEV = { a: 'deviceplaywrightaaaaaaaaaaaaaaaa', b: 'deviceplaywrightbbbbbbbbbbbbbbbb', c: 'deviceplaywrightcccccccccccccccc' };
 let server: ChildProcess;
+// "Continue with Google" in tests: a local RSA key stands in for Google's (the hub gets its public half; nothing goes to Google)
+const G_AUD = 'pw-test-client.apps.googleusercontent.com';
+const G_KEY = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+const G_JWKS = JSON.stringify({ keys: [{ ...(G_KEY.publicKey.export({ format: 'jwk' }) as any), kid: 'pw1', alg: 'RS256' }] });
+const gToken = (sub: string) => {
+  const b = (o: any) => Buffer.from(JSON.stringify(o)).toString('base64url'), now = Math.floor(Date.now() / 1000);
+  const hp = b({ alg: 'RS256', kid: 'pw1' }) + '.' + b({ iss: 'https://accounts.google.com', aud: G_AUD, sub, exp: now + 600, iat: now });
+  return hp + '.' + crypto.sign('sha256', Buffer.from(hp), G_KEY.privateKey).toString('base64url');
+};
 test.setTimeout(120000);
 // The page is served by route interception (no real address), so Chrome treats it as public and its local-network
 // checks would block the socket to the local test backend. Test harness only — production pages and backends are public.
@@ -30,7 +40,7 @@ test.beforeAll(async () => {
     db.close();`;
   execFileSync(process.execPath, ['--disable-warning=ExperimentalWarning', '-e', seed, DB, ...Object.values(DEV), ...SEEDED]);
   server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', path.join(ROOT, 'stranger-server', 'src', 'server.js')], {
-    env: { ...process.env, PORT: String(PORT), HMAC_SECRET: 'pw-secret', ADMIN_TOKEN: 'pw-admin', DB_FILE: DB, ALLOWED_ORIGINS: ORIGIN, IP_CONNECTS_PER_MIN: '2000', STRANGER_TEST_CLOCK: '1', STRANGER_KNOCK_GRACE_MS: '2500' },   // every test browser shares 127.0.0.1
+    env: { ...process.env, PORT: String(PORT), HMAC_SECRET: 'pw-secret', ADMIN_TOKEN: 'pw-admin', DB_FILE: DB, ALLOWED_ORIGINS: ORIGIN, IP_CONNECTS_PER_MIN: '2000', STRANGER_TEST_CLOCK: '1', STRANGER_KNOCK_GRACE_MS: '2500', GOOGLE_CLIENT_ID: G_AUD, STRANGER_GOOGLE_TEST_JWKS: G_JWKS },   // every test browser shares 127.0.0.1
     stdio: ['ignore', 'pipe', 'inherit'],
   });
   await new Promise<void>((resolve, reject) => {
@@ -4468,4 +4478,203 @@ test('🔒 the Guess Me chat shows "🔒 End-to-end encrypted" — a tap says wh
   await expect(O.locator('.modal').last()).toContainText('আমাদের সার্ভার শুধু encrypted মেসেজ পৌঁছে দেয় — পড়তে পারে না');
   await O.screenshot({ path: path.join(__dirname, 'screenshots', 'gm-e2e-chat-label.png') });
   await co.close(); await cv.close();
+});
+
+// 👀 Jan 2027 — identity confusion + notifications (17 live-chat requests, 2 accepted). A visitor needs no account (no tabs,
+// no 🔔, no "your link"); "Make my own link" inside Instagram / Facebook sends them to Chrome (Android intent) / Safari
+// (iPhone steps) first; right after making the link a big notification ask with the reason; the dashboard shows the REAL
+// number of missed requests until notifications are on; a test notification; iPhone Safari → Home Screen steps first;
+// blocked → how to allow again; at most one ask a day; optional "Continue with Google" (a local test key): save → another
+// browser / the installed app continues as the same link; two links in use → choose, the other's messages move in.
+test('👀 one identity + 🔔 notifications: visitor without account screens; in-app → Chrome/Safari first; big ask after making the link; missed banner with the real count; test notification; iPhone + blocked help; once a day; Google save / continue / two links', async ({ browser }) => {
+  test.setTimeout(420000);
+  const VAPID = 'BHdj5ow8v6gwkJlcSamIvMO6UnylCyWCUgn4fP_BiRbXV9hU-PuWmYFXjhCRjoV6k3JDE4gjke_mM5G3NexJUvQ';
+  const cfg = (extra: any = {}) => ({ proto: 1, configured: true, backend: 'cf', ws: `ws://127.0.0.1:${PORT}`, friendWs: `ws://127.0.0.1:${PORT}`, api: `http://127.0.0.1:${PORT}`, friendApi: `http://127.0.0.1:${PORT}`,
+    online: 3, rooms: [{ room: 'everyone', online: 2 }], roomsOpen: true, full: false, vapid: VAPID, ...extra });
+  const stubPush = (ctx: BrowserContext, start = 'default') => ctx.addInitScript((p0) => {
+    let perm = p0;
+    Object.defineProperty(Notification, 'permission', { get: () => perm });
+    (Notification as any).requestPermission = async () => { if (perm === 'default') perm = 'granted'; return perm; };
+    (PushManager.prototype as any).subscribe = async () => ({ endpoint: 'https://push.example/gm1', toJSON: () => ({ endpoint: 'https://push.example/gm1', keys: { p256dh: 'BPUBKEYxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx', auth: 'AUTHxxxxxxxxxxxxxxxxxx' } }) });
+    (ServiceWorkerRegistration.prototype as any).showNotification = async () => {};
+  }, start);
+  const gm = (l: string) => { (window as any).__STRANGER_SITE = 'gm'; try { localStorage.setItem('stranger_lang', l); } catch (e) {} };
+  const SH = path.join(__dirname, 'screenshots', 'identity-notif'); fs.mkdirSync(SH, { recursive: true });
+  const IG_A = 'Mozilla/5.0 (Linux; Android 13; SM-A515F Build/TP1A.220624.014; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/120.0.6099.230 Mobile Safari/537.36 Instagram 312.0.0.32.112 Android (33/13; 420dpi; 1080x2186; samsung; SM-A515F; a51; exynos9611; en_US; 548323757)';
+  const IG_I = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 312.0.0.24.110 (iPhone14,5; iOS 17_2; en_US; en; scale=3.00; 1170x2532; 548323757)';
+  const SAFARI = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1';
+  const CHROME_A = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36';
+  const errors: string[] = [];
+
+  // ── 1) owner on Android Chrome: make the link → the big ask (reason + big button) → Later; nothing else asks today ──
+  const co = await browser.newContext({ viewport: { width: 390, height: 844 }, userAgent: CHROME_A, isMobile: true, hasTouch: true });
+  await co.addInitScript(gm, 'bn'); await stubPush(co);
+  await setup(co, 'deviceplaywrightidnotifownerxxxxx', { rulesAccepted: true, config: cfg() });
+  const O = await co.newPage(); errors.push(...errorsOf(O));
+  await O.goto(ORIGIN + '/app'); await O.locator('.gm-hero .gm-make').click({ timeout: 30000 });
+  const ask = O.locator('.nf-sheet');
+  await expect(ask.locator('.nf-title')).toHaveText('কেউ live chat করতে চাইলে সাথে সাথে জানতে notification চালু করো — নাহলে request মিস হবে', { timeout: 15000 });
+  const big = ask.locator('.nf-on'); await expect(big).toHaveText('🔔 Notification চালু করো');
+  expect((await big.boundingBox())!.height).toBeGreaterThanOrEqual(48);   // a big button, not a tiny prompt
+  await O.screenshot({ path: path.join(SH, 'android-ask-after-make.png') });
+  await ask.locator('.nf-later').click();
+  { const back = O.locator('.own-ready .btn-ghost'); await back.click({ timeout: 10000 }); }
+  await expect(O.locator('.gm-hero.has .gm-pill-url')).toContainText('guessme.parafree.app/', { timeout: 15000 });
+  const PATH = '/u/' + (await O.locator('.gm-hero .gm-pill-url').textContent())!.split('/')[1];
+  await expect(O.locator('.nf-banner')).toBeVisible();   // off: the dashboard says so
+  await O.locator('.gm-hero .gm-bio').click({ timeout: 10000 });   // the first "Copy for bio" used to ask too
+  await O.waitForTimeout(800); await expect(O.locator('.nf-sheet, .notif-first')).toHaveCount(0);   // once a day: no second ask today
+
+  // ── 2) a visitor (phone, Chrome): no account screens anywhere; leaves without notifications → "missed" ──
+  const cv = await browser.newContext({ viewport: { width: 360, height: 780 }, userAgent: CHROME_A, isMobile: true, hasTouch: true });
+  await cv.addInitScript(gm, 'bn'); await setup(cv, 'deviceplaywrightidnotifvisitorxxx', { rulesAccepted: true });
+  const V = await cv.newPage(); errors.push(...errorsOf(V));
+  await V.goto(ORIGIN + PATH); await V.click('#leaveBtn');
+  await expect(V.locator('.am-ta')).toBeVisible({ timeout: 15000 });
+  await expect(V.locator('.tabs')).toHaveCount(0); await expect(V.locator('.bell')).toHaveCount(0);
+  await V.locator('.am-ta').fill('তোমার গান খুব ভালো লাগে'); await V.click('.am-send');
+  await expect(V.locator('.own-card .oc-done')).toBeVisible({ timeout: 15000 });
+  await V.keyboard.press('Escape');
+  const vh = V.locator('.vh-card'); await expect(vh).toBeVisible();
+  await expect(vh.locator('.vh-back')).toHaveAttribute('href', 'https://guessme.parafree.app/' + PATH.split('/').pop());
+  await expect(V.locator('.tabs, .bell, .gm-hero, .lci')).toHaveCount(0);   // no "your link", inbox, account
+  await V.screenshot({ path: path.join(SH, 'visitor-home.png') });
+  await vh.locator('.vh-ask').click();
+  await expect(V.locator('.knock-title')).toBeVisible({ timeout: 15000 });
+  await expect(V.locator('.tabs, .bell')).toHaveCount(0);
+  await expect(O.locator('.knock-bar')).toHaveCount(1, { timeout: 15000 });
+  await V.close();   // left without notifications
+  await expect(O.locator('.knock-bar.kb-missed')).toBeVisible({ timeout: 15000 });
+  await O.locator('.kb-missed-ok').click();
+  await O.goto(ORIGIN + '/app');
+  const banner = O.locator('.nf-banner.nf-missed');
+  await expect(banner).toContainText('তুমি ১টা live chat request মিস করেছো 😢 — notification চালু করো', { timeout: 15000 });
+  await O.screenshot({ path: path.join(SH, 'android-missed-banner.png') });
+  await O.goto(ORIGIN + '/app'); await expect(banner).toBeVisible({ timeout: 15000 });   // stays until notifications are on
+  // the banner's tap is the person's own choice (not a nag): the ask → on → "on" + a test notification
+  await banner.locator('.nf-banner-on').click();   // one tap: straight to the browser's prompt
+  const on = O.locator('.nf-on-row'); await expect(on).toContainText('🔔 Notification চালু আছে', { timeout: 10000 });
+  await expect(O.locator('.nf-banner')).toHaveCount(0);
+  const tests: any[] = [];
+  await co.route(`http://127.0.0.1:${PORT}/api/push/test`, async (r) => { tests.push(1); await r.fulfill({ contentType: 'application/json', body: '{"ok":true,"result":"pushed"}', headers: { 'access-control-allow-origin': '*' } }); });
+  await on.locator('.nf-test').click();
+  await expect(O.locator('.toast').last()).toContainText('পাঠানো হয়েছে 🔔', { timeout: 5000 }); expect(tests.length).toBe(1);
+  await O.screenshot({ path: path.join(SH, 'android-on-test.png') });
+  await cv.close();
+
+  // ── 3) Instagram (Android): "Make my own link" → Chrome first (intent to /app?own=link); no link made in there ──
+  const ci = await browser.newContext({ viewport: { width: 360, height: 780 }, userAgent: IG_A, isMobile: true, hasTouch: true });
+  await ci.addInitScript(gm, 'bn'); await setup(ci, 'deviceplaywrightidnotifigandroidx', { rulesAccepted: true });
+  const I = await ci.newPage(); errors.push(...errorsOf(I));
+  await I.goto(ORIGIN + PATH); await I.click('#ownBtn');
+  const rb = I.locator('.rb-sheet'); await expect(rb.locator('.rb-title')).toHaveText('🌐 Chrome-এ খুলে লিংক বানাও', { timeout: 15000 });
+  expect(await rb.locator('.rb-chrome').getAttribute('href')).toBe('intent://localhost:7799/app?own=link#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=' + encodeURIComponent('http://localhost:7799/app?own=link') + ';end');
+  await I.screenshot({ path: path.join(SH, 'instagram-android-chrome-first.png') });
+  await rb.locator('.rb-close').click(); await expect(I.locator('.gm-hero.has')).toHaveCount(0);
+  await ci.close();
+  // ── Instagram (iPhone): Safari steps + copy; "Make it here anyway" still works ──
+  const cj = await browser.newContext({ viewport: { width: 390, height: 844 }, userAgent: IG_I, isMobile: true, hasTouch: true });
+  await cj.addInitScript(() => { (window as any).__STRANGER_SITE = 'gm'; try { localStorage.setItem('stranger_lang', 'bn'); (navigator as any).clipboard.writeText = async (t: string) => { (window as any).__copied = t; }; } catch (e) {} });
+  await setup(cj, 'deviceplaywrightidnotifigiphonexx', { rulesAccepted: true, config: cfg() });
+  const J = await cj.newPage(); errors.push(...errorsOf(J));
+  await J.goto(ORIGIN + PATH); await J.click('#ownBtn');
+  const rj = J.locator('.rb-sheet'); await expect(rj.locator('.rb-title')).toHaveText('🧭 Safari-তে খুলে লিংক বানাও', { timeout: 15000 });
+  await expect(rj.locator('.rb-steps li')).toHaveCount(3); await expect(rj.locator('.rb-steps')).toContainText('Open in Safari');
+  await rj.locator('.rb-copy').click(); expect(await J.evaluate(() => (window as any).__copied)).toBe(ORIGIN + '/app?own=link');
+  await J.screenshot({ path: path.join(SH, 'instagram-iphone-safari-first.png') });
+  await rj.locator('.rb-here').click();
+  { const x = J.locator('.nf-sheet .nf-later, .modal button:has-text("OK")').first(); if (await x.isVisible({ timeout: 4000 }).catch(() => false)) await x.click(); }
+  { const back = J.locator('.own-ready .btn-ghost'); if (await back.isVisible({ timeout: 6000 }).catch(() => false)) await back.click(); }
+  await expect(J.locator('.gm-hero.has .gm-pill-url')).toContainText('guessme.parafree.app/', { timeout: 15000 });
+  await cj.close(); await co.close();
+
+  // ── 4) iPhone Safari (not installed): the ask shows the Add to Home Screen steps first, no prompt button ──
+  const cs = await browser.newContext({ viewport: { width: 390, height: 844 }, userAgent: SAFARI, isMobile: true, hasTouch: true });
+  await cs.addInitScript(gm, 'bn'); await stubPush(cs); await setup(cs, 'deviceplaywrightidnotifsafarixxxx', { rulesAccepted: true, config: cfg() });
+  const S = await cs.newPage(); errors.push(...errorsOf(S));
+  await S.goto(ORIGIN + '/app'); await S.locator('.gm-hero .gm-make').click({ timeout: 30000 });
+  await expect(S.locator('.nf-sheet .nf-ios')).toContainText('iPhone-এ notification শুধু Home Screen-এ রাখা Guess Me app-এ কাজ করে', { timeout: 15000 });
+  await expect(S.locator('.nf-sheet .nf-ios li')).toHaveCount(3); await expect(S.locator('.nf-sheet .nf-on')).toHaveCount(0);
+  await S.screenshot({ path: path.join(SH, 'iphone-safari-homescreen-first.png') });
+  await cs.close();
+
+  // ── 5) blocked in the browser: "How?" → the steps to allow again ──
+  const cb = await browser.newContext({ viewport: { width: 390, height: 844 }, userAgent: CHROME_A, isMobile: true, hasTouch: true });
+  await cb.addInitScript(gm, 'bn'); await stubPush(cb, 'denied'); await setup(cb, 'deviceplaywrightidnotifblockedxxx', { rulesAccepted: true, config: cfg() });
+  const B = await cb.newPage(); errors.push(...errorsOf(B));
+  await B.goto(ORIGIN + '/app'); await B.locator('.gm-hero .gm-make').click({ timeout: 30000 });
+  await expect(B.locator('.nf-sheet .nf-blocked')).toContainText('Site settings', { timeout: 15000 });
+  await B.screenshot({ path: path.join(SH, 'android-blocked-help.png') });
+  await cb.close();
+
+  // ── 6) "Continue with Google": save after making the link → a 2nd browser and the iPhone Home Screen app continue as the same link ──
+  const gcfg = cfg({ google: G_AUD });
+  const gctx = async (dev: string, opts: any = {}, sub = 'g-pw-1') => {
+    const c = await browser.newContext({ viewport: { width: 390, height: 844 }, ...opts });
+    await c.exposeBinding('__pwGoogleToken', () => gToken(sub));
+    await c.addInitScript(() => { (window as any).__STRANGER_SITE = 'gm'; (window as any).__pfGoogleTest = () => (window as any).__pwGoogleToken(); try { localStorage.setItem('stranger_lang', 'bn'); } catch (e) {} });
+    await c.addInitScript(() => { (window as any).__prevDev = localStorage.getItem('stranger_device'); });   // (the harness sets a device on every load:
+    await setup(c, dev, { rulesAccepted: true, config: gcfg });
+    await c.addInitScript(() => { const p = (window as any).__prevDev; if (p) localStorage.setItem('stranger_device', p); });   //  a browser keeps the account it switched to)
+    return c;
+  };
+  const g1 = await gctx('deviceplaywrightidgoogleaaaaaaaaa');
+  const G1 = await g1.newPage(); errors.push(...errorsOf(G1));
+  await G1.goto(ORIGIN + '/app'); await G1.locator('.gm-hero .gm-make').click({ timeout: 30000 });
+  { const later = G1.locator('.nf-sheet .nf-later'); if (await later.isVisible({ timeout: 4000 }).catch(() => false)) await later.click(); }
+  const gs = G1.locator('.g-sheet');
+  await expect(gs.locator('.g-title')).toHaveText('লিংক হারিয়ে যাবে না — Google দিয়ে সেভ করো', { timeout: 15000 });
+  await expect(gs.locator('.g-skip')).toHaveText('এখন না');
+  await G1.screenshot({ path: path.join(SH, 'google-save-after-make.png') });
+  await gs.locator('.g-test-btn').click();
+  await expect(G1.locator('.toast').last()).toContainText('Google দিয়ে সেভ হয়েছে', { timeout: 10000 });
+  { const back = G1.locator('.own-ready .btn-ghost'); await back.click({ timeout: 10000 }); }
+  const gLink = (await G1.locator('.gm-hero.has .gm-pill-url').textContent({ timeout: 15000 }))!.trim();
+  // a second browser (nothing there yet): Me → Continue with Google → the same link
+  const g2 = await gctx('deviceplaywrightidgooglebbbbbbbbb');
+  const G2 = await g2.newPage(); errors.push(...errorsOf(G2));
+  await G2.goto(ORIGIN + '/app'); await G2.click('.tabs button[data-tab="settings"]', { timeout: 15000 });
+  await G2.locator('.g-card .g-test-btn').click();
+  await expect(G2.locator('.gm-hero.has .gm-pill-url')).toHaveText(gLink, { timeout: 20000 });
+  // the iPhone Home Screen app, first open with no account: "আগে লিংক বানিয়েছো? Google দিয়ে চালিয়ে যাও" (+ the code as a fallback)
+  const g3 = await gctx('deviceplaywrightidgooglecccccccccc', { userAgent: SAFARI, isMobile: true, hasTouch: true });
+  await g3.addInitScript(() => { Object.defineProperty(navigator, 'standalone', { get: () => true }); });
+  const G3 = await g3.newPage(); errors.push(...errorsOf(G3));
+  await G3.goto(ORIGIN + '/app');
+  const off = G3.locator('.g-offer'); await expect(off).toContainText('আগে লিংক বানিয়েছো? Google দিয়ে চালিয়ে যাও', { timeout: 15000 });
+  await expect(off.locator('.g-code summary')).toContainText('কোড দিয়ে আনো');
+  await G3.screenshot({ path: path.join(SH, 'iphone-app-first-open-google.png') });
+  await off.locator('.g-test-btn').click();
+  await expect(G3.locator('.gm-hero.has .gm-pill-url')).toHaveText(gLink, { timeout: 20000 });
+  await g2.close(); await g3.close();
+  // two links in use (another browser made its own link and got a message): choose → keep this one, the other's messages move in
+  const g4 = await gctx('deviceplaywrightidgoogleddddddddd');
+  const G4 = await g4.newPage(); errors.push(...errorsOf(G4));
+  await G4.goto(ORIGIN + '/app'); await G4.locator('.gm-hero .gm-make').click({ timeout: 30000 });
+  { const later = G4.locator('.nf-sheet .nf-later'); if (await later.isVisible({ timeout: 4000 }).catch(() => false)) await later.click(); }
+  await G4.locator('.g-sheet .g-skip').click({ timeout: 10000 });
+  { const back = G4.locator('.own-ready .btn-ghost'); await back.click({ timeout: 10000 }); }
+  const p4 = '/u/' + (await G4.locator('.gm-hero.has .gm-pill-url').textContent({ timeout: 15000 }))!.split('/')[1];
+  for (const [i, pth] of [[1, p4], [2, '/u/' + gLink.split('/')[1]]] as const) {   // one message at each link
+    const cm = await browser.newContext({ viewport: { width: 360, height: 780 } }); await cm.addInitScript(gm, 'bn');
+    await setup(cm, ('deviceplaywrightidgooglemsg' + i + 'xxxxxxxxxx').slice(0, 33), { rulesAccepted: true });
+    const M = await cm.newPage(); await M.goto(ORIGIN + pth); await M.click('#leaveBtn');
+    await M.locator('.am-ta').fill('message ' + i, { timeout: 15000 }); await M.click('.am-send');
+    await expect(M.locator('.own-card .oc-done')).toBeVisible({ timeout: 15000 }); await cm.close();
+  }
+  await G4.goto(ORIGIN + '/app'); await G4.click('.tabs button[data-tab="settings"]', { timeout: 15000 });
+  await G4.locator('.g-card .g-test-btn').click();
+  const choose = G4.locator('.g-sheet .g-choose'); await expect(choose).toBeVisible({ timeout: 10000 });
+  await expect(G4.locator('.g-sheet h3')).toHaveText('তোমার দুটো লিংক আছে — কোনটা রাখবে?');
+  await G4.screenshot({ path: path.join(SH, 'google-two-links-choose.png') });
+  await choose.locator('.g-keep-this').click();
+  await expect(G4.locator('.toast').last()).toContainText('Google দিয়ে সেভ হয়েছে', { timeout: 10000 });
+  await G4.goto(ORIGIN + '/app'); await G4.click('.lci-tab[data-t="msg"]', { timeout: 15000 });
+  await expect(G4.locator('.am-item')).toHaveCount(2, { timeout: 15000 });   // the other link's message moved in
+  // the old link forwards: G1's page shows the kept (G4's) link now
+  await G1.goto(ORIGIN + '/app');
+  await expect(G1.locator('.gm-hero.has .gm-pill-url')).toBeVisible({ timeout: 15000 });
+
+  expect(errors).toEqual([]);
+  for (const c of [g1, g4]) await c.close();
 });

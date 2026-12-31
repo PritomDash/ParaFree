@@ -7,7 +7,8 @@ import { checkMessage, remember, abuseReason } from '../../stranger-core/filters
 import { contactMatch, CONTACT_REASONS, CONTACT_RULES } from '../../stranger-core/contact-filter.js';
 import { allowMessage, messageBucket, Bucket, Window, NEW_DEVICE_MS } from '../../stranger-core/limits.js';
 import { pickPartner, sweep, matchShard } from '../../stranger-core/matching.js';
-import { publicKey, friendKey, ipHash, chatToken, validDevice, randomId, refKey, isRefKey, pairGameId } from '../../stranger-core/identity.js';
+import { publicKey, friendKey, ipHash, chatToken, validDevice, randomId, refKey, isRefKey, pairGameId, googleKey } from '../../stranger-core/identity.js';
+import { verifyIdToken, googleKeys, googleAction } from '../../stranger-core/google.js';
 import { parseMaskId, validLinkCode, handleShape } from '../../stranger-core/masks.js';
 import { checkAmsg, okMsgId, okSealed, reportText } from '../../stranger-core/amsg.js';
 import { KNOCK, okKnockId, parseLinkMask, knockGate, knockDeclined, knockHourOk, visitorLeft, acceptAway } from '../../stranger-core/knock.js';
@@ -162,6 +163,12 @@ export class Hub {
     return true;
   }
   gmNudgeArm(owner) { if (!this.store.kv(owner, 'gm_nudge') && !this.linkOn(owner)) this.store.setKv(owner, 'gm_nudge', String(this.now() + GM_NUDGE.afterMs)); }
+  /** one person, two accounts (same as the worker's mergeAccounts): messages copied in, the link keeps working, nothing deleted */
+  mergeAccounts(wf, lf, li) {
+    if (li.amsg) this.store.amsgCopy(lf, wf);
+    if (li.link && !li.off && !this.linkOn(wf)) { this.store.setKv(wf, 'link', '1'); this.store.setKv(wf, 'link_made', '1'); }
+    this.store.setKv(lf, 'merged_into', wf);
+  }
   gmNudgeFire(owner) { this.store.setKv(owner, 'gm_nudge', 'done'); if (!this.linkOn(owner)) this.pushTo(owner, { k: 'gmnudge' }, 86400, 'low').catch(() => {}); }
   // the open requests (door.pend): kept when the visitor's page closes (stranger-core/knock.js; the worker's MatchmakerDO "pend")
   door(owner) { if (!this.doors.has(owner)) this.doors.set(owner, { socks: new Set(), book: {}, pend: new Map(), done: new Map() }); return this.doors.get(owner); }
@@ -1175,7 +1182,7 @@ export class Hub {
     if (path === '/config' || path === '/stats') {
       const o = this.online();
       return { status: 200, body: { proto: PROTO, backend: 'oracle', ws: `wss://${host}`, online: o.total, rooms: TOPIC_ROOMS.map((r) => ({ room: r, online: o.rooms[r] || 0 })),
-        regions: REGIONS, roomsOpen: true, full: false, overflow: false, vapid: this.o.vapid?.VAPID_PUBLIC_KEY || null, turnstile: this.turnstile.enabled ? this.turnstile.siteKey || null : null } };
+        regions: REGIONS, roomsOpen: true, full: false, overflow: false, vapid: this.o.vapid?.VAPID_PUBLIC_KEY || null, turnstile: this.turnstile.enabled ? this.turnstile.siteKey || null : null, google: this.o.google || null } };
     }
     if (path === '/confess-info' && method === 'GET') {   // same as the worker
       const p = this.confess.publicPost(String(q.get('id') || '').slice(0, 20));
@@ -1238,12 +1245,33 @@ export class Hub {
         if (!this.store.knownDevice(other)) return { status: 200, body: { ok: true, keep: who.device } };
         const ofr = await friendKey(this.o.secret, other);
         const info = (f, d) => ({ ...this.store.accountInfo(f), link: this.linkOn(f), off: !!this.store.kv(f, 'link_off'), merged: !!this.store.kv(f, 'merged_into'), named: this.store.named(d) });
-        const ia = info(who.friend, who.device), ib = info(ofr, other), local = keepLocal(ia, ib);
+        const used = (a) => !!(a && a.link && !a.merged && (Number(a.amsg) || 0) + (Number(a.lco) || 0) > 0);
+        if (body.check === true) { const a = info(who.friend, who.device), b = info(ofr, other); return { status: 200, body: { ok: true, both: used(a) && used(b), here: { amsg: a.amsg, lco: a.lco }, other: { amsg: b.amsg, lco: b.lco } } }; }
+        const ia = info(who.friend, who.device), ib = info(ofr, other), local = body.keep === 'this' ? true : body.keep === 'other' ? false : keepLocal(ia, ib);
         const [wf, lf, li, keep] = local ? [who.friend, ofr, ib, who.device] : [ofr, who.friend, ia, other];
-        if (li.amsg) this.store.amsgCopy(lf, wf);
-        if (li.link && !li.off && !this.linkOn(wf)) { this.store.setKv(wf, 'link', '1'); this.store.setKv(wf, 'link_made', '1'); }
-        this.store.setKv(lf, 'merged_into', wf);
+        this.mergeAccounts(wf, lf, li);
         return { status: 200, body: { ok: true, keep } };
+      }
+      if (path === '/api/id/google') {   // same as the worker ("Continue with Google": an HMAC of Google's account number → the device)
+        const gk = (k) => 'gid:' + k;
+        if (body.status === true) return { status: 200, body: { ok: true, on: !!this.o.google, saved: !!this.o.google && !!this.store.kv('gidrev:' + who.device, 'k') } };
+        if (!this.o.google) return { status: 503, body: { ok: false, error: 'off' } };
+        this.gKeys = this.gKeys || (this.o.googleJwks ? async () => this.o.googleJwks : googleKeys());
+        const sub = await verifyIdToken(String(body.credential || ''), this.o.google, this.gKeys, Math.floor(this.now() / 1000));
+        if (!sub) return { status: 401, body: { ok: false, error: 'bad_token' } };
+        const k = await googleKey(this.o.secret, sub);
+        const set = (dev) => { const old = this.store.kv(gk(k), 'device'); if (old) this.store.setKv('gidrev:' + old, 'k', null); this.store.setKv(gk(k), 'device', dev); this.store.setKv('gidrev:' + dev, 'k', k); };
+        let mapped = this.store.kv(gk(k), 'device') || null;
+        const info = (f, d) => ({ ...this.store.accountInfo(f), link: this.linkOn(f), off: !!this.store.kv(f, 'link_off'), merged: !!this.store.kv(f, 'merged_into'), named: this.store.named(d) });
+        const ofr = mapped && mapped !== who.device ? await friendKey(this.o.secret, mapped) : '';
+        const ib = ofr ? info(ofr, mapped) : null;
+        if (ib && ib.merged) mapped = null;
+        const ia = info(who.friend, who.device), act = googleAction(mapped, who.device, ia);
+        if (act === 'save' || act === 'same') { set(who.device); return { status: 200, body: { ok: true, act, device: who.device } }; }
+        if (act === 'switch') { if (ia.link || ia.amsg) this.mergeAccounts(ofr, who.friend, ia); return { status: 200, body: { ok: true, act, device: mapped } }; }
+        if (body.keep !== 'this' && body.keep !== 'google') return { status: 200, body: { ok: true, act: 'choose', here: { amsg: ia.amsg, lco: ia.lco }, google: { amsg: ib.amsg, lco: ib.lco } } };
+        if (body.keep === 'this') { this.mergeAccounts(who.friend, ofr, ib); set(who.device); } else this.mergeAccounts(ofr, who.friend, ia);
+        return { status: 200, body: { ok: true, act: 'merged', device: body.keep === 'this' ? who.device : mapped } };
       }
       if (path === '/api/id/move/start') {
         this.moves = this.moves || new Map(); const now = this.now();
@@ -1416,6 +1444,13 @@ export class Hub {
         else if (op === '/remind') r = c.remind(who.friend, body.on !== false, now);
         else return { status: 404, body: { ok: false, error: 'not_found' } };
         return { status: r.ok ? 200 : r.error === 'slow_down' || r.error === 'limit' ? 429 : r.error === 'closed' ? 409 : r.error === 'gone' ? 404 : 400, body: r };
+      }
+      if (path === '/api/push/test') {   // same as the worker: a real push to my own apps (at most every 20 s)
+        const last = Number(this.store.kv(who.friend, 'gmtest_at') || 0);
+        if (this.now() - last < 20000) return { status: 429, body: { ok: false, result: 'slow_down' } };
+        this.store.setKv(who.friend, 'gmtest_at', String(this.now()));
+        const r = await this.pushTo(who.friend, { k: 'gmtest' }, 300, 'high');
+        return { status: 200, body: { ok: r === 'pushed', result: r } };
       }
       if (path === '/api/push/subscribe') {
         const sub = body.subscription;

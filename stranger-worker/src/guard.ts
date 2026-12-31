@@ -17,7 +17,8 @@ export class GuardDO extends DurableObject<Env> {
     this.sql = ctx.storage.sql;
     this.sql.exec(`CREATE TABLE IF NOT EXISTS usage (day TEXT PRIMARY KEY, n INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS counts (shard TEXT PRIMARY KEY, n INTEGER NOT NULL, at INTEGER NOT NULL);
-      CREATE TABLE IF NOT EXISTS events (day TEXT NOT NULL, kind TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, kind));`);
+      CREATE TABLE IF NOT EXISTS events (day TEXT NOT NULL, kind TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, kind));
+      CREATE TABLE IF NOT EXISTS gmlinks (k TEXT PRIMARY KEY, push INTEGER NOT NULL, at INTEGER NOT NULL);`);
   }
   limit() { return Number(this.env.DAILY_REQUEST_LIMIT) || 100000; }
 
@@ -40,6 +41,22 @@ export class GuardDO extends DurableObject<Env> {
   }
   count(kind: string) {
     this.sql.exec('INSERT INTO events (day, kind, n) VALUES (?, ?, 1) ON CONFLICT(day, kind) DO UPDATE SET n = n + 1', day(), kind);
+  }
+
+  /** 🔔 admin stats: a Guess Me link and whether its owner gets notifications (k = a hash of the person — never who).
+   *  link false = switched off / merged away: no longer counted. Today's share is kept as a daily snapshot. */
+  linkState(k: string, link: boolean, push: boolean) {
+    if (!/^[0-9a-f]{16,64}$/.test(k)) return;
+    if (!link) this.sql.exec('DELETE FROM gmlinks WHERE k = ?', k);
+    else this.sql.exec('INSERT INTO gmlinks (k, push, at) VALUES (?, ?, ?) ON CONFLICT(k) DO UPDATE SET push = excluded.push, at = excluded.at', k, push ? 1 : 0, Date.now());
+    const s = this.linkShare();
+    this.sql.exec('INSERT INTO events (day, kind, n) VALUES (?, ?, ?) ON CONFLICT(day, kind) DO UPDATE SET n = excluded.n', day(), 'gm_links_seen', s.links);
+    this.sql.exec('INSERT INTO events (day, kind, n) VALUES (?, ?, ?) ON CONFLICT(day, kind) DO UPDATE SET n = excluded.n', day(), 'gm_links_push', s.push);
+  }
+  /** links whose owner opened the app in the last 30 days, and how many of them get notifications */
+  linkShare() {
+    const r = this.sql.exec('SELECT COUNT(*) AS n, COALESCE(SUM(push), 0) AS p FROM gmlinks WHERE at > ?', Date.now() - 30 * 86400000).toArray()[0] as any;
+    return { links: Number(r?.n) || 0, push: Number(r?.p) || 0 };
   }
 
   /** People online now: in chats, rooms, groups and waiting to be matched (friend sockets not counted twice). */
@@ -76,7 +93,7 @@ export class GuardDO extends DurableObject<Env> {
     for (const r of rows) (by[r.day] = by[r.day] || {})[r.kind] = r.n;
     const out = [];
     for (let i = days - 1; i >= 0; i--) { const d = day(Date.now() - i * 86400000); out.push({ day: d, ev: by[d] || {} }); }
-    return { days: out, totals: Object.fromEntries(tot.map((r) => [r.kind, r.n])), online: this.online() };
+    return { days: out, totals: Object.fromEntries(tot.map((r) => [r.kind, r.n])), online: this.online(), gmShare: this.linkShare() };
   }
 
   status() {

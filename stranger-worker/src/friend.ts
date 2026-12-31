@@ -90,6 +90,7 @@ export class FriendDO extends DurableObject<Env> {
     this.ctx.acceptWebSocket(pair[1]);
     pair[1].serializeAttachment(who);
     this.touchSeen();
+    if (Date.now() - Number(this.kv('gm_rep_at') || 0) > 86400000) this.ctx.waitUntil(this.gmReport());   // admin stats: once a day
     await this.refreshCards();
     const friends = this.sql.exec('SELECT friend, nick, emoji, hue, since FROM friends ORDER BY since').toArray();
     const requests = this.sql.exec('SELECT sender AS friend, nick, emoji, hue, at FROM requests WHERE at > ?', Date.now() - 7 * 86400000).toArray();
@@ -188,6 +189,7 @@ export class FriendDO extends DurableObject<Env> {
         m.link = ls; this.setKv('link', ls ? '1' : null); this.setKv('link_off', ls ? null : String(Date.now()));   // (a deliberate off is remembered: the other copies of the app follow it)
         if (m.link && !this.kv('link_made')) { this.setKv('link_made', '1'); this.ctx.waitUntil((this.env.GUARD.get(this.env.GUARD.idFromName('global')) as any).count('gm_link').catch(() => {})); }   // admin stats: a link made (once per person)
         if (!m.link) { this.setKv('knocks', null); this.ctx.waitUntil(this.door().closeKnocks().catch(() => {})); }
+        this.ctx.waitUntil(this.gmReport());
       }
       if (typeof m.idk === 'string' && m.idk !== this.kv('idk')) {   // a new identity key (new device data): friends are told, their app warns
         const had = !!this.kv('idk'); this.setKv('idk', m.idk);
@@ -355,8 +357,23 @@ export class FriendDO extends DurableObject<Env> {
     for (const r of rows || []) this.sql.exec('INSERT OR IGNORE INTO amsg (id, at, text, e, theme, sender, read, selfharm, sender_dev, sender_iph) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', r.id, r.at, r.text || '', r.e || '', r.theme, r.sender, r.read, r.selfharm, r.sender_dev || '', r.sender_iph || '');
     const unread = this.amsgUnread(); for (const o of this.sockets()) o.send(frame('amsg', { unread }));
   }
-  linkAdopt() { if (!this.linkOn()) { this.setKv('link', '1'); this.setKv('link_made', '1'); this.setKv('link_off', null); } }
-  mergeInto(friend: string) { this.setKv('merged_into', friend); }
+  linkAdopt() { if (!this.linkOn()) { this.setKv('link', '1'); this.setKv('link_made', '1'); this.setKv('link_off', null); } this.ctx.waitUntil(this.gmReport()); }
+  mergeInto(friend: string) { this.setKv('merged_into', friend); this.ctx.waitUntil(this.gmReport()); }
+  /** 🔔 admin stats (counts only): does this person have a Guess Me link, and do they get notifications for it? */
+  async gmReport() {
+    const me = this.kv('me'); if (!me) return;
+    this.setKv('gm_rep_at', String(Date.now()));
+    const k = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('gm:' + me))), (b) => b.toString(16).padStart(2, '0')).join('').slice(0, 32);
+    const link = this.linkOn() && !this.kv('merged_into'), push = this.hasPush('knock');
+    await (this.env.GUARD.get(this.env.GUARD.idFromName('global')) as any).linkState(k, link, push).catch(() => {});
+  }
+  /** 🔔 the owner's "test notification" button: a real push through the same path as a live-chat request (at most every 20 s) */
+  async pushTest() {
+    const last = Number(this.kv('gmtest_at') || 0);
+    if (Date.now() - last < 20000) return 'slow_down';
+    this.setKv('gmtest_at', String(Date.now()));
+    return this.pushTo({ k: 'gmtest' }, 300, 'high');
+  }
   mergedInto() { return this.kv('merged_into') || null; }
   /** is my link open to a visitor? A link the old bug switched off (a connect from another copy of the app, 2026-12) is
    *  switched back on here — only when there's no deliberate "off" on record and the owner really made a link (made it
@@ -400,6 +417,7 @@ export class FriendDO extends DurableObject<Env> {
     for (const o of socks) o.send(frame('knock_gone', missed ? { id, missed: true } : { id }));
     if (missed && had && this.linkOn()) {
       const at = Date.now();
+      this.ctx.waitUntil((this.env.GUARD.get(this.env.GUARD.idFromName('global')) as any).count(this.hasPush('knock') ? 'knock_missed_push' : 'knock_missed').catch(() => {}));   // admin stats: missed requests per day
       this.sql.exec('INSERT OR REPLACE INTO notices (id, data, at) VALUES (?, ?, ?)', 'km' + id, JSON.stringify({ id: 'km' + id, kind: 'knock_missed', at }), at);
       this.sql.exec("DELETE FROM notices WHERE id LIKE 'km%' AND id NOT IN (SELECT id FROM notices WHERE id LIKE 'km%' ORDER BY at DESC LIMIT 20)");
     }
@@ -569,7 +587,7 @@ export class FriendDO extends DurableObject<Env> {
     const k = /^[A-Za-z0-9_-]{6,40}$/.test(rep) ? rep : 'legacy';
     if (sub) { m[k] = sub; this.setKv('push_gone', null); } else delete m[k];
     const ks = Object.keys(m); while (ks.length > 4) delete m[ks.shift()!];   // at most 4 apps / browsers per person
-    this.setKv('pushes', JSON.stringify(m)); return true;
+    this.setKv('pushes', JSON.stringify(m)); this.ctx.waitUntil(this.gmReport()); return true;
   }
   /** An invite link was opened by someone else: both sides agreed (one made the link, the other used it). */
   async redeem(code: string, c: FriendCard) {
